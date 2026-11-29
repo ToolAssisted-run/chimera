@@ -4942,6 +4942,15 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 	branch_state::Note note;
 	const bool fits = !b.state.empty() && !dir.empty() && branch_state::readNote(dir / (b.state + ".note"), note) &&
 					  note.frame == b.frame && note.machine == machineIdOnMachine();
+	/* a note from before issue 688 says the picture's shape, not the size it
+	 * is shown at: the machine's height at that shape, as its frames are */
+	if (fits && note.picture.width > 0 && (note.picture.shownWidth <= 0 || note.picture.shownHeight <= 0))
+	{
+		double w = 0, h = 0;
+		shownSize(s_, w, h);
+		note.picture.shownHeight = h > 0 ? h : note.picture.height;
+		note.picture.shownWidth = note.picture.shownHeight * note.aspect;
+	}
 	const int64_t was = ce_session_frame(s_);
 	/* The person's load, replaying for long (issue 595): what puts the run
 	 * back as it was is kept before the branch's movie takes its place, and

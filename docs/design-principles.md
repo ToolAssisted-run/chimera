@@ -17134,3 +17134,41 @@ it on 2026-11-29 and decided the core's choices the same day:
   x86_64 and aarch64. Not tried: Windows, macOS, a movie recorded in the
   window and played in a new process, and a real rumble, solar, gyro or
   Game Boy Advance clock game.
+
+## A branch's picture is shown at the size the machine's frames are (user-decided, 2026-11-29, issue 688)
+
+Loading a TAStudio branch made the main window as large as the picture's
+own pixels, past the edge of the screen, whatever View > Window Size said.
+The reporter's PCSX2 draws at three times its size (internal resolution
+3x): its 1920x1344 picture is shown at the 640x448 the core declares, and
+Window Size sizes the window by that. Running a frame afterwards shrank the
+window again.
+
+Why the load differed from a frame: a branch's state is kept in the
+project's cache folder with a note beside it, which keeps the picture the
+branch showed (a state load draws none). The note kept the picture's shape
+but not the size it is shown at, and read back, the picture was shown at
+its own height at that shape: 1920x1344 at 1x. A branch made in the same
+session keeps its picture in memory with its size, so the note's picture
+is what a branch shows once the project has been opened again (or the
+machine restarted), which is how the reporter saw it.
+
+Decided by the owner (2026-11-29): a picture shown from a loaded state is
+sized by Window Size like any other frame. The note now keeps the size the
+picture is shown at, after the shape (older programs read the shape and
+ignore the rest). A note written before this has only the shape: its
+picture is shown at the machine's own height (its declared size, or the
+size it draws at) at that shape, as its frames are.
+
+Tested: the view models test - a project with a branch is saved, closed and
+opened again, and the branch loaded from its state (no frame run): the
+synthetic core's 128x120 picture is shown at its declared 256x240 (it was
+128x120 before the fix); the same with the note rewritten as an older one.
+The window test "branch window size" makes a branch, opens the project
+again and loads it, and the picture's area is the same size before and
+after the load (512x480 at 2x). With the note's size and the older
+note's rule taken out on purpose, both tests failed: the picture was shown
+at 128x120, and the window's area went from 512x480 to 256x240. PCSX2 at
+3x was not tried; the synthetic core's picture is smaller than its
+declared size, not larger, so the window shrank there where the
+reporter's grew.

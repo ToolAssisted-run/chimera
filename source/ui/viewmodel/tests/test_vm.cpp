@@ -3411,9 +3411,63 @@ bool branchAfterReopen(const char *package, const char *rom)
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.opens.get() > opens && session.projectPath.get() == project.string(); }, 60));
 	CHECK(branches.count.get() == 1);
+	static std::atomic<int64_t> ran{0};
+	session.onMachineWait([&](ce_session *s) {
+		if (s != nullptr) ce_session_add_frame_watch(s, [](void *, ce_session *) { ran.fetch_add(1); }, nullptr);
+	});
+	ran.store(0);
 	CHECK(branches.run("load", {int64_t{0}}, error).has_value());
 	CHECK(d.until([&] { return session.frame.get() == 10; }, 30));
 	d.until([] { return false; }, 0.3);
+	/* The picture a branch kept is shown at the size the machine's frames
+	 * are, so View > Window Size sizes the window by it as by any other
+	 * frame (issue 688). Loaded from a reopened project, the branch has only
+	 * the picture its state's note kept, which said the picture's shape and
+	 * not its size: the synthetic core's 128x120 picture, shown at its
+	 * declared 256x240, came back to be shown at 128x120, and a core drawing
+	 * at three times its size grew the window to three times what Window
+	 * Size said. */
+	auto shownAfterLoad = [&](const char *what) {
+		Picture::Frame shown;
+		session.screen.takeIfNewer(0, shown);
+		std::printf("branch after reopen: loaded from its state (%lld frames run), %s picture %dx%d shown at %gx%g\n",
+			static_cast<long long>(ran.load()), what, shown.width, shown.height, shown.shownWidth, shown.shownHeight);
+		CHECK(ran.load() == 0);    /* the state's load, not a replay, whose frames would draw their own pictures */
+		CHECK(shown.width == 128 && shown.height == 120);
+		CHECK(shown.shownWidth == 256 && shown.shownHeight == 240);
+	};
+	shownAfterLoad("its");
+	/* and a note written before, with the shape alone: the machine's own size at that shape */
+	{
+		const fs::path cache = dir / "cache";
+		int notes = 0;
+		std::error_code ec;
+		for (fs::recursive_directory_iterator it(cache, ec), end; !ec && it != end; it.increment(ec))
+		{
+			if (it->path().extension() != ".note") continue;
+			std::ifstream in(it->path(), std::ios::binary);
+			std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+			in.close();
+			const size_t at = all.find("\npicture ");
+			const size_t lineEnd = at == std::string::npos ? at : all.find('\n', at + 1);
+			if (lineEnd == std::string::npos) continue;
+			std::istringstream words(all.substr(at + 9, lineEnd - at - 9));
+			std::string w, h, aspect;
+			words >> w >> h >> aspect;
+			all = all.substr(0, at) + "\npicture " + w + " " + h + " " + aspect + all.substr(lineEnd);
+			std::ofstream(it->path(), std::ios::binary | std::ios::trunc) << all;
+			notes++;
+		}
+		std::printf("branch after reopen: %d note(s) written again as before issue 688\n", notes);
+		CHECK(notes >= 1);
+	}
+	CHECK(session.run("seek", {int64_t{3}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 3 && session.seekingTo.get() == -1; }, 30));
+	ran.store(0);
+	CHECK(branches.run("load", {int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 10; }, 30));
+	d.until([] { return false; }, 0.3);
+	shownAfterLoad("an older note's");
 	/* the movie holds the frames the machine ran, and the counter counts both the same way */
 	CHECK(roll.frameCount.get() == 10 && inputs.size() == 10);
 	CHECK(session.frame.get() <= roll.frameCount.get());

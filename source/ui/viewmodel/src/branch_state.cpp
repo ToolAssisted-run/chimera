@@ -46,8 +46,13 @@ bool writeNote(const fs::path &path, const Note &note)
 	{
 		std::ofstream out(writing, std::ios::binary | std::ios::trunc);
 		if (!out) return false;
-		char aspect[32];
+		char aspect[32], shown[80];
 		std::snprintf(aspect, sizeof aspect, "%.17g", note.picture.aspect());
+		/* the size it is shown at, at 1x, as the machine said when it drew
+		 * it: the picture of a core drawing at three times its size is three
+		 * times as large as that size (issue 688). Older notes have the
+		 * shape alone */
+		std::snprintf(shown, sizeof shown, "%.17g %.17g", note.picture.shownWidth, note.picture.shownHeight);
 		/* a picture whose pixels are not all there is written as none: its
 		 * size with no pixels after it was a note no read would take */
 		const size_t n = static_cast<size_t>(note.picture.width) * static_cast<size_t>(note.picture.height);
@@ -55,7 +60,8 @@ bool writeNote(const fs::path &path, const Note &note)
 		out << kFirstLine << "\n"
 			<< "machine " << note.machine << "\n"
 			<< "frame " << note.frame << "\n"
-			<< "picture " << (whole ? note.picture.width : 0) << " " << (whole ? note.picture.height : 0) << " " << aspect << "\n";
+			<< "picture " << (whole ? note.picture.width : 0) << " " << (whole ? note.picture.height : 0) << " " << aspect << " "
+			<< shown << "\n";
 		if (whole)
 			out.write(reinterpret_cast<const char *>(note.picture.pixels.data()), static_cast<std::streamsize>(n * sizeof(uint32_t)));
 		if (!out) return false;
@@ -74,7 +80,7 @@ bool readNote(const fs::path &path, Note &out)
 	if (!std::getline(in, first) || first != kFirstLine) return false;
 	Note n;
 	int32_t w = 0, h = 0;
-	double aspect = 0;
+	double aspect = 0, shownWidth = 0, shownHeight = 0;
 	for (int i = 0; i < 3 && std::getline(in, line); i++)
 	{
 		std::istringstream words(line);
@@ -82,7 +88,12 @@ bool readNote(const fs::path &path, Note &out)
 		words >> key;
 		if (key == "machine") words >> n.machine;
 		else if (key == "frame") words >> n.frame;
-		else if (key == "picture") words >> w >> h >> aspect;
+		else if (key == "picture")
+		{
+			words >> w >> h >> aspect;
+			/* a note written before issue 688 ends here */
+			if (!(words >> shownWidth >> shownHeight)) shownWidth = shownHeight = 0;
+		}
 	}
 	if (n.machine.empty() || n.frame < 0 || w < 0 || h < 0 || w > 16384 || h > 16384) return false;
 	const size_t count = static_cast<size_t>(w) * static_cast<size_t>(h);
@@ -93,9 +104,14 @@ bool readNote(const fs::path &path, Note &out)
 		if (static_cast<size_t>(in.gcount()) != count * sizeof(uint32_t)) return false;
 		n.picture.width = w;
 		n.picture.height = h;
-		/* the note keeps the shape: its height at that shape */
-		n.picture.shownHeight = h;
-		n.picture.shownWidth = h * (aspect > 0 ? aspect : static_cast<double>(w) / h);
+		/* the size it was shown at; a note with only the shape says no
+		 * size (0), and the machine's own is taken when it is shown */
+		if (shownWidth > 0 && shownHeight > 0 && shownWidth <= 65536 && shownHeight <= 65536)
+		{
+			n.picture.shownWidth = shownWidth;
+			n.picture.shownHeight = shownHeight;
+		}
+		n.aspect = aspect > 0 ? aspect : static_cast<double>(w) / h;
 	}
 	out = std::move(n);
 	return true;

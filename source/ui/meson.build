@@ -467,6 +467,16 @@ if qt_dep.found()
     env: ['CHIMERA_QT_STRICT_QML=1'],
     timeout: 300,
   )
+  # a branch loaded from a reopened project shows its picture at the size the
+  # machine's frames are, and the window keeps the size Window Size gives it (issue 688)
+  test(
+    'branch window size',
+    find_program('python3'),
+    args: [files('qt/tests/branch-window-size.py'), meson.current_build_dir() / 'branch-window-size-test', chimera_qt, window_game[0],
+      repo_root / 'build/Cores/synth-box.chimeraCore', files('qt/tests/branch-window-size.lua')],
+    env: ['CHIMERA_QT_STRICT_QML=1'],
+    timeout: 150,
+  )
   # TAStudio's branch list as branches are made and updated: no row asks
   # the piano roll anything with nothing for a frame (issue 483); strict,
   # any call of the window's given the wrong arguments fails the run

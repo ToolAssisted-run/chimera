@@ -31,6 +31,8 @@ struct Note
 	std::string machine;
 	int64_t frame = -1;
 	Picture::Frame picture;
+	/* the picture's shape, width over height, as the note says it */
+	double aspect = 0;
 };
 
 /* written beside its name and moved into place: false when it could not be */
