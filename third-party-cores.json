@@ -41,6 +41,15 @@
       "repo": "ShinobiWannabe/chimera-core-np2kai"
     },
     {
+      "id": "zxpoly",
+      "name": "ZX-Poly",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "ZXPOLY", "name": "ZX-Poly" }
+      ],
+      "repo": "CloakTheLurker/chimera-core-zxpoly"
+    },
+    {
       "id": "srb2",
       "name": "SRB2",
       "author": "P-AS",
