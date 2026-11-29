@@ -676,6 +676,18 @@
       "tested": ""
     },
     {
+      "id": "mgba",
+      "name": "mGBA",
+      "systems": [
+        { "id": "GBA", "name": "Game Boy Advance" },
+        { "id": "GB", "name": "Game Boy" },
+        { "id": "GBC", "name": "Game Boy Color" },
+        { "id": "SGB", "name": "Super Game Boy" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-mgba",
+      "tested": ""
+    },
+    {
       "id": "gearsystem",
       "name": "Gearsystem",
       "systems": [

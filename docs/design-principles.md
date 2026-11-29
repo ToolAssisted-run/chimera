@@ -17107,3 +17107,30 @@ number never changes after it appears.
 
 Tested: the view models test - right after Save Slot the new branch's frame
 cell is empty, and once made it is the frame the machine was on.
+
+## mGBA joins the official cores (user-decided, 2026-11-29)
+
+mGBA (C, MPL-2.0, by Vicki Pfau and the mGBA authors) runs the Game Boy
+Advance, Game Boy, Game Boy Color and Super Game Boy. The owner asked for
+it on 2026-11-29 and decided the core's choices the same day:
+
+- The systems as above, with the hardware models as machine choices too:
+  Game Boy Pocket, the Game Boy Advance running Game Boy games, and the
+  Super Game Boy 2 (owner).
+- A real BIOS by default; idle-loop skipping a setting, off by default,
+  since with it on two games ran differently; holding opposite directions
+  a setting, allowed by default; the cartridge clock follows emulated time
+  from a start date the core's own setting gives, 2000-01-01 by default
+  (owner). Chimera's project clock start is not used: cores with their own
+  clock keep it, as Cemu and 86Box do.
+- The tilt, gyro and light sensors are Player 1 analog controls. Rumble is
+  a setting, off by default, that draws a small sign in a corner of the
+  picture while the cartridge's motor runs. It is the core's own; Chimera
+  has no rumble (owner).
+- It builds mGBA's main branch at c4fe856f (2026-11-25), not the 0.10.5
+  release (owner).
+- `chimera-core-mgba` was made and published by the owner's decision. Its
+  CI and its first nightly, "Nightly 2026-11-29 (1db6d537)", passed for
+  x86_64 and aarch64. Not tried: Windows, macOS, a movie recorded in the
+  window and played in a new process, and a real rumble, solar, gyro or
+  Game Boy Advance clock game.

@@ -56,6 +56,7 @@ Made, published and supported by this project. Report a problem with one in [Chi
 | [melonDS](https://github.com/ToolAssisted-run/chimera-core-melonds) | Nintendo DS, Nintendo DSi |
 | [Gambatte](https://github.com/ToolAssisted-run/chimera-core-gambatte) | Game Boy / Game Boy Color, Super Game Boy, Game Boy Link (two to four Game Boys joined by cable) |
 | [Gearboy](https://github.com/ToolAssisted-run/chimera-core-gearboy) | Game Boy / Game Boy Color, Super Game Boy, Game Boy Link (two Game Boys joined by cable) |
+| [mGBA](https://github.com/ToolAssisted-run/chimera-core-mgba) | Game Boy Advance, Game Boy / Game Boy Color, Super Game Boy |
 | [Genesis Plus GX](https://github.com/ToolAssisted-run/chimera-core-gpgx) | Mega Drive / Genesis, Sega CD / Mega CD, Master System, Game Gear, SG-1000, Sega Pico |
 | [Gearsystem](https://github.com/ToolAssisted-run/chimera-core-gearsystem) | Master System, Game Gear, SG-1000, Gear-to-Gear and Mark III links (two consoles joined by cable) |
 | [Flycast](https://github.com/ToolAssisted-run/chimera-core-flycast) | Dreamcast, Sega NAOMI / NAOMI 2 (arcade), Sammy Atomiswave (arcade) |
