@@ -73,9 +73,11 @@ bool KeyFilter::eventFilter(QObject *watched, QEvent *e)
 		const bool down = e->type() == QEvent::KeyPress;
 		if (down && typing(*k)) return QObject::eventFilter(watched, e);
 		/* the arrows, Page Up and Down, Home and End move TAStudio's picked
-		 * frame while its roll has the keyboard, when nothing is bound to them
-		 * (owner, 2026-11-07, issue 542); bound, they are the game's and the
-		 * hotkeys' as before. Held, they repeat */
+		 * frame while its roll has the keyboard, bound to a control or a
+		 * hotkey or not (owner, 2026-11-29, issue 672: most cores bind the
+		 * arrows to the D-pad, so the roll's keys never worked); with the
+		 * keyboard anywhere else they are the game's and the hotkeys' as
+		 * before. Held, they repeat */
 		if (down && navigates(*k)) return true;
 		/* Alt held comes again and again, and with each Qt's menu bar waits for
 		 * it to be let go again (issue 573): bound Alt is forgotten each time,
@@ -140,10 +142,6 @@ bool KeyFilter::navigates(const QKeyEvent &k)
 	}
 	QObject *focus = QGuiApplication::focusObject();
 	if (focus == nullptr || focus->metaObject()->indexOfMethod("navigate(int,bool)") < 0) return false;
-	const QString name = qt::keyName(k);
-	if (name.isEmpty() || session_.keyIsBound(name.toStdString())
-		|| hotkeys_.boundTo(qt::keyCombination(name, k.modifiers()).toStdString()))
-		return false;
 	bool moved = false;
 	QMetaObject::invokeMethod(focus, "navigate", Q_RETURN_ARG(bool, moved), Q_ARG(int, k.key()), Q_ARG(bool, k.modifiers().testFlag(Qt::ShiftModifier)));
 	return moved;

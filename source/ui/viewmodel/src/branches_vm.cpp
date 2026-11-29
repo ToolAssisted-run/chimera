@@ -335,7 +335,9 @@ int64_t BranchesViewModel::keepRun(int64_t slot, std::string name)
 	 * buttons act on it at once, and the list shows it (issues 487, 490) */
 	selected.set(at);
 	status.set(tr("new_project.making_at", {b.name}));
+	making_.insert(b.id);
 	session_.makeBranch(b.name, b.time, [this, id = b.id](SessionViewModel::Branch done, const std::string &why) {
+		making_.erase(id);
 		for (SessionViewModel::Branch &x : branches_)
 			if (x.id == id)
 			{
@@ -546,7 +548,9 @@ Value BranchesViewModel::Rows::cell(int64_t row, int32_t column) const
 	switch (column)
 	{
 	case 0: return b.name;
-	case 1: return b.frame;
+	/* nothing until the machine has made it: the frame the window showed
+	 * when it was asked is often one short of the frame it is made at */
+	case 1: return vm_.making_.count(b.id) != 0 ? Value() : Value(b.frame);
 	case 2: return b.time;
 	case 3: return b.frames;
 	case 4: return b.state;

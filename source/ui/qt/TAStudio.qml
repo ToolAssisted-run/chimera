@@ -526,9 +526,16 @@ ApplicationWindow {
                     from: tas.pianoRoll.axisMin
                     to: tas.pianoRoll.axisMax
                     value: tas.pianoRoll.axisValue
-                    Keys.onReturnPressed: axisSet.clicked()
+                    // what is typed in the box, whether or not the box has taken it as its value yet
+                    function typed() {
+                        const v = valueFromText(contentItem.text, locale)
+                        return isNaN(v) ? value : Math.max(from, Math.min(to, v))
+                    }
+                    // Enter, the keypad's too, sets what was typed as Set does: the box's text field
+                    // takes the key, so a key handler on the box never saw it (issue 676)
+                    Connections { target: axisSpin.contentItem; function onAccepted() { axisSet.clicked() } }
                 }
-                Button { id: axisSet; text: qsTrId("tastudio.set"); onClicked: tas.pianoRoll.run("setAxis", [tas.pianoRoll.pickedFrame, tas.pianoRoll.pickedAxis, axisSpin.value]) }
+                Button { id: axisSet; text: qsTrId("tastudio.set"); onClicked: tas.pianoRoll.run("setAxis", [tas.pianoRoll.pickedFrame, tas.pianoRoll.pickedAxis, axisSpin.typed()]) }
                 Item { Layout.fillWidth: true }
                 Button { text: qsTrId("tastudio.done"); onClicked: tas.pianoRoll.run("unpick") }
             }
@@ -721,7 +728,7 @@ ApplicationWindow {
                             rollColor: tas.rollColor
                             // a branch is put in another's place by its number, as Chimera's
                             dragFirstColumn: true
-                            cellText: (roles, row, column) => column === 0 ? String(row + 1) : column === 1 ? String(roles.frame) : roles.name
+                            cellText: (roles, row, column) => column === 0 ? String(row + 1) : column === 1 ? (roles.frame === undefined ? "" : String(roles.frame)) : roles.name
                             // as Chimera colours its list: the branch loaded, else its frame's greenzone or lag colour;
                             // a row the list is still making has no frame yet, and nothing is asked for it (issue 483)
                             cellColor: (roles, row, column) => {

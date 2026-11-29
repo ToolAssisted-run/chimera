@@ -101,6 +101,8 @@ public:
 	 * frames picked reach there from where picking began. The frame is
 	 * scrolled into view. False for any other key */
 	Q_INVOKABLE bool navigate(int key, bool extend);
+	/* a column's width as drawn, in the roll's own pixels */
+	int columnWidthOf(int column) const { return columnW(column); }
 
 	void paint(QPainter *painter) override;
 

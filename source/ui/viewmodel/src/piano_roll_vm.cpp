@@ -3038,6 +3038,18 @@ Value PianoRollViewModel::MarkerRows::cell(int64_t row, int32_t column) const
 	}
 }
 
+std::pair<int64_t, int64_t> PianoRollViewModel::Frames::columnRange(int32_t place) const
+{
+	/* an analog control's range as the core declares it: -32768 is six
+	 * characters, wider than the five digits a column was made for, and its
+	 * minus sign was cut off (issue 673) */
+	const int32_t column = dataColumn(place), buttons = vm_.buttonCount();
+	const auto &axes = vm_.session_.axes();
+	if (column < buttons || static_cast<size_t>(column - buttons) >= axes.size()) return {0, 0};
+	const SessionViewModel::Axis &a = axes[static_cast<size_t>(column - buttons)];
+	return {a.min, a.max};
+}
+
 Value PianoRollViewModel::Frames::cell(int64_t row, int32_t place) const
 {
 	const int32_t buttons = vm_.buttonCount();

@@ -126,12 +126,12 @@ ApplicationWindow {
                     required property string button
                     required property bool column
                     required property bool hasColumn
-                    visible: panel.shownHere(entry.group)
+                    // a control the running machine lacks is not listed (issue 677)
+                    visible: panel.shownHere(entry.group) && entry.hasColumn
                     spacing: 5
                     function focusField() { entryBox.focusField() }
                     Component.onCompleted: if (visible) panel.labelWidth = Math.max(panel.labelWidth, entry.shown.length * 9)
                     // a column in TAStudio (the buttons' tab only: autofire is the same buttons)
-                    // (a control of a device that is not plugged in has no column: no box, its place kept so the rest line up)
                     CheckBox {
                         visible: panel.table === "normal"
                         enabled: entry.hasColumn
@@ -147,7 +147,8 @@ ApplicationWindow {
                     }
                     BindingBox {
                         id: entryBox
-                        width: 170
+                        // room for a key and a pad's control ("X1 LeftThumbX Axis"), cut off at 170 (issue 677)
+                        width: 210
                         keys: entry.keys
                         session: win.session
                         keyNamer: win.keyNamer
@@ -172,6 +173,8 @@ ApplicationWindow {
         id: apanel
         required property string group
         property bool everyGroup: false
+        // the names' column as wide as the longest name listed: "P1 AD Stick X" was cut off (issue 677)
+        property int nameWidth: 112
         clip: true
         ColumnLayout {
             spacing: 4
@@ -190,22 +193,23 @@ ApplicationWindow {
                     required property string negative
                     required property bool column
                     required property bool hasColumn
-                    visible: apanel.everyGroup || bind.group === apanel.group
+                    // a control the running machine lacks is not listed (issue 677)
+                    visible: (apanel.everyGroup || bind.group === apanel.group) && bind.hasColumn
+                    Component.onCompleted: if (visible) apanel.nameWidth = Math.max(apanel.nameWidth, bind.axis.length * 8 + 30)
                     columns: 5
                     columnSpacing: 6
                     rowSpacing: 4
-                    Layout.preferredWidth: 474
                     // the axis bound, the control's name, Bind! / Unbind! / Flip Axis
                     TextField {
                         text: bind.value; readOnly: true; padding: 2
-                        Layout.preferredWidth: 100; Layout.preferredHeight: 23
+                        Layout.preferredWidth: 150; Layout.preferredHeight: 23
                         onTextChanged: cursorPosition = 0
                         Component.onCompleted: cursorPosition = 0
                     }
                     // the box: a column in TAStudio
                     RowLayout {
                         spacing: 2
-                        Layout.preferredWidth: 112
+                        Layout.preferredWidth: apanel.nameWidth
                         CheckBox {
                             enabled: bind.hasColumn
                             opacity: bind.hasColumn ? 1 : 0
@@ -235,9 +239,9 @@ ApplicationWindow {
                         keys: bind.positive; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
                         press: (name) => win.controls.run("press", ["positive", bind.index, name])
                         special: (name) => win.controls.run("special", ["positive", bind.index, name])
-                        Layout.preferredWidth: 100
+                        Layout.preferredWidth: 150
                     }
-                    Label { text: bind.axis + "+"; Layout.preferredWidth: 92 }
+                    Label { text: bind.axis + "+"; Layout.preferredWidth: apanel.nameWidth }
                     Label { text: qsTrId("controller_config.sensitivity").arg(Math.round(bind.mult * 100)); Layout.preferredWidth: 110 }
                     Slider {
                         Layout.columnSpan: 2
@@ -251,9 +255,9 @@ ApplicationWindow {
                         keys: bind.negative; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
                         press: (name) => win.controls.run("press", ["negative", bind.index, name])
                         special: (name) => win.controls.run("special", ["negative", bind.index, name])
-                        Layout.preferredWidth: 100
+                        Layout.preferredWidth: 150
                     }
-                    Label { text: bind.axis + "-"; Layout.preferredWidth: 92 }
+                    Label { text: bind.axis + "-"; Layout.preferredWidth: apanel.nameWidth }
                     Label { text: qsTrId("controller_config.deadzone").arg(Math.round(bind.deadzone * 100)); Layout.preferredWidth: 110 }
                     Slider {
                         Layout.columnSpan: 2

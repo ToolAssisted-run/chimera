@@ -222,6 +222,7 @@ private:
 		 * (dataColumn gives that) */
 		int32_t columnCount() const override { return static_cast<int32_t>(vm_.columnMap_.size()); }
 		bool columnIsNumber(int32_t column) const override { return dataColumn(column) >= vm_.buttonCount(); }
+		std::pair<int64_t, int64_t> columnRange(int32_t column) const override;
 		/* a column's control, by its place among the buttons and then the analog controls; -1 when there is no such column */
 		int32_t dataColumn(int64_t column) const
 		{

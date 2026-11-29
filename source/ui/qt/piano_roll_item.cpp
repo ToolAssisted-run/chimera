@@ -122,8 +122,10 @@ int PianoRollItem::columnW(int column) const
 	if (widthsDirty_ || static_cast<int>(widths_.size()) != columns)
 	{
 		/* as Chimera does: a one-letter title as wide as a W, a
-		 * longer one as itself, an analog value as five digits, with three
-		 * pixels each side; a hidden column takes no room */
+		 * longer one as itself, an analog value as five digits or as its
+		 * widest number, whichever is wider ("-32768" is six, and its minus
+		 * sign was cut off, issue 673), with three pixels each side; a
+		 * hidden column takes no room */
 		const QFontMetrics fm(font_);
 		widths_.assign(static_cast<size_t>(columns), 0);
 		for (int c = 0; c < columns; c++)
@@ -131,7 +133,12 @@ int PianoRollItem::columnW(int column) const
 			if (rows_->rows().columnHiddenIn(view_, c)) continue;
 			const QString title = QString::fromStdString(rows_->rows().columnShortName(c));
 			int w = title.size() > 1 ? fm.horizontalAdvance(title) : fm.horizontalAdvance(QLatin1Char('W'));
-			if (rows_->rows().columnIsNumber(c)) w = std::max(w, fm.horizontalAdvance(QStringLiteral("88888")));
+			if (rows_->rows().columnIsNumber(c))
+			{
+				const auto [lo, hi] = rows_->rows().columnRange(c);
+				w = std::max({w, fm.horizontalAdvance(QStringLiteral("88888")), fm.horizontalAdvance(QString::number(lo)),
+					fm.horizontalAdvance(QString::number(hi))});
+			}
 			widths_[static_cast<size_t>(c)] = w + 6;
 		}
 		widthsDirty_ = false;
@@ -715,7 +722,10 @@ void PianoRollItem::paint(QPainter *p)
 			if (!said.isEmpty())
 			{
 				p->setPen(ink);
-				label(QRect(cx + 4, y, cw - 6, rowHeight_), numberRight ? int(Qt::AlignVCenter | Qt::AlignRight) : left, said, true);
+				/* a number ends two pixels short of the cell's right line, clear
+				 * of the outline a picked cell has (it hid the last digit, issue 676) */
+				label(numberRight ? QRect(cx + 2, y, cw - 6, rowHeight_) : QRect(cx + 4, y, cw - 6, rowHeight_),
+					numberRight ? int(Qt::AlignVCenter | Qt::AlignRight) : left, said, true);
 			}
 			else if (row == hoverRow_ && c == hoverColumn_ && dragColumn_ < 0 && !selecting_)
 			{

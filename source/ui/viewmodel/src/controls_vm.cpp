@@ -455,9 +455,17 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 	opensWatch_ = session_.opens.changed.connect([this] {
 		core.set(session_.coreName.get());
 		title.set(tr("controls.title", {session_.controllerName()}));
-		buttonGroups.set(groupsOf(session_.buttonNames()));
+		/* the tabs of the controls this machine has: the window lists only
+		 * those while a game runs (owner, 2026-11-29, issue 677), so a player
+		 * with none of them has no tab */
+		const std::vector<bool> &active = session_.buttonActive();
+		std::vector<std::string> buttonNames;
+		for (size_t b = 0; b < session_.buttonNames().size(); b++)
+			if (b >= active.size() || active[b]) buttonNames.push_back(session_.buttonNames()[b]);
+		buttonGroups.set(groupsOf(buttonNames));
 		std::vector<std::string> axisNames;
-		for (const SessionViewModel::Axis &x : session_.axes()) axisNames.push_back(x.name);
+		for (const SessionViewModel::Axis &x : session_.axes())
+			if (x.active) axisNames.push_back(x.name);
 		axisGroups.set(groupsOf(axisNames));
 		pictureShown.set(session_.controllerPicture().empty() ? 0 : pictureShown.get() + 1);
 		apply();

@@ -17049,3 +17049,61 @@ synthetic two-board package (Extras on board B, Lone on board A): a file for
 another slot is refused with both messages, and so is a kind no slot takes, files left in a closed slot say
 where they go and where none does, and Create is refused with the new
 opening. With the new rules switched off the three checks fail.
+
+## The roll's keys work when the arrows are bound (user-decided, 2026-11-29, issue 672)
+
+Up, Down, Page Up, Page Down, Home and End moved TAStudio's picked frames
+only when no button or hotkey was bound to them (2026-11-07, issue 542).
+Most cores bind the arrow keys to the D-pad by default, so for most
+projects the roll's keys did nothing, and the reporter had to click the
+frame before each insert or clone.
+
+Decided by the owner (2026-11-29): while the roll has the keyboard, those
+six keys move the picked frames whether or not something is bound to them,
+and the game and the hotkeys do not get them. With the keyboard anywhere
+else (the main window, another field) they reach the game and the hotkeys
+as before. A click in the roll gives it the keyboard (issue 462).
+
+Tested: the window's key filter test - Down moves the roll's stand-in
+whether or not a hotkey is bound to Down, the hotkey does not run while
+the roll has the keyboard, and does run when something else in the window
+has it.
+
+## The controller window lists the machine's controls (user-decided, 2026-11-29, issue 677)
+
+The controller window listed every control the core's package declares.
+For most cores that is the machine's own controls, but a core that serves
+many machines declares all of them at once: MAME's arcade core declares
+every control any of its 37,000 machines has, so Cyber Commando showed
+eight players' tabs, light guns, dials and trackballs it has none of. The
+controls a machine lacks already had no tick box and no TAStudio column
+(issue 635).
+
+Decided by the owner (2026-11-29): while a game runs, the window lists only
+the controls the core says this machine has, for every core, and a player
+with none of them has no tab. With no game running, or a core that does not
+say, every control is listed as before. Bindings are still kept by core, so
+a binding of a control another game uses is kept, only not listed.
+
+The names' column of the analog controls is now as wide as the longest name
+listed ("P1 AD Stick X" was cut to "P1 AD Stic..."), and the boxes that show
+a binding are wider (210 pixels for a button, 150 for an analog control), as
+a key and a pad's control ("X1 LeftThumbX Axis") did not fit.
+
+Tested: the view models test - with the synthetic core's package saying
+P2 Dial is not plugged in, the analog controls have only a Player 1 tab and
+the buttons keep Player 2's. The window's layout was not looked at on a
+screen.
+
+## A new branch shows its frame once it is made (user-decided, 2026-11-29, issue 679)
+
+A branch is made by the machine, which runs on its own thread: the list
+showed the new branch at once with the frame the window showed when the
+button was pressed, and while a movie played the machine made it a frame or
+so later, so the number ticked up once. Decided by the owner (2026-11-29):
+the frame is shown only when the machine says which frame it made the
+branch at; until then (a few milliseconds) the cell is empty, and the
+number never changes after it appears.
+
+Tested: the view models test - right after Save Slot the new branch's frame
+cell is empty, and once made it is the frame the machine was on.

@@ -4,8 +4,9 @@
  * English), and any digit of it can be deleted and typed over; before, a
  * digit in front of the comma could not be deleted, as what was left
  * ("-,000") was no number. A box left empty keeps its value, and a box that
- * shows its number its own way (Display's tenths) keeps that. Real keys,
- * through Qt's test module. */
+ * shows its number its own way (Display's tenths) keeps that. TAStudio's
+ * analog value box: Enter, the keypad's too, sets what was typed, as its
+ * Set button does (issue 676). Real keys, through Qt's test module. */
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQmlApplicationEngine>
@@ -33,6 +34,21 @@ ApplicationWindow {
     Column {
         SpinBox { objectName: "axis"; editable: true; from: -32768; to: 32767; value: -1000 }
         SpinBox { objectName: "big"; editable: true; from: 0; to: 100000; value: 12345 }
+        // as TAStudio's analog value box and its Set button
+        Row {
+            objectName: "setRow"
+            property int setTo: 0
+            SpinBox {
+                id: axisSpin
+                objectName: "set"; editable: true; from: -32768; to: 32767; value: 0
+                function typed() {
+                    const v = valueFromText(contentItem.text, locale)
+                    return isNaN(v) ? value : Math.max(from, Math.min(to, v))
+                }
+                Connections { target: axisSpin.contentItem; function onAccepted() { axisSet.clicked() } }
+            }
+            Button { id: axisSet; text: "Set"; onClicked: parent.setTo = axisSpin.typed() }
+        }
         SpinBox {
             id: tenths
             objectName: "tenths"; editable: true; from: 1; to: 10; value: 5
@@ -92,6 +108,27 @@ int main(int argc, char **argv)
 	CHECK(textOf(axis).isEmpty());
 	QTest::keyClick(window, Qt::Key_Return);
 	CHECK(axis->property("value").toInt() == -5000);
+
+	/* TAStudio's box: typed, then Enter, sets it; the keypad's Enter too */
+	{
+		auto *set = window->findChild<QQuickItem *>(QStringLiteral("set"));
+		auto *row = window->findChild<QQuickItem *>(QStringLiteral("setRow"));
+		CHECK(set && row);
+		if (set && row)
+		{
+			auto *box = set->property("contentItem").value<QQuickItem *>();
+			box->forceActiveFocus();
+			CHECK(QTest::qWaitFor([&] { return box->hasActiveFocus(); }, 2000));
+			QMetaObject::invokeMethod(box, "selectAll");
+			for (char c : {'-', '1', '8', '0'}) QTest::keyClick(window, c);
+			QTest::keyClick(window, Qt::Key_Return);
+			CHECK(row->property("setTo").toInt() == -180);
+			QMetaObject::invokeMethod(box, "selectAll");
+			for (char c : {'2', '5', '0'}) QTest::keyClick(window, c);
+			QTest::keyClick(window, Qt::Key_Enter, Qt::KeypadModifier);
+			CHECK(row->property("setTo").toInt() == 250);
+		}
+	}
 
 	/* a box with its own way of showing its number keeps it */
 	CHECK(textOf(tenths) == QStringLiteral("0.5"));

@@ -1,8 +1,11 @@
 /* TAStudio's piano roll with more columns than it has room for (issue 568):
  * a column that starts past the roll's edge is not seen, so it is not read,
  * nor asked of the scripts. The picture is the same as before: what a roll
- * wide enough for every column shows on the same width. */
+ * wide enough for every column shows on the same width. And an analog
+ * column is wide enough for its widest number, "-32768" with its minus sign
+ * (issue 673). */
 #include <QGuiApplication>
+#include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
 
@@ -40,6 +43,22 @@ public:
 
 private:
 	int columns_;
+};
+
+/* an analog control's column, of the range a core declares */
+class Analog : public chimera::vm::RowModel
+{
+public:
+	Analog(int64_t lo, int64_t hi) : lo_(lo), hi_(hi) {}
+	int64_t rowCount() const override { return 10; }
+	int32_t columnCount() const override { return 1; }
+	std::string columnName(int32_t) const override { return "LSX"; }
+	chimera::vm::Value cell(int64_t, int32_t) const override { return lo_; }
+	bool columnIsNumber(int32_t) const override { return true; }
+	std::pair<int64_t, int64_t> columnRange(int32_t) const override { return {lo_, hi_}; }
+
+private:
+	int64_t lo_, hi_;
 };
 
 int64_t asked = 0;
@@ -92,6 +111,26 @@ int main(int argc, char **argv)
 	const QImage fewerImage = paint(fewer, width, height);
 	CHECK(fewer.reads == narrowReads && asked == narrowAsked);
 	CHECK(fewerImage == narrow);
+
+	/* an analog column fits its widest number, the minus sign too */
+	{
+		Analog wideRange(-32768, 32767), narrowRange(-128, 127);
+		chimera::qt::QmlRows wideRows(wideRange, nullptr), narrowRows(narrowRange, nullptr);
+		chimera::qt::PianoRollItem a, b;
+		a.setRows(&wideRows);
+		b.setRows(&narrowRows);
+		/* the roll's own font, as it makes it */
+		QFont font(QStringLiteral("Arial"));
+		font.setPointSizeF(8.25);
+		font.setBold(true);
+		const QFontMetrics fm(font);
+		std::printf("analog columns: %d pixels for -32768..32767 (\"-32768\" is %d), %d for -128..127\n", a.columnWidthOf(0),
+			fm.horizontalAdvance(QStringLiteral("-32768")), b.columnWidthOf(0));
+		/* (a pixel either way: the roll's font is measured where it is drawn) */
+		CHECK(a.columnWidthOf(0) + 1 >= fm.horizontalAdvance(QStringLiteral("-32768")) + 6);
+		CHECK(b.columnWidthOf(0) >= fm.horizontalAdvance(QStringLiteral("88888")) + 6);
+		CHECK(a.columnWidthOf(0) > b.columnWidthOf(0));
+	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;

@@ -7988,6 +7988,8 @@ bool controlsAndHotkeys(const char *package, const char *rom)
 	const int64_t later = session.frame.get() + 1;
 	CHECK(d.until([&] { return session.frame.get() == later; }, 20));
 	CHECK(branches.run("saveSlot", {int64_t{0}}, error).has_value() && branches.count.get() == 1);
+	/* no frame shown until the machine has made it, so it never changes once shown (issue 679) */
+	CHECK(branches.rowLists()[0].model->cell(0, 1) == Value());
 	CHECK(d.until([&] { return branches.made.get() == 2; }, 20));
 	int64_t slotFrame = -1;
 	std::string slotName;
@@ -12033,6 +12035,11 @@ bool unpluggedControls(const char *package, const char *rom)
 	CHECK(session.buttonNames().size() == 13 && session.axes().size() == 2);
 	const std::set<std::string> lacking{"Power", "Key A", "Key B", "P2 Dial"};
 	CHECK(session.inactiveControls() == lacking);
+	/* the controller window's tabs are of the controls there are: P2 Dial lacking, the analog
+	 * controls have no Player 2 tab; Player 2 keeps its buttons' tab (issue 677) */
+	std::printf("controls not plugged in: button tabs %s, analog tabs %s\n", controls.buttonGroups.get().c_str(), controls.axisGroups.get().c_str());
+	CHECK(controls.axisGroups.get() == "[\"Player 1\"]");
+	CHECK(controls.buttonGroups.get().find("\"Player 2\"") != std::string::npos);
 	/* player 2 has a key (a player with nothing bound has no columns, issue 622) */
 	{
 		std::vector<std::string> texts = session.bindingTexts();

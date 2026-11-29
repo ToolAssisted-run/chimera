@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "chimera/vm/observable.hpp"
 #include "chimera/vm/value.hpp"
@@ -27,6 +28,10 @@ public:
 	/* a column whose cells are numbers to show as numbers (an analog
 	 * control's), not marks */
 	virtual bool columnIsNumber(int32_t) const { return false; }
+	/* the least and the most such a column's number can be (an analog
+	 * control's range), for a view to make it wide enough; both 0 when the
+	 * list does not say */
+	virtual std::pair<int64_t, int64_t> columnRange(int32_t) const { return {0, 0}; }
 	/* a column not shown (the piano roll's hidden ones): drawn nowhere */
 	virtual bool columnHidden(int32_t) const { return false; }
 	/* the same in one of several views of these rows (TAStudio's input

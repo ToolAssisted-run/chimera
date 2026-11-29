@@ -5,6 +5,8 @@
  * before the first frame where the two movies differ still hold, so only
  * what follows it is run again. */
 
+#include <set>
+
 #include "chimera/vm/piano_roll_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "chimera/vm/view_model.hpp"
@@ -106,6 +108,10 @@ private:
 	Connection loadedWatch_;
 	Connection closedWatch_;
 	uint64_t lastId_ = 0;
+	/* the branches the machine has not made yet: their frame is not shown
+	 * until it says which frame it made them at, a frame or so after the
+	 * one the window showed when asked (issue 679) */
+	std::set<uint64_t> making_;
 };
 
 } // namespace chimera::vm

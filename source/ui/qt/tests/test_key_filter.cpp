@@ -4,7 +4,8 @@
  * bound to it without opening the menu. The menus' letters are drawn from
  * Alt pressed until a click, and a menu's text without its letter is as Qt
  * hides one. A key held on a button clicks it once, its repeats kept from it
- * (issue 494). Unbound arrows move TAStudio's roll (issue 542). */
+ * (issue 494). The arrows move TAStudio's roll while it has the keyboard,
+ * bound or not (issues 542, 672). */
 #include <cstdio>
 #include <functional>
 
@@ -13,6 +14,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
 
@@ -70,10 +72,13 @@ Window {
     property int moves: 0
     property bool extended: false
     Item {
+        objectName: "roll"
         anchors.fill: parent
         focus: true
         function navigate(key: int, extend: bool): bool { moves++; extended = extend; return true }
     }
+    // something else in the window that can have the keyboard
+    Item { objectName: "other"; activeFocusOnTab: true }
 }
 )";
 
@@ -153,9 +158,9 @@ int main(int argc, char **argv)
 	CHECK(!letters.shown());
 	QTest::keyRelease(window, Qt::Key_Alt, Qt::NoModifier);
 
-	/* the roll's keys (issue 542): Down that nothing is bound to moves the
-	 * roll's picked frame, Shift+Down extends it; a hotkey bound to Down
-	 * takes it as before, and the roll is not moved */
+	/* the roll's keys (issues 542, 672): Down moves the roll's picked frame,
+	 * Shift+Down extends it; bound to a hotkey, Down still moves the roll
+	 * while it has the keyboard, and the hotkey does not run */
 	{
 		QQmlApplicationEngine rollEngine;
 		rollEngine.loadData(kRoll);
@@ -174,7 +179,18 @@ int main(int argc, char **argv)
 		hotkeys.add("General", "Roll Key Test", "Down", [&](bool down) { downs += down ? 1 : 0; });
 		QTest::keyClick(rollWindow, Qt::Key_Down);
 		QTest::qWait(100);
-		CHECK(rollWindow->property("moves").toInt() == 2 && downs == 1);
+		CHECK(rollWindow->property("moves").toInt() == 3 && downs == 0);
+		/* with the keyboard elsewhere, the hotkey has Down again */
+		auto *other = rollWindow->findChild<QQuickItem *>(QStringLiteral("other"));
+		CHECK(other != nullptr);
+		if (other != nullptr)
+		{
+			other->forceActiveFocus();
+			CHECK(QTest::qWaitFor([&] { return other->hasActiveFocus(); }, 2000));
+			QTest::keyClick(rollWindow, Qt::Key_Down);
+			QTest::qWait(100);
+			CHECK(rollWindow->property("moves").toInt() == 3 && downs == 1);
+		}
 	}
 
 	/* Alt held while it is bound (issue 573): each repeat (a release and a
