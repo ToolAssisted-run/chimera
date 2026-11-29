@@ -17172,3 +17172,44 @@ at 128x120, and the window's area went from 512x480 to 256x240. PCSX2 at
 3x was not tried; the synthetic core's picture is smaller than its
 declared size, not larger, so the window shrank there where the
 reporter's grew.
+
+## A drag over many frames goes back once (user-decided, 2026-11-29, issue 689)
+
+The reporter cleared about 400 frames of analog input in TAStudio by
+dragging over them towards the start of the movie, with the machine past
+them. With Turbo seek on, the machine then went back a frame at a time,
+slowly enough that reaching the frame they wanted would have taken about
+15 minutes in PCSX2. With Turbo seek off, it went back by the greenzone's
+states instead, 20 frames a step.
+
+The cause: a drag is an edit for every frame it crosses, and each edit
+sends the machine back to the edited frame (the frame the machine was on
+when the edits began, with Auto-restore). The window sends the edits as the
+pointer moves, much faster than PCSX2 goes back, so they queued up, and the
+machine then went back for each in turn: to frame 300, then 299, then 298,
+each time from the nearest kept state, replaying up to it. With Turbo seek
+off each one only loaded a state and started playing, the next stopped it,
+and the state loaded changed every 20 frames, which is what the video
+shows. Turbo seek was read as each one ran, so turning it off part way
+changed what was seen.
+
+Decided by the owner (2026-11-29): a seek backwards always restores the
+nearest kept state at or before the target and plays forward, whatever
+Turbo seek is set to. Now an edit whose way back finds a later edit already
+sent leaves the way back to it, and the last one goes back once, to the
+earliest frame any of them would have gone to (with Auto-restore, the frame
+the first edit found the machine on).
+
+The reporter's second point, what they saw while the states after the edit
+were thrown away: the steps back were the queued ways back, not states
+being saved again; the input did not change under them. With one way back
+per drag there is one jump, to a kept state before the first frame edited,
+and then the play forward to the target.
+
+Tested: the view models test - 100 edits, frames 300 down to 201, sent
+while the machine is busy (as PCSX2's is), with the machine on frame 380
+and a state kept every 20 frames. With Turbo seek on the machine ran 1
+frame and landed on 201; with it off, 1 frame too. With the old way back
+put back on purpose, it ran 1,130 frames with Turbo seek on, and with it
+off was still on its way after a minute (104 frames run, on frame 220).
+PCSX2 was not tried.

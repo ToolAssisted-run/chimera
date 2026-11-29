@@ -7783,7 +7783,11 @@ void SessionViewModel::edited(int64_t first)
 	 * machine still has edits to get to does not change what they do */
 	const bool restore = autoRestore.get();
 	submit([this, first, sent, restore] {
-		if (s_ == nullptr) return;
+		if (s_ == nullptr)
+		{
+			pendingRestoreM_ = -1;
+			return;
+		}
 		editRunningM_ = sent;
 		greenEndM_ = std::min(greenEndM_, first);
 		forgetGameTimeAfterOnMachine(first);
@@ -7807,7 +7811,8 @@ void SessionViewModel::edited(int64_t first)
 			if (restoreFrameM_ < 0) restoreFrameM_ = frameM_;
 			/* running by itself, not on its way somewhere: it runs on once back */
 			if (runningM_ && pauseOnFrameM_ < 0 && turboSeekToM_ < 0) runOnAfterRestoreM_ = true;
-			restoreOnMachine(restore ? restoreFrameM_ : first);
+			const int64_t target = restore ? restoreFrameM_ : first;
+			pendingRestoreM_ = pendingRestoreM_ < 0 ? target : std::min(pendingRestoreM_, target);
 		}
 		else if (restoring && restoreToM_ > length)
 		{
@@ -7823,6 +7828,20 @@ void SessionViewModel::edited(int64_t first)
 				later([this] { running.set(false); seekingTo.set(-1); });
 				restoredOnMachine();
 			}
+		}
+		/* The way back goes once, for the run of edits, when the last one
+		 * queued has come (issue 689). A drag over many frames is an edit a
+		 * frame, each sent while the machine was still busy with the one
+		 * before: going back for each in turn replayed from a stored state to
+		 * every frame of the drag, one after another, and the machine was
+		 * seen stepping back a frame at a time for minutes. Now the earliest
+		 * frame any of them went back to is gone to once, from the nearest
+		 * state at or before it, whatever Turbo seek is set to. */
+		if (pendingRestoreM_ >= 0 && editsSent_.load() == sent)
+		{
+			const int64_t target = pendingRestoreM_;
+			pendingRestoreM_ = -1;
+			restoreOnMachine(target);
 		}
 		report(-1, -1, -1, -1, -1);
 	});

@@ -1528,6 +1528,8 @@ private:
 	 * the machine's moves; restoredMovesM_ and restoredAtM_ say how many there
 	 * had been, and where it was, when the last edit had moved it. */
 	int64_t restoreFrameM_ = -1, restoredAtM_ = -1;
+	/* the frame a run of edits goes back to once its last edit has come, -1 for none (issue 689) */
+	int64_t pendingRestoreM_ = -1;
 	/* where the last wheel seek was going (wheelSeek) */
 	int64_t wheelTarget_ = -1;
 	uint64_t movesM_ = 0, restoredMovesM_ = 0;

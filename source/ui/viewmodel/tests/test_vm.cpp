@@ -7150,7 +7150,8 @@ bool pianoRollEditing(const char *package, const char *rom)
 		roll.visibleFrames.set(12);
 		roll.topFrame.set(0);
 		CHECK(d.until([&] { return session.hasState(9); }, 20));
-		CHECK((flags(5) & P::kGreen) && (flags(5) & P::kStated) && (flags(5) & P::kRan));
+		/* the roll told of it once the machine reports: the edits' one way back (issue 689) may be done before */
+		CHECK(d.until([&] { return (flags(5) & P::kGreen) && (flags(5) & P::kStated) && (flags(5) & P::kRan); }, 20));
 		/* the machine done with the edits before (each ran it back to frame
 		 * 10): an edit it has not got to yet would be run past by them, and
 		 * the states after it made again */
@@ -11920,6 +11921,57 @@ bool greenzoneOffRewind(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* A drag over many frames, past which the machine is, goes back once
+ * (issue 689). Each frame the drag crosses is an edit of its own, sent while
+ * the machine was still going back for the one before; going back for each
+ * in turn replayed from a stored state to every frame of the drag, and the
+ * machine was seen stepping back a frame at a time for minutes. Now the
+ * machine goes back once, to the earliest frame edited, from the nearest
+ * state at or before it, with Turbo seek on and off alike. */
+bool dragGoesBackOnce(const char *package, const char *rom)
+{
+	const int before = failures;
+	for (const bool turbo : {true, false})
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		/* there at once; the setting tried is the way back's */
+		session.turboSeek.set(true);
+		PianoRollViewModel roll(d, inputs, session);
+		std::string error;
+		openGame(session, package, std::string(rom), error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		session.greenzonePeriod.set(20);
+		CHECK(roll.run("fill", {int64_t{400}}, error).has_value());
+		CHECK(d.until([&] { return roll.frameCount.get() >= 400; }, 20));
+		CHECK(session.run("seek", {int64_t{380}}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == 380 && session.seekingTo.get() == -1; }, 60));
+		session.turboSeek.set(turbo);
+		d.until([] { return false; }, 0.2);
+		static std::atomic<int64_t> ran{0};
+		session.onMachineWait([&](ce_session *s) {
+			if (s != nullptr) ce_session_add_frame_watch(s, [](void *, ce_session *) { ran.fetch_add(1); }, nullptr);
+		});
+		ran.store(0);
+		/* the drag: frame 300, then 299, and on up the roll to 201, sent while
+		 * the machine is busy, as a machine slower than the synthetic core's
+		 * is (PCSX2's) while the window sends them */
+		session.onMachine([](ce_session *) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); });
+		for (int64_t f = 300; f >= 201; f--) roll.run("paint", {f, f, int64_t{4}, true}, error);
+		CHECK(d.until([&] { return session.frame.get() == 201 && session.seekingTo.get() == -1 && !session.running.get(); }, 60));
+		d.until([] { return false; }, 0.3);
+		std::printf("drag goes back once (Turbo seek %s): 100 edits, the machine ran %lld frames and is on %lld\n",
+			turbo ? "on" : "off", static_cast<long long>(ran.load()), static_cast<long long>(session.frame.get()));
+		/* once, from the state at 200: not a replay for each of the 100 */
+		CHECK(ran.load() < 30);
+		CHECK(session.frame.get() == 201);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	return failures == before;
+}
+
 /* A long movie plays as fast as a short one (issue 548): each frame the
  * machine plays, the piano roll finds the movie's last input again and the
  * Macro tool reads the movie's columns; both walked or wrote out the whole
@@ -13342,6 +13394,9 @@ int main(int argc, char **argv)
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
+		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
+		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
+		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
@@ -13456,6 +13511,7 @@ int main(int argc, char **argv)
 			if (argc >= 17) ranMachine = shownColumns(argv[16], argv[1], argv[2]) && ranMachine;
 			ranMachine = markerFrames(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneOffRewind(argv[1], argv[2]) && ranMachine;
+			ranMachine = dragGoesBackOnce(argv[1], argv[2]) && ranMachine;
 			ranMachine = listsWhilePlaying(argv[1], argv[2]) && ranMachine;
 			ranMachine = longMovie(argv[1], argv[2]) && ranMachine;
 			ranMachine = seekStopped(argv[1], argv[2]) && ranMachine;

@@ -157,7 +157,10 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   into another's place, Edit Marker Frame, Turbo seek (off at first: a seek
   past the greenzone plays there at the machine's own speed, as Chimera's;
   the way back after an edit and the green arrow go the same way, so the
-  window is answered on the way: issue 406), a long seek (user-decided,
+  window is answered on the way: issue 406; a drag over many frames, each
+  frame an edit of its own, goes back once, to the earliest frame edited,
+  from the nearest kept state at or before it, with Turbo seek on or off:
+  issue 689), a long seek (user-decided,
   2026-11-15, issue 595: a seek the person asks for - a row, a marker,
   Go to Frame, the frame back button, the seek hotkeys, the wheel, a
   branch's Jump To or a Load of a branch whose state cannot be used -
