@@ -91,6 +91,10 @@ public:
 	Property<std::string> hiddenColumns{"Prev,Diff,Type"};
 	/* the columns a person made wider or narrower, "Domain:120,Notes:200", remembered (issue 523) */
 	Property<std::string> columnWidths;
+	/* Edit > Undo and Redo (issue 682): a change to the list can be taken
+	 * back, and one taken back done again */
+	Property<bool> canUndo{false};
+	Property<bool> canRedo{false};
 
 	/* the watches as the window shows them (the view's thread) */
 	const std::vector<Watch> &watches() const { return watches_; }
@@ -134,6 +138,31 @@ private:
 	/* the machine's thread */
 	void readOnMachine(ce_session *s, bool fresh);
 	void readProperty(ce_session *s, Watch &w, bool fresh);
+
+	/* Undo and Redo (issue 682). The list as it was after each change to
+	 * it: its watches, the file it was in, and a number that tells whether
+	 * it is the list as saved. A change is any edit that leaves the list
+	 * different (an add, a removal, an edit, a move, a sort, a separator, a
+	 * new list, a file opened); the values read and the rows picked are not
+	 * changes. Kept for the window's session only, never in the file */
+	struct ListState
+	{
+		std::vector<Watch> list;
+		std::string path;
+		uint64_t generation = 0;
+	};
+	static bool sameList(const std::vector<Watch> &a, const std::vector<Watch> &b);
+	/* the list changed: the state before it kept for Undo */
+	void remember();
+	/* Undo's and Redo's: a state kept put back */
+	void putBack(ListState state);
+	void historyChanged();
+	std::vector<ListState> undo_, redo_;
+	ListState now_;
+	uint64_t generations_ = 0;
+	/* each file's list as it was last saved or opened, by its number ("" the new list, in no file) */
+	std::map<std::string, uint64_t> savedGenerations_{{"", 0}};
+	bool puttingBack_ = false;
 
 	SessionViewModel &session_;
 	std::vector<Watch> watches_;

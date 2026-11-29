@@ -172,6 +172,7 @@ RamWatchViewModel::RamWatchViewModel(Dispatcher &dispatcher, SessionViewModel &s
 		path.set("");
 		changed.set(false);
 		listChanged(false);
+		savedGenerations_[""] = now_.generation;
 		return {};
 	});
 	command("open", "the watches of a .wch file; with append, added to these", {"path", "append"},
@@ -303,6 +304,38 @@ RamWatchViewModel::RamWatchViewModel(Dispatcher &dispatcher, SessionViewModel &s
 		listChanged(true);
 		return {};
 	});
+	command("separatorText", "the text of the first separator picked, which Edit Separator starts from (\"\" for none)", {},
+		[this](const Args &, std::string &) -> Value {
+			for (const Watch &w : watches_)
+				if (w.selected && w.separator) return w.note;
+			return std::string();
+		});
+	expose("canUndo", "a change to the list can be taken back (Edit > Undo)", canUndo);
+	expose("canRedo", "a change taken back can be done again (Edit > Redo)", canRedo);
+	command("undo", "the last change to the list taken back: an add, a removal, an edit, a move, a sort, a separator, a "
+		"new list or a file opened", {}, [this](const Args &, std::string &) -> Value {
+			if (undo_.empty()) return false;
+			ListState back = std::move(undo_.back());
+			undo_.pop_back();
+			redo_.push_back(now_);
+			putBack(std::move(back));
+			return true;
+		}, &canUndo);
+	command("redo", "the last change taken back done again", {}, [this](const Args &, std::string &) -> Value {
+		if (redo_.empty()) return false;
+		ListState again = std::move(redo_.back());
+		redo_.pop_back();
+		undo_.push_back(now_);
+		putBack(std::move(again));
+		return true;
+	}, &canRedo);
+	command("forgetHistory", "Undo and Redo start again with nothing to take back (the window closed)", {},
+		[this](const Args &, std::string &) -> Value {
+			undo_.clear();
+			redo_.clear();
+			historyChanged();
+			return {};
+		});
 	command("editSeparators", "the separators picked given a text", {"text"}, [this](const Args &a, std::string &error) -> Value {
 		std::string text;
 		if (!arg(a, 0, text, error)) return {};
@@ -874,8 +907,78 @@ bool RamWatchViewModel::index(const Args &a, size_t at, size_t &out, std::string
 	return true;
 }
 
+bool RamWatchViewModel::sameList(const std::vector<Watch> &a, const std::vector<Watch> &b)
+{
+	if (a.size() != b.size()) return false;
+	for (size_t i = 0; i < a.size(); i++)
+	{
+		const Watch &x = a[i], &y = b[i];
+		if (x.separator != y.separator || x.property != y.property || x.note != y.note || x.onScreen != y.onScreen) return false;
+		if (x.separator) continue;
+		/* a game property's place is the machine's to say, not the list's */
+		if (!x.property.empty()) continue;
+		if (x.domain != y.domain || x.address != y.address || x.size != y.size || x.display != y.display || x.bigEndian != y.bigEndian)
+			return false;
+	}
+	return true;
+}
+
+void RamWatchViewModel::remember()
+{
+	if (puttingBack_ || (sameList(watches_, now_.list) && path.get() == now_.path)) return;
+	undo_.push_back(std::move(now_));
+	/* a few hundred changes back is enough, and a long session keeps no more */
+	if (undo_.size() > 500) undo_.erase(undo_.begin());
+	redo_.clear();
+	now_ = ListState{watches_, path.get(), ++generations_};
+	historyChanged();
+}
+
+void RamWatchViewModel::putBack(ListState state)
+{
+	/* a watch the list still has keeps what it last read, rather than
+	 * starting again from its first value */
+	for (Watch &w : state.list)
+	{
+		w.readable = w.seen = false;
+		for (const Watch &was : watches_)
+			if (was.separator == w.separator && was.property == w.property && was.domain == w.domain && was.address == w.address &&
+				was.size == w.size && was.bigEndian == w.bigEndian && was.display == w.display)
+			{
+				w.value = was.value;
+				w.previous = was.previous;
+				w.changes = was.changes;
+				w.valueText = was.valueText;
+				w.previousText = was.previousText;
+				w.readable = was.readable;
+				w.seen = was.seen;
+				w.domainSize = was.domainSize;
+				break;
+			}
+		sizeFromDomain(w);
+	}
+	watches_ = state.list;
+	anchor_ = -1;
+	now_ = std::move(state);
+	path.set(now_.path);
+	/* the list as a file has it, saved or opened, is not changed */
+	const auto saved = savedGenerations_.find(now_.path);
+	changed.set(saved == savedGenerations_.end() || saved->second != now_.generation);
+	puttingBack_ = true;
+	listChanged(false);
+	puttingBack_ = false;
+	historyChanged();
+}
+
+void RamWatchViewModel::historyChanged()
+{
+	canUndo.set(!undo_.empty());
+	canRedo.set(!redo_.empty());
+}
+
 void RamWatchViewModel::listChanged(bool edit)
 {
+	remember();
 	count.set(static_cast<int64_t>(watches_.size()));
 	if (edit) changed.set(true);
 	const uint64_t serial = ++serial_;
@@ -1106,6 +1209,7 @@ bool RamWatchViewModel::load(const std::string &file, bool append, std::string &
 	path.set(file);
 	changed.set(append);
 	listChanged(false);
+	if (!append) savedGenerations_[file] = now_.generation;
 	addRecent(file);
 	return true;
 }
@@ -1142,6 +1246,9 @@ bool RamWatchViewModel::save(const std::string &file, std::string &error)
 	}
 	path.set(file);
 	changed.set(false);
+	/* the list as it is now is the one saved, in this file */
+	now_.path = file;
+	savedGenerations_[file] = now_.generation;
 	addRecent(file);
 	showFileState(true);
 	return true;

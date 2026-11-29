@@ -6874,6 +6874,82 @@ bool ramWatch(const char *package, const char *rom)
 	CHECK(watches.run("open", {(dir / "eight.wch").string()}, error).has_value() && watches.count.get() == 2);
 	step();
 	CHECK(d.until(showsQword, 10));
+	/* Edit > Undo and Redo (issue 682): every change to the list can be
+	 * taken back and done again - an add, an edit, a move, a removal, a
+	 * separator's text, a new list, a file opened - and the list taken back
+	 * to the one saved is not changed */
+	{
+		const int failedBefore = failures;
+		watches.run("newList", {}, error);
+		watches.run("forgetHistory", {}, error);
+		CHECK(!watches.canUndo.get() && !watches.canRedo.get());
+		auto notes = [&] {
+			std::string all;
+			for (int64_t r = 0; r < watches.count.get(); r++) all += (r == 0 ? "" : ",") + text(r, 6);
+			return all;
+		};
+		auto undo = [&] { return watches.run("undo", {}, error).has_value(); };
+		auto redo = [&] { return watches.run("redo", {}, error).has_value(); };
+		watches.run("add", {std::string("RAM"), int64_t{0}, int64_t{1}, int64_t{0}, false, std::string("one")}, error);
+		watches.run("add", {std::string("RAM"), int64_t{1}, int64_t{1}, int64_t{0}, false, std::string("two")}, error);
+		watches.run("addSeparator", {std::string("group")}, error);
+		CHECK(notes() == "one,two,group" && watches.canUndo.get());
+		/* an add */
+		CHECK(undo() && notes() == "one,two" && watches.canRedo.get());
+		CHECK(redo() && notes() == "one,two,group" && !watches.canRedo.get());
+		/* an edit of a watch: its note, size and display */
+		watches.run("select", {int64_t{0}, std::string("only")}, error);
+		CHECK(watches.run("editSelected", {int64_t{2}, int64_t{2}, int64_t{0}, std::string(""), std::string("renamed")}, error).has_value());
+		CHECK(notes() == "renamed,two,group" && number(0, 7) == 2);
+		CHECK(undo() && notes() == "one,two,group" && number(0, 7) == 1 && text(0, 8) == "Unsigned");
+		CHECK(redo() && notes() == "renamed,two,group" && number(0, 7) == 2);
+		/* a move */
+		watches.run("select", {int64_t{0}, std::string("only")}, error);
+		watches.run("moveSelected", {std::string("down")}, error);
+		CHECK(notes() == "two,renamed,group");
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* a separator's text, which Edit Separator starts from (issue 690) */
+		watches.run("select", {int64_t{2}, std::string("only")}, error);
+		std::string sep;
+		fromValue(*watches.run("separatorText", {}, error), sep);
+		CHECK(sep == "group");
+		watches.run("editSeparators", {std::string("new group")}, error);
+		fromValue(*watches.run("separatorText", {}, error), sep);
+		CHECK(sep == "new group" && notes() == "renamed,two,new group");
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* a removal */
+		watches.run("select", {int64_t{1}, std::string("only")}, error);
+		watches.run("removeSelected", {}, error);
+		CHECK(notes() == "renamed,group");
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* the change counts cleared are no change to the list: the removal taken back can still be done again */
+		watches.run("clearChangeCounts", {}, error);
+		CHECK(watches.canRedo.get());
+		CHECK(redo() && notes() == "renamed,group");
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* a new list */
+		watches.run("newList", {}, error);
+		CHECK(watches.count.get() == 0);
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* saved, then another file opened: taken back, the list saved and its file, unchanged */
+		const fs::path kept = dir / "kept.wch";
+		CHECK(watches.run("save", {kept.string()}, error).has_value() && !watches.changed.get());
+		CHECK(watches.run("open", {(dir / "eight.wch").string()}, error).has_value() && notes() == "a double,big-endian hex");
+		CHECK(undo() && notes() == "renamed,two,group" && watches.path.get() == kept.string() && !watches.changed.get());
+		CHECK(redo() && notes() == "a double,big-endian hex" && watches.path.get() == (dir / "eight.wch").string() && !watches.changed.get());
+		CHECK(undo() && notes() == "renamed,two,group");
+		/* an edit after an undo: nothing is left to redo; and undone back to the list saved, it is not changed */
+		watches.run("addSeparator", {std::string("more")}, error);
+		CHECK(!watches.canRedo.get() && watches.changed.get());
+		CHECK(undo() && !watches.changed.get() && watches.status.get() == "kept.wch");
+		/* the window closed: nothing to take back */
+		watches.run("forgetHistory", {}, error);
+		CHECK(!watches.canUndo.get() && !watches.canRedo.get() && !undo());
+		/* not in the file */
+		CHECK(readFile(kept).find("Undo") == std::string::npos);
+		std::printf("ram watch: undo and redo, of an add, an edit, a move, a separator's text, a removal, a new list and a file "
+					"opened: %d checks failed\n", failures - failedBefore);
+	}
 	session.key("Down", false);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));

@@ -1,4 +1,4 @@
-// RAM Watch, as Chimera's: its menus (File, Watches, Settings, Columns), its
+// RAM Watch, as Chimera's: its menus (File, Edit, Watches, Settings, Columns), its
 // toolbar, the count of watches over the list, the list with its columns,
 // and the status line with the warning for addresses past their domain's
 // end. New, Edit and Duplicate Watch share one editor window; RAM Poke,
@@ -29,7 +29,8 @@ ApplicationWindow {
     minimumHeight: 240
 
     WindowOptions { id: windowOptions; window: win; tool: "ramWatch"; vm: win.toolWindows; mainWindow: win.mainWindow }
-    onVisibleChanged: if (visible) windowOptions.placeBack(false)
+    // Undo and Redo are this window's session's: closed, there is nothing to take back (issue 682)
+    onVisibleChanged: if (visible) windowOptions.placeBack(false); else win.vm.run("forgetHistory")
 
     // Chimera asks before a list with changes is let go
     property var afterAsk: null
@@ -182,6 +183,11 @@ ApplicationWindow {
     Action { id: topAction; text: qsTrId("ram_watch.move_top"); icon.source: "qrc:/chimera/icons/MoveTop.png"; shortcut: "Ctrl+Shift+Up"; enabled: win.anyRow; onTriggered: win.vm.run("moveSelected", ["top"]) }
     Action { id: bottomAction; text: qsTrId("ram_watch.move_bottom"); icon.source: "qrc:/chimera/icons/MoveBottom.png"; shortcut: "Ctrl+Shift+Down"; enabled: win.anyRow; onTriggered: win.vm.run("moveSelected", ["bottom"]) }
     Action { id: selectAllAction; text: qsTrId("common.select_all"); shortcut: "Ctrl+A"; onTriggered: win.vm.run("selectAll") }
+    // Edit > Undo and Redo: the list's own changes, kept by the view model (issue 682)
+    Action { id: undoAction; objectName: "ramWatchUndo"; text: qsTrId("ram_search.undo"); icon.source: "qrc:/chimera/icons/undo.png"; shortcut: "Ctrl+Z"; enabled: win.vm.canUndo; onTriggered: win.vm.run("undo") }
+    Action { id: redoAction; objectName: "ramWatchRedo"; text: qsTrId("ram_search.redo_mnemonic"); icon.source: "qrc:/chimera/icons/redo.png"; shortcut: "Ctrl+Y"; enabled: win.vm.canRedo; onTriggered: win.vm.run("redo") }
+    // Redo's other keys, as most programs have it
+    Shortcut { sequences: ["Ctrl+Shift+Z"]; enabled: win.vm.canRedo; onActivated: win.vm.run("redo") }
 
     menuBar: MenuBar {
         Menu {
@@ -211,6 +217,19 @@ ApplicationWindow {
             }
             MenuDivider {}
             Action { property string keysShown: "Alt+F4"; text: qsTrId("common.close_mnemonic"); onTriggered: win.close() }
+        }
+        Menu {
+            objectName: "ramWatchEditMenu"
+            title: qsTrId("common.edit")
+            delegate: shortcutItem
+            MenuItem { action: undoAction }
+            MenuItem { action: redoAction }
+            MenuDivider {}
+            // the list's own keys do these (Ctrl+C and Ctrl+V reach it as text boxes have them)
+            Action { property string keysShown: "Ctrl+C"; text: qsTrId("hex_editor.copy"); enabled: win.anyRow; onTriggered: win.copyWatches() }
+            Action { property string keysShown: "Ctrl+V"; text: qsTrId("hex_editor.paste"); onTriggered: win.pasteWatches() }
+            MenuDivider {}
+            MenuItem { action: selectAllAction }
         }
         Menu {
             title: qsTrId("ram_watch.watches")
@@ -254,7 +273,6 @@ ApplicationWindow {
             MenuItem { action: downAction }
             MenuItem { action: topAction }
             MenuItem { action: bottomAction }
-            MenuItem { action: selectAllAction }
         }
         Menu {
             delegate: MenuEntry {}
@@ -499,10 +517,11 @@ ApplicationWindow {
                      : row.model.invalid ? win.themeColor("RowInvalid", "#FFDAB9")
                      : row.model.frozen ? win.themeColor("RowActive", "#E0FFFF")
                      : win.themeColor("RowDefault", palette.base)
-                // the grid, as Chimera's list draws it: a line under every row and between the columns
+                // the grid, as Chimera's list draws it: a line under every row and between the columns; a
+                // separator spans the row, its text over the columns, with no lines through it (issue 690)
                 Repeater {
-                    model: win.columnLines
-                    delegate: Rectangle { required property real modelData; x: modelData; width: 1; height: row.height; color: win.gridColour }
+                    model: row.separator ? [] : win.columnLines
+                    delegate: Rectangle { objectName: "columnLine"; required property real modelData; x: modelData; width: 1; height: row.height; color: win.gridColour }
                 }
                 Rectangle { y: row.height - 1; width: row.width; height: 1; color: win.gridColour }
                 Row {
@@ -642,12 +661,17 @@ ApplicationWindow {
         width: 300
         height: 120
         modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
-        function open() { separatorText.text = ""; separatorPrompt.show(); separatorPrompt.raise(); separatorText.forceActiveFocus() }
+        objectName: "separatorPrompt"
+        // starts from the separator's text, to be changed rather than typed again (issue 690)
+        function open() {
+            separatorText.text = win.vm.run("separatorText") || ""
+            separatorPrompt.show(); separatorPrompt.raise(); separatorText.forceActiveFocus(); separatorText.selectAll()
+        }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 10
             Label { text: qsTrId("ram_watch.separator_text") }
-            TextField { id: separatorText; Layout.fillWidth: true; onAccepted: okSeparator.clicked() }
+            TextField { id: separatorText; objectName: "separatorText"; Layout.fillWidth: true; onAccepted: okSeparator.clicked() }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
                 Button { id: okSeparator; text: qsTrId("common.ok"); onClicked: { win.vm.run("editSeparators", [separatorText.text]); separatorPrompt.close() } }

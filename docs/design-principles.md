@@ -17213,3 +17213,54 @@ frame and landed on 201; with it off, 1 frame too. With the old way back
 put back on purpose, it ran 1,130 frames with Turbo seek on, and with it
 off was still on its way after a minute (104 frames run, on frame 220).
 PCSX2 was not tried.
+
+## RAM Watch: separators span their row, and their text is kept to edit (user-decided, 2026-11-29, issue 690)
+
+A separator line in RAM Watch had the columns' dividing lines drawn through
+it, over its text, and Edit Separator started with an empty box, so a
+separator's name had to be typed again to change one letter. Decided by the
+owner (2026-11-29): a separator spans the row with no dividing lines, and
+Edit Separator starts with the separator's current text (all of it
+selected, so typing replaces it). The text comes from the view model
+(`separatorText`, the first separator picked).
+
+## RAM Watch: Undo and Redo, and an Edit menu (user-decided, 2026-11-29, issue 682)
+
+RAM Watch kept no history: a watch deleted by mistake was gone unless it
+was in a saved file. Decided by the owner (2026-11-29): Undo and Redo cover
+RAM Watch's own changes to its list, on Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z,
+in a new Edit menu with the editing actions that were elsewhere; the
+history lives in C++, lasts while the window is open, and is not saved in
+the .wch file.
+
+How it is built: TAStudio's undo records each kind of edit as a step of its
+own, which suits a movie of millions of frames. A watch list is short, so
+RAM Watch keeps the whole list as it was after each change, as RAM
+Search's undo keeps its results. After every command the view model
+compares the list with the one kept last (the watches' addresses, sizes,
+displays, byte orders, domains, notes, separators and on-screen boxes; not
+the values read, the change counts or the rows picked) and, when it
+differs, keeps it, so every change counts, whichever command or script
+made it: an add, a removal, an edit, a duplicate, a split, a move, a sort,
+a separator, a paste, a purge, a new list, a file opened or appended. The
+history holds 500 changes at most. Each list kept remembers the file it was
+in, so undoing a File > Open goes back to the list before it and its file,
+and a list that is what a file has (as saved or opened) is not marked
+changed. Closing the window forgets the history.
+
+The Edit menu holds Undo, Redo, Copy, Paste and Select All (Select All
+moved from the Watches menu). Copy and Paste keep their keys on the list.
+
+Tested: the view models test takes back and does again an add, an edit
+(note, size and display), a move, a separator's text, a removal, a new list
+and a file opened, finds Clear Change Counts is no change, finds the list
+saved unchanged when undone back to it, and finds nothing to undo after
+the window closes. The window test "ram watch window" finds the column
+lines over a watch's row and none over a separator's, Edit Separator
+opened with "Player two", and Ctrl+Z, Ctrl+Y, Ctrl+Z, Ctrl+Shift+Z each
+taking a removal back or doing it again, and no history once the window is
+hidden. Broken on purpose (the lines drawn over separators, the prompt
+started empty, no change kept), the window test saw 5 lines over the
+separator, an empty prompt and nothing to undo, and the view models test
+failed 18 of its undo checks. Not looked at on a screen, nor tried on
+Windows or macOS.
