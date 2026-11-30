@@ -280,8 +280,10 @@ test(
   env: ['ALSOFT_DRIVERS=null', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg'),
     'CHIMERA_RUN=' + chimera_run.full_path()],
   # CI's slowest runners took most of three minutes for it, and macOS on
-  # Intel more (2026-11-19: 166 s on Windows x64, past 180 s on macOS x86_64)
-  timeout: 300,
+  # Intel more (2026-11-19: 166 s on Windows x64, past 180 s on macOS x86_64;
+  # 2026-11-30, after issue 689's checks: 201 s on macOS x86_64, about 230 s
+  # on the development machine). 600 leaves room (user-decided, 2026-11-30)
+  timeout: 600,
 )
 
 qt6 = import('qt6')
