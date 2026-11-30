@@ -2545,6 +2545,8 @@
 		"tastudio.recent_macros": "Недавние макросы",
 		"tastudio.recording_mode": "Режим записи",
 		"tastudio.redo": "&Повторить",
+		"tastudio.remove_branch": "Удалить ветку (%1)",
+		"tastudio.remove_branch_2": "Удалить ветку",
 		"tastudio.remove_marker": "Удалить маркер",
 		"tastudio.remove_marker_on_marker_s_frame": "Удалить маркер (%1 на кадре маркера)",
 		"tastudio.remove_markers": "Удалить маркеры",

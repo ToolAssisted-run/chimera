@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Letzte Makros",
 		"tastudio.recording_mode": "Aufnahmemodus",
 		"tastudio.redo": "&Wiederholen",
+		"tastudio.remove_branch": "Zweig löschen (%1)",
+		"tastudio.remove_branch_2": "Zweig löschen",
 		"tastudio.remove_marker": "Marker entfernen",
 		"tastudio.remove_marker_on_marker_s_frame": "Marker entfernen (%1 auf dem Frame des Markers)",
 		"tastudio.remove_markers": "Marker entfernen",

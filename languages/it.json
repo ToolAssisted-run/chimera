@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Macro recenti",
 		"tastudio.recording_mode": "Modalità registrazione",
 		"tastudio.redo": "&Ripeti",
+		"tastudio.remove_branch": "Elimina ramo (%1)",
+		"tastudio.remove_branch_2": "Elimina ramo",
 		"tastudio.remove_marker": "Rimuovi marcatore",
 		"tastudio.remove_marker_on_marker_s_frame": "Rimuovi marcatore (%1 sul fotogramma del marcatore)",
 		"tastudio.remove_markers": "Rimuovi marcatori",

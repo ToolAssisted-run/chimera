@@ -2545,6 +2545,8 @@
 		"tastudio.recent_macros": "Macrocomenzi recente",
 		"tastudio.recording_mode": "Mod de înregistrare",
 		"tastudio.redo": "&Refă",
+		"tastudio.remove_branch": "Șterge ramura (%1)",
+		"tastudio.remove_branch_2": "Șterge ramura",
 		"tastudio.remove_marker": "Șterge marcajul",
 		"tastudio.remove_marker_on_marker_s_frame": "Șterge marcajul (%1 pe cadrul marcajului)",
 		"tastudio.remove_markers": "Șterge marcajele",

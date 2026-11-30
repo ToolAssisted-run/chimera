@@ -2545,6 +2545,8 @@
 		"tastudio.recent_macros": "Останні макроси",
 		"tastudio.recording_mode": "Режим запису",
 		"tastudio.redo": "&Повторити",
+		"tastudio.remove_branch": "Видалити гілку (%1)",
+		"tastudio.remove_branch_2": "Видалити гілку",
 		"tastudio.remove_marker": "Вилучити позначку",
 		"tastudio.remove_marker_on_marker_s_frame": "Вилучити позначку (%1 на кадрі позначки)",
 		"tastudio.remove_markers": "Вилучити позначки",

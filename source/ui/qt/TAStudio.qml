@@ -792,6 +792,14 @@ ApplicationWindow {
                                 enabled: tas.branches.undoText !== ""
                                 onClicked: tas.branches.run("undo")
                             }
+                            // the branches picked taken away, as Markers' button takes markers (issue 692)
+                            IconButton {
+                                objectName: "removeBranches"
+                                icon.source: "qrc:/chimera/icons/Delete.png"
+                                tip: tas.bindingName("Delete Branch") !== "" ? qsTrId("tastudio.remove_branch").arg(tas.bindingName("Delete Branch")) : qsTrId("tastudio.remove_branch_2")
+                                enabled: tas.branchesRemovable
+                                onClicked: tas.removePickedBranches()
+                            }
                         }
                     }
                 }
@@ -1031,6 +1039,7 @@ ApplicationWindow {
     // a marker on each frame picked; more than 50 asks first, as Chimera does
     function setMarkers() { tas.pianoRoll.run("addMarkers", [tas.pianoRoll.selectFirst, tas.pianoRoll.selectLast]) }
     // the branches or markers picked in their lists taken away, all of them at once (issue 494)
+    readonly property bool branchesRemovable: branchList.selection.length > 1 || (tas.branches.selected >= 0 && tas.branches.selected < tas.branches.count)
     function removePickedBranches() { tas.branches.run("removeRows", [branchList.selection.join(",")]) }
     readonly property bool markersRemovable: markerList.selection.length > 1 || markerList.pickedEditable
     function removePickedMarkers() { tas.pianoRoll.run("removeMarkerRows", [markerList.selection.join(",")]) }

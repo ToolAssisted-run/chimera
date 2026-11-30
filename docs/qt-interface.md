@@ -388,7 +388,9 @@ its menus. Beside the roll are Chimera's boxes: Playback (previous
 marker, a frame back, pause or run, a frame on, next marker, follow
 cursor, auto-restore - off until ticked, as Chimera's, issue 426), Greenzone (every frame, every N frames, off),
 Branches and Markers, each with a few buttons and a right-click menu for
-the rest. Every movie has Chimera's three markers of its own: Run start
+the rest; each has a Delete button for the rows picked in its list
+(Branches got its own in issue 692), and a branch deleted comes back with
+the branch Undo button. Every movie has Chimera's three markers of its own: Run start
 on frame 0, Last input on the last frame anything is pressed on, Run end
 on the movie's last frame. They follow every edit and every frame
 recorded (worked out as Chimera does: after an edit, walking back from

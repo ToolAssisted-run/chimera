@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Macros recentes",
 		"tastudio.recording_mode": "Modo de gravação",
 		"tastudio.redo": "&Refazer",
+		"tastudio.remove_branch": "Excluir Ramificação (%1)",
+		"tastudio.remove_branch_2": "Excluir Ramificação",
 		"tastudio.remove_marker": "Remover marcador",
 		"tastudio.remove_marker_on_marker_s_frame": "Remover marcador (%1 no quadro do marcador)",
 		"tastudio.remove_markers": "Remover marcadores",

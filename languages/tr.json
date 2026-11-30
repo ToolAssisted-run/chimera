@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Son Makrolar",
 		"tastudio.recording_mode": "Kayıt kipi",
 		"tastudio.redo": "&Yinele",
+		"tastudio.remove_branch": "Dalı Sil (%1)",
+		"tastudio.remove_branch_2": "Dalı Sil",
 		"tastudio.remove_marker": "İşaretçiyi Kaldır",
 		"tastudio.remove_marker_on_marker_s_frame": "İşaretçiyi Kaldır (işaretçinin karesinde %1)",
 		"tastudio.remove_markers": "İşaretçileri Kaldır",

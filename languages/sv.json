@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Senaste makron",
 		"tastudio.recording_mode": "Inspelningsläge",
 		"tastudio.redo": "&Gör om",
+		"tastudio.remove_branch": "Ta bort gren (%1)",
+		"tastudio.remove_branch_2": "Ta bort gren",
 		"tastudio.remove_marker": "Ta bort markör",
 		"tastudio.remove_marker_on_marker_s_frame": "Ta bort markör (%1 på markörens bildruta)",
 		"tastudio.remove_markers": "Ta bort markörer",

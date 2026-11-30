@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Seneste makroer",
 		"tastudio.recording_mode": "Optagelsestilstand",
 		"tastudio.redo": "&Gentag",
+		"tastudio.remove_branch": "Slet gren (%1)",
+		"tastudio.remove_branch_2": "Slet gren",
 		"tastudio.remove_marker": "Fjern markør",
 		"tastudio.remove_marker_on_marker_s_frame": "Fjern markør (%1 på markørens billede)",
 		"tastudio.remove_markers": "Fjern markører",

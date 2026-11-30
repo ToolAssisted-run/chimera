@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Legutóbbi makrók",
 		"tastudio.recording_mode": "Rögzítési mód",
 		"tastudio.redo": "&Újra",
+		"tastudio.remove_branch": "Ág törlése (%1)",
+		"tastudio.remove_branch_2": "Ág törlése",
 		"tastudio.remove_marker": "Jelölő eltávolítása",
 		"tastudio.remove_marker_on_marker_s_frame": "Jelölő eltávolítása (%1 a jelölő képkockáján)",
 		"tastudio.remove_markers": "Jelölők eltávolítása",

@@ -2545,6 +2545,8 @@
 		"tastudio.recent_macros": "Ostatnie makra",
 		"tastudio.recording_mode": "Tryb nagrywania",
 		"tastudio.redo": "&Ponów",
+		"tastudio.remove_branch": "Usuń gałąź (%1)",
+		"tastudio.remove_branch_2": "Usuń gałąź",
 		"tastudio.remove_marker": "Usuń znacznik",
 		"tastudio.remove_marker_on_marker_s_frame": "Usuń znacznik (%1 na klatce znacznika)",
 		"tastudio.remove_markers": "Usuń znaczniki",

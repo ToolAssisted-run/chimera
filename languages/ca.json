@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Macros recents",
 		"tastudio.recording_mode": "Mode d'enregistrament",
 		"tastudio.redo": "&Refés",
+		"tastudio.remove_branch": "Suprimeix la branca (%1)",
+		"tastudio.remove_branch_2": "Suprimeix la branca",
 		"tastudio.remove_marker": "Treu la marca",
 		"tastudio.remove_marker_on_marker_s_frame": "Treu la marca (%1 al fotograma de la marca)",
 		"tastudio.remove_markers": "Treu les marques",

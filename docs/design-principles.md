@@ -17264,3 +17264,29 @@ started empty, no change kept), the window test saw 5 lines over the
 separator, an empty prompt and nothing to undo, and the view models test
 failed 18 of its undo checks. Not looked at on a screen, nor tried on
 Windows or macOS.
+
+## TAStudio: Branches has a Delete button, as Markers has (user-decided, 2026-11-30, issue 692)
+
+The Markers panel had a button that deletes the markers picked in its list;
+the Branches panel had none, so a branch could only be deleted from its
+right-click menu or with the Delete Branch hotkey (Alt+Delete). Decided by
+the owner (2026-11-30): Branches gets a Delete button that matches Markers'
+one.
+
+The button is the last in the Branches row, with the same picture as
+Markers' Delete button. Its tip names the Delete Branch hotkey when one is
+bound ("Delete Branch (Alt+Delete)"), as Markers' tip names Delete Marker.
+It deletes every branch picked in the list (several can be picked with Ctrl
+or Shift), through the view model's `removeRows`, the command the
+right-click menu's Remove already used; one press of the branch Undo button
+brings them all back. It can be pressed while a branch is picked. The new
+texts (`tastudio.remove_branch`, `tastudio.remove_branch_2`) use each
+language's existing words for "Delete Branch".
+
+Tested: a new test, "tastudio list buttons", reads TAStudio.qml and finds
+in each of the two panels one Delete button that names its hotkey, is
+enabled by a property of the window and runs the command for the rows
+picked in its own list (10 checks). On the file as it was, it fails: the
+Branches panel has no Delete button. It reads the source; no test clicks
+the button. The removal of several branches and its Undo were already
+checked by the view models test. Not looked at on a screen.

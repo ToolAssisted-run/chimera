@@ -2455,6 +2455,8 @@
 		"tastudio.recent_macros": "최근 매크로",
 		"tastudio.recording_mode": "녹화 모드",
 		"tastudio.redo": "다시 실행(&R)",
+		"tastudio.remove_branch": "브랜치 삭제 (%1)",
+		"tastudio.remove_branch_2": "브랜치 삭제",
 		"tastudio.remove_marker": "마커 제거",
 		"tastudio.remove_marker_on_marker_s_frame": "마커 제거 (마커 프레임의 %1)",
 		"tastudio.remove_markers": "마커 제거",

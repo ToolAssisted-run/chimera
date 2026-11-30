@@ -2455,6 +2455,8 @@
 		"tastudio.recent_macros": "Makro Terbaru",
 		"tastudio.recording_mode": "Mode rekam",
 		"tastudio.redo": "&Ulangi",
+		"tastudio.remove_branch": "Hapus Cabang (%1)",
+		"tastudio.remove_branch_2": "Hapus Cabang",
 		"tastudio.remove_marker": "Hapus Penanda",
 		"tastudio.remove_marker_on_marker_s_frame": "Hapus Penanda (%1 pada frame penanda)",
 		"tastudio.remove_markers": "Hapus Penanda",

@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Πρόσφατες μακροεντολές",
 		"tastudio.recording_mode": "Λειτουργία εγγραφής",
 		"tastudio.redo": "&Επανάληψη",
+		"tastudio.remove_branch": "Διαγραφή κλάδου (%1)",
+		"tastudio.remove_branch_2": "Διαγραφή κλάδου",
 		"tastudio.remove_marker": "Αφαίρεση σημαδιού",
 		"tastudio.remove_marker_on_marker_s_frame": "Αφαίρεση σημαδιού (%1 στο καρέ του σημαδιού)",
 		"tastudio.remove_markers": "Αφαίρεση σημαδιών",

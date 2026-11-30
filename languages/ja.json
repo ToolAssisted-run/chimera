@@ -2455,6 +2455,8 @@
 		"tastudio.recent_macros": "最近のマクロ",
 		"tastudio.recording_mode": "記録モード",
 		"tastudio.redo": "やり直す(&R)",
+		"tastudio.remove_branch": "ブランチを削除 (%1)",
+		"tastudio.remove_branch_2": "ブランチを削除",
 		"tastudio.remove_marker": "マーカーを外す",
 		"tastudio.remove_marker_on_marker_s_frame": "マーカーを外す (マーカーのフレームで %1)",
 		"tastudio.remove_markers": "マーカーを外す",

@@ -2545,6 +2545,8 @@
 		"tastudio.recent_macros": "Nedávná makra",
 		"tastudio.recording_mode": "Režim nahrávání",
 		"tastudio.redo": "&Znovu",
+		"tastudio.remove_branch": "Smazat větev (%1)",
+		"tastudio.remove_branch_2": "Smazat větev",
 		"tastudio.remove_marker": "Odebrat značku",
 		"tastudio.remove_marker_on_marker_s_frame": "Odebrat značku (%1 na snímku značky)",
 		"tastudio.remove_markers": "Odebrat značky",

@@ -649,6 +649,9 @@ endif
     endif
     # every modal window is a sheet on a Mac, not over other apps (issue 541)
     test('mac sheets', find_program('python3'), args: [files('qt/tests/mac-sheets.py'), meson.current_source_dir() / 'qt'])
+    # TAStudio's Branches and Markers panels each have a Delete button for
+    # the rows picked in their list (issue 692)
+    test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])
     # a button clicked ends the editing of a box: a number typed is its value
     # when OK reads it, on a Mac too (issue 540)
     test_button_focus = executable(

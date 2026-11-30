@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Viimeisimmät makrot",
 		"tastudio.recording_mode": "Tallennustila",
 		"tastudio.redo": "&Tee uudelleen",
+		"tastudio.remove_branch": "Poista haara (%1)",
+		"tastudio.remove_branch_2": "Poista haara",
 		"tastudio.remove_marker": "Poista merkki",
 		"tastudio.remove_marker_on_marker_s_frame": "Poista merkki (%1 merkin kuvassa)",
 		"tastudio.remove_markers": "Poista merkit",

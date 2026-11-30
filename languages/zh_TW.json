@@ -2455,6 +2455,8 @@
 		"tastudio.recent_macros": "最近使用的巨集",
 		"tastudio.recording_mode": "錄製模式",
 		"tastudio.redo": "重做(&R)",
+		"tastudio.remove_branch": "刪除分支 (%1)",
+		"tastudio.remove_branch_2": "刪除分支",
 		"tastudio.remove_marker": "移除標記",
 		"tastudio.remove_marker_on_marker_s_frame": "移除標記（%1 於標記的影格上）",
 		"tastudio.remove_markers": "移除標記",

@@ -2455,6 +2455,8 @@
 		"tastudio.recent_macros": "Macro gần đây",
 		"tastudio.recording_mode": "Chế độ ghi",
 		"tastudio.redo": "&Làm lại",
+		"tastudio.remove_branch": "Xóa nhánh (%1)",
+		"tastudio.remove_branch_2": "Xóa nhánh",
 		"tastudio.remove_marker": "Gỡ dấu",
 		"tastudio.remove_marker_on_marker_s_frame": "Gỡ dấu (%1 ở khung của dấu)",
 		"tastudio.remove_markers": "Gỡ các dấu",

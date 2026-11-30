@@ -2500,6 +2500,8 @@
 		"tastudio.recent_macros": "Recente macro's",
 		"tastudio.recording_mode": "Opnamemodus",
 		"tastudio.redo": "&Opnieuw",
+		"tastudio.remove_branch": "Vertakking verwijderen (%1)",
+		"tastudio.remove_branch_2": "Vertakking verwijderen",
 		"tastudio.remove_marker": "Markering verwijderen",
 		"tastudio.remove_marker_on_marker_s_frame": "Markering verwijderen (%1 op het frame van de markering)",
 		"tastudio.remove_markers": "Markeringen verwijderen",
