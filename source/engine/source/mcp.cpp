@@ -77,7 +77,10 @@ const McpTool kTools[] = {
 	{ "get_input",
 	  "The movie's input for a range of frames, one line a frame, as the movie file holds it. "
 	  "'key' names the columns: groups are separated by '|', a '.' is a button not pressed, a letter is a button pressed, "
-	  "and an axis is a number. At most 1000 frames a call.",
+	  "and an axis is a number. At most 1000 frames a call. 'polled' has one value a line, whether the game "
+	  "read its input on that frame: true it did, false it did not (a lag frame: input on it changes nothing), null not "
+	  "known (the frame has not run since its input, or an earlier frame's, last changed, or not "
+	  "in this session, or the core does not say; advance_until plays frames and makes them known, while seek may load a saved state and not run them).",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"from\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The first frame. 0 when left out.\"},"
 	  "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":1000,\"description\":\"How many frames. 100 when left out.\"}"
@@ -342,7 +345,9 @@ const McpTool kTools[] = {
 	  true, true },
 	{ "set_input",
 	  "Replaces the movie's input from a frame on, one line a frame in the form get_input returns. "
-	  "Frames past the movie's end are added. It is one step in the undo history. At most 1000 frames a call.",
+	  "Frames past the movie's end are added. It is one step in the undo history. At most 1000 frames a call. "
+	  "The answer has one value a line written in 'polled', as get_input's (null until the machine runs the frame with its "
+	  "new input), and in 'polled_before', what it was just before (false: a lag frame, the game did not read its input there).",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The first frame to replace.\"},"
 	  "\"entries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":1000}"
@@ -1540,6 +1545,7 @@ struct WaitingCall
 	std::string arguments;
 	std::string prepared;  /* the arguments as the frontend was handed them, for a call it runs */
 	std::chrono::steady_clock::time_point at;
+	std::string polledBefore; /* set_input: "polled" of its frames before it, as JSON (issue 691) */
 	std::chrono::steady_clock::time_point started; /* when it began to run (a call the frontend runs) */
 };
 
@@ -1969,7 +1975,64 @@ McpResult toolControls(ce_session *s, const ce_movie_log *log)
 	return textResult(out);
 }
 
-McpResult toolGetInput(const ce_movie_log *log, const cJSON *arguments)
+/* get_input's "polled" (issue 691), one value a frame: true the game read its
+ * input on it, false it did not (a lag frame), null not known */
+cJSON *polledList(const ce_session *s, int64_t from, int64_t count)
+{
+	cJSON *list = cJSON_CreateArray();
+	for (int64_t frame = from; frame < from + count; frame++)
+	{
+		const int32_t read = ce_session_input_read(s, frame);
+		cJSON_AddItemToArray(list, read < 0 ? cJSON_CreateNull() : cJSON_CreateBool(read > 0));
+	}
+	return list;
+}
+
+/* set_input's own frames: from where, and how many (0 for another tool) */
+int64_t linesWritten(const std::string &tool, const std::string &arguments, int64_t &frame)
+{
+	if (tool != "set_input") return 0;
+	cJSON *parsed = cJSON_Parse(arguments.c_str());
+	const cJSON *at = cJSON_GetObjectItemCaseSensitive(parsed, "frame");
+	frame = cJSON_IsNumber(at) ? static_cast<int64_t>(at->valuedouble) : 0;
+	const int64_t count = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(parsed, "entries"));
+	cJSON_Delete(parsed);
+	return count;
+}
+
+std::string polledBefore(const ce_session *s, const std::string &tool, const std::string &arguments)
+{
+	int64_t frame = 0;
+	const int64_t count = linesWritten(tool, arguments, frame);
+	if (count == 0) return "";
+	cJSON *list = polledList(s, frame, count);
+	const std::string out = printJson(list);
+	cJSON_Delete(list);
+	return out;
+}
+
+/* set_input's answer, with what is known of its frames now, and what was
+ * before it (issue 691) */
+std::string withPolled(const ce_session *s, const std::string &tool, const std::string &arguments, const std::string &before,
+	const std::string &answer)
+{
+	int64_t frame = 0;
+	const int64_t count = linesWritten(tool, arguments, frame);
+	cJSON *facts = count == 0 ? nullptr : cJSON_Parse(answer.c_str());
+	if (!cJSON_IsObject(facts))
+	{
+		cJSON_Delete(facts);
+		return answer;
+	}
+	cJSON_AddItemToObject(facts, "polled", polledList(s, frame, count));
+	cJSON *was = cJSON_Parse(before.c_str());
+	if (was != nullptr) cJSON_AddItemToObject(facts, "polled_before", was);
+	const std::string out = printJson(facts);
+	cJSON_Delete(facts);
+	return out;
+}
+
+McpResult toolGetInput(const ce_session *s, const ce_movie_log *log, const cJSON *arguments)
 {
 	if (log == nullptr) return mcpError("No movie is open in Chimera.");
 	int64_t from = 0, count = 0;
@@ -1989,6 +2052,7 @@ McpResult toolGetInput(const ce_movie_log *log, const cJSON *arguments)
 	}
 	cJSON_AddNumberToObject(out, "count", cJSON_GetArraySize(entries));
 	cJSON_AddItemToObject(out, "entries", entries);
+	cJSON_AddItemToObject(out, "polled", polledList(s, from, cJSON_GetArraySize(entries)));
 	return textResult(out);
 }
 
@@ -4207,7 +4271,7 @@ McpResult runEngineTool(Service &sv, const std::string &tool, ce_session *s, con
 		}
 		return result;
 	}
-	if (tool == "get_input") return toolGetInput(log, arguments);
+	if (tool == "get_input") return toolGetInput(s, log, arguments);
 	if (tool == "list_cores" || tool == "describe_core")
 	{
 		std::vector<std::string> folders;
@@ -4465,7 +4529,15 @@ McpResult mcpRunDirect(const std::string &tool, const std::string &argumentsJson
 	McpResult refusal;
 	if (isEdit(tool) && !prepareEdit(s, log, true, -1, hostTool, hostArguments, refusal)) return refusal;
 	if (tool == "capture_series" && !prepareCapture(s, log, -1, hostArguments, refusal)) return refusal;
+	const std::string before = polledBefore(s, tool, argumentsJson);
 	McpResult result = host(hostTool, hostArguments);
+	if (!result.isError && !before.empty())
+	{
+		cJSON *content = cJSON_Parse(result.content.c_str());
+		const cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(content, 0), "text");
+		if (cJSON_IsString(text)) result.content = mcpTextContent(withPolled(s, tool, argumentsJson, before, text->valuestring));
+		cJSON_Delete(content);
+	}
 	if (!result.isError && carriesWatches(tool) && s != nullptr && !sv.watches.empty())
 	{
 		cJSON *content = cJSON_Parse(result.content.c_str());
@@ -4721,6 +4793,7 @@ int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, co
 					continue;
 				}
 				call.prepared = *heldArguments;
+				call.polledBefore = chimera::polledBefore(s, call.tool, call.arguments);
 				call.started = std::chrono::steady_clock::now();
 				if (id_out != nullptr) *id_out = call.id;
 				if (tool_out != nullptr) *tool_out = heldTool->c_str();
@@ -4811,6 +4884,8 @@ void ce_mcp_answer(ce_session *s, uint64_t id, const char *text, int32_t is_erro
 		is_error = 1;
 	}
 	if (is_error == 0 && chimera::carriesWatches(found->second.tool)) answer = chimera::withWatches(sv, s, answer);
+	if (is_error == 0)
+		answer = chimera::withPolled(s, found->second.tool, found->second.arguments, found->second.polledBefore, answer);
 	result.content = chimera::mcpTextContent(answer);
 	result.isError = is_error != 0;
 	/* capture_series: the pictures taken go with the answer */

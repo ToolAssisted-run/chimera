@@ -17503,3 +17503,45 @@ Broken on purpose, on Linux: calls one at a time (hung until stopped after
 wait, a cancelled call answered, a call leaving whatever connection there
 is, a failed cancel not leaving it, no second try after a failed send, and
 the window not stopping a cancelled call. Each was caught.
+
+## MCP: get_input and set_input say whether the game read its input (2026-12-01, issue 691)
+
+An agent wrote input on frames where the game did not read it (lag frames),
+saw nothing happen, and took its own lines to be malformed. TAStudio colours
+lag frames, but no MCP tool told them apart.
+
+`get_input`, and `set_input`'s answer, say for each frame whether the game
+read its input, from what Chimera already knows, and frames not yet run say
+unknown (user-decided, 2026-11-30). The rest is the implementer's choice.
+Both have `polled`, a list with one value for each line: `true`, `false` (a
+lag frame) or `null` (not known). The frames `set_input` wrote are usually
+`null`, as they have not run with the new input. So its answer also has
+`polled_before`: the same list just before the edit.
+
+The engine keeps the record (`ce_session_input_read`). It already asked the
+core after every frame. It now notes the answer for each frame of the movie
+it runs, a seek's replay too, and forgets it from an edited frame on, where
+it drops the saved states. Frames `try_input` and the traces play aside are
+not noted. A core with no lag export gives `null`.
+
+The record lasts as long as the session. A project opened on the saved
+states of an earlier run has not run the frames before the state it loaded,
+so they are `null`; a seek may load a saved state in the same way.
+`advance_until` from before them plays them and makes them known. A witness
+check that expected every frame to be known failed on this: its window tests
+share one cache folder. Run twice on one cache folder, the check passed the
+first time and, with the saved states there, failed the second. The check
+now allows it.
+
+TAStudio's lag log was tried first and not kept. Reading the code (this was
+not reproduced): a Turbo seek's replay does not write to it, so after an
+edit a frame could keep the value from before the edit and be counted as
+run; and it says "not lag" for a core that cannot say.
+
+Tested: the MCP test agent, without a window and in the window with changes
+allowed, compares `polled` with the number of lag frames `try_input` counts
+over the same 30 frames (the movie has both kinds). It then edits five
+lines, seeks into them, undoes the edit and plays to the end, checking which
+frames are known each time. Broken on purpose: with nothing forgotten from
+an edit, 4 checks failed; with lag and read swapped, 1 did. No core without
+a lag export was tried.

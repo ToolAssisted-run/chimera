@@ -1366,6 +1366,13 @@ CE_API int32_t ce_session_held(const ce_session *s);
  * drawn, so a caller that wants a picture at the end of a fast run asks for the
  * last frame with render 1. */
 CE_API int32_t ce_session_frame_advance(ce_session *s, uint64_t buttons, int32_t render);
+/* Whether the game read its input on a frame of the session's movie (issue
+ * 691): 1 it did, 0 it did not (a lag frame), -1 not known - the frame has not
+ * run in this session since its input, or an earlier frame's, last changed, or
+ * the core has no lag export. Every frame the movie runs is noted, a seek's
+ * replay too; those ce_session_frame_advance runs are not the movie's and are
+ * not. The machine's thread. */
+CE_API int32_t ce_session_input_read(const ce_session *s, int64_t frame);
 
 /* The last rendered frame, BGRA, video_width*video_height pixels.
  * Invalidated by the next rendered frame_advance. */

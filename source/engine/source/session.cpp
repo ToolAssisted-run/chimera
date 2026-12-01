@@ -1177,6 +1177,15 @@ struct ce_session
 	void rerecordIfDropping(int64_t after);
 	/* the machine's thread's: the earliest edited frame the machine is past */
 	int64_t staleFrom = -1;
+	/* Whether the game read its input on each frame of the movie it ran (issue
+	 * 691): kInputRead, kInputNotRead (a lag frame) or kInputUnknown. Cut
+	 * wherever the stored states are, so what it holds is of the input the
+	 * movie has; frames run aside (try_input) are not in it. The machine's
+	 * thread's. */
+	static constexpr int8_t kInputUnknown = -1, kInputNotRead = 0, kInputRead = 1;
+	std::vector<int8_t> inputReads;
+	void noteInputRead(int64_t at, int32_t lag);
+	void forgetInputReads(int64_t from);
 	void takeEdits();
 	bool catchUp(int64_t to, int64_t render);
 	bool movieEntry(int64_t at, std::vector<int32_t> &axes);
@@ -1917,6 +1926,7 @@ int32_t ce_session::advanceCore(const uint8_t *buttons, int32_t render)
 		ce_gl_release();
 		return -1;
 	}
+	noteInputRead(frame, lag);
 	frame++;
 	afterFrame(render != 0, frame);
 	ce_gl_audit_frame(frame);   /* which frame the bridge's objects are being made on */
@@ -4528,6 +4538,7 @@ int32_t ce_session_movie_load(ce_session *s, const ce_movie_log *log)
 		/* a rerecord when it drops a stored state (movieLock is held here) */
 		if (s->countingRerecords && ce_session_greenzone_nearest(s, INT64_MAX) > agree) s->rerecords++;
 		s->history.invalidateAfter(agree);
+		s->forgetInputReads(agree);
 		/* and the pictures kept for frames past it, which were drawn for the
 		 * input the new log replaces (engine analysis, 2026-10-18) */
 		s->pictures.dropAfter(agree);
@@ -4743,6 +4754,31 @@ int32_t ce_session_movie_journaling(const ce_session *s)
 
 /* What was edited since the machine last moved: the states past it go, and
  * a machine already past it is behind its movie (machine's thread). */
+void ce_session::noteInputRead(int64_t at, int32_t lag)
+{
+	if (at < 0) return;
+	if (static_cast<size_t>(at) >= inputReads.size()) inputReads.resize(static_cast<size_t>(at) + 1, kInputUnknown);
+	/* a core that cannot say is not taken to have read it */
+	inputReads[static_cast<size_t>(at)] = inputWasRead == nullptr ? kInputUnknown : lag != 0 ? kInputNotRead : kInputRead;
+}
+
+void ce_session::forgetInputReads(int64_t from)
+{
+	if (from < 0) from = 0;
+	if (static_cast<size_t>(from) < inputReads.size()) inputReads.resize(static_cast<size_t>(from));
+}
+
+int32_t ce_session_input_read(const ce_session *s, int64_t frame)
+{
+	if (s == nullptr || frame < 0 || static_cast<size_t>(frame) >= s->inputReads.size()) return -1;
+	/* an edit the machine has not honoured yet, or one it is past: what ran
+	 * from there on was another movie's */
+	if (s->staleFrom >= 0 && frame >= s->staleFrom) return -1;
+	std::lock_guard<std::mutex> movieLocked(s->movieLock);
+	if (s->editedFrom >= 0 && frame >= s->editedFrom) return -1;
+	return s->inputReads[static_cast<size_t>(frame)];
+}
+
 void ce_session::takeEdits()
 {
 	int64_t from;
@@ -4757,6 +4793,7 @@ void ce_session::takeEdits()
 	if (from < 0) return;
 	if (counts) rerecordIfDropping(from);
 	history.invalidateAfter(from);
+	forgetInputReads(from);
 	pictures.dropAfter(from);
 	if (frame > from) staleFrom = staleFrom < 0 ? from : std::min(staleFrom, from);
 }
@@ -4941,6 +4978,7 @@ int32_t ce_session_movie_advance(ce_session *s, uint64_t buttons, const int32_t 
 		 * so here. A capture no longer does it for us: a frame it has already
 		 * gone past is a replay, and a replay keeps what is ahead. */
 		s->history.invalidateAfter(s->frame);
+		s->forgetInputReads(s->frame);
 		s->pictures.dropAfter(s->frame);
 		for (size_t i = 0; i < s->cfg.axes.size(); i++)
 		{
@@ -5156,6 +5194,7 @@ void ce_session_greenzone_external_add(ce_session *s, int64_t frame, const char 
 void ce_session_greenzone_invalidate(ce_session *s, int64_t after_frame)
 {
 	s->history.invalidateAfter(after_frame);
+	s->forgetInputReads(after_frame);
 	s->pictures.dropAfter(after_frame); /* drawn for input that is no longer the movie's */
 }
 
