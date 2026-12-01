@@ -2255,6 +2255,8 @@
 		},
 		"session.greenzone_not_kept": "Lukket. Greenzone blev ikke gemt: et grafikkort tegnede dette spil, og dets kerne siger ikke, at dets tilstande kan indlæses, efter projektet er lukket. Når projektet åbnes igen, afspiller et spring til et billede filmen igen fra billede 0.",
 		"session.greenzone_not_kept_last_time": "Greenzone blev ikke gemt, da dette projekt sidst blev lukket: et grafikkort tegnede spillet, og dets kerne siger ikke, at dets tilstande kan indlæses, efter projektet er lukket. Et spring til et billede afspiller filmen igen fra billede 0.",
+		"session.greenzone_no_movie": "Den gemte Greenzone blev kasseret: en ældre version af Chimera lavede den og gemte ikke, hvilken film den hører til. Selve filmen er i god behold. Dens tilstande gemmes igen, mens den afspilles.",
+		"session.greenzone_other_movie": "Den gemte Greenzone blev kasseret: den blev lavet ud fra en anden film. Dette projekts film er i god behold. Dens tilstande gemmes igen, mens den afspilles.",
 		"session.greenzone_budget_too_big": "Greenzone-budgettet på %1 MB er mere, end computeren kan rumme, så hukommelsen kan løbe tør. Et budget på %2 MB vil passe.",
 		"session.greenzone_out_of_memory": "Computeren løb tør for hukommelse, så Greenzone gemmer nu højst %1 MB af de %2 MB, der er sat, og tynder sine billeder ud for at være der. \"Ryd Greenzone\" beholder den størrelse.",
 		"session.held": "Holdt: %1",

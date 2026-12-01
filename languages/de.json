@@ -2255,6 +2255,8 @@
 		},
 		"session.greenzone_not_kept": "Geschlossen. Die Greenzone wurde nicht behalten: Eine Grafikkarte hat dieses Spiel gezeichnet, und sein Core gibt nicht an, dass sich seine Zustände nach dem Schließen des Projekts laden lassen. Wird das Projekt wieder geöffnet, spielt ein Sprung zu einem Frame den Film ab Frame 0 erneut ab.",
 		"session.greenzone_not_kept_last_time": "Die Greenzone wurde beim letzten Schließen dieses Projekts nicht behalten: Eine Grafikkarte hat das Spiel gezeichnet, und sein Core gibt nicht an, dass sich seine Zustände nach dem Schließen des Projekts laden lassen. Ein Sprung zu einem Frame spielt den Film ab Frame 0 erneut ab.",
+		"session.greenzone_no_movie": "Die gespeicherte Greenzone wurde verworfen: Eine ältere Version von Chimera hat sie erstellt und nicht gespeichert, zu welchem Film sie gehört. Der Film selbst ist sicher. Seine Zustände werden beim Abspielen neu gespeichert.",
+		"session.greenzone_other_movie": "Die gespeicherte Greenzone wurde verworfen: Sie wurde aus einem anderen Film erstellt. Der Film dieses Projekts ist sicher. Seine Zustände werden beim Abspielen neu gespeichert.",
 		"session.greenzone_budget_too_big": "Das Greenzone-Budget von %1 MB ist größer, als dieser Computer halten kann, daher kann der Arbeitsspeicher ausgehen. Ein Budget von %2 MB würde passen.",
 		"session.greenzone_out_of_memory": "Der Arbeitsspeicher des Computers ist voll, darum hält die Greenzone jetzt höchstens %1 MB der eingestellten %2 MB und dünnt ihre Frames aus, damit sie hineinpasst. „Greenzone leeren“ behält diese Größe bei.",
 		"session.held": "Gehalten: %1",

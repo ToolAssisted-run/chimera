@@ -17944,3 +17944,147 @@ begun, the call is told only after 30 seconds that Chimera is busy, where
 it should be told at once that it has gone (2 ms, or 53 ms in the build
 like a Mac). It happened once in each build, forced by sending both in one
 write; it came with the fix of the entry above.
+
+## A stored greenzone is used only with the movie it was made from (user-decided, 2026-12-01)
+
+A project's greenzone (the states that seeking starts from) is stored in
+`history.bin` when the project closes. Opening the project checked that the
+states were of the same machine, but not of the same movie. The owner decided
+two things (user-decided, 2026-12-01):
+
+- Save one fingerprint of the whole movie with the states. If it does not
+  match when the project opens, drop the whole stored history. One changed
+  frame, even the last, means replaying to rebuild the states.
+- Drop a file with no fingerprint the first time its project opens, with a
+  message saying why. Every project's history is rebuilt once, even if it
+  was fine, and a long movie may take a while.
+
+Everything else below was chosen while building it, not by the owner.
+
+**Seen first**, on 1de00c9a unchanged. A 40-row movie was played to its end,
+saved and closed, and its greenzone was used again. The machine's memory was
+compared with that of a fresh process with no greenzone and with the
+reference core, which always agreed with each other. It was wrong after:
+
+- a row changed in the file outside Chimera, with the same id and cache: the
+  first or middle row, read only and recording; the last row when recording
+  or loading the state stored at the end. The first row taken out, and the
+  columns in another order over the same lines, were wrong in some cases.
+- **Chimera alone:** back on frame 0, a row ahead edited, saved, and the
+  project closed and opened (rows 0 and 20). The engine drops old states when
+  the machine next moves. It had not moved, so the close stored them. A
+  fingerprint of the movie at the close would have matched these old states.
+- an older `history.bin` left under a newer movie.
+- work recovered after a crash, played, and closed without saving: its
+  states were then used with the movie in the file.
+
+**What is done.** The fingerprint is a SHA-1 of the whole movie's input. It is
+part of the id in `history.bin`, which is checked before any state is read.
+`docs/state-manager.md` says what it covers, and in what order it and the
+states are taken. In short:
+
+- It is of the input, as the machine is given it, so the same input in
+  other columns or letters matches. Axes are in it, and so are reset, power
+  and disk controls. The machine's id already covers the core's package,
+  settings, firmware, files and clock.
+- A save works out the fingerprint first, then drops states past edits that
+  the machine has not caught up with, then takes the list of states to write. An edit
+  made by another thread meanwhile cannot put two movies in one file.
+- A project closed without saving still keeps the states up to its first
+  unsaved change, as since 2026-11-02. They are stored with the fingerprint
+  of the movie in the file, which made them too.
+- Opening drops a file made from another movie or with no fingerprint. It
+  is deleted, and the status line says why, that the movie is safe, and that
+  states are stored again as it plays. The engine also says so on standard
+  error, for scripts and runs with no window. A file with no fingerprint is
+  said to be one even if it is another machine's.
+- A damaged file is not used, and nothing is said, as before. Neither is
+  anything said of another machine's file that has a fingerprint. After a
+  session that did not end, there is still no stored greenzone.
+- An older Chimera takes a new file for another machine's and does not use
+  it. The file it then writes has no fingerprint, so the next newer Chimera
+  drops it once. This was tried both ways with an engine and view models
+  built from 1de00c9a (with this build's other libraries), also with
+  the movie changed outside.
+- An encode from frame 0 stores the greenzone in a file of its own and puts
+  it back, with the same check. States past an edit made meanwhile are not
+  put back.
+
+The two messages are in all 26 languages. Claude translated them, and no
+native speaker has checked them.
+
+**What it costs.** Opening and closing a project, and an encode from frame
+0, now read the movie's text once more and hash it, on the machine's thread.
+Playing and editing do not. While it is hashed, the window cannot edit the
+movie. Measured on jaffanator01 with the machine nearly idle and the
+greenzone holding one state; a save or load includes writing or
+reading that file:
+
+| Movie | Reading the text | A save or load, with the hash |
+|---|---|---|
+| 36,000 rows, 8 buttons | 1.5 to 2.7 ms | about 2 ms |
+| 216,000 rows (an hour), 8 buttons | 9 to 15 ms | about 10.5 ms |
+| 1,000,000 rows, 8 buttons | 63 to 75 ms | 46 to 49 ms |
+| 216,000 rows, 88 buttons | 38 to 73 ms | about 72 ms |
+| 1,000,000 rows, 88 buttons | 238 to 341 ms | 328 to 337 ms |
+
+It grows with the movie, so a million rows of 88 buttons add about 0.6 to 0.7
+seconds. Slower computers were not measured.
+
+**Branches and markers.** A marker's state is in the greenzone. It goes with
+it and is stored again as the movie plays; the marker stays. Branches, their
+input and their states are kept elsewhere and are not dropped. A branch's
+state is found by a hash of its own movie, so another branch movie does not
+match it. Two problems there were found and are **not** changed here, as
+they are the owner's to decide:
+
+- A branch made just before the machine hears of an edit has the new input
+  and the old machine's state. Loaded after the project was opened again, its
+  memory was wrong. This was forced by holding the machine's thread.
+- With the greenzone off, a branch's state was used for the movie after only
+  the columns' order was changed outside Chimera. The check compares the
+  lines' text and not the columns.
+
+Kept pictures are in memory only. The game time in the file's header is not
+checked against its rows, and is not a state.
+
+**Not covered.** The fingerprint is of the movie alone. States stored while an
+address was frozen were still used after the project was opened again, and
+the memory was wrong. Memory written by a script and states loaded by one can
+do the same; that comes from reading the code. This was so before, and is
+also the owner's to decide.
+
+**Tested.** `historyOfItsMovie` is new, in the view models' tests. It takes
+about 37 seconds, and compares memory with `chimera-run` in a process of its
+own with no greenzone. It covers nine outside changes; keeping and using
+the states after saves, Save As, backups, autosave, undo, markers, hidden
+columns and a reboot, where reaching the end must run one frame; edits ahead
+of the machine; closing without saving; recovered work; edits during
+a save, on the same thread and at 400 moments from another; older, cut
+and damaged files; branches and markers; and an analog value. It also compares the hash
+with one worked out in Python, so each system CI runs on must save the same
+one. `test_state_history` checks reading the id alone, and the witness
+(`E:history-other-movie`) that `chimera-run` drops another movie's history;
+done by hand with the older build, that run ended with the wrong memory.
+
+Broken on purpose, 20 ways, each alone; each failed `historyOfItsMovie`. The
+numbers are failed checks:
+
+- never compared (31); compared after the states were read (29); a match
+  dropped (53);
+- older files accepted (2); older files treated as damaged, with nothing
+  said (6); a damaged fingerprint accepted (6);
+- the analog values left out (1, the analog check); the last row left out
+  (5); the columns ignored (3); the text hashed, not the input (5); numbers
+  written high byte first (1, the known hash); the row count written shorter
+  (1, the known hash);
+- edits not taken at a save (5); edits taken before the fingerprint (1: only
+  the 400 saves with edits from another thread catch it); the session's
+  movie used at a close, not the file's (5); states kept past where those
+  two differ (3); a load not cut to the rows both movies share (1);
+- the dropped file not deleted (21); nothing said (21); the two messages
+  swapped (21).
+
+Not covered: real games and cores, the message seen in a window, and any
+system but Linux at this point (the Windows build is compiled, not run).
+Restarts that fail, a full disk, and edits during an encode were not run.

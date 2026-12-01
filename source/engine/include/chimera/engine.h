@@ -2184,12 +2184,28 @@ CE_API int32_t ce_session_freeze_info(const ce_session *s, int32_t index, int32_
  * question, knowing about cores, settings and files as it does; the engine
  * only carries the string and refuses a history that names a different one,
  * because a state is the memory of one exact machine and the sandbox checks
- * only the core binary. Loading an absent, unreadable or foreign history is
- * not an error - it leaves the history empty and costs recomputation, never
- * work, which is what a cold greenzone has always meant. 0 on success, and
- * see _last_error otherwise. */
-CE_API int32_t ce_session_history_save(ce_session *s, const char *path, const char *machine_id);
-CE_API int32_t ce_session_history_load(ce_session *s, const char *path, const char *machine_id);
+ * only the core binary. Loading an absent or foreign history is not an error
+ * - it leaves the states the session has and costs recomputation, never
+ * work, which is what a cold greenzone has always meant. 0 on success, 1 on
+ * an error (see _last_error).
+ *
+ * movie says which movie the states are for: null, the session's own; else
+ * the one the project's file holds, which a session closed without saving
+ * has changed. Only the states both movies have made are then written: those
+ * up to the first row where they differ. A hash of that movie, all of it, as
+ * the input it gives the machine, is saved with them (2026-12-01). An edit
+ * made meanwhile, on another thread, changes neither.
+ * _load takes the states only when the hash saved with them is that of
+ * `movie`, and is decided before any of them is read. If not, the
+ * states the session has stay, a line on stderr says so, and it returns:
+ *   CE_HISTORY_NO_MOVIE     no hash: written by a Chimera from before it
+ *   CE_HISTORY_OTHER_MOVIE  another movie's
+ * Whether to keep the file is the caller's choice. Where the session's movie
+ * has changed since `movie`, only the states both made are kept. */
+#define CE_HISTORY_NO_MOVIE 2
+#define CE_HISTORY_OTHER_MOVIE 3
+CE_API int32_t ce_session_history_save(ce_session *s, const char *path, const char *machine_id, const ce_movie_log *movie);
+CE_API int32_t ce_session_history_load(ce_session *s, const char *path, const char *machine_id, const ce_movie_log *movie);
 
 /* The same save, queued rather than waited for.
  *
@@ -2205,7 +2221,7 @@ CE_API int32_t ce_session_history_load(ce_session *s, const char *path, const ch
  * _wait blocks until it is done and returns 0 when it worked - including when
  * there was nothing queued, which is not a failure. Closing a project is where
  * the wait belongs: the files must be whole before they are let go. */
-CE_API int32_t ce_session_history_save_later(ce_session *s, const char *path, const char *machine_id);
+CE_API int32_t ce_session_history_save_later(ce_session *s, const char *path, const char *machine_id, const ce_movie_log *movie);
 CE_API int32_t ce_session_history_save_pending(ce_session *s);
 CE_API int32_t ce_session_history_save_wait(ce_session *s);
 

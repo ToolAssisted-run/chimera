@@ -2214,6 +2214,8 @@
 		},
 		"session.greenzone_not_kept": "已關閉。綠區沒有保留：此遊戲由顯示卡繪製，而其核心沒有宣告專案關閉後仍可載入其狀態。專案再次開啟時，跳到某個影格會從影格 0 重新播放影片。",
 		"session.greenzone_not_kept_last_time": "此專案上次關閉時綠區沒有保留：遊戲由顯示卡繪製，而其核心沒有宣告專案關閉後仍可載入其狀態。跳到某個影格會從影格 0 重新播放影片。",
+		"session.greenzone_no_movie": "已捨棄儲存的綠區：它由舊版本的 Chimera 建立，沒有記錄屬於哪個影片。影片本身是安全的。播放時會重新儲存其狀態。",
+		"session.greenzone_other_movie": "已捨棄儲存的綠區：它是由另一個影片產生的。此專案的影片是安全的。播放時會重新儲存其狀態。",
 		"session.greenzone_budget_too_big": "綠區的預算 %1 MB 超過了這台電腦能容納的量，記憶體可能會不足。%2 MB 的預算則可以容納。",
 		"session.greenzone_out_of_memory": "電腦記憶體不足，綠區現在最多只保留設定的 %2 MB 中的 %1 MB，並稀疏其畫格以容納。「清除綠區」會維持這個大小。",
 		"session.held": "按住：%1",

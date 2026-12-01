@@ -418,6 +418,36 @@ int main(void)
 		}
 	}
 
+	{ // the id a file was saved under, read without its states
+		using SavedId = History::SavedId;
+		std::string id = "left from before";
+		error.clear();
+		std::remove(kPath);
+		assert(History::savedId(kPath, id, error) == SavedId::Absent && id.empty() && error.empty());
+		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2" })
+		{
+			write(historyFile(older, "machine", 0, { 1, 2 }));
+			assert(History::savedId(kPath, id, error) == SavedId::Superseded && id.empty() && error.empty());
+		}
+		for (const char *read : { "ChimeraHistory3", "ChimeraHistory5" })
+		{
+			const std::vector<uint8_t> whole = historyFile(read, "machine#movie=1", 0, { 1, 2 });
+			write(whole);
+			assert(History::savedId(kPath, id, error) == SavedId::Named && id == "machine#movie=1" && error.empty());
+			/* its end is all that is asked of the file: cut after the id, it still answers */
+			const size_t end = 15 + 8 + id.size();
+			write(std::vector<uint8_t>(whole.begin(), whole.begin() + static_cast<long>(end)));
+			assert(History::savedId(kPath, id, error) == SavedId::Named && id == "machine#movie=1");
+			for (size_t cut : { size_t{0}, size_t{7}, size_t{15}, size_t{22}, size_t{23}, end - 1 })
+			{
+				write(std::vector<uint8_t>(whole.begin(), whole.begin() + static_cast<long>(cut)));
+				error.clear();
+				assert(History::savedId(kPath, id, error) == SavedId::Unreadable && !error.empty());
+			}
+			error.clear();
+		}
+	}
+
 	{ // something that is not a history at all is worth saying out loud
 		write(historyFile("NotAHistory!!!!", "machine", 0, { 1, 2 }));
 		History h;
@@ -2953,6 +2983,8 @@ int main(void)
 			assert(!z->isError(n));
 			v4.insert(v4.end(), frame.begin(), frame.begin() + static_cast<std::ptrdiff_t>(n));
 			write(v4);
+			std::string id;
+			assert(History::savedId(kPath, id, error) == History::SavedId::Named && id == "machine");
 			History old;
 			old.configure(&api, nullptr, 1u << 20);
 			assert(old.loadFrom(kPath, "machine", error));

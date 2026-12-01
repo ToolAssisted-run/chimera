@@ -391,6 +391,13 @@ public:
 	bool loadFrom(const char *path, const char *machineId, std::string &error,
 		const std::vector<std::string> &alsoReadable = {});
 
+	/* The id a file was saved under, read from its start, with none of its
+	 * states: whether they are wanted can be decided before gigabytes are
+	 * read. Absent, no file; Superseded, one of a version no longer read,
+	 * which says no id here; Unreadable, with `error` set. */
+	enum class SavedId { Absent, Superseded, Unreadable, Named };
+	static SavedId savedId(const char *path, std::string &id, std::string &error);
+
 	/* The same save, on the writer, so that saving a project does not stop the
 	 * machine for as long as the history is big.
 	 *

@@ -13848,6 +13848,639 @@ bool greenzoneNotKept(const char *package, const char *rom, const char *keptPack
 	return failures == before;
 }
 
+/* A project played, closed, changed and opened again, for the checks of which
+ * movie its stored greenzone was made from (historyOfItsMovie). What the
+ * machine is checked against is another machine of its own with no greenzone,
+ * which plays the rows from frame 0. */
+struct HistoryBench
+{
+	using Rows = std::vector<std::string>;
+	std::filesystem::path dir, project;
+	std::string package, error;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session{d, inputs};
+	PianoRollViewModel roll{d, inputs, session};
+	BranchesViewModel branches{d, inputs, session, roll};
+	int64_t ran = 0; /* frames the machine ran, the seeks' too */
+
+	HistoryBench(const std::string &pkg, const char *rom, const std::string &name) : package(pkg)
+	{
+		namespace fs = std::filesystem;
+		dir = fs::temp_directory_path() / ("chimera-test-history-" + name + "-" +
+			std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(dir);
+		fs::copy_file(rom, dir / "walker.testrom");
+		project = dir / "walker.chimeraProject";
+		session.turboSeek.set(true);
+		session.cacheFolder.set((dir / "cache").string());
+		session.backupFolder.set((dir / "backup").string());
+		session.recoveryFolder.set((dir / "recovery").string());
+		gameProject(package, (dir / "walker.testrom").string(), project);
+	}
+	~HistoryBench()
+	{
+		close();
+		removeTree(dir);
+	}
+	void wait(double seconds) { d.until([] { return false; }, seconds); }
+	std::filesystem::path cacheFolder() { return dir / "cache" / id; }
+	std::filesystem::path history() { return cacheFolder() / "history.bin"; }
+	std::string id;
+
+	bool open(std::filesystem::path file = {})
+	{
+		if (file.empty()) file = project;
+		const int64_t was = session.opens.get();
+		session.run("openProject", {file.string(), package}, error);
+		if (!d.until([&] { return session.opens.get() > was && session.isOpen.get() && session.hasProject.get(); }, 60)) return false;
+		return opened();
+	}
+	/* the machine's own turn ends with its history read, and what that says comes after */
+	bool opened()
+	{
+		id = session.projectId.get();
+		session.onMachineWait([this](ce_session *s) {
+			if (s != nullptr) ce_session_add_frame_watch(s, [](void *self, ce_session *) { static_cast<HistoryBench *>(self)->ran++; }, this);
+		});
+		wait(0.1);
+		return session.isOpen.get();
+	}
+	bool reboot()
+	{
+		const int64_t was = session.opens.get();
+		session.run("restart", {}, error);
+		return d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60) && opened();
+	}
+	bool close()
+	{
+		if (!session.isOpen.get()) return true;
+		session.run("close", {}, error);
+		return d.until([&] { return !session.isOpen.get(); }, 60);
+	}
+	bool save(const std::filesystem::path &as = {})
+	{
+		session.run("saveProject", {as.empty() ? std::string() : as.string()}, error);
+		const bool ok = d.until([&] { return !session.unsaved.get() && (as.empty() || session.projectPath.get() == as.string()); }, 30);
+		session.onMachineWait([](ce_session *) {});
+		wait(0.05);
+		id = session.projectId.get();
+		return ok;
+	}
+	bool seek(int64_t to)
+	{
+		session.run("seek", {to}, error);
+		const bool there = d.until([&] { return session.frame.get() == to; }, 60);
+		session.onMachineWait([](ce_session *) {});
+		return there;
+	}
+	/* how far the stored states go */
+	int64_t newest()
+	{
+		int64_t n = -1;
+		session.onMachineWait([&](ce_session *s) {
+			if (s != nullptr) n = ce_session_greenzone_nearest(s, INT64_MAX);
+		});
+		return n;
+	}
+	/* what the project's file holds, changed with no Chimera in between: its id stays */
+	void changeFile(const std::function<void(std::string &, Rows &)> &change, std::filesystem::path file = {})
+	{
+		if (file.empty()) file = project;
+		const char *why = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &why);
+		CHECK(p != nullptr);
+		if (p == nullptr) return;
+		ce_project_resolve_dir(p, file.parent_path().string().c_str());
+		uint64_t len = 0;
+		const char *text = ce_project_log_text(p, &len);
+		ce_movie_log *log = ce_movie_log_new();
+		ce_movie_log_parse(log, text, len);
+		std::string key = ce_movie_log_key(log) != nullptr ? ce_movie_log_key(log) : "";
+		Rows rows;
+		for (int64_t i = 0; i < ce_movie_log_count(log); i++) rows.push_back(ce_movie_log_entry(log, i));
+		change(key, rows);
+		ce_movie_log_clear(log);
+		ce_movie_log_set_key(log, key.c_str());
+		for (const std::string &row : rows) ce_movie_log_add(log, row.c_str());
+		text = ce_movie_log_serialize(log, 0, &len);
+		ce_project_set_log_text(p, text, len);
+		CHECK(ce_project_save(p, file.string().c_str(), &why) == 0);
+		ce_movie_log_free(log);
+		ce_project_free(p);
+	}
+	std::string movie() { return inputs.text(); }
+	/* the same as the input it gives: an edit may name a movie's columns or
+	 * write a press by another letter, and the text is then another */
+	std::string input()
+	{
+		std::string out;
+		for (int64_t f = 0; f < inputs.size(); f++)
+		{
+			for (size_t k = 0; k < session.buttonNames().size(); k++) out += inputs.at(f).test(k) ? '1' : '0';
+			out += '\n';
+		}
+		return out;
+	}
+	std::vector<uint8_t> ram() { return session.readDomain("RAM"); }
+	/* the RAM after `frames` frames of a movie on a machine of another process
+	 * (chimera-run), which has no greenzone and plays from frame 0; one
+	 * process has room for one machine of this core */
+	std::vector<uint8_t> played(const std::string &text, int64_t frames)
+	{
+		const auto known = playedBefore.find({text, frames});
+		if (known != playedBefore.end()) return known->second;
+		namespace fs = std::filesystem;
+		const fs::path folder = dir / "fresh", file = folder / "fresh.chimeraProject", out = folder / "ram.bin";
+		fs::create_directories(folder);
+		fs::remove(out);
+		const char *why = nullptr;
+		ce_project *p = ce_project_open(project.string().c_str(), &why);
+		CHECK(p != nullptr);
+		if (p == nullptr) return {};
+		ce_project_set_log_text(p, text.data(), text.size());
+		CHECK(ce_project_save(p, file.string().c_str(), &why) == 0);
+		ce_project_free(p);
+		const char *runner = std::getenv("CHIMERA_RUN");
+		Subprocess run;
+		std::string failed;
+		CHECK(runner != nullptr && run.start(runner, {"--project", file.string(), package, "--files", dir.string(), "--frames",
+			std::to_string(frames), "--dump", "RAM=" + out.string()}, failed));
+		run.closeInput();
+		CHECK(run.wait(60000) == 0);
+		const std::string bytes = readFile(out);
+		CHECK(bytes.size() == 4096);
+		return playedBefore[{text, frames}] = std::vector<uint8_t>(bytes.begin(), bytes.end());
+	}
+	std::map<std::pair<std::string, int64_t>, std::vector<uint8_t>> playedBefore;
+	/* the machine put on a state stored for that frame itself, with nothing run */
+	bool loadedAsPlayed(int64_t frame)
+	{
+		bool there = false;
+		std::vector<uint8_t> got;
+		session.onMachineWait([&](ce_session *s) {
+			there = s != nullptr && ce_session_seek(s, frame) == 0;
+		});
+		return there && ram() == played(movie(), frame);
+	}
+	/* where the person goes: to a frame, from frame 0 */
+	bool goneAsPlayed(int64_t frame)
+	{
+		if (!seek(0) || !seek(frame)) return false;
+		return ram() == played(movie(), frame);
+	}
+};
+
+/* A project's stored greenzone is used only when it was made from the movie
+ * the project has (user-decided, 2026-12-01): another one's, or one that does
+ * not say, is dropped whole, once, and said; the same movie's is kept,
+ * whatever else changed, and its states are the ones restored. */
+bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPackage)
+{
+	namespace fs = std::filesystem;
+	using Rows = HistoryBench::Rows;
+	constexpr int64_t N = 40;
+	const std::string down = "|.D......|", up = "|U.......|", none = "|........|";
+	const std::string otherMovie = "The stored greenzone was dropped: it was made from a different movie.";
+	const std::string noMovie = "The stored greenzone was dropped: an older version of Chimera made it";
+	std::string error;
+	if (std::getenv("CHIMERA_RUN") == nullptr)
+	{
+		std::printf("SKIP the movie a greenzone was made from: no runner (CHIMERA_RUN) to check the machine against\n");
+		return false;
+	}
+	/* forty rows that each move the cursor */
+	auto fill = [&](HistoryBench &b) {
+		b.changeFile([&](std::string &, Rows &rows) {
+			rows.clear();
+			for (int64_t i = 0; i < N; i++) rows.push_back(i % 2 == 0 ? down : up);
+		});
+	};
+	auto play = [&](HistoryBench &b) {
+		fill(b);
+		return b.open() && b.seek(N) && b.save();
+	};
+	auto says = [](HistoryBench &b, const std::string &text) { return b.session.status.get().rfind(text, 0) == 0; };
+	auto quiet = [&](HistoryBench &b) { return b.session.status.get().find("stored greenzone was dropped") == std::string::npos; };
+	auto flip = [&](HistoryBench &b, int64_t row) {
+		const uint64_t was = b.inputs.at(row).test(0) ? 1 : 0;
+		b.roll.run("toggle", {row, int64_t{0}}, error);
+		return (b.inputs.at(row).test(0) ? 1u : 0u) != was && b.d.until([&] { return b.session.unsaved.get(); }, 10);
+	};
+	/* opened: dropped, said, and not there to be dropped again */
+	auto dropped = [&](HistoryBench &b, const std::string &why) {
+		return b.newest() == 0 && says(b, why) && !fs::exists(b.history()) && b.session.greenEnd.get() == 0;
+	};
+	/* opened: kept and not a word. The end is reached from the state before
+	 * it: one frame is run, and the RAM is the movie's */
+	auto keptAndUsed = [&](HistoryBench &b, int64_t end) {
+		if (!quiet(b) || b.newest() != end || b.session.greenEnd.get() != end) return false;
+		b.ran = 0;
+		if (!b.seek(end) || b.ran != 1) return false;
+		return b.ram() == b.played(b.movie(), end) && b.loadedAsPlayed(end);
+	};
+	auto again = [&](HistoryBench &b) { return b.close() && fs::exists(b.history()) && b.open(); };
+	auto idIn = [](const fs::path &file) {
+		const std::string bytes = readFile(file);
+		uint64_t len = 0;
+		for (int i = 0; i < 8 && bytes.size() >= 23; i++) len |= static_cast<uint64_t>(static_cast<uint8_t>(bytes[15 + static_cast<size_t>(i)])) << (8 * i);
+		return bytes.size() >= 23 + len ? bytes.substr(23, static_cast<size_t>(len)) : std::string();
+	};
+	/* the same file under another id, as another build would have written it */
+	auto withId = [&](const std::string &bytes, const std::string &id, const std::string &magic = "ChimeraHistory5") {
+		uint64_t was = 0;
+		for (int i = 0; i < 8; i++) was |= static_cast<uint64_t>(static_cast<uint8_t>(bytes[15 + static_cast<size_t>(i)])) << (8 * i);
+		std::string out = magic;
+		for (int i = 0; i < 8; i++) out += static_cast<char>(static_cast<uint64_t>(id.size()) >> (8 * i));
+		return out + id + bytes.substr(23 + static_cast<size_t>(was));
+	};
+	auto put = [](const fs::path &file, const std::string &bytes) { std::ofstream(file, std::ios::binary | std::ios::trunc) << bytes; };
+
+	/* the file changed outside Chimera, its id and its cache kept: read only,
+	 * on a state stored for the end itself, and recording past it */
+	const std::vector<std::pair<const char *, std::function<void(std::string &, Rows &)>>> changes = {
+		{"first row", [&](std::string &, Rows &r) { r[0] = none; }},
+		{"middle row", [&](std::string &, Rows &r) { r[20] = none; }},
+		{"last row", [&](std::string &, Rows &r) { r.back() = none; }},
+		{"two rows swapped", [&](std::string &, Rows &r) { std::swap(r[19], r[20]); }},
+		{"a row added first", [&](std::string &, Rows &r) { r.insert(r.begin(), none); }},
+		{"a row added last", [&](std::string &, Rows &r) { r.push_back(down); }},
+		{"the first row taken out", [&](std::string &, Rows &r) { r.erase(r.begin()); }},
+		{"the last row taken out", [&](std::string &, Rows &r) { r.pop_back(); }},
+		/* the same lines, read by other columns */
+		{"the columns in another order", [&](std::string &k, Rows &) { k = "#P1 Left|P1 Right|P1 Up|P1 Down|P1 A|P1 B|P1 Select|P1 Start|"; }},
+	};
+	for (const auto &[name, change] : changes)
+	{
+		const int was = failures;
+		HistoryBench b(package, rom, "changed");
+		CHECK(play(b) && b.close() && fs::exists(b.history()));
+		b.changeFile(change);
+		CHECK(b.open());
+		const int64_t end = b.inputs.size();
+		CHECK(dropped(b, otherMovie));
+		CHECK(b.loadedAsPlayed(end));
+		CHECK(b.seek(0));
+		b.session.recordingMode.set(true);
+		CHECK(b.goneAsPlayed(end + 3));
+		b.session.recordingMode.set(false);
+		/* what is stored in its place is the new movie's, and is kept */
+		CHECK(b.save() && again(b) && keptAndUsed(b, end + 3));
+		if (failures != was) std::fprintf(stderr, "  (changed outside: %s)\n", name);
+	}
+
+	/* the same movie: its states are kept and used after each */
+	{
+		HistoryBench b(package, rom, "same");
+		CHECK(play(b) && again(b) && keptAndUsed(b, N));
+		/* The hash itself, worked out from the rows apart from Chimera's code:
+		 * every system and processor saves this one, so a project moved
+		 * between them keeps its greenzone */
+		CHECK(b.close());
+		const std::string id = idIn(b.history());
+		CHECK_TEXT(id.substr(id.size() - std::min<size_t>(id.size(), 47)), "#movie=920609CAE09723DDE3A509F74B4B6FB3CB4DB89B");
+		CHECK(b.open() && keptAndUsed(b, N));
+		/* markers and columns are not the movie */
+		CHECK(b.roll.run("addMarker", {int64_t{7}, std::string("here")}, error).has_value());
+		CHECK(b.save() && again(b) && b.roll.markerCount.get() == 1 && keptAndUsed(b, N));
+		CHECK(b.roll.run("hideColumn", {std::string("P1 B")}, error).has_value());
+		CHECK(b.save() && again(b) && keptAndUsed(b, N));
+		/* a backup, the autosave, and an autosave that is a backup */
+		CHECK(b.session.run("saveBackup", {}, error).has_value());
+		CHECK(b.d.until([&] { return fs::exists(b.dir / "backup") && !fs::is_empty(b.dir / "backup"); }, 20));
+		CHECK(again(b) && keptAndUsed(b, N));
+		CHECK(flip(b, 30) && b.seek(N));
+		b.session.autosaveSeconds.set(1);
+		CHECK(b.d.until([&] { return !b.session.unsaved.get(); }, 20));
+		b.session.autosaveSeconds.set(0);
+		CHECK(again(b) && b.inputs.at(30).test(0) && keptAndUsed(b, N));
+		/* an edit made and saved here, and one taken back: to what the file holds */
+		CHECK(flip(b, 20) && b.seek(N) && b.save() && again(b) && keptAndUsed(b, N));
+		const std::string before = b.input();
+		CHECK(flip(b, 10) && b.roll.run("undo", {}, error).has_value() && b.input() == before && b.seek(N));
+		CHECK(b.save() && again(b) && keptAndUsed(b, N));
+		/* taken back and not played since: the states before the edit */
+		CHECK(b.seek(0) && flip(b, 25) && b.roll.run("undo", {}, error).has_value() && b.input() == before);
+		CHECK(again(b) && quiet(b) && b.newest() == 25 && b.goneAsPlayed(N));
+		/* started again, nothing saved; then with an edit, which is saved */
+		CHECK(b.reboot() && b.seek(N) && again(b) && keptAndUsed(b, N));
+		CHECK(flip(b, 15) && b.reboot() && b.seek(N) && b.save() && again(b) && keptAndUsed(b, N));
+		/* a project of its own: its greenzone, and the first's still its own */
+		const fs::path first = b.project, firstHistory = b.history(), second = b.dir / "second.chimeraProject";
+		CHECK(b.save(second) && b.history() != firstHistory && b.close() && fs::exists(b.history()));
+		CHECK(b.open(second) && keptAndUsed(b, N));
+		CHECK(b.close() && b.open(first) && keptAndUsed(b, N));
+	}
+
+	{
+		HistoryBench b(package, rom, "written");
+		CHECK(play(b) && b.close());
+		/* the same input as another program may write it: the columns in
+		 * another order and their lines with them, other letters, and a column
+		 * for a control this machine does not have */
+		b.changeFile([&](std::string &k, Rows &rows) {
+			k = "#P1 Down|P1 Up|P1 Left|P1 Right|P1 A|P1 B|P1 Select|P1 Start|P9 None|";
+			for (std::string &r : rows) r = r[1] != '.' ? "|.x.......|" : "|y........|";
+		});
+		CHECK(b.open() && keptAndUsed(b, N));
+		/* and saved here, with those columns */
+		CHECK(b.save() && again(b) && keptAndUsed(b, N));
+	}
+
+	/* within Chimera: rows ahead of the machine, which has not moved since the
+	 * edit, so its states are still the old movie's when the project closes */
+	for (int64_t row : {int64_t{0}, int64_t{20}, N - 1})
+	{
+		HistoryBench b(package, rom, "ahead");
+		CHECK(play(b) && b.seek(0) && flip(b, row) && b.save() && again(b));
+		CHECK(quiet(b) && b.newest() == row && b.loadedAsPlayed(N) && b.goneAsPlayed(N));
+	}
+	/* closed with changes not saved: the states both movies made are kept,
+	 * as those of the one in the file */
+	{
+		HistoryBench b(package, rom, "unsaved");
+		CHECK(play(b));
+		const std::string saved = b.input();
+		/* played with the edit */
+		CHECK(flip(b, 20) && b.seek(N) && again(b));
+		CHECK(b.input() == saved && quiet(b) && b.newest() == 20 && b.loadedAsPlayed(N) && b.goneAsPlayed(N));
+		/* edited ahead of the machine */
+		CHECK(b.seek(0) && flip(b, 12) && again(b));
+		CHECK(b.input() == saved && quiet(b) && b.newest() == 12 && b.loadedAsPlayed(N) && b.goneAsPlayed(N));
+		/* played with an edit, then put back ahead of the machine: what the
+		 * file holds, and the states are not */
+		CHECK(flip(b, 20) && b.seek(N) && b.seek(0) && flip(b, 20) && b.input() == saved && again(b));
+		CHECK(b.input() == saved && quiet(b) && b.newest() == 20 && b.loadedAsPlayed(N) && b.goneAsPlayed(N));
+		/* rows recorded past the end, and an edit started again with */
+		b.session.recordingMode.set(true);
+		CHECK(b.seek(N + 5) && again(b) && b.input() == saved && keptAndUsed(b, N));
+		CHECK(flip(b, 18) && b.reboot() && b.seek(N) && again(b));
+		CHECK(b.input() == saved && quiet(b) && b.newest() == 18 && b.goneAsPlayed(N));
+		/* another project opened over it, which closes it too */
+		CHECK(flip(b, 14) && b.seek(N) && b.open());
+		CHECK(b.input() == saved && quiet(b) && b.newest() == 14 && b.goneAsPlayed(N));
+	}
+	/* an older greenzone left under a newer movie, as a close that cannot
+	 * write one leaves it */
+	{
+		HistoryBench b(package, rom, "left");
+		CHECK(play(b) && b.close());
+		const std::string old = readFile(b.history());
+		CHECK(b.open() && flip(b, 20) && b.seek(N) && b.save() && b.close());
+		put(b.history(), old);
+		CHECK(b.open() && dropped(b, otherMovie) && b.goneAsPlayed(N));
+	}
+	/* after a crash: a session that did not end keeps none, with nothing to
+	 * say; and its work recovered, then closed without being saved, leaves
+	 * none of its states to the file's movie */
+	{
+		HistoryBench b(package, rom, "crash");
+		CHECK(play(b));
+		const std::string saved = b.input();
+		CHECK(flip(b, 20) && b.seek(N));
+		const std::string unsaved = b.input();
+		const fs::path kept = b.dir / "recovery" / b.id, aside = b.dir / "aside";
+		CHECK(b.d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && fs::exists(kept / "session.json") && fs::exists(kept / "work.journal"); }, 20));
+		copyAsCrashed(kept, aside);
+		CHECK(b.close() && fs::exists(b.history()));
+		put(b.cacheFolder() / "session.running", "a session that never ended");
+		fs::remove_all(kept);
+		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.input() == saved && b.goneAsPlayed(N) && b.close());
+		std::string record = readFile(aside / "session.json");
+		const std::string mine = "\"processId\": " + std::to_string(currentProcessId());
+		const size_t at = record.find(mine);
+		CHECK(at != std::string::npos);
+		if (at != std::string::npos) put(aside / "session.json", record.replace(at, mine.size(), "\"processId\": 999999999"));
+		fs::remove(b.history());
+		fs::remove_all(kept);
+		copyAsCrashed(aside, kept);
+		b.session.run("openProject", {b.project.string(), b.package}, error);
+		CHECK(b.d.until([&] { return !b.session.recoveredCopy.get().empty(); }, 30));
+		const int64_t was = b.session.opens.get();
+		CHECK(b.session.run("recoverWork", {true}, error).has_value());
+		CHECK(b.d.until([&] { return b.session.opens.get() > was && b.session.isOpen.get(); }, 30) && b.opened());
+		CHECK(b.input() == unsaved && b.session.unsaved.get() && b.seek(N));
+		CHECK(again(b) && b.input() == saved);
+		CHECK(dropped(b, otherMovie) && b.loadedAsPlayed(N) && b.goneAsPlayed(N));
+	}
+
+	/* saved while the movie is edited, as the engine does it in the
+	 * background: the file is of the movie as it was when the save was asked
+	 * for, and its states are that movie's */
+	{
+		HistoryBench b(package, rom, "background");
+		CHECK(play(b));
+		const std::string before = b.movie();
+		const fs::path file = b.dir / "background.bin";
+		const std::string name = file.string();
+		auto parsed = [](const std::string &text) {
+			ce_movie_log *log = ce_movie_log_new();
+			ce_movie_log_parse(log, text.data(), text.size());
+			return log;
+		};
+		auto edit = [&](ce_session *s, int64_t row) {
+			std::vector<uint8_t> now(static_cast<size_t>(ce_session_button_count(s)));
+			ce_session_movie_get(s, row, now.data(), nullptr);
+			for (uint8_t &v : now) v = 0;
+			return ce_session_movie_set(s, row, now.data(), nullptr) == 0;
+		};
+		std::string after;
+		b.session.onMachineWait([&](ce_session *s) {
+			CHECK(ce_session_history_save_later(s, name.c_str(), "bench", nullptr) == 0);
+			CHECK(edit(s, 5)); /* while it is written */
+			CHECK(ce_session_history_save_wait(s) == 0);
+			/* not the movie's now; the one it was asked for's, of which the rows before the edit are still this one's */
+			CHECK(ce_session_history_load(s, name.c_str(), "bench", nullptr) == CE_HISTORY_OTHER_MOVIE);
+			ce_movie_log *old = parsed(before);
+			CHECK(ce_session_history_load(s, name.c_str(), "bench", old) == 0);
+			CHECK(ce_session_greenzone_nearest(s, INT64_MAX) == 5);
+			ce_movie_log_free(old);
+			/* an edit no move has honoured yet, then a save: the new movie's, and no state of the old one past it */
+			CHECK(ce_session_seek(s, N) == 0 && edit(s, 3));
+			CHECK(ce_session_history_save_later(s, name.c_str(), "bench", nullptr) == 0 && ce_session_history_save_wait(s) == 0);
+			CHECK(ce_session_history_load(s, name.c_str(), "bench", nullptr) == 0);
+			CHECK(ce_session_greenzone_nearest(s, INT64_MAX) == 3);
+			CHECK(ce_session_seek(s, N) == 0);
+		});
+		CHECK(b.ram() == b.played(b.movie(), N));
+		/* edits that come from another thread at any moment of the save */
+		int mixed = 0, unread = 0, whole = 0;
+		b.session.onMachineWait([&](ce_session *s) {
+			const std::vector<uint8_t> press = [&] {
+				std::vector<uint8_t> v(static_cast<size_t>(ce_session_button_count(s)));
+				v[0] = 1;
+				return v;
+			}();
+			const std::vector<uint8_t> blank(press.size());
+			/* the machine after all rows, with row 10 blank and pressed */
+			std::string text[2];
+			std::vector<uint8_t> end[2];
+			for (int v = 0; v < 2; v++)
+			{
+				ce_session_movie_set(s, 10, v != 0 ? press.data() : blank.data(), nullptr);
+				uint64_t len = 0;
+				const char *t = ce_session_movie_text(s, &len);
+				text[v] = std::string(t, static_cast<size_t>(len));
+				end[v] = b.played(text[v], N);
+			}
+			CHECK(end[0] != end[1]);
+			ce_movie_log *of[2] = {parsed(text[0]), parsed(text[1])};
+			for (int round = 0; round < 400; round++)
+			{
+				const int now = round & 1;
+				ce_session_movie_set(s, 10, now != 0 ? press.data() : blank.data(), nullptr);
+				CHECK(ce_session_seek(s, N) == 0);
+				std::atomic<bool> ready{false}, go{false};
+				std::thread editor([&] {
+					ready = true;
+					while (!go) {}
+					const auto until = std::chrono::steady_clock::now() + std::chrono::nanoseconds(round % 100 * 500);
+					while (std::chrono::steady_clock::now() < until) {}
+					ce_session_movie_set(s, 10, now != 0 ? blank.data() : press.data(), nullptr);
+				});
+				while (!ready) {}
+				go = true;
+				CHECK(ce_session_history_save_later(s, name.c_str(), "bench", nullptr) == 0);
+				editor.join();
+				CHECK(ce_session_history_save_wait(s) == 0);
+				/* whichever movie the file says it is of, the states it holds are that one's */
+				int took = -1;
+				for (int v = 0; v < 2 && took < 0; v++)
+				{
+					CHECK(ce_session_movie_load(s, of[v]) == 0);
+					if (ce_session_history_load(s, name.c_str(), "bench", nullptr) == 0) took = v;
+				}
+				if (took < 0) { unread++; continue; }
+				/* a save that heard of the edit has no state past it */
+				if (ce_session_greenzone_nearest(s, INT64_MAX) != N) continue;
+				whole++;
+				CHECK(ce_session_greenzone_restore(s, N) == 0);
+				std::vector<uint8_t> got(end[0].size());
+				for (int32_t i = 0; i < ce_session_domain_count(s); i++)
+					if (std::string(ce_session_domain_name(s, i)) == "RAM") ce_session_domain_read(s, i, 0, got.data(), static_cast<int64_t>(got.size()));
+				if (got != end[took]) mixed++;
+			}
+			ce_movie_log_free(of[0]);
+			ce_movie_log_free(of[1]);
+		});
+		CHECK(mixed == 0 && unread == 0 && whole > 20);
+		std::printf("a greenzone saved while the movie was edited: %d of 400 saves kept the state after the edit\n", whole);
+	}
+
+	/* one from an older Chimera, which says no movie: dropped once, and the
+	 * one stored in its place is kept with nothing said */
+	{
+		HistoryBench b(package, rom, "older");
+		CHECK(play(b) && b.close());
+		const std::string now = readFile(b.history()), id = idIn(b.history());
+		const size_t mark = id.find("#movie=");
+		const size_t format = id.find("#f");
+		CHECK(mark != std::string::npos && format != std::string::npos && format < mark);
+		const std::string machine = id.substr(0, mark), noFormat = id.substr(0, format);
+		const std::vector<std::pair<const char *, std::string>> older = {
+			{"this machine's", withId(now, machine)},
+			{"an older readable format", withId(now, noFormat + "#f1")},
+			{"from before formats", withId(now, noFormat)},
+			{"another machine's", withId(now, "another" + machine)},
+			{"the uncompressed layout", withId(now, machine, "ChimeraHistory3")},
+			{"a version no longer read", withId(now, machine, "ChimeraHistory2")},
+		};
+		for (const auto &[name, bytes] : older)
+		{
+			const int was = failures;
+			put(b.history(), bytes);
+			CHECK(b.open() && dropped(b, noMovie) && b.seek(N));
+			CHECK(b.loadedAsPlayed(N) && again(b) && keptAndUsed(b, N) && b.close());
+			if (failures != was) std::fprintf(stderr, "  (older: %s)\n", name);
+		}
+		/* an older format that is still read, with its movie said, is kept */
+		put(b.history(), withId(now, noFormat + "#f1" + id.substr(mark)));
+		CHECK(b.open() && keptAndUsed(b, N) && b.close());
+		/* another machine's, its movie said: not loaded, and not a word, as before */
+		put(b.history(), withId(now, "another" + id));
+		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());
+		/* cut short, empty, damaged: none of it is used, and the project plays */
+		const size_t states = 23 + id.size();
+		const std::string hash = id.substr(mark + 7);
+		std::string flipped = hash, lower = hash;
+		flipped[39] = flipped[39] == '0' ? '1' : '0';
+		lower[0] = 'g';
+		for (size_t length : {size_t{0}, size_t{5}, size_t{15}, size_t{20}, size_t{23}, size_t{30}, states - 20, states - 1, states, states + 12, now.size() / 2, now.size() - 1})
+		{
+			const int was = failures;
+			put(b.history(), now.substr(0, length));
+			CHECK(b.open() && b.newest() == 0 && b.session.greenEnd.get() == 0 && b.goneAsPlayed(N) && b.close());
+			if (failures != was) std::fprintf(stderr, "  (cut to %zu)\n", length);
+		}
+		for (const std::string &bad : {hash.substr(0, 39), hash + "0", std::string(), lower})
+		{
+			put(b.history(), withId(now, id.substr(0, mark + 7) + bad));
+			CHECK(b.open() && b.newest() == 0 && b.session.greenEnd.get() == 0 && b.goneAsPlayed(N) && b.close());
+		}
+		put(b.history(), withId(now, id.substr(0, mark + 7) + flipped));
+		CHECK(b.open() && dropped(b, otherMovie) && b.goneAsPlayed(N) && b.close());
+		/* decided before the states are read: another movie's is said to be
+		 * that though the rest of the file is gone */
+		put(b.history(), withId(now, id.substr(0, mark + 7) + flipped).substr(0, states));
+		CHECK(b.open() && dropped(b, otherMovie) && b.close());
+	}
+
+	/* branches and markers are not in it: there, and working, after it goes */
+	{
+		HistoryBench b(package, rom, "branches");
+		CHECK(play(b));
+		CHECK(b.roll.run("addMarker", {int64_t{7}, std::string("here")}, error).has_value());
+		CHECK(b.branches.run("create", {std::string("kept")}, error).has_value());
+		CHECK(b.d.until([&] { return b.branches.made.get() == 1; }, 20));
+		const std::string branch = b.movie();
+		CHECK(b.save() && b.close());
+		b.changeFile([&](std::string &, Rows &r) { r[3] = none; });
+		CHECK(b.open() && dropped(b, otherMovie));
+		CHECK(b.branches.count.get() == 1 && b.roll.markerCount.get() == 1);
+		/* the marker's state is stored again as the movie plays */
+		CHECK(b.seek(N) && b.ram() == b.played(b.movie(), N));
+		bool stored = false;
+		b.session.onMachineWait([&](ce_session *s) { stored = ce_session_greenzone_nearest(s, 7) == 7; });
+		CHECK(stored && b.loadedAsPlayed(7));
+		/* the branch is its own movie, loaded from its own state */
+		const int64_t was = b.branches.loads.get();
+		b.ran = 0;
+		CHECK(b.branches.run("load", {int64_t{0}}, error).has_value());
+		CHECK(b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == N);
+		b.session.onMachineWait([](ce_session *) {});
+		CHECK(b.ran == 0 && b.movie() == branch && b.ram() == b.played(branch, N) && b.goneAsPlayed(N));
+	}
+
+	/* an analog value, with every button the same */
+	std::error_code ec;
+	if (slotsPackage != nullptr && fs::file_size(slotsPackage, ec) != 0 && !ec)
+	{
+		HistoryBench b(slotsPackage, rom, "axes");
+		CHECK(b.open() && b.session.axes().size() == 1);
+		b.session.recordingMode.set(true);
+		CHECK(b.seek(N) && b.save() && again(b) && b.newest() == N && quiet(b) && b.close());
+		bool changed = false;
+		b.changeFile([&](std::string &, Rows &rows) {
+			const size_t at = rows[20].find("    0,");
+			changed = at != std::string::npos;
+			if (changed) rows[20].replace(at, 6, "   -7,");
+		});
+		CHECK(changed && b.open() && dropped(b, otherMovie));
+		CHECK(b.seek(N) && again(b) && b.newest() == N && quiet(b));
+		/* a value written with other spaces is the same value */
+		CHECK(b.close());
+		b.changeFile([&](std::string &, Rows &rows) {
+			const size_t at = rows[20].find("   -7,");
+			changed = at != std::string::npos;
+			if (changed) rows[20].replace(at, 6, "-7,");
+		});
+		CHECK(changed && b.open() && b.newest() == N && quiet(b));
+	}
+	else
+		std::printf("SKIP a greenzone and an analog value: no slots package given\n");
+	return true;
+}
+
 /* what the status bar says beside a drive that swaps */
 void driveMediaText()
 {
@@ -13897,6 +14530,7 @@ int main(int argc, char **argv)
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
+		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
@@ -13988,6 +14622,7 @@ int main(int argc, char **argv)
 			ranMachine = cacheManager(argv[1], argv[2]) && ranMachine;
 			ranMachine = tastudioSettings(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
+			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");

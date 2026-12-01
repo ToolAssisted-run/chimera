@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
 
 	char hp[512]; snprintf(hp, sizeof hp, "%s/seekbench-history.bin", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
 	uint64_t hbytes = 0;
-	if (ce_session_history_save(s, hp, "seekbench") == 0) { struct stat st; if (stat(hp, &st) == 0) hbytes = st.st_size; }
+	if (ce_session_history_save(s, hp, "seekbench", nullptr) == 0) { struct stat st; if (stat(hp, &st) == 0) hbytes = st.st_size; }
 
 	printf("\n=== %s: %ld frames, %ld MB budget, spill %s ===\n", mode, frames, atol(argv[7]),
 		spillDir != nullptr ? spillDir : "(nowhere)");

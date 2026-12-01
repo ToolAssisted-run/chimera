@@ -31,6 +31,7 @@
 #include "chimera/vm/view_model.hpp"
 
 struct ce_session;
+struct ce_movie_log;
 struct ce_project;
 struct ce_average_fps;
 
@@ -965,12 +966,16 @@ private:
 	 * movie may have been edited since the save), and the session is
 	 * marked as running until it ends. */
 	void startProjectSessionOnMachine(bool loadHistory);
+	/* ce_session_history_load's answer, for the movie in the project's file:
+	 * only states made from it are loaded */
+	int32_t loadHistoryOnMachine(const std::filesystem::path &history);
 	/* the greenzone kept with the project, when it may outlive the session:
 	 * written in the background. True when a GPU drew the machine and its
 	 * core does not say its states load in a later session, so a greenzone
 	 * past frame 0 was thrown away (the file "history-not-kept.txt" in the
-	 * project's cache says so until the next close). */
-	bool keepHistoryOnMachine();
+	 * project's cache says so until the next close). Kept as the states of
+	 * `movie`, and only those it makes. */
+	bool keepHistoryOnMachine(const ce_movie_log *movie);
 	/* The same, as the project closes (owner, 2026-11-02: written when a
 	 * project closes, not on every save - a save no longer waits on gigabytes
 	 * going to the disk). A project never saved has no file to come back to,

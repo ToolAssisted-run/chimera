@@ -2255,6 +2255,8 @@
 		},
 		"session.greenzone_not_kept": "Lukket. Greenzonen ble ikke tatt vare på: et grafikkort tegnet dette spillet, og kjernen sier ikke at tilstandene kan lastes etter at prosjektet er lukket. Når prosjektet åpnes igjen, spiller et hopp til et bilde av filmen på nytt fra bilde 0.",
 		"session.greenzone_not_kept_last_time": "Greenzonen ble ikke tatt vare på da dette prosjektet sist ble lukket: et grafikkort tegnet spillet, og kjernen sier ikke at tilstandene kan lastes etter at prosjektet er lukket. Et hopp til et bilde spiller av filmen på nytt fra bilde 0.",
+		"session.greenzone_no_movie": "Den lagrede greenzonen ble forkastet: en eldre versjon av Chimera laget den og lagret ikke hvilken film den hører til. Selve filmen er trygg. Tilstandene lagres på nytt mens den spilles av.",
+		"session.greenzone_other_movie": "Den lagrede greenzonen ble forkastet: den ble laget fra en annen film. Filmen i dette prosjektet er trygg. Tilstandene lagres på nytt mens den spilles av.",
 		"session.greenzone_budget_too_big": "Greenzone-budsjettet på %1 MB er mer enn denne datamaskinen kan holde, så minnet kan ta slutt. Et budsjett på %2 MB ville passe.",
 		"session.greenzone_out_of_memory": "Datamaskinen gikk tom for minne, så greenzonen holder nå høyst %1 MB av de %2 MB som er satt, og tynner ut rutene sine for å få plass. «Tøm greenzone» beholder den størrelsen.",
 		"session.held": "Holdt: %1",

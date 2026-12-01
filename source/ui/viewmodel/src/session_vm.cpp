@@ -46,6 +46,14 @@ bool samePlace(const std::string &a, const std::string &b)
 	return !one && !other ? x == y : a == b;
 }
 
+/* A movie's text as the engine's log, which the caller frees */
+ce_movie_log *parsedMovie(const std::string &text)
+{
+	ce_movie_log *log = ce_movie_log_new();
+	if (!text.empty()) ce_movie_log_parse(log, text.data(), text.size());
+	return log;
+}
+
 /* A game's name made fit for a file's, as Chimera makes it: '/' and '|'
  * become '+', ':' becomes " -", '"' and what no file name may hold are left
  * out, and so are dots at its end (the extension follows them) */
@@ -3743,7 +3751,11 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 		const std::string movieWas = fresh ? movieTextOnMachine() : std::string();
 		if (fresh && ce_session_greenzone_held(s_) > 0)
 		{
-			if (ce_session_history_save(s_, branch_state::utf8(historyFile).c_str(), machineIdOnMachine().c_str()) != 0)
+			/* the movie the machine is given again below, and no edit made since */
+			ce_movie_log *const of = parsedMovie(movieWas);
+			const int32_t saved = ce_session_history_save(s_, branch_state::utf8(historyFile).c_str(), machineIdOnMachine().c_str(), of);
+			ce_movie_log_free(of);
+			if (saved != 0)
 			{
 				const std::string reason = ce_session_last_error(s_);
 				fs::remove(restore, ec);
@@ -3872,7 +3884,10 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 			ce_session_greenzone_capture_period(s_, periodM_.load());
 			if (historyKept)
 			{
-				ce_session_history_load(s_, branch_state::utf8(historyFile).c_str(), machineIdOnMachine().c_str());
+				/* the movie may have been edited while it encoded */
+				ce_movie_log *const of = parsedMovie(movieWas);
+				ce_session_history_load(s_, branch_state::utf8(historyFile).c_str(), machineIdOnMachine().c_str(), of);
+				ce_movie_log_free(of);
 				greenEndM_ = greenWas;
 			}
 			if (ce_session_state_load_file(s_, branch_state::utf8(restore).c_str(), nullptr, 0, nullptr) == 0 &&
@@ -4031,6 +4046,16 @@ std::string SessionViewModel::machineIdOnMachine()
 	return branch_state::fingerprint(packageSha1M_ + "\n" + settingsOnMachine() + "\n" + slotsOnMachine());
 }
 
+int32_t SessionViewModel::loadHistoryOnMachine(const std::filesystem::path &history)
+{
+	/* for the movie in the project's file, which the machine was given: the
+	 * window may have edited the machine's since */
+	ce_movie_log *const of = parsedMovie(savedLogM_);
+	const int32_t loaded = ce_session_history_load(s_, branch_state::utf8(history).c_str(), machineIdOnMachine().c_str(), of);
+	ce_movie_log_free(of);
+	return loaded;
+}
+
 void SessionViewModel::startProjectSessionOnMachine(bool loadHistory)
 {
 	/* read only until the window says otherwise: projectSwitched turns the window's
@@ -4050,9 +4075,18 @@ void SessionViewModel::startProjectSessionOnMachine(bool loadHistory)
 		 * and a machine that killed it may have stored it */
 		fs::remove(history, ec);
 	}
-	else if (loadHistory && fs::exists(history, ec) &&
-			 ce_session_history_load(s_, branch_state::utf8(history).c_str(), machineIdOnMachine().c_str()) == 0)
+	else if (int32_t loaded = 1; loadHistory && fs::exists(history, ec) && (loaded = loadHistoryOnMachine(history)) != 1)
 	{
+		if (loaded != 0)
+		{
+			/* Made from another movie, or by a Chimera that did not save
+			 * which: none of it was used, and it goes, so this is said
+			 * once (user-decided, 2026-12-01) */
+			fs::remove(history, ec);
+			later([this, loaded] {
+				status.set(tr(loaded == CE_HISTORY_NO_MOVIE ? "session.greenzone_no_movie" : "session.greenzone_other_movie"));
+			});
+		}
 		const int64_t newest = ce_session_greenzone_nearest(s_, ce_session_movie_length(s_));
 		greenEndM_ = std::max<int64_t>(0, newest);
 		report(-1, -1, -1, -1, -1);
@@ -4796,7 +4830,7 @@ void SessionViewModel::rememberAboutOnMachine(const std::string &projectPath)
 	std::ofstream(dir / "about.json", std::ios::binary) << json::write(about);
 }
 
-bool SessionViewModel::keepHistoryOnMachine()
+bool SessionViewModel::keepHistoryOnMachine(const ce_movie_log *movie)
 {
 	namespace fs = std::filesystem;
 	const fs::path dir = projectCacheOnMachine();
@@ -4832,7 +4866,7 @@ bool SessionViewModel::keepHistoryOnMachine()
 	else
 		fs::remove(notKept, ec);
 	if (survives && !diedM_)
-		ce_session_history_save_later(s_, branch_state::utf8(history).c_str(), machineIdOnMachine().c_str());
+		ce_session_history_save_later(s_, branch_state::utf8(history).c_str(), machineIdOnMachine().c_str(), movie);
 	else
 	{
 		ce_session_history_save_wait(s_);
@@ -4847,19 +4881,21 @@ bool SessionViewModel::keepHistoryAtCloseOnMachine()
 	/* the frames the project's file and the machine's movie agree on; the
 	 * states after them were made for input the file does not hold */
 	const std::string now = movieTextOnMachine();
+	ce_movie_log *const saved = parsedMovie(savedLogM_);
 	if (now != savedLogM_)
 	{
-		ce_movie_log *saved = ce_movie_log_new(), *ran = ce_movie_log_new();
-		ce_movie_log_parse(saved, savedLogM_.data(), savedLogM_.size());
-		ce_movie_log_parse(ran, now.data(), now.size());
+		ce_movie_log *const ran = parsedMovie(now);
 		const int64_t a = ce_movie_log_count(saved), b = ce_movie_log_count(ran);
 		int64_t agree = 0;
 		while (agree < a && agree < b && std::strcmp(ce_movie_log_entry(saved, agree), ce_movie_log_entry(ran, agree)) == 0) agree++;
 		if (agree < a || agree < b) ce_session_greenzone_invalidate(s_, agree);
-		ce_movie_log_free(saved);
 		ce_movie_log_free(ran);
 	}
-	return keepHistoryOnMachine();
+	/* kept as the states of the file's movie, which is the one they are
+	 * checked against when the project opens again */
+	const bool lost = keepHistoryOnMachine(saved);
+	ce_movie_log_free(saved);
+	return lost;
 }
 
 void SessionViewModel::becameAnotherOnMachine(const std::filesystem::path &cacheWas, const std::filesystem::path &recoveryWas)

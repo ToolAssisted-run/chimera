@@ -2296,6 +2296,8 @@
 		},
 		"session.greenzone_not_kept": "Zavřeno. Zelená zóna nebyla uložena: tuto hru vykreslovala grafická karta a její jádro neuvádí, že lze její stavy načíst i po zavření projektu. Až se projekt znovu otevře, přechod na snímek znovu přehraje film od snímku 0.",
 		"session.greenzone_not_kept_last_time": "Zelená zóna nebyla uložena, když se tento projekt naposledy zavřel: hru vykreslovala grafická karta a její jádro neuvádí, že lze její stavy načíst i po zavření projektu. Přechod na snímek znovu přehraje film od snímku 0.",
+		"session.greenzone_no_movie": "Uložená zelená zóna byla zahozena: vytvořila ji starší verze programu Chimera, která neuložila, ke kterému filmu patří. Samotný film je v bezpečí. Jeho stavy se při přehrávání ukládají znovu.",
+		"session.greenzone_other_movie": "Uložená zelená zóna byla zahozena: vznikla z jiného filmu. Film tohoto projektu je v bezpečí. Jeho stavy se při přehrávání ukládají znovu.",
 		"session.greenzone_budget_too_big": "Rozpočet zelené zóny %1 MB je víc, než tento počítač unese, takže může dojít paměť. Rozpočet %2 MB by se vešel.",
 		"session.greenzone_out_of_memory": "Počítači došla paměť, a tak zelená zóna teď drží nejvýš %1 MB z nastavených %2 MB a prořeďuje snímky, aby se vešla. „Vymazat zelenou zónu“ tuto velikost ponechá.",
 		"session.held": "Drženo: %1",

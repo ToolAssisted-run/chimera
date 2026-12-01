@@ -4250,6 +4250,69 @@ bool StateHistory::saveWait(std::string &error)
 	return m_saved.ok;
 }
 
+/* The start of a saved history: what it is, and the id it was saved under.
+ * `in` is left at what follows the id, which is the states. */
+namespace
+{
+struct FileShape
+{
+	bool packed = false;   /* 4: one zstd stream */
+	bool held = false;     /* 5: bodies as held */
+	uint64_t length = 0;
+};
+} // namespace
+
+static StateHistory::SavedId readFileStart(std::FILE *f, SpillBodyReader &in, FileShape &shape, std::string &id, std::string &why)
+{
+	using SavedId = StateHistory::SavedId;
+	auto unreadable = [&](const char *text) {
+		why = chimera::lang::tr(text);
+		return SavedId::Unreadable;
+	};
+	char magic[sizeof kMagic - 1];
+	if (!readAll(f, magic, sizeof magic)) return unreadable("history.not_history");
+	if (std::memcmp(magic, kMagic, sizeof magic) == 0)
+	{
+		shape.held = true;
+	}
+	else if (std::memcmp(magic, kMagicV4, sizeof magic) == 0)
+	{
+		shape.packed = true;
+	}
+	else if (std::memcmp(magic, kMagicRaw, sizeof magic) != 0)
+	{
+		for (const char *old : kSuperseded)
+			if (std::memcmp(magic, old, sizeof magic) == 0) return SavedId::Superseded;
+		return unreadable("history.not_history");
+	}
+
+	/* The rest, raw or as one zstd stream, through the reader spilled bodies
+	 * already go through. It is bounded by the file: a record claiming more
+	 * than there is fails here rather than reading past the end. */
+	if (!seekEnd(f) || !tellAt(f, shape.length) || shape.length < sizeof magic) return unreadable("history.damaged");
+	if (!in.open(f, sizeof magic, shape.length - sizeof magic, shape.packed)) return unreadable("history.unreadable");
+	uint64_t idLen = 0;
+	if (!in.readU64(idLen) || idLen > (1u << 20)) return unreadable("history.damaged");
+	id.assign(static_cast<size_t>(idLen), '\0');
+	if (!in.read(id.data(), id.size())) return unreadable("history.damaged");
+	return SavedId::Named;
+}
+
+StateHistory::SavedId StateHistory::savedId(const char *path, std::string &id, std::string &error)
+{
+	id.clear();
+	std::FILE *f = chimera::openFile(path, "rb");
+	if (f == nullptr) return SavedId::Absent;
+	SavedId found;
+	{
+		SpillBodyReader in;
+		FileShape shape;
+		found = readFileStart(f, in, shape, id, error);
+	}
+	std::fclose(f);
+	return found;
+}
+
 bool StateHistory::loadFrom(const char *path, const char *machineId, std::string &error,
 	const std::vector<std::string> &alsoReadable)
 {
@@ -4269,53 +4332,26 @@ bool StateHistory::loadFrom(const char *path, const char *machineId, std::string
 		return false;
 	};
 
-	char magic[sizeof kMagic - 1];
-	if (!readAll(f, magic, sizeof magic)) return give_up(chimera::lang::tr("history.not_history"));
-	bool packed = false;   /* 4: one zstd stream */
-	bool held = false;     /* 5: bodies as held */
-	if (std::memcmp(magic, kMagic, sizeof magic) == 0)
-	{
-		held = true;
-	}
-	else if (std::memcmp(magic, kMagicV4, sizeof magic) == 0)
-	{
-		packed = true;
-	}
-	else if (std::memcmp(magic, kMagicRaw, sizeof magic) != 0)
-	{
-		for (const char *old : kSuperseded)
-		{
-			if (std::memcmp(magic, old, sizeof magic) != 0) continue;
-			std::fclose(f);
-			return true;
-		}
-		return give_up(chimera::lang::tr("history.not_history"));
-	}
-
-	/* The rest, raw or as one zstd stream, through the reader spilled bodies
-	 * already go through. It is bounded by the file: a record claiming more
-	 * than there is fails here rather than reading past the end. */
-	uint64_t fileLen = 0;
-	if (!seekEnd(f) || !tellAt(f, fileLen) || fileLen < sizeof magic) return give_up(chimera::lang::tr("history.damaged"));
 	SpillBodyReader in;
-	if (!in.open(f, sizeof magic, fileLen - sizeof magic, packed)) return give_up(chimera::lang::tr("history.unreadable"));
-	/* a length the file cannot hold is damage, not an allocation to try; packed,
-	 * the file holds at most what zstd's densest block (a run, 3 bytes for up to
-	 * 128 KB) could expand to */
-	const uint64_t most = packed ? fileLen << 16 : fileLen;
-
-	uint64_t idLen = 0;
-	if (!in.readU64(idLen) || idLen > (1u << 20)) return give_up(chimera::lang::tr("history.damaged"));
-	std::string id(static_cast<size_t>(idLen), '\0');
-	if (!in.read(id.data(), id.size())) return give_up(chimera::lang::tr("history.damaged"));
-	if (id != (machineId != nullptr ? machineId : "")
-		&& std::find(alsoReadable.begin(), alsoReadable.end(), id) == alsoReadable.end())
+	FileShape shape;
+	std::string id, why;
+	const SavedId found = readFileStart(f, in, shape, id, why);
+	if (found == SavedId::Unreadable) return give_up(why);
+	if (found != SavedId::Named
+		|| (id != (machineId != nullptr ? machineId : "")
+			&& std::find(alsoReadable.begin(), alsoReadable.end(), id) == alsoReadable.end()))
 	{
 		/* Not damage, and not an error the user did anything about: these states
-		 * belong to a machine with other settings, files or core. */
+		 * belong to a machine with other settings, files or core, or an older
+		 * build wrote them. */
 		std::fclose(f);
 		return true;
 	}
+	const bool held = shape.held;
+	/* a length the file cannot hold is damage, not an allocation to try; packed,
+	 * the file holds at most what zstd's densest block (a run, 3 bytes for up to
+	 * 128 KB) could expand to */
+	const uint64_t most = shape.packed ? shape.length << 16 : shape.length;
 	clear();
 	taken = true;
 

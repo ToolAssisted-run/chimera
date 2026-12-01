@@ -1259,7 +1259,8 @@ int main(int argc, char **argv)
 	if (!historyIn.empty())
 	{
 		const auto t0 = std::chrono::steady_clock::now();
-		if (ce_session_history_load(session, historyIn.c_str(), "chimera-run") != 0)
+		/* one of another movie, or that does not say: the engine's line on stderr says why, and the run goes on without it */
+		if (ce_session_history_load(session, historyIn.c_str(), "chimera-run", nullptr) == 1)
 		{
 			return fail(metaPath, std::string("history: ") + ce_session_last_error(session));
 		}
@@ -2245,7 +2246,7 @@ int main(int argc, char **argv)
 		if (historyOutLater)
 		{
 			/* queued, then waited for - exactly what a project save does */
-			if (ce_session_history_save_later(session, historyOut.c_str(), "chimera-run") != 0)
+			if (ce_session_history_save_later(session, historyOut.c_str(), "chimera-run", nullptr) != 0)
 			{
 				return fail(metaPath, std::string("history (queued): ") + ce_session_last_error(session));
 			}
@@ -2254,7 +2255,7 @@ int main(int argc, char **argv)
 				return fail(metaPath, std::string("history (wait): ") + ce_session_last_error(session));
 			}
 		}
-		else if (ce_session_history_save(session, historyOut.c_str(), "chimera-run") != 0)
+		else if (ce_session_history_save(session, historyOut.c_str(), "chimera-run", nullptr) != 0)
 		{
 			return fail(metaPath, std::string("history: ") + ce_session_last_error(session));
 		}

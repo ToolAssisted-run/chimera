@@ -2753,6 +2753,54 @@ was replaced (found by the engine analysis of 2026-10-18). Format 2 makes it
 refuse them by name, and a format-1 state or history is still read here. Both
 records are in `kStateLayout`, and the test checks miniBox still writes them.
 
+### The movie a history was made from (2026-12-01)
+
+A state is made by the movie's input, and the machine's id says nothing about
+input. So a stored history (`history.bin`) also says which movie made it.
+
+- **Where.** In the file's id, after the machine's hash and the format number:
+  `<machine>@<hash>#f2#movie=<40 hex digits>`. The file's layout and its
+  version (`ChimeraHistory5`) are unchanged. An older Chimera compares the whole id,
+  so it takes a new file for another machine's. It does not use it, and says
+  nothing. The history that Chimera writes when it closes has no movie hash.
+- **What it covers.** SHA-1 of what the machine is given: the names of its
+  buttons and analog controls, the number of rows, then each row as Chimera
+  reads it for the machine (a bit for each button, 32 bits for each analog
+  control, in the machine's order). Every number is written low byte first,
+  so every system and processor gets the same hash. It is not a hash of the
+  text: other letters, spaces, line ends or column orders that give the
+  machine the same input do not change it. Reading the same text by other
+  columns does. Markers, branches, hidden columns and other project details
+  are not part of it. Reset, power and disk controls are buttons or analog
+  controls of a core, so they are covered. The machine's id covers the core's
+  package, its settings, firmware and files, and the clock's start.
+- **All of it or none** (user-decided, 2026-12-01). The whole movie is
+  hashed, whatever part was played. A project that opens with any row
+  changed keeps none of its stored history.
+- **When it is worked out.** `ce_session_history_save` and `_save_later` are
+  given the movie to save for, which at a close is the one in the project's
+  file. They first hash it, and find how many rows it shares with the
+  session's movie from the start, under the movie's lock. They then take in edits
+  that the machine has not caught up with yet, drop the states past those
+  shared rows or edits, and only then take the list of states to write. An edit made by
+  another thread in between can only drop more states. One made while the
+  file is written changes neither the states nor the hash. Closing without
+  saving therefore keeps the states up to the first unsaved change, as
+  before, and saves them as the file's movie's: they are states of both
+  movies.
+- **When it is checked.** At the start of `ce_session_history_load`, from the
+  id alone, before any state in the file is read or the session's own are
+  touched. A file with no hash returns `CE_HISTORY_NO_MOVIE`, and another
+  movie's returns `CE_HISTORY_OTHER_MOVIE`. Each writes a line to standard
+  error, which is how runs without a window say it. The window deletes the
+  file and says why in its status line, so it says it once. A file with no
+  hash is reported before its machine is compared. A file that has a hash but
+  is another machine's is still dropped without a word, and a damaged one is
+  still not used.
+- **Not covered.** Other things that can change a state: an address frozen
+  while it was stored, or a script that wrote to memory. Branches' states are
+  not in this file (`docs/design-principles.md`, 2026-12-01).
+
 ### States written before format numbers
 
 They have no format number. A state file written by an older build carries the

@@ -2255,6 +2255,8 @@
 		},
 		"session.greenzone_not_kept": "Suljettu. Greenzonea ei säilytetty: näytönohjain piirsi tämän pelin, eikä sen ydin kerro, että sen tiloja voi ladata projektin sulkemisen jälkeen. Kun projekti avataan uudelleen, siirtyminen johonkin kuvaan toistaa elokuvan uudelleen kuvasta 0.",
 		"session.greenzone_not_kept_last_time": "Greenzonea ei säilytetty, kun tämä projekti viimeksi suljettiin: näytönohjain piirsi pelin, eikä sen ydin kerro, että sen tiloja voi ladata projektin sulkemisen jälkeen. Siirtyminen johonkin kuvaan toistaa elokuvan uudelleen kuvasta 0.",
+		"session.greenzone_no_movie": "Tallennettu Greenzone hylättiin: sen teki Chimera-ohjelman vanhempi versio, joka ei tallentanut, mihin elokuvaan se kuuluu. Itse elokuva on tallessa. Sen tilat tallennetaan uudelleen toiston aikana.",
+		"session.greenzone_other_movie": "Tallennettu Greenzone hylättiin: se tehtiin toisesta elokuvasta. Tämän projektin elokuva on tallessa. Sen tilat tallennetaan uudelleen toiston aikana.",
 		"session.greenzone_budget_too_big": "Greenzonen budjetti %1 Mt on enemmän kuin tämä tietokone jaksaa pitää, joten muisti voi loppua. %2 Mt:n budjetti mahtuisi.",
 		"session.greenzone_out_of_memory": "Tietokoneen muisti loppui, joten Greenzone pitää nyt enintään %1 Mt asetetuista %2 Mt:stä ja harventaa ruutujaan mahtuakseen. ”Tyhjennä Greenzone” säilyttää tämän koon.",
 		"session.held": "Pidossa: %1",

@@ -1317,6 +1317,22 @@ DYNAMIC
 			fi
 		done
 
+		# a history is of one movie. One kept from another movie, whose states are
+		# of other input, is not used by a run of this one: it says so on stderr
+		# and ends on this movie's goldens.
+		rm -f "$work/other.ram.bin" "$work/other.vram.bin"
+		crun_game "$epkg" "$here/roms/gridWalker.testrom" "$here/movies/gridWalker.lose.txt" \
+			--history-in "$work/gridWalker.win.engine.history.hist" --seek 10 \
+			--dump "RAM=$work/other.ram.bin" --dump "VRAM=$work/other.vram.bin" > "$work/other.log" 2>&1
+		if ! grep -q "states were dropped: they were made from a different movie" "$work/other.log"; then
+			report "E:history-other-movie" FAIL "a history of another movie is not said to be one (see work/other.log)"
+		elif cmp -s "$work/other.ram.bin" "$golden_dir/gridWalker.lose.ram.bin" \
+			&& cmp -s "$work/other.vram.bin" "$golden_dir/gridWalker.lose.vram.bin"; then
+			report "E:history-other-movie" PASS "a history of another movie is dropped with a line saying so, and the run ends on its own goldens"
+		else
+			report "E:history-other-movie" FAIL "RAM or VRAM differs after another movie's history (see work/other.log)"
+		fi
+
 		# THINNED: a greenzone over its memory budget gives frames up toward its
 		# shape (bands doubling back from the frontier), and a frame it keeps can
 		# be one that other frames were COMPOSED into. Seeking to such a frame has
