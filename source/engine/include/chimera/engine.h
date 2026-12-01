@@ -540,6 +540,10 @@ CE_API int32_t ce_project_save(ce_project *p, const char *path, const char **err
  * history, made for other input (owner, 2026-10-29). A save that fails leaves
  * the project the id it had. */
 CE_API int32_t ce_project_save_as(ce_project *p, const char *path, const char **error_out);
+/* A project of its own with all that this one holds now, its id too, for
+ * another thread to save while this one goes on being changed: the caller
+ * frees it. NULL when there is no memory for it. */
+CE_API ce_project *ce_project_copy(const ce_project *p);
 CE_API void ce_project_free(ce_project *p);
 
 /* This project's identity, and no other's: minted when it is created, carried

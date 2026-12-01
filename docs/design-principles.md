@@ -17341,3 +17341,86 @@ with it at the size the window calls 1x, six did, among them a picture drawn
 at 3 times its size and one at half. Not tried: the reporter's game, the
 screenshot key in a window on a screen, the side grown with smoothing, and
 Windows, where the window's part was not compiled either.
+
+## The copy kept against a crash is written on a thread of its own (2026-12-01, part of issue 696)
+
+On Mesen, a long run became slightly slow after about 90,000 frames. The
+owner asked to play a 90,000-frame movie, measure the frame time over the
+run, find what grows (likely the state history) and fix it (user-decided,
+2026-11-30). Two things were found. This is one of them; the other is the
+state history, a change of its own. The causes are measured, and how each is
+fixed was chosen while building it, not by the owner. How much of what the
+reporter saw each one explains is not known.
+
+**The cause.** While a project has changes not saved, as while recording, a
+copy of it is written to the recovery folder every five seconds
+(docs/project.md), the whole movie in it. The machine's own thread did it
+and ran no frame meanwhile, and it took longer the longer the movie was.
+Timed by itself with a movie of 90,000 frames, 35.8 ms of 37.6 ms of
+processor time went on building the file's inputs, the zip and the write.
+
+**The fix.** The machine's thread puts what it holds in the project and
+copies it (`ce_project_copy`, new in the engine). A thread of its own saves
+the copy beside the last one and puts it in place. What is kept and how
+often are as before: leaving the movie out, or writing it less often, would
+have been less work but would have kept less after a crash. If one is still
+being written when the next is due, the next waits another five seconds.
+
+These wait for a write that is still going:
+
+- letting the folder go (the project saved, closed, or another opened): a
+  file written while the folder is being deleted could leave it there;
+- starting a machine's journal, since both write the record of whose work it
+  is. The machine stops for the rest of that write;
+- saving the project: an older copy put in place after it would be the newer
+  of the two, and a crash's work is rebuilt on the newer one;
+- keeping the work after the core stopped, before its copy is made, so that
+  the newest frames are in it, and after, because the program closes next.
+
+The save the person or the autosave makes is still made on the machine's
+thread.
+
+**Measured** in the window, 130,000 frames of Castlevania in Mesen with no
+input, as fast as it would go: the time the machine's thread was stopped for
+each copy, the middle value and the longest. The builds measured had timing
+prints added, and the one after had the state history's change of that time
+as well, so neither is this commit. They ran side by side on a computer busy
+with other work (load about 260 on 256 threads), so the times compare the
+two and are not what another computer takes.
+
+| frames | processor time before | after | elapsed time before | after |
+|---|---|---|---|---|
+| up to 30,000 | 15.3 / 20.1 ms | 7.5 / 8.2 ms | 19.3 / 31.2 ms | 7.9 / 8.8 ms |
+| to 60,000 | 25.5 / 30.1 ms | 8.3 / 9.1 ms | 30.0 / 42.2 ms | 8.4 / 9.5 ms |
+| to 90,000 | 35.7 / 41.7 ms | 9.1 / 10.0 ms | 40.5 / 47.3 ms | 9.2 / 11.7 ms |
+| to 110,000 | 43.8 / 48.2 ms | 9.9 / 10.6 ms | 48.7 / 56.7 ms | 9.9 / 11.3 ms |
+| to 130,000 | 50.6 / 57.3 ms | 10.7 / 11.3 ms | 55.0 / 61.2 ms | 10.7 / 13.0 ms |
+
+A frame at 60 a second is 16.7 ms: before, 216 of 229 copies stopped the
+machine for longer than that, and after, none of 225. **What is left still
+grows with the movie.** Most of it is putting what the machine holds in the
+project, which takes the movie as text: 6.0 ms for the first 20 copies and
+9.6 ms for the last 20 (middle values). Copying the project took about 0.8
+ms throughout.
+
+**Tested.** The engine's project test saves a project with every field set
+and its copy, finds the two files' parts the same, and the copy unchanged
+when its project is changed and freed. Without any one of the 16 fields
+copied, it fails. The view models' tests hold a write open:
+
+- frames run on, the last whole copy stays in place, and a save waits, after
+  which the folder is gone and stays gone (`crashRecovery`). With the copy
+  written on the machine's thread, 6 of its checks fail; without the save's
+  wait, the one for that wait does;
+- closing the project, a restarted machine's new journal, and keeping the
+  work each wait (`recoveryWaits`). Without the wait of the folder's
+  deletion, of the journal, or either one of keeping the work, the check of
+  that wait fails, and no other.
+
+What those show is that each one waits. A folder left behind by a late write
+was not seen, nor an older copy put in place after a save. Not covered: the
+journal's wait on Windows (its check tells the files apart by inode),
+opening another project or saving under another name while one is being
+written (they use waits that are tested), and a copy begun after the work
+was kept and still being written as the program closes. Not tried: the
+reporter's game, other cores, and the window on Windows.

@@ -831,7 +831,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			/* waited for: the program closes next, and a job still queued then is not run */
 			if (choice == "keepWork")
 				waitOnMachine([this] {
+					finishRecoveryWriteOnMachine();
 					keepRecoveryOnMachine();
+					finishRecoveryWriteOnMachine();
 					keepWorkM_ = true;
 				});
 			return {};
@@ -4362,6 +4364,7 @@ int64_t writtenAt(const std::filesystem::path &file)
 void SessionViewModel::journalOnMachine()
 {
 	namespace fs = std::filesystem;
+	finishRecoveryWriteOnMachine();   /* both write the record */
 	journalRetryDue_ = Clock::now() + std::chrono::seconds(1);
 	const fs::path dir = recoveryDirOf(projectM_);
 	if (dir.empty() || s_ == nullptr) return;
@@ -4424,6 +4427,9 @@ void SessionViewModel::journalMarksOnMachine()
 void SessionViewModel::keepRecoveryOnMachine()
 {
 	namespace fs = std::filesystem;
+	/* the one before is still being written: this one's turn comes next */
+	if (recoveryWrite_.valid() && recoveryWrite_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+	finishRecoveryWriteOnMachine();
 	const fs::path dir = recoveryDirOf(projectM_);
 	if (dir.empty() || s_ == nullptr) return;
 	std::error_code ec;
@@ -4441,17 +4447,55 @@ void SessionViewModel::keepRecoveryOnMachine()
 		const uintmax_t now = fs::file_size(dir / "work.journal", ec);
 		if (!ec && now > std::max<uintmax_t>(uintmax_t{16} << 20, 3 * journalImageBytes_)) journalOnMachine();
 	}
-	/* written beside, then put in place: a crash while it is written leaves the last whole one */
-	const fs::path snapshot = dir / "snapshot.chimeraProject", fresh = dir / "snapshot.chimeraProject.new";
-	if (!saveProjectOnMachine(fresh.string(), true, true)) return;
-	fs::rename(fresh, snapshot, ec);
-	if (ec) return;
-	writeRecoveryRecord(dir, projectPathM_);
+	/* Written on a thread of its own, from a copy: the whole movie is written
+	 * each time, which took longer the longer the movie was, and the machine
+	 * stopped for it every five seconds (issue 696). Beside, then put in
+	 * place: a crash while it is written leaves the last whole one. Whatever
+	 * takes the folder away or saves the project waits for it first
+	 * (finishRecoveryWriteOnMachine): a file written while the folder is being
+	 * deleted could leave it there, and an older copy put in place after a
+	 * save would be the newer of the two. */
+	prepareProjectOnMachine();
+	ce_project *copy = ce_project_copy(projectM_);
+	if (copy == nullptr) return;   /* no memory for it: tried again in five seconds */
+	const auto write = [this, copy, dir, path = projectPathM_] {
+		try
+		{
+			if (beforeRecoveryWrite) beforeRecoveryWrite();
+			const fs::path snapshot = dir / "snapshot.chimeraProject", fresh = dir / "snapshot.chimeraProject.new";
+			const char *error = nullptr;
+			std::error_code renamed;
+			if (ce_project_save(copy, fresh.string().c_str(), &error) == 0)
+			{
+				fs::rename(fresh, snapshot, renamed);
+				if (!renamed) writeRecoveryRecord(dir, path);
+			}
+		}
+		catch (const std::exception &)
+		{
+			/* no memory, or a path that cannot be made: tried again in five seconds */
+		}
+		ce_project_free(copy);
+	};
+	try
+	{
+		recoveryWrite_ = std::async(std::launch::async, write);
+	}
+	catch (const std::system_error &)
+	{
+		write();   /* no thread to be had */
+	}
+}
+
+void SessionViewModel::finishRecoveryWriteOnMachine()
+{
+	if (recoveryWrite_.valid()) recoveryWrite_.get();
 }
 
 void SessionViewModel::dropRecoveryOnMachine(const std::filesystem::path &dir)
 {
 	namespace fs = std::filesystem;
+	finishRecoveryWriteOnMachine();
 	recoveryDue_ = {};
 	std::error_code ec;
 	if (dir.empty() || !fs::is_directory(dir, ec)) return;
@@ -6535,15 +6579,8 @@ void SessionViewModel::addRecent(const std::string &given)
 	recentProjects.set(list);
 }
 
-bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, bool quiet)
+std::string SessionViewModel::prepareProjectOnMachine()
 {
-	if (projectM_ == nullptr || s_ == nullptr) return false;
-	const std::string path = to.empty() ? projectPathM_ : to;
-	if (path.empty())
-	{
-		later([this] { status.set(tr("session.not_saved_no_file")); });
-		return false;
-	}
 	/* the movie as the machine keeps it: the engine wrote every line */
 	const int64_t n = ce_session_movie_length(s_);
 	const std::string log = movieTextOnMachine();
@@ -6658,6 +6695,21 @@ bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, 
 		for (const Marker &m : b.markers) ce_project_branch_marker_add(projectM_, at, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
 	}
 	gameTimeHeadersOnMachine(projectM_, n);
+	return log;
+}
+
+bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, bool quiet)
+{
+	if (projectM_ == nullptr || s_ == nullptr) return false;
+	finishRecoveryWriteOnMachine();
+	const std::string path = to.empty() ? projectPathM_ : to;
+	if (path.empty())
+	{
+		later([this] { status.set(tr("session.not_saved_no_file")); });
+		return false;
+	}
+	const int64_t n = ce_session_movie_length(s_);
+	const std::string log = prepareProjectOnMachine();
 	/* Saved under another name, the project becomes a project of its own
 	 * (owner, 2026-10-29). The two files used to share one id and so one
 	 * cache folder: the one opened next took the history the other's save

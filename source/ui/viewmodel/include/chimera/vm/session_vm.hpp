@@ -10,6 +10,7 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <future>
 #include <tuple>
 #include <optional>
 #include <map>
@@ -459,6 +460,9 @@ public:
 	 * offered), recoveredUpTo says when its last work was, and the open
 	 * waits for the answer (recoverWork) */
 	Property<std::string> recoveryFolder, recoveredCopy, recoveredUpTo;
+	/* for a test: called on the thread that writes the copy kept, before it
+	 * does; set before a project opens */
+	std::function<void()> beforeRecoveryWrite;
 	/* where crash notes are (docs/project.md, "Crash notes"), and, beside
 	 * recovered work, what ended the session that left it and its note
 	 * ("" when no note says) */
@@ -1048,6 +1052,12 @@ private:
 	/* a backup: written there, the project's own file and greenzone left as they are */
 	/* true when written */
 	bool saveProjectOnMachine(const std::string &path, bool backup = false, bool quiet = false);
+	/* what the machine and the view models hold, put in the project for a save;
+	 * the movie's text */
+	std::string prepareProjectOnMachine();
+	/* waits for the copy being kept against a crash, if one is being written */
+	void finishRecoveryWriteOnMachine();
+	std::future<void> recoveryWrite_;
 	/* the UI's thread: the project saved to its own file (or the one
 	 * given) and, to back it up, a backup named for it and the time */
 	void saveTo(const std::string &path);

@@ -3233,7 +3233,17 @@ bool crashRecovery(const char *package, const char *rom)
 	fs::copy_file(rom, dir / "walker.testrom");
 	ManualDispatcher d;
 	InputLog inputs;
+	/* the copy's write held open while `hold` is set, 60 s at the most */
+	std::atomic<bool> hold{false}, held{false};
 	SessionViewModel session(d, inputs);
+	session.beforeRecoveryWrite = [&hold, &held] {
+		for (int i = 0; hold && i < 6000; i++)
+		{
+			held = true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		}
+		held = false;
+	};
 	session.turboSeek.set(true);
 	PianoRollViewModel roll(d, inputs, session);
 	std::string error;
@@ -3300,10 +3310,22 @@ bool crashRecovery(const char *package, const char *rom)
 #ifndef _WIN32
 	CHECK(recordBefore != 0 && d.until([&] { return fileId(kept / "session.json") != recordBefore; }, 10));
 #endif
-	/* saved: let go */
+	/* it is written on a thread of its own (issue 696): held open, the machine
+	 * runs on, and the last whole one stays in place */
+	hold = true;
+	CHECK(advance(26) && d.until([&] { return held.load(); }, 10));
+	CHECK(advance(27) && held && lines(kept / "snapshot.chimeraProject") == 25);
+	/* saved while it is being written: the save waits for it, and what it
+	 * wrote is let go with the rest and does not come back */
 	session.run("saveProject", {}, error);
+	d.until([] { return false; }, 0.5);
+	CHECK(held && session.unsaved.get() && fs::exists(kept));
+	hold = false;
+	/* saved: let go */
 	CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
 	CHECK(d.until([&] { return !fs::exists(kept); }, 10));
+	d.until([] { return false; }, 0.5);
+	CHECK(!held && !fs::exists(kept) && lines(project) == 27);
 	/* more work, and a crash: the folder as it stood, put back after a clean
 	 * close took it, its writer a process that has ended. What was done after
 	 * the last snapshot - two frames and a marker - is in the journal */
@@ -3343,7 +3365,7 @@ bool crashRecovery(const char *package, const char *rom)
 		std::replace(dotted.begin(), dotted.end(), ':', '.');
 		CHECK(copy.filename().string().find(" " + dotted + ".chimeraProject") != std::string::npos);
 	}
-	CHECK(lines(project) == 25);
+	CHECK(lines(project) == 27);
 	/* yes: that work, under the project's own name, unsaved; saving writes it there */
 	CHECK(session.run("recoverWork", {true}, error).has_value());
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
@@ -3407,6 +3429,136 @@ bool crashRecovery(const char *package, const char *rom)
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	removeTree(dir);
+	return true;
+}
+
+/* The copy kept against a crash is written on a thread of its own (issue
+ * 696), and what could undo it or be undone by it waits for it. Each wait by
+ * itself, with a write held open: the project closed (its folder is let go),
+ * a machine started afresh (it has a new journal), and the work kept after
+ * the core stopped (the program closes next, so it is all there on return).
+ * The save's wait is in crashRecovery. */
+bool recoveryWaits(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	auto lines = [](const fs::path &file) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		uint64_t len = 0;
+		const char *log = p != nullptr ? ce_project_log_text(p, &len) : nullptr;
+		int64_t n = 0;
+		for (uint64_t i = 0; log != nullptr && i < len; i++) n += log[i] == '|' && (i == 0 || log[i - 1] == '\n') ? 1 : 0;
+		if (p != nullptr) ce_project_free(p);
+		return n;
+	};
+	for (const std::string what : {"close", "journal", "keepWork"})
+	{
+#ifdef _WIN32
+		if (what == "journal") continue;   /* it tells the journals apart by their inode */
+#endif
+		const fs::path dir = fs::temp_directory_path() /
+			("chimera-test-waits-" + what + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(dir);
+		fs::copy_file(rom, dir / "walker.testrom");
+		{
+			ManualDispatcher d;
+			InputLog inputs;
+			/* held open while `hold` is set, 60 s at the most; with `slow`, each takes a while more */
+			std::atomic<bool> hold{false}, held{false}, slow{false};
+			SessionViewModel session(d, inputs);
+			session.beforeRecoveryWrite = [&] {
+				for (int i = 0; hold && i < 6000; i++)
+				{
+					held = true;
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				}
+				held = false;
+				if (slow) std::this_thread::sleep_for(std::chrono::milliseconds(700));
+			};
+			std::string error;
+			session.recoveryFolder.set((dir / "recovery").string());
+			openGame(session, package, (dir / "walker.testrom").string(), error);
+			CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+			session.recordingMode.set(true);
+			const fs::path project = dir / "walker.chimeraProject";
+			CHECK(session.run("saveProject", {project.string()}, error).has_value());
+			CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20));
+			const fs::path kept = dir / "recovery" / session.projectId.get(), snapshot = kept / "snapshot.chimeraProject";
+			auto advance = [&](int64_t to) {
+				while (session.frame.get() < to)
+				{
+					const int64_t was = session.frame.get();
+					session.run("frameAdvance", {}, error);
+					if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+				}
+				return true;
+			};
+			hold = true;
+			CHECK(advance(1) && d.until([&] { return held.load(); }, 10));
+			CHECK(advance(10) && held);
+			if (what == "close")
+			{
+				session.run("close", {}, error);
+				d.until([&] { return !session.isOpen.get() || !fs::exists(kept); }, 2);
+				CHECK(held && session.isOpen.get() && fs::exists(kept / "work.journal"));
+				hold = false;
+				CHECK(d.until([&] { return !session.isOpen.get() && !fs::exists(kept); }, 20));
+				d.until([] { return false; }, 0.5);
+				CHECK(!held && !fs::exists(kept));
+			}
+#ifndef _WIN32
+			else if (what == "journal")
+			{
+				auto journal = [&] {
+					struct stat st {};
+					return ::stat((kept / "work.journal").c_str(), &st) == 0 ? static_cast<uint64_t>(st.st_ino) : uint64_t{0};
+				};
+				const uint64_t was = journal();
+				CHECK(was != 0);
+				/* the machine started afresh has no journal, and needs one at its
+				 * first change: a frame past the movie's end. A journal is not
+				 * started within a second of the one before, so that second goes
+				 * by first; or the machine sleeps past the write held here */
+				d.until([] { return false; }, 1.5);
+				session.run("restart", {}, error);
+				CHECK(d.until([&] { return session.isOpen.get() && session.frame.get() == 0; }, 20));
+				/* not waited for: the machine waits for the write held as soon as
+				 * a journal is due, at that change or at once (the change before
+				 * the restart is let go of a moment after it) */
+				for (int i = 0; i < 11; i++) session.run("frameAdvance", {}, error);
+				d.until([&] { return journal() != was; }, 3);
+				CHECK(held && journal() == was);
+				hold = false;
+				CHECK(d.until([&] { return session.frame.get() == 11 && session.unsaved.get(); }, 20));
+				CHECK(d.until([&] { return journal() != was && journal() != 0; }, 20));
+				CHECK(d.until([&] { return fs::exists(snapshot) && fs::exists(kept / "session.json"); }, 10));
+			}
+#endif
+			else if (what == "keepWork")
+			{
+				slow = true;
+				std::thread release([&hold] {
+					std::this_thread::sleep_for(std::chrono::milliseconds(300));
+					hold = false;
+				});
+				CHECK(session.run("stoppedChoice", {std::string("keepWork")}, error).has_value());
+				/* at once, with nothing waited for: the frames played after the write held began */
+				const int64_t there = lines(snapshot);
+				release.join();
+				if (there != 10) std::fprintf(stderr, "keepWork: %lld frames kept on return\n", static_cast<long long>(there));
+				CHECK(there == 10 && fs::exists(kept / "session.json"));
+				slow = false;
+			}
+			hold = false;
+			if (session.isOpen.get())
+			{
+				session.run("close", {}, error);
+				CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+			}
+		}
+		std::error_code ec;
+		fs::remove_all(dir, ec);
+	}
 	return true;
 }
 
@@ -13514,6 +13666,8 @@ int main(int argc, char **argv)
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
+		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
+		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
@@ -13585,6 +13739,7 @@ int main(int argc, char **argv)
 			ranMachine = pianoRollColumns(argv[1], argv[2]) && ranMachine;
 			ranMachine = backupAndHistory(argv[1], argv[2]) && ranMachine;
 			ranMachine = crashRecovery(argv[1], argv[2]) && ranMachine;
+			ranMachine = recoveryWaits(argv[1], argv[2]) && ranMachine;
 			ranMachine = customizeOptions(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneBudgets(argv[1], argv[2]) && ranMachine;
 			ranMachine = scriptRegisters(argv[1], argv[2]) && ranMachine;

@@ -891,6 +891,45 @@ ce_project *ce_project_open(const char *path, const char **error_out)
 	}
 }
 
+ce_project *ce_project_copy(const ce_project *p)
+{
+	if (p == nullptr) return nullptr;
+	ce_project *c = nullptr;
+	try
+	{
+		c = new ce_project();
+		c->id = p->id;
+		c->title = p->title;
+		c->coreName = p->coreName;
+		c->coreVersion = p->coreVersion;
+		c->coreSha1 = p->coreSha1;
+		c->rerecords = p->rerecords;
+		c->clockStart = p->clockStart;
+		c->log = p->log;
+		c->files = p->files;
+		c->markers = p->markers;
+		c->branches = p->branches;
+		c->headers = p->headers;
+		/* each in place of the empty one a new project has */
+		bool whole = true;
+		const auto same = [&whole](cJSON *&to, const cJSON *from) {
+			cJSON_Delete(to);
+			to = from != nullptr ? cJSON_Duplicate(from, 1) : nullptr;
+			whole = whole && (to != nullptr || from == nullptr);
+		};
+		same(c->settings, p->settings);
+		same(c->firmware, p->firmware);
+		same(c->coreCache, p->coreCache);
+		same(c->tastudio, p->tastudio);
+		if (whole) return c;
+	}
+	catch (const std::bad_alloc &)
+	{
+	}
+	delete c;
+	return nullptr;
+}
+
 int32_t ce_project_save(ce_project *p, const char *path, const char **error_out)
 {
 	if (error_out != nullptr) *error_out = nullptr;

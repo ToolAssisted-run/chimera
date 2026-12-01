@@ -756,6 +756,65 @@ int main(int argc, char **argv)
 		ce_project_free(p);
 	}
 
+	// ---- a copy saves as its project does, every part of it, and goes its own way from then on (issue 696) ----
+	{
+		const auto parts = [](const std::string &path) {
+			std::string all;
+			mz_zip_archive zip{};
+			assert(mz_zip_reader_init_file(&zip, path.c_str(), 0));
+			for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip); i++)
+			{
+				char name[256];
+				mz_zip_reader_get_filename(&zip, i, name, sizeof name);
+				size_t size = 0;
+				void *data = mz_zip_reader_extract_to_heap(&zip, i, &size, 0);
+				assert(data != nullptr || size == 0);
+				all += std::string("== ") + name + "\n" + std::string(static_cast<const char *>(data), size);
+				mz_free(data);
+			}
+			mz_zip_reader_end(&zip);
+			return all;
+		};
+		writeFile("copied.bin", "some game");
+		const std::string from = g_dir + "/copy-from.chimeraProject", to = g_dir + "/copy-to.chimeraProject";
+		ce_project *p = ce_project_new();
+		ce_project_set_title(p, "copied");
+		ce_project_set_core(p, "Core", "v1", "0123456789ABCDEF0123456789ABCDEF01234567");
+		ce_project_set_rerecords(p, 42);
+		assert(ce_project_set_clock_start(p, 1893553445) == 0);
+		assert(ce_project_set_settings_text(p, "{\"machine\":\"nes\"}", &err) == 0);
+		assert(ce_project_set_firmware_text(p, "[{\"id\":\"bios\",\"sha1\":\"0123456789ABCDEF0123456789ABCDEF01234567\"}]", &err) == 0);
+		assert(ce_project_set_core_cache_text(p, "[{\"name\":\"a.o\",\"sha1\":\"0123456789ABCDEF0123456789ABCDEF01234567\"}]", &err) == 0);
+		assert(ce_project_set_tastudio_text(p, "{\"GreenzonePeriod\":3}", &err) == 0);
+		assert(ce_project_file_add(p, "copied.bin", "rom", (g_dir + "/copied.bin").c_str(), &err) >= 0);
+		const std::string log = "[Input]\nLogKey:#U|\n|U|\n|.|\n[/Input]\n";
+		ce_project_set_log_text(p, log.data(), log.size());
+		ce_project_marker_add(p, 1, "here", 0);
+		ce_project_branch_add(p, "one", 2, "2026-12-01 00:00:00", log.data(), log.size());
+		ce_project_branch_set_userdata(p, 0, "theirs");
+		ce_project_branch_marker_add(p, 0, 1, "there", 1);
+		ce_project_header_set(p, "Author", "someone");
+		ce_project *c = ce_project_copy(p);
+		assert(c != nullptr && ce_project_copy(nullptr) == nullptr);
+		assert(ce_project_save(p, from.c_str(), &err) == 0 && ce_project_save(c, to.c_str(), &err) == 0);
+		const std::string was = parts(from);
+		for (const char *said : {"copied", "\"v1\"", "42", "clockStart", "\"nes\"", "\"bios\"", "a.o", "GreenzonePeriod", "copied.bin", "|U|",
+			"here", "branches/1.input", "theirs", "there", "Author"})
+			if (was.find(said) == std::string::npos)
+			{
+				std::fprintf(stderr, "the project saved has no %s\n", said);
+				assert(false);
+			}
+		assert(parts(to) == was);
+		/* the project changed, and then gone: the copy is as it was */
+		ce_project_set_title(p, "changed");
+		assert(ce_project_set_settings_text(p, "{\"machine\":\"other\"}", &err) == 0);
+		ce_project_branch_remove(p, 0);
+		ce_project_free(p);
+		assert(ce_project_save(c, to.c_str(), &err) == 0 && parts(to) == was);
+		ce_project_free(c);
+	}
+
 	std::printf("project: all assertions passed\n");
 	return 0;
 }
