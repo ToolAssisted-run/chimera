@@ -1026,11 +1026,6 @@ std::string mcpHandleLine(const std::string &line, const McpExecutor &execute, s
 bool McpLink::greetWindow(std::string &error)
 {
 	std::string line;
-	if (!pipe.connect(error))
-	{
-		error += ".";
-		return false;
-	}
 	{
 			cJSON *hello = cJSON_CreateObject();
 			cJSON_AddStringToObject(hello, "hello", client.empty() ? "an agent" : client.c_str());
@@ -1041,8 +1036,23 @@ bool McpLink::greetWindow(std::string &error)
 			cJSON *names = cJSON_CreateArray();
 			for (const McpTool &t : kTools) if (!t.local) cJSON_AddItemToArray(names, cJSON_CreateString(t.name));
 			cJSON_AddItemToObject(hello, "tools", names);
-			const bool greeted = pipe.send(printJson(hello));
+			const std::string helloLine = printJson(hello);
 			cJSON_Delete(hello);
+			/* A greeting that cannot be sent went to a server's end that was
+			 * just being closed, to be opened again, as the last client had
+			 * left: the pipe is opened afresh and it is sent on that. It is
+			 * never sent again once it has gone. */
+			const auto greetBy = std::chrono::steady_clock::now() + std::chrono::milliseconds(PipeClient::kListenMs);
+			bool greeted = false;
+			do
+			{
+				if (!pipe.connect(error))
+				{
+					error += ".";
+					return false;
+				}
+				greeted = pipe.send(helloLine);
+			} while (!greeted && std::chrono::steady_clock::now() < greetBy);
 			/* Chimera answers the greeting from its own thread, at once */
 			/* ...and only that line counts: on Linux a client that arrives
 			 * before the server noticed the last one leave can be handed lines
@@ -1056,6 +1066,7 @@ bool McpLink::greetWindow(std::string &error)
 				event = pipe.wait(100, line);
 				answered = event == PipeEvent::Line && line.find("\"hello\"") != std::string::npos
 					&& line.find("\"chimera\"") != std::string::npos;
+				if (event == PipeEvent::Line && !answered) pipe.lineWasNotOurs();
 			}
 			if (!answered)
 			{

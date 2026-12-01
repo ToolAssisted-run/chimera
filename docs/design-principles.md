@@ -17809,3 +17809,77 @@ neither is changed. Moving the game's file away did not make a restart wait.
 A setting changed in a saved project is still not itself marked as a change
 when it is applied from the core's settings, or when a Project Settings
 restart has to wait. Those two come from reading the code, not from a run.
+
+## MCP: reaching the window again at once works (2026-12-01)
+
+What was seen: on GitHub's ARM Mac, once, `test_mcp` (`twoFailedSends`)
+failed its last check, after a cancel that could not be sent. That link
+drops its connection, and the next call reaches the window again at once.
+The check needs that call to work and the window to have been greeted
+twice. The test did not print which part failed. It stopped after 4.24
+seconds, where runs that pass take about 4.3, so it did not wait out the 3
+seconds a greeting may take. The same job run again passed.
+
+Outside Windows the pipe is two FIFOs. When a client leaves, the window
+closes its end of both and then opens the one it reads again. A client that
+comes at that moment could fail in three ways:
+
+- It opens its writing end while the window's reading end is closed, and
+  is refused. The call was told "not started".
+- It opens its writing end just before the window closes its reading end,
+  and cannot send its greeting. The call was told "did not answer".
+- It has opened its reading end, but not yet its writing end. The window
+  sends it an answer meant for the last connection, sees nobody writing,
+  and closes its end. The client reads the answer and then the end, and
+  takes the window to have gone. The call was told "did not answer".
+
+Each order was forced on Linux, with both ends made to wait for the other
+at fixed points. That showed all three in the pipe's own code and in the
+exact step that failed, with the real server: the call failed and the
+window was greeted once, within 1 ms, 3 runs of 3 for each order. No call
+was run, and the next call worked. Which order the Mac had is not known, and
+nothing was run on a Mac. Its failure was quick, as these are. On Linux the
+window sees a client leave at once, while on a Mac, by the notes in
+`local_pipe.cpp`, it finds out only when its 4 ms wait ends. That may be
+why this was seen there. Without forcing anything, the old code passed the
+failing test 300 times of 300 on Linux, on an idle machine.
+
+Issue 693 did not change this code: the FIFO code and the greeting are the
+same as before it. What it changed is how often a link reaches the window
+again. Before, that was after a failed send or a lost connection; since
+issue 693, also after a failed cancel. Both need a window that
+is stuck or gone, so it should be rare. From reading the code, an agent's
+program that restarts `chimera-mcp` quickly can meet it too, before and
+after issue 693.
+
+Now, before any call is sent, so no call can run twice (the implementer's
+choice, like the limit):
+
+- A refused client opens both ends again, for up to 0.3 seconds. Windows
+  already asks again in the same way. A server that was stopped has removed
+  its FIFOs, and a call is told so at once. A Chimera that crashed leaves
+  them, and then a call can take 0.3 seconds longer to say so.
+- A greeting that could not be sent is sent on a new connection, in the same
+  0.3 seconds. One that was sent is never sent again.
+- A line that is not the greeting's answer was meant for an earlier
+  client, so the end that comes after it does not mean that this window
+  has gone.
+
+`test_mcp` forces each order with a window of its own, and checks that the
+call works, is run once, and is greeted once more. The last check in
+`twoFailedSends` still needs exactly two greetings, and now prints the
+call's answer, the count and the server's log when it fails. Broken on
+purpose: a refused client not tried again, a greeting not sent again, and an
+old answer taken for this window's; each failed its test with the order
+forced. The three checks of issue 693 on reaching the window again still
+fail when broken (a call leaving whatever connection there is, a failed
+cancel not leaving it, and no second try after a failed send).
+
+Not changed: the old line can also be the answer to an earlier client's
+greeting. The new client then takes it for its own, sees the end, and its
+call is refused. In the order forced (3 runs of 3, old code and new), the
+window was never given that call. In another order the request might reach
+it after the client has been told that it was not run. That was not shown.
+Telling the two answers apart needs a change to what the two programs send
+each other. Also from reading the code: part of a request left unsent on the
+old connection could join the next greeting and spoil it.

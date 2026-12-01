@@ -9,6 +9,7 @@
 #include "chimera/engine.h"
 #include "../../../extern/cjson/cJSON.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <chrono>
@@ -1017,11 +1018,154 @@ void twoFailedSends()
 		window.letGo = true;
 		chimera::mcpSendFaultForTests(nullptr, nullptr);
 		r2 = link.call("status", "{}");
-		assert(!r2.isError && logged(again, "the agent's program is") == 2);
+		const int greetings = logged(again, "the agent's program is");
+		if (r2.isError || greetings != 2)
+		{
+			std::fprintf(stderr, "after a cancel that could not be sent: %s%s (greetings %d, 2 expected)\n",
+				r2.isError ? "REFUSED: " : "", textOf(r2).c_str(), greetings);
+			for (uint64_t i = again; i < ce_mcp_log_total(); i++) std::fprintf(stderr, "  %s\n", ce_mcp_log_line(i));
+		}
+		assert(!r2.isError && greetings == 2);
 	}
 	ce_mcp_stop();
 }
 /* END faults */
+
+#ifndef _WIN32
+/* A link that leaves the window and reaches it again at once, while the
+ * window's end is still finding that it left (CI, 2026-12-01: one failure on
+ * a Mac). The window here is the test's own, and each order of events is
+ * made to happen: an end waits at a point until the other has passed its own.
+ * In each, the call must be answered, and the window must see it once. */
+struct Order
+{
+	std::mutex lock;
+	std::condition_variable changed;
+	std::vector<std::string> passed;
+	void pass(const std::string &point)
+	{
+		std::lock_guard<std::mutex> hold(lock);
+		passed.push_back(point);
+		changed.notify_all();
+	}
+	/* waits until the point has been passed this many times; false when it
+	 * was not within two seconds */
+	bool waitFor(const std::string &point, int times = 1)
+	{
+		std::unique_lock<std::mutex> hold(lock);
+		return changed.wait_for(hold, std::chrono::seconds(2), [&] { return std::count(passed.begin(), passed.end(), point) >= times; });
+	}
+	int count(const std::string &point)
+	{
+		std::lock_guard<std::mutex> hold(lock);
+		return static_cast<int>(std::count(passed.begin(), passed.end(), point));
+	}
+};
+
+void reachedWhileItLeaves(const char *which)
+{
+	const std::string order = which;
+	Order o;
+	std::atomic<bool> again{ false }, forced{ false };   /* the second time the link reaches the window */
+	chimera::pipePointForTests([&](const char *passed) {
+		const std::string point = passed;
+		if (!again.load() || forced.load()) return;
+		if (order == "refused")
+		{
+			/* the link opens its end while the window's is closed */
+			if (point == "client-half-open") assert(o.waitFor("server-not-reading"));
+			if (point == "server-not-reading")
+			{
+				o.pass(point);
+				o.waitFor("client-refused");
+				forced = true;
+			}
+			else o.pass(point);
+		}
+		else if (order == "not sent")
+		{
+			/* the link opens its end after the window saw the last one go, and
+			 * before it closes its own, and sends its greeting after that */
+			if (point == "client-half-open") assert(o.waitFor("server-sees-end"));
+			o.pass(point);
+			if (point == "server-sees-end") assert(o.waitFor("client-open"));
+			if (point == "client-open") assert(o.waitFor("server-not-reading"));
+			if (point == "server-not-reading")
+			{
+				o.waitFor("client-not-sent");
+				forced = true;
+			}
+		}
+		else if (order == "old answer")
+		{
+			/* the window sends the last connection's answer when the link has
+			 * opened its reading end, and sees the last one go before the
+			 * link has opened the other */
+			if (point == "client-half-open")
+			{
+				o.pass(point);
+				assert(o.waitFor("window saw it go"));
+			}
+			/* and the link reads that answer, and then the end the window
+			 * has closed, before the window reads its greeting */
+			if (point == "client-sees-end") o.pass(point);
+		}
+	});
+	{
+		chimera::PipeServer window;
+		std::string openError;
+		assert(window.open(openError));
+		std::atomic<bool> done{ false };
+		std::atomic<int> greetings{ 0 }, calls{ 0 };
+		std::thread answering([&] {
+			std::string line;
+			while (!done.load())
+			{
+				/* (the old answer goes before the window looks at the pipe again) */
+				if (order == "old answer" && again.load() && o.count("window saw it go") == 0)
+				{
+					assert(o.waitFor("client-half-open") && window.send("{\"id\":777,\"content\":[],\"isError\":false}"));
+					while (window.wait(20, line) != PipeEvent::Disconnected) {}
+					o.pass("window saw it go");
+					forced = o.waitFor("client-sees-end");
+				}
+				if (window.wait(20, line) != PipeEvent::Line) continue;
+				if (has(line, "\"hello\""))
+				{
+					greetings++;
+					window.send("{\"hello\":\"chimera\",\"build\":\"" CE_BUILD_COMMIT "\"}");
+				}
+				else if (has(line, "\"tool\""))
+				{
+					const size_t at = line.find("\"id\":");
+					if (calls++ == 0) again = true;   /* before the answer: the link reaches it again only after */
+					window.send("{\"id\":" + line.substr(at + 5, line.find_first_of(",}", at) - at - 5)
+						+ ",\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+				}
+			}
+		});
+		{
+			chimera::McpLink link;
+			const chimera::McpResult first = link.call("status", "{}");
+			assert(!first.isError);
+			/* the next send fails, so the link leaves that connection and
+			 * reaches the window again at once */
+			std::atomic<int> failures{ 0 };
+			chimera::mcpSendFaultForTests([&](const std::string &) { return failures++ == 0; }, nullptr);
+			const chimera::McpResult next = link.call("status", "{}");
+			std::fprintf(stderr, "reached while it leaves, %s: %s (order %s, greetings %d, calls %d)\n", which, textOf(next).c_str(),
+				forced.load() ? "forced" : "NOT forced", greetings.load(), calls.load());
+			assert(forced.load());
+			assert(!next.isError && textOf(next) == "ran");
+			assert(greetings.load() == 2 && calls.load() == 2);
+			chimera::mcpSendFaultForTests(nullptr, nullptr);
+		}
+		done = true;
+		answering.join();
+	}
+	chimera::pipePointForTests(nullptr);
+}
+#endif
 
 } // namespace
 
@@ -1063,6 +1207,11 @@ int main()
 	aCallBesideOneThatEnds();
 	closedByAnotherThread();
 	twoFailedSends();
+#ifndef _WIN32
+	reachedWhileItLeaves("refused");
+	reachedWhileItLeaves("not sent");
+	reachedWhileItLeaves("old answer");
+#endif
 	std::printf("test_mcp: ok\n");
 	return 0;
 }

@@ -97,6 +97,10 @@ agent's program  <-- standard input/output -->  chimera-mcp  <-- local pipe --> 
 - The local pipe is a named pipe on Windows and a pair of FIFO files in the
   user's runtime folder on Linux, both open to the same user only. No socket
   call is used anywhere.
+- After a client leaves, the window closes its end of the FIFOs and opens
+  it again. A client that comes in that moment is not refused: it tries for
+  up to 0.3 seconds, before it sends any call. A stopped server takes its
+  FIFOs with it, so a call is told at once that it is not started.
 - When the server in the window is stopped, or no Chimera is running,
   `chimera-mcp` still lists the tools, and every call answers "Chimera's MCP
   server is not started: Tools > MCP Server... > Start". The agent's program
