@@ -42,7 +42,14 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <thread>
 #include <memory>
+#include <mutex>
 #include <string>
 
 #ifdef _WIN32
@@ -129,42 +136,108 @@ int main(int argc, char **argv)
 		const std::filesystem::path self = std::filesystem::absolute(argv[0], ec);
 		if (!ec) link.setProgramPath(self.lexically_normal().string());
 	}
-	std::unique_ptr<chimera::McpLocal> machine;
+	/* Without a window the machine is this process's own. It lives on one
+	 * thread of its own: a core's code runs on the thread that started it,
+	 * and calls now come on threads of their own (issue 693). One call at a
+	 * time; a call that waits 25 seconds for it is answered "busy", and one
+	 * cancelled while it waits is not run. */
+	struct Job
+	{
+		std::string tool, arguments;
+		chimera::McpResult result;
+		bool taken = false, done = false;
+	};
+	std::mutex jobsLock;
+	std::condition_variable jobsChanged;
+	std::deque<std::shared_ptr<Job>> jobs;
+	bool closing = false;
+	std::thread machineThread;
 	if (windowless)
 	{
 		chimera::mcpSetLocal(true);
-		machine = std::make_unique<chimera::McpLocal>(local);
+		machineThread = std::thread([&] {
+			chimera::McpLocal machine(local);
+			std::unique_lock<std::mutex> hold(jobsLock);
+			for (;;)
+			{
+				jobsChanged.wait(hold, [&] { return closing || !jobs.empty(); });
+				if (jobs.empty()) break;
+				std::shared_ptr<Job> job = jobs.front();
+				jobs.pop_front();
+				job->taken = true;
+				hold.unlock();
+				chimera::McpResult result = machine.call(job->tool, job->arguments);
+				hold.lock();
+				job->result = std::move(result);
+				job->done = true;
+				jobsChanged.notify_all();
+			}
+		});
 	}
-	std::string client;
-	const chimera::McpExecutor execute = [&](const std::string &tool, const std::string &arguments)
+	const chimera::McpRunner run = [&](const std::string &tool, const std::string &arguments, const std::atomic<bool> &cancelled)
 	{
-		if (machine) return machine->call(tool, arguments);
-		link.setClient(client);
-		return link.call(tool, arguments);
+		if (!windowless) return link.call(tool, arguments, &cancelled);
+		auto job = std::make_shared<Job>();
+		job->tool = tool;
+		job->arguments = arguments;
+		std::unique_lock<std::mutex> hold(jobsLock);
+		jobs.push_back(job);
+		jobsChanged.notify_all();
+		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(chimera::McpLink::kStaleMs);
+		while (!job->done)
+		{
+			jobsChanged.wait_for(hold, std::chrono::milliseconds(100));
+			if (job->taken) continue;
+			const bool late = std::chrono::steady_clock::now() >= until;
+			if (!cancelled.load() && !late) continue;
+			jobs.erase(std::find(jobs.begin(), jobs.end(), job));
+			return chimera::mcpError(cancelled.load() ? "The call was cancelled."
+				: "The machine is still busy with another call, so this one was not run. Call it again when that one has answered.");
+		}
+		return job->result;
 	};
 
 	/* the window's tools listed while it is reached, and a window of another
 	 * build said at initialize (issue 571) */
+	std::string client;
 	if (!windowless)
 		chimera::mcpSetWindowListing([&link] { return link.windowTools(); }, [&link, &client] {
 			link.setClient(client);
 			return link.greet();
 		});
-	std::string line;
-	while (std::getline(std::cin, line))
+	/* One line out at a time, from whichever call's thread ends; a window
+	 * reached with other tools than were listed: the agent's program asks
+	 * again. */
+	const auto write = [&](const std::string &reply)
 	{
-		if (!line.empty() && line.back() == '\r') line.pop_back();
-		if (line.empty()) continue;
-		const std::string reply = chimera::mcpHandleLine(line, execute, &client);
-		if (!reply.empty())
-		{
-			std::fwrite(reply.data(), 1, reply.size(), protocol);
-			std::fputc('\n', protocol);
-		}
-		/* a window reached with other tools than were listed: the agent's program asks again */
+		std::fwrite(reply.data(), 1, reply.size(), protocol);
+		std::fputc('\n', protocol);
 		if (!windowless && link.takeToolsChanged())
 			std::fputs("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n", protocol);
 		std::fflush(protocol);
+	};
+	{
+		/* every call on a thread of its own: a slow one holds up no other line (issue 693) */
+		chimera::McpServer server(run, write, &client);
+		std::string line;
+		while (std::getline(std::cin, line))
+		{
+			if (!line.empty() && line.back() == '\r') line.pop_back();
+			if (line.empty()) continue;
+			server.line(line);
+			link.setClient(client);
+		}
+		/* the input ended: the agent's program has gone; the calls still
+		 * running are waited for (their answers go nowhere) */
+	}
+	if (machineThread.joinable())
+	{
+		{
+			std::lock_guard<std::mutex> hold(jobsLock);
+			closing = true;
+		}
+		jobsChanged.notify_all();
+		machineThread.join();
 	}
 	return 0;
 }

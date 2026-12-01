@@ -2388,6 +2388,13 @@ CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t fr
  * load_branch) has the values the agent asked to watch read from it and
  * added. */
 CE_API void ce_mcp_answer(ce_session *s, uint64_t id, const char *text, int32_t is_error);
+/* 1 when the agent's program cancelled a call the frontend is running (issue
+ * 693): it no longer waits for the answer. A call that moves the machine
+ * (seek, advance_until, capture_series, search_steps, diff_memory) asks
+ * between frames and stops there, answering with ce_mcp_answer as usual (any
+ * text: the engine says it was cancelled and where). 0 otherwise. Any
+ * thread. */
+CE_API int32_t ce_mcp_cancelled(uint64_t id);
 /* screenshot with layers "with_lua" (issue 571): the frontend's answer is the
  * picture as the window shows it, a PNG, with facts_json (its size, the
  * padding on each side); a null png refuses, saying the window cannot be

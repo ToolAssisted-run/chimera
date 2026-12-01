@@ -3383,6 +3383,22 @@ void SessionViewModel::mcpDiffMemory(uint64_t id, int64_t frameA, int64_t frameB
 bool SessionViewModel::mcpMoveOnMachine()
 {
 	if (!mcpMoveM_) return true;
+	/* the agent's program gave up on the call: the machine stops where it is,
+	 * on its way or between two steps, as Pause stops it, and the engine
+	 * words the answer (issue 693) */
+	if (mcpMoveM_->kind != McpMove::Play && ce_mcp_cancelled(mcpMoveM_->id) == 1)
+	{
+		const uint64_t id = mcpMoveM_->id;
+		mcpMoveM_.reset();
+		mcpFastM_ = false;
+		endTurboSeekOnMachine();
+		runningM_ = false;
+		runOnAfterRestoreM_ = false;
+		pauseOnFrameM_ = -1;
+		later([this] { running.set(false); seekingTo.set(-1); });
+		mcpAnswerOnMachine(id, "", true);
+		return true;
+	}
 	/* still on its way */
 	if ((runningM_ && pauseOnFrameM_ >= 0) || turboSeekToM_ >= 0) return false;
 	McpMove &move = *mcpMoveM_;

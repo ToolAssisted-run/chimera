@@ -17424,3 +17424,82 @@ opening another project or saving under another name while one is being
 written (they use waits that are tested), and a copy begun after the work
 was kept and still being written as the program closes. Not tried: the
 reporter's game, other cores, and the window on Windows.
+
+## MCP: a slow or failed call no longer holds up the calls after it (2026-12-01, issue 693)
+
+What was seen, on Windows: an agent called `capture_series`; Chimera played
+for 138 seconds and then refused it ("the pictures were interrupted"). The
+refusal was in the MCP Server log, but the agent's program had stopped
+waiting at 60 seconds. Every call it made afterwards, `status` too, timed
+out as well, until the server was stopped and started again.
+
+Why, from reading the code: `chimera-mcp` read one line from the agent's
+program, passed it on, and read the next only when the answer had come
+back. So what the program sent after a slow call waited behind it, and the
+slow call's answer came after the program had given up. A call given up on
+was not stopped either, so an agent that tried again queued another 138
+seconds. The report's own case was not reproduced, and why the pictures were
+interrupted was not looked into.
+
+Every tool call answers with its error as an MCP error result, a failed or
+slow call never blocks later calls, and there is a test (user-decided,
+2026-11-30). How that is done, and every number below, is the
+implementer's choice:
+
+- `chimera-mcp` answers what is not a tool call at once and runs each tool
+  call on a thread of its own, at most 16 at a time. Its answer, an error
+  too, goes out when it ends.
+- A call the agent's program cancels (`notifications/cancelled`) is not
+  answered, as the protocol asks, and the window is told. It drops a call
+  that has not begun. It stops one that moves the machine (`seek`,
+  `advance_until`, `capture_series`, `search_steps`, `diff_memory`) between
+  two frames, as Pause does; it asks with a new engine call,
+  `ce_mcp_cancelled`. `try_input`, the traces and `run_lua` run to their end.
+- The window still runs one call at a time. One that waits while another
+  has run 10 seconds is answered after a second that it was not run and
+  which call is running. Any that has waited 25 seconds is answered "busy"
+  by the server (before, the server dropped it and `chimera-mcp` answered
+  after 30 seconds).
+- A call that came with a progress token is said to be still running every
+  10 seconds (`notifications/progress`).
+- Without a window one thread has the machine, because a core's code must
+  stay on the thread that started it: the first version ran each call on a
+  new thread, the core crashed, and the witness found it. A call that waits
+  25 seconds for the machine is answered that it is busy.
+
+The first version of the link to the window had a bug on Windows, found by
+reading the code in review before it was pushed. The calls' own threads
+took turns to read the pipe. A wait that times out leaves its read under
+way for the next one, and Windows cancels a thread's reads when the thread
+ends. So a call that was cancelled, or timed out, took the connection with
+it. The next call, or one waiting beside it, was told that the server had
+stopped. That is the report's own situation. Now one thread, which lasts as
+long as the link, opens, reads and closes the pipe, and the calls only
+send. Closing a pipe also cancels its own read (`CancelIoEx`), whichever
+thread began it; `CancelIo` cancels only the calling thread's.
+
+The same review found that two calls whose sends failed on one dead
+connection could drop each other's new one. Each connection now has a
+number, and a call leaves only the one its send failed on. A cancel that
+could not be sent whole also leaves the connection, since the next line
+would be read as the rest of it.
+
+On Windows 11 Home in a KVM VM, with `test_mcp.exe` cross-built, five runs
+of each:
+
+| Test | First version | Now |
+| --- | --- | --- |
+| A call after one whose thread ended | failed 5 of 5, "server was stopped" | passed 5 of 5 |
+| A call waiting beside one whose thread ended | failed 5 of 5, the same | passed 5 of 5 |
+| A pipe closed while another thread's read waits | hung 5 of 5, ended after 40 s | passed 5 of 5 |
+
+Each test was run alone on the first version, and as part of the whole
+`test_mcp` now. Linux has no such reads, and cannot show the first three.
+`chimera-mcp.exe` itself, with an agent's program and a Windows window, was
+not run.
+
+Broken on purpose, on Linux: calls one at a time (hung until stopped after
+60 s), the window not told of a cancel, calls behind a long one left to
+wait, a cancelled call answered, a call leaving whatever connection there
+is, a failed cancel not leaving it, no second try after a failed send, and
+the window not stopping a cancelled call. Each was caught.

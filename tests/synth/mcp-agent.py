@@ -477,6 +477,22 @@ if holder and changes:
     check("the input moved later", all_input()[2:] == movie)
     check("delete_frames shortens it again", facts("delete_frames", frame=0, count=2).get("movie_length") == last)
     check("the input is the movie's again", all_input() == movie)
+    if window:
+        # a call given up on (issue 693): it is stopped on its way, it gets no
+        # answer, and the next call is run. Each frame is made slow by a script.
+        facts("seek", frame=0)
+        facts("run_lua", code="event.onframeend(function() local t = os.clock() while os.clock() - t < 0.3 do end end, 'slow frames')")
+        next_id += 1
+        agent.stdin.write(json.dumps({"jsonrpc": "2.0", "id": next_id, "method": "tools/call", "params": {
+            "name": "advance_until", "arguments": {"domain": "RAM", "address": 0, "op": "greater", "value": 100000}}}) + "\n")
+        agent.stdin.flush()
+        time.sleep(2)
+        agent.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": next_id}}) + "\n")
+        agent.stdin.flush()
+        stopped = facts("status")
+        check("a call given up on is stopped on its way, and the next is run: frame %s" % stopped.get("frame"),
+              0 < stopped.get("frame", -1) < len(movie) and stopped.get("paused") is True)
+        facts("run_lua", code="event.unregisterbyname('slow frames')")
     # a marker, and branches
     facts("add_marker", frame=9, text="placed by the witness")
     placed = [m for m in facts("list_markers").get("markers", []) if m.get("placed_by_user")]

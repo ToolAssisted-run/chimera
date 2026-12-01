@@ -18,10 +18,15 @@
 #include "local_pipe.hpp"
 #include "movie_entry.hpp"
 
+#include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 struct cJSON;
@@ -160,6 +165,44 @@ using McpExecutor = std::function<McpResult(const std::string &tool, const std::
  * when the line needs no answer. `client`, when given, receives the name and
  * version the agent's program gave when it introduced itself. */
 std::string mcpHandleLine(const std::string &line, const McpExecutor &execute, std::string *client);
+
+/* chimera-mcp's loop over what the agent's program sends (issue 693). It used
+ * to answer one line at a time, a tool call only when it had finished: a call
+ * that ran longer than the agent's program waits (60 s for many) held every
+ * line after it, a ping or a status call too, and the agent's program cancelling
+ * the call changed nothing. Here:
+ *
+ *   - a line that is not a tool call is answered at once;
+ *   - each tool call runs on a thread of its own, so a slow one holds up no
+ *     other line, and its answer - an error too - is sent when it ends;
+ *   - notifications/cancelled sets the call's flag, which the runner watches,
+ *     and that call is not answered, as the protocol asks;
+ *   - a call that came with a progress token is said to be still running
+ *     (notifications/progress) every `progressMs` while it runs.
+ *
+ * `write` sends one line to the agent's program; it is called from several
+ * threads, one at a time. `client` is as for mcpHandleLine, and is written only
+ * on the thread that calls line(). */
+using McpRunner = std::function<McpResult(const std::string &tool, const std::string &argumentsJson, const std::atomic<bool> &cancelled)>;
+class McpServer
+{
+public:
+	McpServer(McpRunner run, std::function<void(const std::string &)> write, std::string *client);
+	~McpServer(); /* waits for the calls still running */
+	McpServer(const McpServer &) = delete;
+	McpServer &operator=(const McpServer &) = delete;
+
+	/* one line from the agent's program */
+	void line(const std::string &line);
+	/* how often a call with a progress token is said to be running, in ms */
+	void setProgressEvery(int ms);
+	/* how many calls may run at once; one more is answered with an error */
+	static constexpr int kMostAtOnce = 16;
+
+private:
+	struct Impl;
+	Impl *impl;
+};
 /* chimera-mcp's link to the window, for mcpHandleLine (issue 571): `tools`
  * gives the window's tools as a JSON array while one is connected ("" when
  * not), listed in place of this program's; `greet` reaches the window at
@@ -181,21 +224,35 @@ McpResult mcpRunDirect(const std::string &tool, const std::string &argumentsJson
 
 /* The link from chimera-mcp to a running Chimera. It connects when a call
  * needs it and again after Chimera, or its server, went away and came back,
- * so the agent's program never has to be restarted for that. */
+ * so the agent's program never has to be restarted for that.
+ *
+ * Several threads may call at once (issue 693: McpServer runs each call on a
+ * thread of its own). Their requests share the one pipe, and each answer goes
+ * to the call it is for, by its number. The pipe is opened, read and closed
+ * by one thread of the link's own, made when it is first needed, which lasts
+ * as long as the link (local_pipe.hpp says why); the calls only send. */
 class McpLink
 {
 public:
+	McpLink() = default;
+	~McpLink(); /* no call may be under way */
+	McpLink(const McpLink &) = delete;
+	McpLink &operator=(const McpLink &) = delete;
+
 	/* The name the running Chimera shows in Tools > MCP Server... */
-	void setClient(const std::string &nameAndVersion) { client = nameAndVersion; }
+	void setClient(const std::string &nameAndVersion);
 	/* this program's own path, which the window shows (issue 571) */
-	void setProgramPath(const std::string &path) { programPath = path; }
-	McpResult call(const std::string &tool, const std::string &argumentsJson);
+	void setProgramPath(const std::string &path);
+	/* `cancelled`, when given and set while the call waits, ends the wait at
+	 * once and tells Chimera, which then does not run the call, or stops it
+	 * where it is when it moves the machine (issue 693) */
+	McpResult call(const std::string &tool, const std::string &argumentsJson, const std::atomic<bool> *cancelled = nullptr);
 	/* reaches the window now when it is not reached yet, and says what call's
 	 * answers would: the warning for a window of another build, or "" */
 	std::string greet();
 	/* the window's tools as tools/list gives them, "" until a window that
 	 * sends them was reached (issue 571) */
-	const std::string &windowTools() const { return windowDefinitions; }
+	std::string windowTools();
 	/* the window's tools differ from what was listed before: once */
 	bool takeToolsChanged();
 
@@ -206,7 +263,32 @@ public:
 	static constexpr int kStaleMs = 25000;
 
 private:
+	std::mutex lock;                    /* everything below */
+	std::condition_variable changed;    /* an answer came, or anything below changed */
+	/* opened, read and closed by ioThread alone; it reads without the lock,
+	 * and does the rest, as the calls do their sending, with it */
 	PipeClient pipe;
+	std::thread ioThread;
+	bool stopping = false;
+	/* the window has been reached and greeted, and the pipe not dropped since */
+	bool reached = false;
+	/* a call asks for the window to be reached: what the last try ended with,
+	 * and how many there have been */
+	bool reachAsked = false;
+	std::string reachError;
+	uint64_t reachTries = 0;
+	/* which connection this is: moved on when one is made and when it is
+	 * dropped, so no two have a number in common, and a call sent on another
+	 * has lost its answer. dropAsked: this one, which a send failed on, is to
+	 * be dropped */
+	uint64_t generation = 0;
+	bool dropAsked = false;
+	struct Waiting
+	{
+		bool started = false, done = false;
+		McpResult result;
+	};
+	std::map<uint64_t, Waiting *> waiting;
 	std::string client;
 	uint64_t nextId = 1;
 	/* what the running Chimera said of itself when it answered the greeting:
@@ -214,8 +296,28 @@ private:
 	std::string mismatch;
 	std::string windowDefinitions, programPath;
 	bool toolsChanged = false;
+	void io();
+	/* ioThread's, with the lock held */
 	bool greetWindow(std::string &error);
+	void dropPipe();
+	/* with the lock held, which is let go meanwhile: the window reached, or
+	 * false with why; and the connection `on` gone, if it is not already */
+	bool reach(std::unique_lock<std::mutex> &hold, std::string &error);
+	void leave(std::unique_lock<std::mutex> &hold, uint64_t on);
+	bool sendLine(const std::string &line);
+	/* with the lock held: a line from the pipe, given to the call it answers */
+	void takeAnswer(const std::string &line);
 };
+
+/* For tests only (issue 693): what McpLink asks before it sends a line (true:
+ * the send is to fail), and what it runs after a request's send failed,
+ * without its lock and before it looks at the connection again. */
+void mcpSendFaultForTests(std::function<bool(const std::string &line)> fails, std::function<void()> afterFailed);
+
+/* For tests only (issue 693): in the running Chimera, a call that waits while
+ * another has run for `longMs` is answered "busy" once it has waited `waitMs`,
+ * rather than at kStaleMs. 10000 and 1000 unless set. */
+void mcpBusyLimitsForTests(int longMs, int waitMs);
 
 /* What chimera-mcp and the running Chimera say of each other (issue 571): a
  * sentence for the agent when their builds differ, naming the tools one has

@@ -154,7 +154,13 @@ bool serverIsThisUser(HANDLE pipe)
 }
 
 /* One end's reading: an overlapped read that a wait with a time limit can be
- * put on. Shared by the server and the client. */
+ * put on. Shared by the server and the client.
+ *
+ * A wait whose time runs out leaves the read waiting, for the next wait.
+ * Windows cancels what a thread has waiting when the thread ends, so the
+ * thread that calls wait must last as long as the connection: after it ended,
+ * the next wait would find the read cancelled and take the other end to have
+ * gone (issue 693). */
 struct Reader
 {
 	OVERLAPPED ov{};
@@ -193,7 +199,10 @@ struct Reader
 	{
 		if (pending)
 		{
-			CancelIo(pipe);
+			/* this read, whichever thread began it (CancelIo would cancel only
+			 * this thread's, and the wait below might then never end); one
+			 * that has finished already is found finished */
+			CancelIoEx(pipe, &ov);
 			DWORD got = 0;
 			GetOverlappedResult(pipe, &ov, &got, TRUE);
 			pending = false;
@@ -305,7 +314,13 @@ void PipeServer::close()
 {
 	if (impl->pipe == INVALID_HANDLE_VALUE) return;
 	impl->reader.reset(impl->pipe);
-	CancelIo(impl->pipe);
+	if (impl->connecting)
+	{
+		/* begun by the thread that opened the pipe, or the one that waits on it */
+		CancelIoEx(impl->pipe, &impl->connectOv);
+		DWORD ignored = 0;
+		GetOverlappedResult(impl->pipe, &impl->connectOv, &ignored, TRUE);
+	}
 	DisconnectNamedPipe(impl->pipe);
 	CloseHandle(impl->pipe);
 	impl->pipe = INVALID_HANDLE_VALUE;

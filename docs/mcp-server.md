@@ -333,8 +333,36 @@ Without a window only:
   The window's main loop asks the engine once per pass whether a call is
   waiting; the engine answers the calls it can itself and hands the others to
   the interface. So every call runs on the thread that runs the machine,
-  between two frames, never beside it. If the window is busy (a dialog is
-  open), the call waits, and is answered "Chimera is busy" after a time limit.
+  between two frames, never beside it. One call runs at a time. A call that
+  arrives while another runs waits for it; when the one running has run for
+  10 seconds (a `capture_series` of many frames), the call waiting is
+  answered at once that Chimera did not run it and which call it is still
+  running; and any call that has waited 25 seconds (a dialog is open, say) is
+  answered "Chimera is busy" (issue 693: such a call used to wait until the
+  agent's program gave up on it).
+- **A slow call does not hold up the others** (issue 693). `chimera-mcp`
+  answers what is not a tool call (`ping`, `tools/list`) at once, and runs
+  each tool call on a thread of its own, so a call still running holds no
+  other line back; its answer, an error too, goes to the agent's program
+  when it ends. Before, it answered one line at a time: a `capture_series`
+  that ran for 138 seconds and then failed was given up on by the agent's
+  program after 60, and every call after it, `status` too, waited behind it
+  until each was given up on in turn.
+- **A call the agent's program gives up on is stopped.** Its program sends
+  `notifications/cancelled`; `chimera-mcp` stops waiting, sends no answer
+  (as the protocol asks), and tells the window, which does not run the call
+  if it has not begun. A call that moves the machine (`seek`,
+  `advance_until`, `capture_series`, `search_steps`, `diff_memory`) is
+  stopped where it is, between two frames. Others, such as `try_input`, the
+  traces and `run_lua`, run to their end. The log says so.
+- **A long call says it is still running**, to an agent's program that asked
+  for progress (a `progressToken`): `notifications/progress` every 10
+  seconds, with the seconds it has run. Some programs wait longer for a call
+  that does.
+- **Without a window** the machine is `chimera-mcp`'s own and runs one call
+  at a time: a call that waits 25 seconds for it is answered that the
+  machine is busy. A call the agent cancels while it waits is not run; one
+  already running there runs to its end.
 - **Nothing system-specific.** No tool names a system, a control or a core.
   Names are whatever the opened core declares.
 

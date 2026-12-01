@@ -19,7 +19,11 @@
  * of the same user can serve under another name: set the environment variable
  * CHIMERA_MCP_NAME to the same word for it and for its chimera-mcp.
  *
- * Threads: an object of either class is used by one thread at a time.
+ * Threads: an object of either class is used by one thread at a time, but
+ * for send, which may run while another thread waits. Waiting (and a client's
+ * connecting) is for one thread that lasts as long as the connection: on
+ * Windows a wait leaves a read under way, which ends with the thread that
+ * began it (issue 693).
  */
 #pragma once
 
