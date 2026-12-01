@@ -17581,3 +17581,149 @@ on purpose (no Renderer line in Copy Version Info, a setting offered on its
 own window not found, no System line in the report), it failed 1, 2 and 3
 checks; that was on the first version, and this code and these checks have
 not changed since. Not tried with a real core that has a renderer setting.
+
+## A full greenzone finds the frame to give up without looking at all of them (2026-12-01, part of issue 696)
+
+On Mesen, a long run became slightly slow after about 90,000 frames. The
+owner asked to play a 90,000-frame movie, measure the frame time over the
+run, find what grows (likely the state history) and fix it (user-decided,
+2026-11-30). This is the second thing found, after the copy kept against a
+crash (above). Shown the table of frames held below, the short drops and the
+waits left, and what was not tested, the owner decided two more things:
+
+- the change goes in with its trade-off: closer together near the playhead,
+  further apart in the older half, fewer held in all (user-decided,
+  2026-12-01);
+- the waits for merges stay as they are (user-decided, 2026-12-01).
+
+How it is fixed was chosen while building it, not by the owner. How much of
+what the reporter saw each one explains is not known.
+
+**The cause.** From 95% of its memory budget (4 GB at first) the state
+history gives up a few frames at every capture. To choose them it listed
+every frame it held, and went through the list for each one it gave up. A
+light game fills the budget with about 80,000 to 100,000 frames, and from
+then on that was 6 to 7 ms of every capture in the window. A capture that
+takes over 2 ms and over 15% of the run also makes the history store fewer
+frames, so near the playhead it stored one in four or one in three.
+
+**The fix.** Each stretch (a whole state and the changes after it) remembers
+its own best frame to give up (docs/state-manager.md, "How the frame is
+found"). Only the stretches where something changed are looked at again.
+
+**Pins are part of it.** A first version had every stretch looked at again
+when a pin changed. In the headless runner, which changes none, that made
+giving frames up about 25 times quicker. In the window it was not enough:
+3.8 ms a capture, and still one frame in three or four. The window takes
+every pin off and sets them all again as the movie grows, since its Run end
+marker moves: 4 changes a frame, each of which had some 79,000 frames looked
+at again. A pin that changes now has only the stretch with its frame looked
+at again.
+
+That was missed because the fix was first measured only headless, where
+0.25 ms a capture did not stand for the window. Two window runs side by side
+then still stored one frame in four, and counters put in the engine showed
+the pins.
+
+**What does not change:** the budget, the bands, the rule for how often
+frames are stored, and how the frame to give up is chosen. With the same
+history the choice is the same one.
+
+**What a whole run holds does change, and someone seeking back will see
+it.** Captures are no longer slow enough for few frames to be stored, so
+almost every one near the playhead is kept. The budget is the same, so more
+of the old ones are given up. This is what was held at frame 130,000 of the
+runs below, worked out from the log of every capture and every frame given
+up. Its totals are the engine's own at each of the six points compared
+(every 10,000 frames from 80,000):
+
+| behind frame 130,000 | old code | fix without its pin part | whole fix |
+|---|---|---|---|
+| up to 16,256 frames | 25% held, 4 apart | 25%, 4 apart | 96 to 100%, 1 or 2 apart |
+| to 32,640 | 25%, 4 apart | 32%, at most 4 apart | 99%, at most 2 apart |
+| to 65,408 | 70%, at most 4 apart | 74%, at most 3 apart | 52%, 2 apart |
+| to the start | 66%, 2 apart | 59%, 2 apart | 26%, 4 apart |
+| frames held in all | 73,748 | 71,595 | 66,132 |
+
+So a seek within the last 32,000 frames or so replays at most one frame,
+where it was up to three. One to the older half of the run replays up to
+three, where it was one. No two frames held were over 4 apart in any of the
+three. That is worked out from the gaps; no seek was timed. This is from one
+game and one budget. In all, fewer were held.
+Frames stored one by one were smaller (449 KB of changes before packing,
+middle value, where the old code's were 557 KB), so that is not why. Many
+more were given up (63,423, where the old code gave up 22,055), almost all
+by merging a frame's changes into the next one's, and the merged changes
+still take room. How much of the difference that is was not measured.
+
+**Measured** in the window: 130,000 frames of Castlevania in Mesen with no
+input, as fast as it would go, a 4 GB budget, the history's trace on, one
+build after another. "Without its pin part" and "whole fix" are the same
+program, with only the engine's library changed. Both have the change to
+the copy kept against a crash as it was committed (a comment apart) and the
+screenshot change, so the two parts of issue 696 were measured together.
+They also have timing prints, so neither is this commit; the whole fix's
+history code is this commit's.
+
+| | without its pin part | whole fix |
+|---|---|---|
+| giving frames up, each capture from frame 100,000, middle value | 3.78 ms | 0.34 ms |
+| the same without waiting for merges, middle / 95 in 100 under | 3.78 / 6.18 ms | 0.33 / 0.46 ms |
+| captures where that is over 2 ms | 8,379 of 8,458 | 45 of 29,356 |
+| captures in each 10,000 frames from 100,000 | 2,500 to 3,324 | 9,767 to 9,809 |
+| of the last 50,000 frames, at every frame / one in two / three / four | 4,360 / 1,143 / 26,179 / 18,318 | 49,090 / 910 / 0 / 0 |
+
+The middle value and the count in the first and fourth rows are of changes
+stored, not whole states. With counters in the engine, in runs of 100,000
+frames, about 79,000 frames were looked at for each time frames were given
+up without the pin part, and about 1,330 to 1,470 with it (2.2 to 2.6
+choices and 4 pin changes each time). Choosing took 3.7 ms of 3.8, then 0.16
+to 0.20 ms. Why it is more than the 510 of the test below was not measured.
+That test's stretches are shorter and fewer, and it has fewer band edges.
+
+Counts of frames looked at do not depend on how busy the computer is, and
+times do. The load (256 threads) was 373 at the start and 383 at the end of
+the run without the pin part, and 383 and 359 in the other, between 306 and
+389 there. This project's own tests ran beside the first up to about frame
+50,000; what else ran beside it was not written down. Other tests of
+Chimera ran beside the second for most of it, from about frame 8,000 to the
+end. The pair was not run again. A cause that is counted accounts for the
+difference, and what is known to have run beside the second could only have
+made it slower. The old code ran first (6.4 to 6.6 ms a capture from frame
+90,000, about 1,250 captures in each 5,000), with this project's tests
+beside its last 40,000 frames, so its times are not compared here. How often
+it stored frames depends on them, so what it held (the table above) may have
+been affected too.
+
+**What is left.** With the whole fix, storing still went down, to one frame
+in two and no lower, 15 times (30 messages), from frame 105,755 on. Each
+time it was for about 60 frames, 910 in all. Of the 4,170 captures from
+frame 100,000 on that took over 2 ms to give frames up, 4,127 spent more
+than half of it waiting for the thread that merges changes: 16.2 s of 23.3 s
+in all captures. So did the captures before each drop: in the 30 before it,
+1.9 to 3.3 ms on average were waiting and 0.3 to 0.5 ms the rest. Storing
+every frame means more merges, up to two a capture, which took that thread
+8.3 ms together (middle value). That the next capture waits for them is as
+before, and so is how many there are. These runs went as fast as they could.
+At 60 frames a second there is more time between captures, but that was not
+measured. The 45 captures that took over 2 ms without it (5.5 ms at most)
+were not looked into.
+
+**Tested.** The state history's test plays the same random captures, edits,
+pins, budgets and clears with the quick choice and with a look at every
+frame, and compares the frames held after every step: merges in line and on
+the helper thread, packed stretches, stretches written to disk with the
+helper threads and without, a disk that cannot be written to, and one frame
+in three stored. It compares each choice as it is made too, also while a
+save is being written. Two checks count the frames looked at for a capture
+with 10,202 stored: 450, and 510 when every pin is taken off and set again
+at each frame. Broken on purpose, each fails: the quick choice switched off
+(21,226 looked at), every stretch looked at again at a pin's change (5,305),
+a pin's change missed, a stretch's neighbours not compared, and a band's
+edge that moved missed. `CHIMERA_THIN_VERIFY=1` compared each choice with a
+look at every frame on a full 4 GB history in the window, whose pins change
+at every frame, with this commit's history code: at least 6,000 choices in
+95,000 frames, and none differed. Before the pin part, headless, it was over
+12,000, and none did. Checking takes long enough for fewer frames to be
+stored, so that run is of the choices, not of the speed. Not tried: the
+reporter's game, other cores, Windows, and a seek back in these runs.

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <random>
 #include <climits>
 #include <cstdio>
 #include <cstring>
@@ -772,6 +773,154 @@ int main(void)
 			}
 		}
 		assert(keptBy[0] == keptBy[1]);   /* the same frames kept, threaded or not */
+	}
+
+	{ // Thinning chooses from what each stretch remembers, and chooses exactly
+	  // what looking at every stored frame chooses (issue 696): the same random
+	  // run of captures, edits, pins, budgets and clears keeps the same frames
+	  // after every step, in one long stretch and in many short ones. In every
+	  // mode that thins another way: merges made in line or by the helper
+	  // thread, stretches packed, stretches spilled to disk (the newest is then
+	  // not thinned), and one frame in three stored.
+		const chimera::HostApi api = fakeHost();
+		struct Mode { const char *name; bool helpers; const char *spill; size_t pad; int64_t period; uint64_t budget; };
+		const Mode modes[] = {
+			{ "in line", false, nullptr, 0, 1, 14000 }, { "threaded", true, nullptr, 0, 1, 14000 },
+			{ "packed, in line", false, nullptr, 2048, 1, 60000 }, { "packed, threaded", true, nullptr, 2048, 1, 60000 },
+			{ "spilling, in line", false, "work-history-thin", 0, 1, 14000 },
+			{ "spilling, threaded", true, "work-history-thin", 0, 1, 14000 },
+			{ "spilling failed", true, "work-history-thin/not-there", 0, 1, 14000 },
+			{ "one in three", true, nullptr, 0, 3, 8000 },
+		};
+		removeTree("work-history-thin");
+		std::filesystem::create_directories("work-history-thin");
+		for (const Mode &mode : modes)
+		{
+			uint64_t checked = 0, quickLooked = 0, fullLooked = 0, onMerger = 0, spilled = 0, packed = 0;
+			for (const int64_t spacing : { int64_t{ 1000 }, int64_t{ 12 }, int64_t{ 40 } })
+				for (uint32_t seed = 1; seed <= 4; seed++)
+				{
+					std::vector<std::vector<int64_t>> kept[2];
+					for (int pass = 0; pass < 2; pass++)
+					{
+						g_machine = Machine{};
+						g_pad = mode.pad;
+						History h;
+						h.configure(&api, nullptr, mode.budget);
+						h.helpers(mode.helpers);
+						if (mode.spill != nullptr) h.spillTo(mode.spill);
+						h.quickThinning(pass == 0);
+						h.checkThinning(pass == 0);
+						h.bands(0, 0, 0, 0, spacing);
+						h.bandGoal(1 + seed % 4);
+						h.capturePeriod(mode.period);
+						std::mt19937 rng(seed);
+						h.capture(0);
+						int64_t f = 0;
+						for (int step = 0; step < 700; step++)
+						{
+							const uint32_t r = rng() % 200, arg = rng();
+							if (r < 6 && f > 20)
+							{
+								/* back to a frame it holds, and an edit there */
+								const int64_t to = h.nearest(f - 1 - static_cast<int64_t>(arg % (f / 2)));
+								if (!h.restore(to, error)) { std::fprintf(stderr, "%s: %s\n", mode.name, error.c_str()); assert(false); }
+								h.invalidateAfter(to);
+								f = to;
+							}
+							else if (r < 12) h.pin(static_cast<int64_t>(arg % (f + 1)), arg % 3 != 0);
+							else if (r < 14) h.unpinAll();
+							else if (r < 17) h.setBudget(mode.budget / 2 + arg % mode.budget);
+							else if (r == 17 && step > 300 && arg % 4 == 0) h.clearKeeping(f);
+							else
+							{
+								h.beforeAdvance();
+								f++;
+								advance(f);
+								h.capture(f);
+							}
+							std::vector<int64_t> now;
+							for (int64_t k = 0; k <= f; k++) if (h.nearest(k) == k) now.push_back(k);
+							kept[pass].push_back(std::move(now));
+						}
+						(pass == 0 ? quickLooked : fullLooked) += h.costs().thinLooked;
+						checked += h.costs().thinChecked;
+						assert(h.costs().thinDiffered == 0);
+						onMerger += h.costs().mergesOnMerger;
+						spilled += h.costs().spilledRaw;
+						packed += h.costs().packedRaw;
+					}
+					for (size_t step = 0; step < kept[0].size(); step++)
+						if (kept[0][step] != kept[1][step])
+						{
+							std::fprintf(stderr, "thinning differs: %s, spacing %lld, seed %u, step %zu\n", mode.name, (long long)spacing,
+								seed, step);
+							assert(false);
+						}
+				}
+			std::fprintf(stderr, "thinning, %s: the same frames kept, %llu choices checked; looked at %llu, the full way %llu; %llu merges taken from the merger,"
+				" %llu bytes spilled, %llu packed\n", mode.name, (unsigned long long)checked, (unsigned long long)quickLooked, (unsigned long long)fullLooked,
+				(unsigned long long)onMerger, (unsigned long long)spilled, (unsigned long long)packed);
+			/* the mode did what it is here for */
+			const bool spills = mode.spill != nullptr && std::filesystem::exists(mode.spill);
+			assert((spilled != 0) == spills);
+			assert(spills || (checked > 100 && quickLooked < fullLooked && onMerger != 0));
+		}
+		g_pad = 0;
+		removeTree("work-history-thin");
+	}
+
+	{ // A full history of many frames looks at few of them for each one captured
+	  // (issue 696). A light core fills 4 GB in about 98,000 frames, and looking
+	  // at them all, several times a frame, took 7.5 ms of every captured frame.
+	  // Counted, not timed.
+		const chimera::HostApi api = fakeHost();
+		const int64_t kFrames = 12000;
+		g_machine = Machine{};
+		History probe;
+		probe.configure(&api, nullptr, 64ull << 20);
+		probe.bands(0, 0, 0, 0, 100);
+		probe.capture(0);
+		for (int64_t f = 1; f <= kFrames; f++) { probe.beforeAdvance(); advance(f); probe.capture(f); }
+		assert(probe.costs().thinLooked == 0);   /* under its budget it looks at none */
+		g_machine = Machine{};
+		History h;
+		h.configure(&api, nullptr, probe.heldAgainstBudget() * 9 / 10);
+		h.helpers(false);
+		h.bands(0, 0, 0, 0, 100);
+		h.capture(0);
+		uint64_t before = 0;
+		for (int64_t f = 1; f <= kFrames; f++)
+		{
+			if (f == kFrames - 200) before = h.costs().thinLooked;
+			h.beforeAdvance();
+			advance(f);
+			h.capture(f);
+		}
+		const uint64_t each = (h.costs().thinLooked - before) / 200;
+		std::fprintf(stderr, "thinning a full history of %lld frames looks at %llu of them a capture\n",
+			(long long)h.count(), (unsigned long long)each);
+		assert(h.count() > 8000 && h.count() < kFrames);
+		assert(each > 0 && each < 3000);
+
+		/* The same with every pin taken off and set again at each frame, as the
+		 * window does: some markers that stay, and the movie's end, which moves.
+		 * Each choice is compared as well */
+		before = h.costs().thinLooked;
+		h.checkThinning(true);
+		for (int64_t f = kFrames + 1; f <= kFrames + 200; f++)
+		{
+			h.unpinAll();
+			for (const int64_t marker : { int64_t{ 0 }, int64_t{ 5000 }, f }) h.pin(marker, true);
+			h.beforeAdvance();
+			advance(f);
+			h.capture(f);
+		}
+		const uint64_t repinned = (h.costs().thinLooked - before) / 200;
+		std::fprintf(stderr, "with its pins set again at each frame, %llu of them; %llu choices checked, %llu differed\n",
+			(unsigned long long)repinned, (unsigned long long)h.costs().thinChecked, (unsigned long long)h.costs().thinDiffered);
+		assert(repinned > 0 && repinned < 3000);
+		assert(h.costs().thinChecked > 100 && h.costs().thinDiffered == 0);
 	}
 
 	{ // A budget too small for even one snapshot in every band is MISSED rather
@@ -2212,6 +2361,7 @@ int main(void)
 		std::filesystem::create_directories("work-history-saving");
 		History h;
 		h.helpers(true);
+		h.checkThinning(true);   /* it thins beside stretches on disk here (issue 696) */
 		h.configure(&api, nullptr, 700);
 		h.bands(2, 6, 1, 3, 5);
 		h.spillTo("work-history-saving");
@@ -2253,7 +2403,9 @@ int main(void)
 			assert(h.saveWait(error));
 		}
 		assert(!h.spillFailed());
-		std::fprintf(stderr, "captures watched while a save was pending: %d\n", watched);
+		std::fprintf(stderr, "captures watched while a save was pending: %d, thinning choices checked: %llu\n", watched,
+			(unsigned long long)h.costs().thinChecked);
+		assert(h.costs().thinDiffered == 0);
 
 		/* and the thinned history is still the run wherever it answers */
 		int restored = 0;

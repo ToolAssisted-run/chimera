@@ -472,6 +472,20 @@ ms on 36 of the last 600 frames; now 1.7 ms on average, at most 17 ms (the
 capture waiting for the merger, in a run not held to 60 frames a second), no
 merge on the capturing thread, and the history holds about 95% of the budget.
 
+**How the frame is found** (issue 696). Each stretch remembers, for every band
+it reaches into, how many frames it holds there and the one whose going
+leaves the smallest gap. A choice compares what the stretches remember. Only
+a stretch that changed, the one being filled, one beside a stretch that
+changed, or one with a band's edge inside it is looked at again, and a pin
+set or taken off has only the stretch with that frame looked at again. The
+window takes every pin off and sets them again as the movie grows, so this
+happens at every frame. The choice is the one a look at every stored frame
+makes, which is what each capture used to do. It is still made when the
+first choice cannot go (its merge is over what the call has left, or fails),
+to find the next. `quickThinning(false)` always makes it, for the tests.
+`CHIMERA_THIN_VERIFY=1` makes it beside every choice on a real run, says
+every thousand choices how many differed, and says each one that did.
+
 **The merge caps are not thinning's.** composePair refuses a merge over 8 MB or
 bigger than the anchor; those caps were there for coarsening by distance, a
 little every frame whatever the budget. A greenzone over its budget cannot drop

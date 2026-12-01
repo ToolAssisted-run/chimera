@@ -2146,6 +2146,7 @@ void StateHistory::captureOnce(int64_t frame, const uint8_t *note, size_t noteLe
 			/* the push first, the arithmetic after: an allocation that throws
 			 * between them leaves a count describing bytes nobody holds */
 			m_segments.back().links.push_back(Link{ Body::make(std::move(bytes)), frame, std::move(carried) });
+			m_segments.back().thin.valid = false;
 			m_segments.back().bytes += added;
 			m_bytes += added;
 			m_machineStored = true;
@@ -2308,6 +2309,7 @@ void StateHistory::invalidateAfter(int64_t frame)
 			releaseBytes(n, "invalidateAfter");
 		}
 		s.links.pop_back();
+		s.thin.valid = false;
 	}
 }
 
@@ -2340,6 +2342,7 @@ void StateHistory::clearKeeping(int64_t keep)
 				releaseBytes(n, "clearKeeping");
 			}
 			seg.links.pop_back();
+			seg.thin.valid = false;
 		}
 		/* the frames before a kept one go into it: a link is the change
 		 * since the one before, so merging keeps the kept one reachable.
@@ -2388,8 +2391,7 @@ void StateHistory::clearKeeping(int64_t keep)
  */
 void StateHistory::pin(int64_t frame, bool isPinned)
 {
-	if (isPinned) m_pinned.insert(frame);
-	else m_pinned.erase(frame);
+	if (isPinned ? m_pinned.insert(frame).second : m_pinned.erase(frame) != 0) pinChanged(frame);
 	/* A marker set on the frame the machine stands on had no state until the
 	 * machine played that frame again, with a period ("every N frames")
 	 * between its multiples (issue 578): the machine is there now, so the
@@ -2430,8 +2432,18 @@ bool StateHistory::pinned(int64_t frame) const
 	return m_pinned.count(frame) != 0;
 }
 
+void StateHistory::pinChanged(int64_t frame)
+{
+	/* Only the stretch holding it: the frontend unpins everything and pins it
+	 * again as the movie grows (its Run end marker moves), so a change that had
+	 * every stretch looked at again had it done for every frame (issue 696) */
+	for (Segment &seg : m_segments)
+		if (seg.anchorFrame <= frame && frame <= seg.lastFrame()) seg.thin.valid = false;
+}
+
 void StateHistory::unpinAll()
 {
+	for (const int64_t frame : m_pinned) pinChanged(frame);
 	m_pinned.clear();
 }
 
@@ -2558,6 +2570,7 @@ bool StateHistory::composeInto(Segment &seg, size_t i, bool capped)
 	}
 	b.bytes = std::move(result);
 	seg.links.erase(seg.links.begin() + static_cast<std::ptrdiff_t>(i));
+	seg.thin.valid = false;
 	return true;
 }
 
@@ -2633,6 +2646,7 @@ void StateHistory::finishMerge()
 				}
 				b.bytes = std::move(job->result);
 				seg.links.erase(seg.links.begin() + static_cast<std::ptrdiff_t>(i));
+				seg.thin.valid = false;
 				m_costs.mergesOnMerger++;
 				break;
 			}
@@ -2895,6 +2909,7 @@ void StateHistory::finishSettling()
 	seg->bytes = work.bytes;
 	/* the landings it now has: metadata only, as a spilled stretch keeps them */
 	seg->links.clear();
+	seg->thin.valid = false;
 	for (Link &l : work.links)
 	{
 		seg->links.push_back(Link{ Body{}, l.endFrame, l.note });
@@ -3392,7 +3407,7 @@ void StateHistory::evict()
 	}
 }
 
-void StateHistory::buildThinIndex(ThinIndex &index) const
+void StateHistory::buildThinIndex(ThinIndex &index)
 {
 	const int64_t frontier = m_segments.back().lastFrame();
 	const int64_t nearSpacing = m_tuner.maxStride < 1 ? 1 : m_tuner.maxStride;
@@ -3413,6 +3428,7 @@ void StateHistory::buildThinIndex(ThinIndex &index) const
 			if (static_cast<size_t>(band) >= counts.size()) counts.resize(static_cast<size_t>(band) + 1, 0);
 			counts[static_cast<size_t>(band)]++;
 			entries.push_back(ThinEntry{ frame, si, link, band });
+			m_costs.thinLooked++;
 		};
 		add(seg.anchorFrame, -1);
 		for (size_t li = 0; li < seg.links.size(); li++) add(seg.links[li].endFrame, static_cast<std::ptrdiff_t>(li));
@@ -3430,10 +3446,195 @@ void StateHistory::buildThinIndex(ThinIndex &index) const
 	index.valid = true;
 }
 
+void StateHistory::refreshThin(size_t si, int64_t frontier, int64_t nearSpacing)
+{
+	Segment &seg = m_segments[si];
+	ThinCache &c = seg.thin;
+	const bool first = si == 0, last = si + 1 == m_segments.size();
+	/* the neighbours' nearest frames: the gap at either end is measured from them */
+	const int64_t before = first ? -1 : m_segments[si - 1].lastFrame();
+	const int64_t after = last ? -1 : m_segments[si + 1].anchorFrame;
+	if (c.valid && !last && c.first == first && c.spilled == seg.spilled && c.before == before && c.after == after
+		&& c.nearSpacing == nearSpacing && c.goal == m_bandGoal)
+	{
+		if (c.frontier == frontier) return;
+		if (c.parts.size() == 1
+			&& CeGreenzoneShape::bandOf(frontier - seg.anchorFrame, nearSpacing, m_bandGoal) == c.parts[0].band
+			&& CeGreenzoneShape::bandOf(frontier - seg.lastFrame(), nearSpacing, m_bandGoal) == c.parts[0].band)
+		{
+			c.frontier = frontier;
+			return;
+		}
+	}
+	c.parts.clear();
+	const size_t n = seg.links.size() + 1;
+	for (size_t k = 0; k < n; k++)
+	{
+		const std::ptrdiff_t link = static_cast<std::ptrdiff_t>(k) - 1;
+		const int64_t frame = k == 0 ? seg.anchorFrame : seg.links[k - 1].endFrame;
+		const int band = CeGreenzoneShape::bandOf(frontier - frame, nearSpacing, m_bandGoal);
+		m_costs.thinLooked++;
+		/* frames go from old to new, so bands only go down */
+		if (c.parts.empty() || c.parts.back().band != band) c.parts.push_back(ThinPart{ band });
+		ThinPart &part = c.parts.back();
+		if ((first && k == 0) || (last && k + 1 == n)) continue;   /* frame 0 and the frontier: thinOne's rules, all of these */
+		part.count++;
+		if (seg.spilled || pinned(frame)) continue;
+		if (link < 0 && !seg.links.empty()) continue;
+		const int64_t prev = k == 0 ? before : k == 1 ? seg.anchorFrame : seg.links[k - 2].endFrame;
+		const int64_t next = k + 1 == n ? after : seg.links[k].endFrame;
+		if (part.frame >= 0 && next - prev >= part.gap) continue;
+		part.gap = next - prev;
+		part.frame = frame;
+		part.link = link;
+	}
+	c.valid = true;
+	c.first = first;
+	c.spilled = seg.spilled;
+	c.frontier = frontier;
+	c.before = before;
+	c.after = after;
+	c.nearSpacing = nearSpacing;
+	c.goal = m_bandGoal;
+}
+
+/* The frame a full look at every stored frame chooses first, or -1 (checkThinning). */
+int64_t StateHistory::fullChoice(const ThinIndex &busy)
+{
+	const uint64_t looked = m_costs.thinLooked;
+	ThinIndex full;
+	buildThinIndex(full);
+	m_costs.thinLooked = looked;   /* the check's own looking is not the choice's */
+	const bool keepNewest = !m_spillDir.empty() && !m_spillFailed;
+	for (const int band : CeGreenzoneShape::removalOrder(full.counts))
+	{
+		int64_t gap = -1, frame = -1;
+		for (size_t i = 1; i + 1 < full.entries.size(); i++)
+		{
+			const ThinEntry &e = full.entries[i];
+			const Segment &seg = m_segments[e.seg];
+			if (e.band != band || seg.spilled || pinned(e.frame)) continue;
+			if (keepNewest && e.seg + 1 == m_segments.size()) continue;
+			if (std::find(busy.busy.begin(), busy.busy.end(), seg.anchorFrame) != busy.busy.end()) continue;
+			if (e.link < 0 && (e.seg == 0 || !seg.links.empty())) continue;
+			const int64_t g = full.entries[i + 1].frame - full.entries[i - 1].frame;
+			if (frame < 0 || g < gap) { gap = g; frame = e.frame; }
+		}
+		if (frame >= 0) return frame;
+	}
+	return -1;
+}
+
+StateHistory::Thinned StateHistory::quickThin(uint64_t &mergeLeft, ThinIndex &index, int *mergesLeft)
+{
+	static constexpr uint64_t kThinMergeBytesPerCall = 32u << 20;   /* as thinOne's */
+	const int64_t frontier = m_segments.back().lastFrame();
+	const int64_t nearSpacing = m_tuner.maxStride < 1 ? 1 : m_tuner.maxStride;
+	const bool keepNewest = !m_spillDir.empty() && !m_spillFailed;
+	std::vector<int64_t> counts;
+	for (size_t si = 0; si < m_segments.size(); si++)
+	{
+		refreshThin(si, frontier, nearSpacing);
+		for (const ThinPart &part : m_segments[si].thin.parts)
+		{
+			if (static_cast<size_t>(part.band) >= counts.size()) counts.resize(static_cast<size_t>(part.band) + 1, 0);
+			counts[static_cast<size_t>(part.band)] += part.count;
+		}
+	}
+	static const bool verify = getenv("CHIMERA_THIN_VERIFY") != nullptr;
+	const bool check = verify || m_checkThinning;
+	const auto compare = [&](int64_t chosen) {
+		const int64_t full = fullChoice(index);
+		m_costs.thinChecked++;
+		if (full != chosen) m_costs.thinDiffered++;
+		if (full != chosen || (verify && m_costs.thinChecked % 1000 == 0))
+			fprintf(stderr, "[history] thinning check %llu: chose %lld, a full look chooses %lld; %llu differed\n",
+				(unsigned long long)m_costs.thinChecked, (long long)chosen, (long long)full, (unsigned long long)m_costs.thinDiffered);
+	};
+	for (const int band : CeGreenzoneShape::removalOrder(counts))
+	{
+		const ThinPart *best = nullptr;
+		size_t at = 0;
+		for (size_t si = 0; si < m_segments.size(); si++)
+		{
+			const Segment &seg = m_segments[si];
+			if (keepNewest && si + 1 == m_segments.size()) continue;
+			if (std::find(index.busy.begin(), index.busy.end(), seg.anchorFrame) != index.busy.end()) continue;
+			for (const ThinPart &part : seg.thin.parts)
+				if (part.band == band && part.frame >= 0 && (best == nullptr || part.gap < best->gap))
+				{
+					best = &part;
+					at = si;
+				}
+		}
+		if (best == nullptr) continue;   /* nothing of this band's may go */
+		if (check) compare(best->frame);
+
+		Segment &seg = m_segments[at];
+		const int64_t frame = best->frame, gap = best->gap;
+		/* the same lines thinOne writes */
+		const auto said = [&](bool stretch) {
+			if (!historyTrace()) return;
+			const long long there = static_cast<long long>(counts[static_cast<size_t>(band)]);
+			if (stretch)
+				fprintf(stderr, "[history] dropped the stretch at %lld from band %d (%lld there, gap %lld)\n",
+					(long long)frame, band, there, (long long)gap);
+			else
+				fprintf(stderr, "[history] thinned frame %lld from band %d (%lld there, gap %lld)\n",
+					(long long)frame, band, there, (long long)gap);
+			fflush(stderr);
+		};
+		if (best->link < 0)
+		{
+			said(true);
+			forgetSegment(at);
+			index.valid = false;
+			return Thinned::Gone;
+		}
+		const size_t li = static_cast<size_t>(best->link);
+		if (li + 1 == seg.links.size())
+		{
+			const uint64_t n = seg.links.back().bytes.held();
+			seg.bytes -= n;
+			releaseBytes(n, "thin");
+			seg.links.pop_back();
+			seg.thin.valid = false;
+			index.valid = false;
+			said(false);
+			return Thinned::Gone;
+		}
+		/* the same allowances as thinOne's */
+		const uint64_t input = seg.links[li].bytes.size() + seg.links[li + 1].bytes.size();
+		if (mergeLeft < kThinMergeBytesPerCall && input > mergeLeft) return Thinned::Refused;
+		if (mergesLeft != nullptr)
+		{
+			if (*mergesLeft <= 0) return Thinned::Stop;
+			if (!postMerge(seg, li)) return Thinned::Refused;
+			index.busy.push_back(seg.anchorFrame);
+			(*mergesLeft)--;
+			return Thinned::Gone;
+		}
+		if (!composeInto(seg, li, false)) return Thinned::Refused;
+		m_costs.mergesHere++;
+		mergeLeft = input > mergeLeft ? 0 : mergeLeft - input;
+		seg.thin.valid = false;
+		index.valid = false;
+		said(false);
+		return Thinned::Gone;
+	}
+	if (check) compare(-1);
+	return Thinned::Stop;
+}
+
 bool StateHistory::thinOne(uint64_t &mergeLeft, ThinIndex &index, int *mergesLeft)
 {
 	static constexpr uint64_t kThinMergeBytesPerCall = 32u << 20;   /* evict's allowance, below */
 	if (m_segments.empty()) return false;
+	if (m_quickThinning)
+	{
+		const Thinned quick = quickThin(mergeLeft, index, mergesLeft);
+		if (quick != Thinned::Refused) return quick == Thinned::Gone;
+	}
 	if (!index.valid) buildThinIndex(index);
 	std::vector<ThinEntry> &entries = index.entries;
 	std::vector<int64_t> &counts = index.counts;
@@ -3467,6 +3668,7 @@ bool StateHistory::thinOne(uint64_t &mergeLeft, ThinIndex &index, int *mergesLef
 		std::vector<std::pair<int64_t, size_t>> candidates;
 		for (size_t i = 1; i + 1 < entries.size(); i++)   /* never the first frame, never the frontier */
 		{
+			m_costs.thinLooked++;
 			const ThinEntry &e = entries[i];
 			if (e.band != band) continue;
 			const Segment &seg = m_segments[e.seg];
@@ -3509,6 +3711,7 @@ bool StateHistory::thinOne(uint64_t &mergeLeft, ThinIndex &index, int *mergesLef
 				seg.bytes -= n;
 				releaseBytes(n, "thin");
 				seg.links.pop_back();
+				seg.thin.valid = false;
 				if (historyTrace())
 				{
 					fprintf(stderr, "[history] thinned frame %lld from band %d (%lld there, gap %lld)\n",

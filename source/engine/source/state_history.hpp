@@ -177,6 +177,14 @@ public:
 	 * for the whole process whatever this says. */
 	void helpers(bool on);
 
+	/* Whether thinning may choose from what each stretch remembers (quickThin).
+	 * Off, it looks at every stored frame each time, which chooses the same and
+	 * is what a test compares it with. */
+	void quickThinning(bool on) { m_quickThinning = on; }
+	/* Each choice compared, as it is made, with what a full look at the same
+	 * history chooses. CHIMERA_THIN_VERIFY=1 does it in any run. */
+	void checkThinning(bool on) { m_checkThinning = on; }
+
 	/* Bytes handed to the writer whose landing has not been reported yet -
 	 * diagnostics, and what a test watches to know the writer is idle. */
 	uint64_t writesInFlight() const { return m_writeQueued; }
@@ -213,6 +221,11 @@ public:
 		 * taken from the merger (under it), and what waiting for those cost */
 		uint64_t mergesHere = 0, mergesOnMerger = 0;
 		double mergeWaitSeconds = 0;
+		/* stored frames looked at to choose which to give up (issue 696): a
+		 * count, so a test of it does not depend on how busy the computer is */
+		uint64_t thinLooked = 0;
+		/* with checkThinning: choices compared with a full look, and how many differed */
+		uint64_t thinChecked = 0, thinDiffered = 0;
 	};
 	Costs costs() const { return m_costs; }
 
@@ -496,8 +509,30 @@ private:
 		int64_t endFrame = 0;
 		std::vector<uint8_t> note;   /* the caller's, for the frame this lands on */	};
 
+	/* What thinning needs to know of one stretch: per band it reaches into, how
+	 * many frames it holds there, and the one of them whose going leaves the
+	 * smallest gap (the oldest of equals; -1: none may go). Good while the rest
+	 * still says what is so, and dropped by whatever changes the stretch's
+	 * frames. A stretch wholly inside one band stays good as the frontier moves
+	 * on, until the band's edge reaches it. */
+	struct ThinPart
+	{
+		int band = 0;
+		int64_t count = 0;
+		int64_t gap = -1, frame = -1;
+		std::ptrdiff_t link = -1;
+	};
+	struct ThinCache
+	{
+		bool valid = false;
+		bool first = false, spilled = false;
+		int64_t frontier = 0, before = 0, after = 0, nearSpacing = 0, goal = 0;
+		std::vector<ThinPart> parts;
+	};
+
 	struct Segment
 	{
+		ThinCache thin;
 		int64_t anchorFrame = 0;
 		Body anchor;                   /* a whole machine, unless spilled */
 		std::vector<uint8_t> anchorNote;
@@ -760,7 +795,18 @@ private:
 	 * would go by a merge ends the call (false), so that the frames that go
 	 * are still the shape's choice and not merely the cheap ones. */
 	bool thinOne(uint64_t &mergeLeft, ThinIndex &index, int *mergesLeft = nullptr);
-	void buildThinIndex(ThinIndex &index) const;
+	void buildThinIndex(ThinIndex &index);
+	/* Gives up the frame thinOne's full look would choose first, found from what
+	 * each stretch remembers, so a long history is not looked at whole for every
+	 * frame captured (issue 696). `Refused`: that frame cannot go, and thinOne
+	 * looks at them all for the next. */
+	enum class Thinned { Gone, Stop, Refused };
+	Thinned quickThin(uint64_t &mergeLeft, ThinIndex &index, int *mergesLeft);
+	void refreshThin(size_t si, int64_t frontier, int64_t nearSpacing);
+	int64_t fullChoice(const ThinIndex &busy);
+	bool m_quickThinning = true, m_checkThinning = false;
+	/* what the stretch holding this frame remembers is dropped: m_pinned changed */
+	void pinChanged(int64_t frame);
 
 	/* A stretch that was spilled before the far band reached it keeps the
 	 * density it had when it went - which used to be forever. Once the far
