@@ -541,9 +541,16 @@ int main(int argc, char **argv)
 			out = QImage(reinterpret_cast<const uchar *>(f.pixels.data()), f.width, f.height, f.width * 4, QImage::Format_RGB32).copy();
 			return true;
 		};
+		/* a screenshot's: at the shape the picture is shown at (issue 697) */
+		auto shownPicture = [&session](QImage &out) {
+			vm::Picture::Frame f;
+			if (!session.screen.takeIfNewer(UINT64_MAX, f) || f.width <= 0 || f.height <= 0) return false;
+			out = qt::PictureFiles::shot(f);
+			return true;
+		};
 		/* to a file named, as Chimera does: its folder made,
 		 * a JPEG when it is named .jpg, else a PNG */
-		takeScreenshot = [&session, grabShown, saveScreenshot, rawPicture](const QString &path) {
+		takeScreenshot = [&session, grabShown, saveScreenshot, shownPicture](const QString &path) {
 			std::function<void(const QImage &)> save = saveScreenshot;
 			if (!path.isEmpty())
 				save = [&session, path](const QImage &picture) {
@@ -554,7 +561,7 @@ int main(int argc, char **argv)
 				};
 			QImage picture;
 			if (session.captureOsd.get() && grabShown(true, save)) return;
-			if (!rawPicture(picture))
+			if (!shownPicture(picture))
 			{
 				session.status.set(vm::tr("screenshot.no_picture"));
 				return;
@@ -1358,6 +1365,9 @@ int main(int argc, char **argv)
 			 "coreScales"})
 		config.keep(display, name);
 	qt::QmlViewModel displayQml(display);
+	/* a screenshot is saved at the shape the window shows the picture at (issue 697) */
+	qt::PictureFiles::fitFor() = [&display] { return display.fit(); };
+	qt::PictureFiles::smoothFor() = [&display] { return display.finalFilter.get() == 1; };
 	qt::QmlViewModel branchesQml(branches);
 	qt::QmlViewModel coresQml(cores);
 

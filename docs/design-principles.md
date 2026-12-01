@@ -17290,3 +17290,54 @@ picked in its own list (10 checks). On the file as it was, it fails: the
 Branches panel has no Delete button. It reads the source; no test clicks
 the button. The removal of several branches and its Undo were already
 checked by the view models test. Not looked at on a screen.
+
+## A screenshot is saved in the shape the picture is shown in (user-decided, 2026-11-30, issue 697)
+
+A screenshot of an Amstrad CPC game (MAME Home Systems) was saved 768x272,
+far wider than the picture on screen. A core may draw pixels that are not
+square and say what shape its screen was: MAME's core says it for each
+machine. The window used that shape, and the screenshot was the machine's
+pixels as they were. Decided by the owner (2026-11-30): a screenshot is
+saved in the shape the picture is shown in, for every core.
+
+The rest was chosen while building it, not by the owner: how the size is
+worked out, that a picture already in the shown shape is saved pixel for
+pixel, that the crop is left out, and which pictures stay as they were.
+
+How its size is chosen (`DisplayFit::shotSize`): one side keeps the number
+of pixels the machine drew and the other is grown to the shown shape, so no
+pixel is lost. Saving it at the size the window calls 1x would lose some:
+768x272 in a 4:3 shape is 363x272 there, less than half of the 768 columns,
+and a core set to draw at 3 times its own size would be cut back to 1. The
+shape is the Display window's: the machine's own, its raw pixels, or the
+person's size or ratio. Its crop is left out, as before. The side that grows
+repeats pixels, or is smoothed when Display's final filter is smooth.
+
+Screenshot, Screenshot As and a script's `client.screenshot` all use it.
+Unchanged: Capture OSD (what the window shows, at its size), Screen Raw to
+Clipboard, the picture in a bug report, the picture put in a memory-mapped
+file for other programs, and the MCP server's screenshot.
+
+Tested with a real CPC6128 and a GX4000 in the MAME Home Systems package,
+running the free disk and cartridge the core's own tests make: each draws
+768x272, says its screen is 4:3, and its screenshot is 768x576. Each of its
+rows is the machine's row nearest to it, and every row of the machine's is
+there. The reporter's game was not tried. The view models test checks the
+size for the CPC's shape, a picture to be widened, pictures in their own
+shape at 1, 2 and 1/3 of their size, and the Display window's raw pixels,
+size, ratio and crop. "window drawing" takes the synthetic machine's
+screenshot in its own shape (128x120) and at 4:3 (160x120), and compares
+their pixels. That check first failed on a right picture: at every fifth
+column the middle of the pixel is exactly on the line between two of the
+machine's, both as near, and it took only one of them. It takes either
+there, as a whole column, and exactly the nearest everywhere else. Tried on
+pictures made wrong on purpose, it found all seven: smoothed, moved by a
+column, mirrored, padded, its first columns repeated at the side, half its
+columns lost, and a row moved down.
+
+Broken on purpose: with the screenshot left at the machine's size, "window
+drawing" got 128x120 for the one at 4:3, and five of the size checks failed;
+with it at the size the window calls 1x, six did, among them a picture drawn
+at 3 times its size and one at half. Not tried: the reporter's game, the
+screenshot key in a window on a screen, the side grown with smoothing, and
+Windows, where the window's part was not compiled either.

@@ -49,6 +49,10 @@ struct DisplayFit
 	 * is shown at (shownWidth x shownHeight, Chimera's virtual size); a ratio
 	 * keeps the height and gives the width; a custom size is that size */
 	void naturalSize(int width, int height, double shownWidth, double shownHeight, double &w, double &h) const;
+	/* the size a screenshot is saved at: the whole picture, no crop, in the
+	 * shape it is shown in, one side as many pixels as the machine drew and
+	 * the other grown; its own size when its shape is the shown one (issue 697) */
+	void shotSize(int width, int height, double shownWidth, double shownHeight, int &w, int &h) const;
 	/* the surface at 1x: the picture shown with the game padding around it */
 	void surfaceSize(int width, int height, double shownWidth, double shownHeight, double &w, double &h) const;
 	/* where the surface goes in an area of areaW x areaH (inside the client

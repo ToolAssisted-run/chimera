@@ -13,6 +13,7 @@
 #include <functional>
 #include <string>
 
+#include "chimera/vm/display_vm.hpp"
 #include "chimera/vm/picture.hpp"
 #include "chimera/vm/tr.hpp"
 
@@ -47,7 +48,7 @@ public:
 			return {};
 		}
 		QDir().mkpath(QFileInfo(path).absolutePath());
-		const QImage image(reinterpret_cast<const uchar *>(f.pixels.data()), f.width, f.height, f.width * 4, QImage::Format_RGB32);
+		const QImage image = shot(f);
 		const bool jpeg = path.endsWith(QStringLiteral(".jpg"), Qt::CaseInsensitive);
 		const bool written = image.save(path, jpeg ? "JPG" : "PNG");
 		if (say) say(written ? vm::tr("screenshot.saved", {QFileInfo(path).fileName().toStdString()}) : vm::tr("screenshot.not_written", {path.toStdString()}));
@@ -65,6 +66,31 @@ public:
 		return written ? path : QString();
 	}
 	std::function<void(const std::string &)> say;
+	/* the Display window's settings now (fitFor) and whether it smooths
+	 * the picture (smoothFor), for a screenshot's shape */
+	static std::function<vm::DisplayFit()> &fitFor()
+	{
+		static std::function<vm::DisplayFit()> f;
+		return f;
+	}
+	static std::function<bool()> &smoothFor()
+	{
+		static std::function<bool()> f;
+		return f;
+	}
+	/* the picture as a screenshot keeps it: in the shape the window shows it
+	 * in (DisplayFit::shotSize), never smaller than the machine drew it, and
+	 * its pixels as they are when that is its own shape. One side is grown
+	 * pixel by pixel, or smoothed when the window smooths it (issue 697) */
+	static QImage shot(const vm::Picture::Frame &f)
+	{
+		const QImage image(reinterpret_cast<const uchar *>(f.pixels.data()), f.width, f.height, f.width * 4, QImage::Format_RGB32);
+		int w = f.width, h = f.height;
+		if (fitFor()) fitFor()().shotSize(f.width, f.height, f.shownWidth, f.shownHeight, w, h);
+		if (w == f.width && h == f.height) return image.copy();
+		const bool smooth = smoothFor() && smoothFor()();
+		return image.scaled(w, h, Qt::IgnoreAspectRatio, smooth ? Qt::SmoothTransformation : Qt::FastTransformation);
+	}
 	/* where screenshots go: CHIMERA_SCREENSHOTS, else the Paths window's
 	 * Output folder, in the folder of the core's id (folderFor), else output
 	 * beside the program */

@@ -1219,6 +1219,49 @@ void displayFit()
 	/* a crop that would leave nothing leaves the picture whole */
 	f.cropRight = 120;
 	CHECK(same(f.source(128, 120), 0, 0, 128, 120));
+	/* a screenshot is the whole picture in the shape it is shown in, one side
+	 * kept and the other grown, so no pixel is lost (issue 697): MAME's Amstrad
+	 * CPC draws 768x272 for a 4:3 screen, 363x272 at 1x, and was saved 768x272 */
+	{
+		DisplayFit s;
+		int sw = 0, sh = 0;
+		const auto shot = [&](int w0, int h0, double shownW, double shownH) { s.shotSize(w0, h0, shownW, shownH, sw, sh); };
+		shot(768, 272, 272 * 4.0 / 3.0, 272);
+		CHECK(sw == 768 && sh == 576);
+		/* wider when that is the side to grow */
+		shot(128, 120, m160, m120);
+		CHECK(sw == 160 && sh == 120);
+		/* its own shape: its own size, whatever size it is shown at */
+		shot(256, 240, 256, 240);
+		CHECK(sw == 256 && sh == 240);
+		shot(256, 240, 0, 0);
+		CHECK(sw == 256 && sh == 240);
+		shot(128, 120, 256, 240);
+		CHECK(sw == 128 && sh == 120);
+		/* drawn at three times the size it is shown at: none of it is lost */
+		shot(1920, 1440, 640, 480);
+		CHECK(sw == 1920 && sh == 1440);
+		/* the Display window's choices: raw pixels, a size, a ratio */
+		s.aspectMode = 0;
+		shot(768, 272, 272 * 4.0 / 3.0, 272);
+		CHECK(sw == 768 && sh == 272);
+		s.aspectMode = 2;
+		s.customWidth = 320;
+		s.customHeight = 200;
+		shot(768, 272, 272 * 4.0 / 3.0, 272);
+		CHECK(sw == 768 && sh == 480);
+		s.aspectMode = 3;
+		s.ratioX = 16;
+		s.ratioY = 9;
+		shot(768, 272, 272 * 4.0 / 3.0, 272);
+		CHECK(sw == 768 && sh == 432);
+		/* a crop is the window's: the screenshot keeps the whole picture */
+		s.aspectMode = 1;
+		s.cropLeft = 16;
+		s.cropBottom = 8;
+		shot(768, 272, 272 * 4.0 / 3.0, 272);
+		CHECK(sw == 768 && sh == 576);
+	}
 	/* Chimera's extra paddings: the game's around the picture in its pixels,
 	 * the surface scripts draw on that much larger; the client's free room in
 	 * the window's pixels around it all */

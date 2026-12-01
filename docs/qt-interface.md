@@ -360,7 +360,14 @@ When the core stops, the window asks what now as Chimera's does (The core
 stopped): back to the latest safe point, run again from frame 0, save the
 inputs and close, or close without saving with the work kept against a
 crash for the next open. Capture OSD puts the counters and messages over
-the picture into screenshots, as Chimera's does. Config > Speed/Skip has
+the picture into screenshots, as Chimera's does. A screenshot (Screenshot,
+Screenshot As, a script's client.screenshot) is saved in the shape the
+picture is shown in, and no pixel is lost: one side stays as the machine
+drew it and the other is grown. A 768x272 picture shown at 4:3 is saved
+768x576. The Display window's choice of raw pixels, a size or a ratio gives
+the shape too; its crop is left out. A picture already in the shown shape
+is saved pixel for pixel. Screen Raw to Clipboard stays the raw pixels
+(issue 697). Config > Speed/Skip has
 Chimera's three throttles, one at a time or none: the clock (the
 machine's rate, at the speed asked for), the sound as it is heard (the
 machine waits while the sound queued is ahead), and vsync (a frame for

@@ -46,6 +46,24 @@ void DisplayFit::naturalSize(int width, int height, double shownWidth, double sh
 	w = height * shape * s.w / width;
 }
 
+void DisplayFit::shotSize(int width, int height, double shownWidth, double shownHeight, int &w, int &h) const
+{
+	w = width;
+	h = height;
+	if (width <= 0 || height <= 0) return;
+	DisplayFit whole = *this;
+	whole.cropLeft = whole.cropTop = whole.cropRight = whole.cropBottom = 0;
+	double nw = 0, nh = 0;
+	whole.naturalSize(width, height, shownWidth, shownHeight, nw, nh);
+	if (nw <= 0 || nh <= 0) return;
+	/* one side is kept and the other grown, so no pixel is lost, as scaling
+	 * to the 1x size would lose them: 768x272 shown at 4:3 is 363x272 there */
+	const double shape = nw / nh;
+	const double wide = height * shape, tall = width / shape;
+	if (wide > width) w = static_cast<int>(std::lround(wide));
+	else h = static_cast<int>(std::lround(tall));
+}
+
 void DisplayFit::surfaceSize(int width, int height, double shownWidth, double shownHeight, double &w, double &h) const
 {
 	naturalSize(width, height, shownWidth, shownHeight, w, h);

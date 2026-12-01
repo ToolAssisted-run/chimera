@@ -1,5 +1,6 @@
 -- What the window draws, for "window drawing" (window-drawing.py): two
--- lines of text through gui.drawText and gui.text, every frame; RAM Watch
+-- lines of text through gui.drawText and gui.text, every frame; two
+-- screenshots, to names that start as CHIMERA_DRAW_SHOT; RAM Watch
 -- with three watches and RAM Search with a new search, for their lists; then three
 -- frames encoded with Capture OSD and the frame counter shown, written as raw pixels to the file
 -- CHIMERA_DRAW_VIDEO names, and the picture area's size and the encode's
@@ -14,6 +15,16 @@ for _ = 1, 10 do
 	draw()
 	emu.frameadvance()
 end
+-- two screenshots (issue 697): the machine's 128x120 in its own shape, then
+-- with Display's ratio at 4:3; no frame runs between them,
+-- so both are of the same one
+client.screenshot(os.getenv("CHIMERA_DRAW_SHOT") .. "-own.png")
+local mode = chimera.display.aspectMode
+chimera.display.ratioX = 4
+chimera.display.ratioY = 3
+chimera.display.aspectMode = 3
+client.screenshot(os.getenv("CHIMERA_DRAW_SHOT") .. "-4to3.png")
+chimera.display.aspectMode = mode
 local watch = client.gettool("ramwatch")
 for address = 0, 2 do watch.add(memory.getcurrentmemorydomain(), address, 1, 0, false, "") end
 client.gettool("ramsearch").newSearch()

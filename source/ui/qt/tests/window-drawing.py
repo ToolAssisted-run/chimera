@@ -12,6 +12,9 @@
 #   between their rows and columns, as Chimera's lists had.
 # - TAStudio's input rolls stay out of its side's boxes, however many
 #   columns the first has (issue 442).
+# - A screenshot is saved in the shape the picture is shown in, with no pixel
+#   lost (issue 697): the synthetic machine's 128x120 is saved as it is while
+#   shown in its own shape, and 160x120 with Display's ratio at 4:3.
 #
 # The window plays the project with window-drawing.lua and is shot when the
 # run ends. The encode is skipped (said) without an ffmpeg.
@@ -94,10 +97,11 @@ def CYAN(r, g, b): return g > 150 and b > 150 and r < 90
 
 video, meta = os.path.join(work, "osd.raw"), os.path.join(work, "meta.txt")
 shot = os.path.join(work, "window.png")
+screenshot = os.path.join(work, "screenshot")
 env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", ALSOFT_DRIVERS="null",
            CHIMERA_QT_CONFIG=os.path.join(work, "settings.json"), CHIMERA_QT_CACHE=os.path.join(work, "cache"),
            CHIMERA_QT_RECOVERY=os.path.join(work, "recovery"), CHIMERA_QT_HASHES=os.path.join(work, "file-hashes.txt"),
-           CHIMERA_DRAW_VIDEO=video, CHIMERA_DRAW_META=meta)
+           CHIMERA_DRAW_VIDEO=video, CHIMERA_DRAW_META=meta, CHIMERA_DRAW_SHOT=screenshot)
 try:
     done = subprocess.run([chimera, project, package, "--play", "--lua", script, "--measure", "10", "--screenshot", shot],
                           env=env, capture_output=True, text=True, timeout=120)
@@ -105,6 +109,29 @@ try:
 except subprocess.TimeoutExpired:
     out = "the window was still running after 120 seconds"
 check("screenshot: saved" in out, "the window ran and was shot", out)
+
+# the screenshots: the machine's own shape, then 4:3 (issue 697)
+own, wide = screenshot + "-own.png", screenshot + "-4to3.png"
+if os.path.exists(own) and os.path.exists(wide):
+    ow, oh, orows = png(own)
+    sw, sh, srows = png(wide)
+    check((ow, oh) == (128, 120), "a screenshot in the machine's own shape is its 128x120", "%dx%d" % (ow, oh))
+    check((sw, sh) == (160, 120), "a screenshot at 4:3 is 160x120", "%dx%d" % (sw, sh))
+    if (ow, oh, sw, sh) == (128, 120, 160, 120):
+        # Each column shown is the machine's column its middle falls in. At
+        # every fifth one (x = 2, 7, 12...) the middle is exactly on the line
+        # between two columns, which are then equally near: it is either of
+        # them, but whole, not some pixels of each. The other columns show
+        # every one of the machine's, so none is lost.
+        def column(rows, x): return b"".join(row[x * 3:x * 3 + 3] for row in rows)
+
+        def nearest(x):
+            at, over = divmod((2 * x + 1) * 128, 320)
+            return (at,) if over else (at - 1, at)
+        same = all(column(srows, x) in [column(orows, at) for at in nearest(x)] for x in range(160))
+        check(same and len(set(orows)) > 1, "the 4:3 screenshot is the same pixels, some columns twice")
+else:
+    check(False, "both screenshots were written", out)
 
 # the encode: three frames at the picture area's size
 said = {}
