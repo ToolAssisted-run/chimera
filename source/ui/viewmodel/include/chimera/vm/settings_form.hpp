@@ -74,9 +74,15 @@ public:
 	 * default, each as it reads */
 	struct Changed
 	{
-		std::string label, value, standard;
+		std::string label, value, standard, name;
 	};
 	std::vector<Changed> changed() const;
+	/* the setting of this name, as changed() words one, whether or not it is
+	 * at its default; none when no setting of that name applies (issue 698) */
+	std::optional<Changed> named(const std::string &name) const;
+private:
+	Changed describe(const json::Json &decl) const;
+public:
 
 	/* a declaration's type: its own, or as Chimera infers one left out (options an
 	 * enum; a default true or false a bool, a whole number an int, or a long or

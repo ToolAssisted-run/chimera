@@ -117,7 +117,7 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 
 	command("versionReport", "the build and the core open, in the words a bug report asks for them (Chimera's Copy Version Info)",
 		{}, [this](const Args &, std::string &) -> Value {
-			return issue_report::versionLines(reportBuild_, coreAndVersion());
+			return issue_report::versionLines(reportBuild_, coreAndVersion(), systemNow(), rendererNow());
 		});
 	command("makeReport", "fills in a report's first lines from this session and lists the files worth attaching, as "
 		"Chimera's Report an Issue", {}, [this](const Args &, std::string &) -> Value {
@@ -148,7 +148,13 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 			}
 			facts.coreRunning = session_.isOpen.get();
 			if (facts.coreRunning)
-				for (const auto &c : settings_.changedSettings()) facts.changed.push_back({c.label, c.value, c.standard});
+			{
+				facts.system = systemNow();
+				facts.renderer = rendererNow();
+				/* the renderer has a line of its own, at its default or not */
+				for (const auto &c : settings_.changedSettings())
+					if (c.name != kRendererSetting) facts.changed.push_back({c.label, c.value, c.standard});
+			}
 			const std::string text = issue_report::firstLines(facts);
 			reportText.set(text);
 			/* the files: the project, and the sandbox's log - the file MINIBOX_LOG
@@ -317,6 +323,23 @@ int HelpViewModel::reportableNote(const std::vector<crash::Note> &newestFirst, c
 		return static_cast<int>(i);
 	}
 	return -1;
+}
+
+std::string HelpViewModel::systemNow() const
+{
+	if (!session_.isOpen.get()) return {};
+	return issue_report::systemText(session_.systemName.get(), session_.systemId.get());
+}
+
+std::optional<issue_report::Setting> HelpViewModel::rendererNow() const
+{
+	/* the setting a package names "renderer", which New Project offers as
+	 * the renderer and which decides whether the GPU bridge is asked for:
+	 * how every core says which setting is its renderer (issue 698) */
+	if (!session_.isOpen.get()) return std::nullopt;
+	const std::optional<SettingsForm::Changed> r = settings_.setting(kRendererSetting);
+	if (!r) return std::nullopt;
+	return issue_report::Setting{r->label, r->value, r->standard};
 }
 
 std::string HelpViewModel::coreAndVersion() const

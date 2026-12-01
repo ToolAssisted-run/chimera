@@ -408,37 +408,52 @@ Json SettingsForm::recorded() const
 	return out;
 }
 
+namespace
+{
+/* as Chimera words them: true or false, (empty) for nothing, numbers as they are */
+std::string shownValue(const Value &v)
+{
+	if (const bool *b = std::get_if<bool>(&v)) return *b ? "true" : "false";
+	if (const int64_t *i = std::get_if<int64_t>(&v)) return std::to_string(*i);
+	if (const double *d = std::get_if<double>(&v))
+	{
+		char text[32];
+		std::snprintf(text, sizeof text, "%g", *d);
+		return text;
+	}
+	if (const std::string *s = std::get_if<std::string>(&v)) return s->empty() ? "(empty)" : *s;
+	return "";
+}
+} // namespace
+
+SettingsForm::Changed SettingsForm::describe(const Json &d) const
+{
+	Json none;
+	none.kind = Json::Kind::Object;
+	const Json *label = d.find("display");
+	const Json *name = d.find("name");
+	const std::string named = name != nullptr ? name->text : "";
+	return Changed{label != nullptr && !label->text.empty() ? label->text : named, shownValue(valueOf(d, values_)),
+		shownValue(valueOf(d, none)), named};
+}
+
 std::vector<SettingsForm::Changed> SettingsForm::changed() const
 {
-	/* as Chimera words them: true or false, (empty) for nothing, numbers as they are */
-	auto shown = [](const Value &v) -> std::string {
-		if (const bool *b = std::get_if<bool>(&v)) return *b ? "true" : "false";
-		if (const int64_t *i = std::get_if<int64_t>(&v)) return std::to_string(*i);
-		if (const double *d = std::get_if<double>(&v))
-		{
-			char text[32];
-			std::snprintf(text, sizeof text, "%g", *d);
-			return text;
-		}
-		if (const std::string *s = std::get_if<std::string>(&v)) return s->empty() ? "(empty)" : *s;
-		return "";
-	};
 	std::vector<Changed> out;
-	const Json none = [] {
-		Json j;
-		j.kind = Json::Kind::Object;
-		return j;
-	}();
 	for (size_t i : exposed_)
 	{
-		const Json &d = decl_[i];
-		const std::string value = shown(valueOf(d, values_)), standard = shown(valueOf(d, none));
-		if (value == standard) continue;
-		const Json *label = d.find("display");
-		const Json *name = d.find("name");
-		out.push_back({label != nullptr && !label->text.empty() ? label->text : name != nullptr ? name->text : "", value, standard});
+		Changed c = describe(decl_[i]);
+		if (c.value != c.standard) out.push_back(std::move(c));
 	}
 	return out;
+}
+
+std::optional<SettingsForm::Changed> SettingsForm::named(const std::string &wanted) const
+{
+	/* one offered on its own window counts too: it applies all the same */
+	for (size_t i : applicable(decl_, slots_, values_, machineSetting_))
+		if (const Json *name = decl_[i].find("name"); name != nullptr && name->text == wanted) return describe(decl_[i]);
+	return std::nullopt;
 }
 
 Value SettingsForm::valueOf(const Json &decl, const Json &values)

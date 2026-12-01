@@ -26,7 +26,7 @@ cannot be filed without the build identifiers.
 
 ### Bug report (required fields marked *)
 Help > Report an Issue (issue 243) shows the link to these forms and fills
-in the first six fields below from the running session, ready to paste,
+in the first seven fields below from the running session, ready to paste,
 each field a paragraph of its own as in the form (a field after a list was
 read as part of the list, issue 304) and one file written on the Game line
 itself. It also lists the project file, a crash note and the sandbox's log
@@ -41,20 +41,25 @@ when no note fits. A crash already reported, or one of another game, is not
 sent again (issue 659, where a report carried a ten-day-old note of another
 game and its memory dump).
 
-- *Chimera build: what Help > Copy Version Info copies (it copies the core's
-  line too), the string from Help > About, or the release name
-  (`Nightly 2026-09-19 (cd4b89cd)`).
+- *Chimera build: what Help > Copy Version Info copies (it copies the core's,
+  the system's and the renderer's lines too), the string from Help > About,
+  or the release name (`Nightly 2026-09-19 (cd4b89cd)`).
 - *Core and version: as the Core Manager shows it (`RPCS3 2026-09-19 (4e678a9)`).
   Note: frontend and core must be from the same day or later; a report
   mixing days is answered "retest matched" first.
+- System: the system the core was running, by the package's own name for it
+  and its id (`Game Boy Advance (GBA)`): a core may run several (issue 698).
 - *OS and GPU (the crash note carries it; type it anyway).
 - CPU and memory: the processor's name, its threads, and the memory
   installed (issue 277). What slowness is measured against first.
 - *Game: full file name(s) as in the project (redump name; for arcade the
   MAME set name), and which slot each went in.
 - *Steps: numbered, from New Project. What was expected, what happened.
-- Renderer setting (software / opengl / opengl-hw) and any non-default
-  project setting.
+- Renderer setting (software / opengl / opengl-hw / vulkan-hw) and any
+  non-default project setting. Report an Issue and Copy Version Info always
+  give the renderer, at its default too (issue 698): it is the setting a
+  package names `renderer`, the one New Project offers as the renderer;
+  a core that declares none is said to have none.
 - Attach: the .chimeraProject (inputs are small; it names every file by hash),
   a screenshot, and for a crash the three files Chimera writes:
   `<date> pid<N>.txt` (crash note), the `.dmp`, and `minibox-diag.log` - all

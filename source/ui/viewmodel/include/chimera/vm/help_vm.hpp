@@ -6,10 +6,12 @@
  * person files the report in their browser. */
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "chimera/vm/crash_notes.hpp"
+#include "chimera/vm/issue_report.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "chimera/vm/settings_vm.hpp"
 #include "chimera/vm/view_model.hpp"
@@ -68,6 +70,14 @@ public:
 
 	/* the core open and its version, as the Cores window words it ("" for none) */
 	std::string coreAndVersion() const;
+	/* the system the core runs, as a report names it ("" for none open), and
+	 * its renderer setting (none when it declares none) (issue 698) */
+	std::string systemNow() const;
+	std::optional<issue_report::Setting> rendererNow() const;
+	/* the name a package gives its renderer setting: the one New Project
+	 * offers as the renderer, and that decides whether the GPU bridge is
+	 * asked for */
+	static constexpr const char *kRendererSetting = "renderer";
 
 private:
 	SessionViewModel &session_;

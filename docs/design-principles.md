@@ -17545,3 +17545,39 @@ lines, seeks into them, undoes the edit and plays to the end, checking which
 frames are known each time. Broken on purpose: with nothing forgotten from
 an edit, 4 checks failed; with lag and read swapped, 1 did. No core without
 a lag export was tried.
+
+## Bug reports name the system and the renderer, always (2026-12-01, issue 698)
+
+A report did not say which system a core of several was running, and named
+the renderer only when it was not at its default, so a reader had to know
+each core's default.
+
+Help > Report an Issue and Help > Copy Version Info always give a System
+line and a Renderer line (user-decided, 2026-11-30). Nothing in Chimera
+knows a system or a core by name, so both come from what the package
+declares:
+
+- System: the package's own name for the system the machine runs (its
+  `systemNames`, the name Chimera's status already shows), with the system's
+  id when that differs: `Synthetic Witness (Synth)`.
+- Renderer: the setting the package names `renderer`. That name was already
+  how a package says which setting is its renderer: New Project offers it
+  as the renderer, and its value decides whether the GPU bridge is asked for
+  (`-hw`). The report gives its value and either "(the default)" or the
+  default, as the settings off their defaults are given, and lists it once,
+  first, under "Renderer and non-default settings". A core that declares no
+  such setting for the machine is said to have none.
+
+The issue form on GitHub gains a System field, and its renderer field asks
+for the renderer even at its default.
+
+With no core running, Copy Version Info still gives the build alone, and the
+report says that no core was running.
+
+Tested: the view models test checks both texts with the synthetic core,
+which has no renderer setting, and with made-up facts for a renderer at its
+default, one not at it, and one whose label is in another language. Broken
+on purpose (no Renderer line in Copy Version Info, a setting offered on its
+own window not found, no System line in the report), it failed 1, 2 and 3
+checks; that was on the first version, and this code and these checks have
+not changed since. Not tried with a real core that has a renderer setting.

@@ -4516,6 +4516,7 @@ bool helpMenu(const char *package, const char *rom)
 	}
 	CHECK(fromValue(help.run("makeReport", {}, error).value_or(Value()), text));
 	CHECK(text.find("**Core and version:** <!-- no core was running -->") != std::string::npos &&
+		text.find("**System:** <!-- no core was running -->") != std::string::npos &&
 		text.find("**Game:** <!-- no project was open -->") != std::string::npos &&
 		text.find("**Renderer and non-default settings:** <!-- no core was running -->") != std::string::npos &&
 		text.find("**OS and GPU:** <!-- type your operating system here -->, <!-- type your graphics card here -->") != std::string::npos);
@@ -4617,6 +4618,9 @@ bool helpMenu(const char *package, const char *rom)
 	CHECK(d.until([&] { return session.projectPath.get() == project.string() && session.hasProject.get(); }, 20));
 	CHECK(fromValue(help.run("versionReport", {}, error).value_or(Value()), text) &&
 		text.rfind("**Chimera build:** " + help.buildName.get() + "\n**Core and version:** Synth ", 0) == 0);
+	/* with the system the core runs and its renderer, always (issue 698): the
+	 * package's name for its system and the id; the synthetic core has no renderer setting */
+	CHECK(text.find("\n**System:** Synthetic Witness (Synth)\n**Renderer:** none (the core has no renderer setting)") != std::string::npos);
 	CHECK(settings.run("set", {std::string("initFillByte"), int64_t{7}}, error).has_value());
 	help.osName.set("Some System (x86_64)");
 	/* the card the window draws on, when no core drew on one (issue 427) */
@@ -4634,7 +4638,27 @@ bool helpMenu(const char *package, const char *rom)
 	}
 	std::printf("report:\n%s\n", text.c_str());
 	CHECK(text.find("**Game:** rom: walker.testrom") != std::string::npos);
-	CHECK(text.find("\n- Initial RAM Fill: 7 (default: 0)") != std::string::npos);
+	CHECK(text.find("\n\n**System:** Synthetic Witness (Synth)\n\n") != std::string::npos);
+	CHECK(text.find("**Renderer and non-default settings:**\n- Renderer: none (the core has no renderer setting)\n- Initial RAM Fill: 7 (default: 0)") !=
+		std::string::npos);
+	/* a renderer setting is said at its default too, and once (issue 698) */
+	{
+		issue_report::Facts r;
+		r.coreRunning = true;
+		r.system = issue_report::systemText("Xbox 360", "X360");
+		r.renderer = issue_report::Setting{"Renderer", "vulkan-hw", "vulkan-hw"};
+		const std::string lines = issue_report::firstLines(r);
+		CHECK(lines.find("**System:** Xbox 360 (X360)") != std::string::npos &&
+			lines.find("**Renderer and non-default settings:**\n- Renderer: vulkan-hw (the default)\n- every other setting is at its default") !=
+				std::string::npos);
+		/* in the form's English, whatever language the core's own label is in */
+		r.renderer = issue_report::Setting{"Darstellung", "null", "vulkan-hw"};
+		r.changed = {{"Resolution Scale", "2", "1"}};
+		CHECK(issue_report::firstLines(r).find("\n- Renderer: null (default: vulkan-hw)\n- Resolution Scale: 2 (default: 1)") != std::string::npos);
+		CHECK(issue_report::versionLines("Commit 1", "Xenia", "Xbox 360 (X360)", r.renderer) ==
+			"**Chimera build:** Commit 1\n**Core and version:** Xenia\n**System:** Xbox 360 (X360)\n**Renderer:** null (default: vulkan-hw)");
+		CHECK(issue_report::systemText("GB", "GB") == "GB" && issue_report::systemText("", "GB") == "GB");
+	}
 	CHECK(text.find("**OS and GPU:** Some System (x86_64), ") != std::string::npos);
 	CHECK(help.reportFiles.get().rfind(project.string(), 0) == 0);
 	/* in one zip: the report, the picture given, the files */
@@ -5775,6 +5799,24 @@ void settingsByMachine()
 	CHECK(names(SettingsViewModel::applicable(decl.items, "{}", pc98, "machine")) == "machine everywhere fm ");
 	/* a package with no machineSetting shows them all */
 	CHECK(names(SettingsViewModel::applicable(decl.items, "{}", values, "")) == "machine everywhere sound fm ");
+	/* one setting by its name for a bug report, at its default or not, only
+	 * where it applies, and offered on its own window too (issue 698) */
+	SettingsForm form;
+	form.declare(decl.items, "machine");
+	form.unlist("sound");
+	form.setValues(values);
+	form.evaluate();
+	std::optional<SettingsForm::Changed> sound = form.named("sound");
+	CHECK(sound && sound->label == "sound" && sound->value == "sb" && sound->standard == "sb" && sound->name == "sound");
+	CHECK(!form.named("fm") && !form.named("nothing"));
+	json::Json noSound;
+	CHECK(json::parse(R"({"sound": "none"})", noSound, error));
+	form.setValues(noSound);
+	form.evaluate();
+	CHECK(form.named("sound") && form.named("sound")->value == "none" && form.named("sound")->standard == "sb");
+	form.setValues(pc98);
+	form.evaluate();
+	CHECK(!form.named("sound") && form.named("fm") && form.named("fm")->value == "true");
 }
 
 /* Settings: the synthetic core declares one, the byte its RAM starts filled

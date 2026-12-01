@@ -19,6 +19,9 @@ public:
 	SettingsViewModel(Dispatcher &dispatcher, SessionViewModel &session);
 	/* the machine's settings not at their default, for a bug report */
 	std::vector<SettingsForm::Changed> changedSettings() const { return form_.changed(); }
+	/* one setting by its name, at its default or not, for a bug report; none
+	 * when no setting of that name applies (issue 698) */
+	std::optional<SettingsForm::Changed> setting(const std::string &name) const { return form_.named(name); }
 
 	/* edits not applied yet */
 	Property<bool> pending{false};
