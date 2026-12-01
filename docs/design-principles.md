@@ -17866,7 +17866,9 @@ choice, like the limit):
   has gone.
 
 `test_mcp` forces each order with a window of its own, and checks that the
-call works, is run once, and is greeted once more. The last check in
+call works, is run once, and is greeted once more. (On a Mac it could not
+tell that it had forced the third order, and failed; and it took the first
+two to be forced without making sure. The next entry corrects both.) The last check in
 `twoFailedSends` still needs exactly two greetings, and now prints the
 call's answer, the count and the server's log when it fails. Broken on
 purpose: a refused client not tried again, a greeting not sent again, and an
@@ -17883,3 +17885,62 @@ it after the client has been told that it was not run. That was not shown.
 Telling the two answers apart needs a change to what the two programs send
 each other. Also from reading the code: part of a request left unsent on the
 old connection could join the next greeting and spoil it.
+
+## MCP: the test of reaching the window again works on a Mac (2026-12-02)
+
+The three orders of the entry above were forced on Linux alone. On GitHub's
+two Macs, ARM and Intel, `test_mcp` then failed in the third, "old answer".
+The call worked and ran once, but the test said that the order had not been
+forced. It took 6.65 and 6.68 seconds. Nothing was wrong with how that call
+was handled.
+
+The test waited until the client saw that nobody wrote to the pipe. Linux
+says so when it waits (`poll`). By the notes in `local_pipe.cpp`, a Mac does
+not, and a client finds out only by reading, which it does only once it has
+heard from the window. Not taking an old answer for the window's is what
+that fix did, so on a Mac the client did not read, and the test's point was
+not reached. The window's end has no such difference: once a client has
+come, it reads each time a wait ends.
+
+For the first two orders the test said "forced" even when its wait for the
+client had run out, so that line alone proved nothing. Their waits had not
+run out on those Macs: each takes 2 seconds, and `test_mcp` takes about 4.3
+seconds there, so the time leaves room for one.
+
+Now the client's own thread records each order as it happens, at points
+that Linux and a Mac both reach:
+
+- Refused: it is refused while the window's reading end is closed.
+- Not sent: its greeting cannot be sent after the window has closed that
+  end, and before it opens it again.
+- Old answer: after the window saw the last client go, the client reads the
+  old answer, looks again and finds nothing. The window's writing end is
+  still closed, and it has not looked for the greeting. The window says
+  that, so if its wait runs out the order does not count.
+
+Only test points changed in the pipe's code: "client-sees-end" became
+"client-finds-nothing", which is also passed where a look finds nothing
+without a read, and "client-read" is new. No check is skipped on a Mac.
+
+To copy a Mac on Linux, a throwaway build made `poll` report data alone and
+never a writer that has gone, with the code's choice for a Mac in both ends.
+The old test failed in it 3 times of 3, with the same three lines and the
+same check as on the Macs, after 6.67 seconds. It does not copy how a Mac
+keeps what is in a FIFO, what happens when an end is closed and opened
+again, or its timing. Nothing was run on a Mac: macOS CI is the proof.
+
+Tested on Linux and in that build: the test passed 60 times of 60 in each.
+With the fix of the entry above taken out, each order alone failed 5 times
+of 5 in each, forced, because the call failed. The three breaks of that fix
+and the three of issue 693 on reaching the window again are still caught in
+both.
+
+After an old answer, a client waits the same on a Mac as on Linux when the
+window has really gone: until 3 seconds after its greeting, from reading
+the code. Found on the way and not changed: when an old line and the
+greeting's answer are read together, the client forgets that it has heard
+from the window. If the window then goes before it says that a call has
+begun, the call is told only after 30 seconds that Chimera is busy, where
+it should be told at once that it has gone (2 ms, or 53 ms in the build
+like a Mac). It happened once in each build, forced by sending both in one
+write; it came with the fix of the entry above.

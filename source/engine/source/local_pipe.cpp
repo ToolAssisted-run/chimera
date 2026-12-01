@@ -801,7 +801,11 @@ PipeEvent PipeClient::wait(int timeout_ms, std::string &line)
 	struct pollfd p = { impl->readFd, POLLIN, 0 };
 	if (poll(&p, 1, timeout_ms < 0 ? 0 : timeout_ms) <= 0)
 	{
-		if (!writerMayHaveLeft(impl->heard)) return PipeEvent::Nothing;
+		if (!writerMayHaveLeft(impl->heard))
+		{
+			at("client-finds-nothing");
+			return PipeEvent::Nothing;
+		}
 		p.revents = POLLIN;   /* the read below tells: 0 is gone, EAGAIN is not */
 	}
 	if ((p.revents & POLLIN) != 0)
@@ -812,13 +816,18 @@ PipeEvent PipeClient::wait(int timeout_ms, std::string &line)
 		{
 			impl->heard = true;
 			impl->buffer.append(chunk, static_cast<size_t>(n));
+			at("client-read");
 			return takeLine(impl->buffer, line) ? PipeEvent::Line : PipeEvent::Nothing;
 		}
-		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return PipeEvent::Nothing;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+		{
+			at("client-finds-nothing");
+			return PipeEvent::Nothing;
+		}
 	}
 	/* No writer. Before the server has written anything that is only the
 	 * moment before it opens its end; after, it means the server is gone. */
-	at("client-sees-end");
+	at("client-finds-nothing");
 	if (!impl->heard)
 	{
 		usleep(10000);

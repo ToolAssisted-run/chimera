@@ -1066,7 +1066,11 @@ void reachedWhileItLeaves(const char *which)
 {
 	const std::string order = which;
 	Order o;
-	std::atomic<bool> again{ false }, forced{ false };   /* the second time the link reaches the window */
+	std::atomic<bool> again{ false };   /* the second time the link reaches the window */
+	/* the order has been made: set by the link's own thread at the point that
+	 * makes it, so it is set before the call can end, and only there */
+	std::atomic<bool> forced{ false };
+	std::atomic<bool> closed{ false };   /* the window's writing end is closed, and it does not look at the pipe */
 	chimera::pipePointForTests([&](const char *passed) {
 		const std::string point = passed;
 		if (!again.load() || forced.load()) return;
@@ -1074,27 +1078,20 @@ void reachedWhileItLeaves(const char *which)
 		{
 			/* the link opens its end while the window's is closed */
 			if (point == "client-half-open") assert(o.waitFor("server-not-reading"));
-			if (point == "server-not-reading")
-			{
-				o.pass(point);
-				o.waitFor("client-refused");
-				forced = true;
-			}
-			else o.pass(point);
+			if (point == "client-refused") forced = o.count("server-not-reading") == 1;
+			o.pass(point);
+			if (point == "server-not-reading") o.waitFor("client-refused");
 		}
 		else if (order == "not sent")
 		{
 			/* the link opens its end after the window saw the last one go, and
 			 * before it closes its own, and sends its greeting after that */
 			if (point == "client-half-open") assert(o.waitFor("server-sees-end"));
+			if (point == "client-not-sent") forced = o.count("server-not-reading") == 1;
 			o.pass(point);
 			if (point == "server-sees-end") assert(o.waitFor("client-open"));
 			if (point == "client-open") assert(o.waitFor("server-not-reading"));
-			if (point == "server-not-reading")
-			{
-				o.waitFor("client-not-sent");
-				forced = true;
-			}
+			if (point == "server-not-reading") o.waitFor("client-not-sent");
 		}
 		else if (order == "old answer")
 		{
@@ -1106,9 +1103,18 @@ void reachedWhileItLeaves(const char *which)
 				o.pass(point);
 				assert(o.waitFor("window saw it go"));
 			}
-			/* and the link reads that answer, and then the end the window
-			 * has closed, before the window reads its greeting */
-			if (point == "client-sees-end") o.pass(point);
+			/* and the link reads that answer, and then looks again and finds
+			 * nothing, with the window's end still closed and its greeting not
+			 * read. That the end is closed is the window's to say: a link
+			 * that has just been given what was not its own is told of it by
+			 * Linux, and by a Mac is not. (What it read and looked for before
+			 * the window went was the last connection's.) */
+			if (point == "client-read" && o.count("window saw it go") == 1) o.pass(point);
+			if (point == "client-finds-nothing" && o.count("client-read") == 1)
+			{
+				forced = closed.load();
+				o.pass(point);
+			}
 		}
 	});
 	{
@@ -1126,8 +1132,10 @@ void reachedWhileItLeaves(const char *which)
 				{
 					assert(o.waitFor("client-half-open") && window.send("{\"id\":777,\"content\":[],\"isError\":false}"));
 					while (window.wait(20, line) != PipeEvent::Disconnected) {}
+					closed = true;
 					o.pass("window saw it go");
-					forced = o.waitFor("client-sees-end");
+					o.waitFor("client-finds-nothing");
+					closed = false;
 				}
 				if (window.wait(20, line) != PipeEvent::Line) continue;
 				if (has(line, "\"hello\""))

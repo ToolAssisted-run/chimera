@@ -116,7 +116,10 @@ void pipeNameSuffixForTests(const std::string &suffix);
  *   "client-open"        it has opened both
  *   "client-refused"     nobody reads what it would write
  *   "client-not-sent"    it could not send a line
- *   "client-sees-end"    nobody writes what it reads
+ *   "client-read"        it has read something
+ *   "client-finds-nothing" it has looked for something to read and there is
+ *                        none. Nobody may be writing, which it is told on
+ *                        Linux, and on a Mac only by a read (local_pipe.cpp)
  *   "server-sees-end"    the client has gone, and the server has yet to act
  *   "server-not-reading" it has closed its reading end, to open it again */
 void pipePointForTests(std::function<void(const char *point)> reached);
