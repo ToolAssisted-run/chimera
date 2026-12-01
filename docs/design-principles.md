@@ -17727,3 +17727,85 @@ at every frame, with this commit's history code: at least 6,000 choices in
 12,000, and none did. Checking takes long enough for fewer frames to be
 stored, so that run is of the choices, not of the speed. Not tried: the
 reporter's game, other cores, Windows, and a seek back in these runs.
+
+## Starting a project again keeps its changes marked as not saved (user-decided, 2026-12-01)
+
+Frames recorded and not saved lost their "not saved" mark when the core was
+rebooted, though they were still in memory. The owner asked for this to be
+confirmed on main first, including closing the project, autosave and crash
+recovery, and if it happened, for the mark to be kept after a reboot, with a
+test that fails without the fix, in a commit of its own (user-decided,
+2026-12-01). Everything else below was chosen while building it, not by the
+owner.
+
+**Confirmed** on main, unchanged, at dbdaf79e and again at 24da938a, with the
+same results. A project had ten frames saved and ten not. After System >
+Reboot Core:
+
+- the mark was gone, and all 20 frames were still in memory;
+- in the window, drawn off screen, neither File > Close Project nor the
+  window's close button asked to save. Close Project closed the project.
+  With no reboot, both asked;
+- the autosave wrote nothing to the project in 8 seconds, and no backup in 5
+  when set to write backups. With no reboot, it saved all 20 frames;
+- the copy kept against a crash was still there. A process of its own, killed
+  after the reboot, left all 20 frames to recover. With five more frames
+  recorded first, which set the mark again, it left 25. Closing the project
+  normally deleted the copy, and the frames were lost.
+
+A script's reboot, a setting that restarts the core, and a reboot of recovered
+work lost the mark too. Project Settings marked the project again afterwards.
+A marker added to a saved project during a reboot, before the window had
+heard that the machine was up, stayed but lost its mark. A saved project
+stayed saved, and another project started unmarked.
+
+**The cause.** The window did the same for a project started again as for
+another project opened: it cleared the mark in both the window and the
+machine's thread, and moved on the count of changes that tells a save whether
+anything changed since.
+
+**The fix.** Starting the same project again leaves all three alone, so a
+change made meanwhile keeps its mark, and a save asked for meanwhile still
+clears the mark if nothing changed after it. Recording is still turned off.
+Another project opened, a close and a failed open clear the mark as before.
+A restart that waits for a missing file (the tests use firmware) has no
+project open meanwhile. The window remembers the mark, through a second wait
+too, until that project opens; opening another project forgets it. The waits
+for the recovery copy's writing thread are unchanged.
+
+**Tested.** `rebootKeepsUnsaved` is new, `customFirmware` covers the waiting,
+and `headless` covers a script's reboot in the window program. On this code
+over e9ff1823, the checks above were run again: the mark stayed, both ways of
+closing asked, the autosave and the backups worked, and the killed processes
+left the same 20 and 25 frames. All 84 meson tests passed. The witness, from
+an empty work folder, had 125 pass, none fail and one known exception (the
+decimal comma locale could not be built). The engine, the view models and
+their tests compiled for Windows. Only this entry was written after that.
+
+Broken on purpose, each part alone, on the same code:
+
+- main's clearing put back: 10 checks of `rebootKeepsUnsaved`, 2 of
+  `customFirmware` and the one new check of `headless` failed;
+- the count of changes moved on: the check of a save during a reboot;
+- the mark not remembered during a wait: the two checks of waits with changes;
+  forgotten at the second wait: that wait's check;
+- a remembered mark not forgotten when another open ends the wait: the check
+  that restarts that project; every wait ending marked: the saved project's;
+- recording left on: 11 checks, each of which includes it being off;
+- another project keeping the mark: 1 check of `rebootKeepsUnsaved` and 2 of
+  `customFirmware`; a saved project marked by a restart: 4 and 2;
+- the mark kept in the window but not on the machine's thread: the two checks
+  that the copy kept against a crash goes on being written.
+
+A write of that copy was held open during a reboot: the folder and the
+15-frame journal stayed, and once it was let go, the copy reached 20 frames
+and still had them six seconds later. An older copy put in place after a
+newer one was not seen, with or without this change.
+
+Not covered: real games and cores, and the window on Windows or on a screen. A
+restart that fails, or that waits and is cancelled, still leaves the project
+without asking to save it; neither was tried with changes not saved, and
+neither is changed. Moving the game's file away did not make a restart wait.
+A setting changed in a saved project is still not itself marked as a change
+when it is applied from the core's settings, or when a Project Settings
+restart has to wait. Those two come from reading the code, not from a run.

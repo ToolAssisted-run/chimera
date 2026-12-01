@@ -110,6 +110,19 @@ client.exit()
 check(r is not None and r.returncode == 0 and "closing unattended with unsaved changes" in r.stderr and digest(proj) == before,
       "client.exit leaves without asking, the changes let go and said, the project unchanged", said(r))
 
+# the same after the script reboots the core: the frames recorded are still not saved
+proj, _ = project("rebooted")
+before = digest(proj)
+r = run(proj, script("rebooted", """
+tastudio.setrecording(true)
+for i = 1, 20 do joypad.set({["P1 A"] = true}); emu.frameadvance() end
+client.reboot_core()
+emu.frameadvance()
+client.exit()
+"""))
+check(r is not None and r.returncode == 0 and "closing unattended with unsaved changes" in r.stderr and digest(proj) == before,
+      "client.reboot_core keeps the changes not saved marked so", said(r))
+
 # a core that stops: 65, and why
 proj, _ = project("stops", b"STOPONCE")
 r = run(proj, script("stops", "for i = 1, 60 do emu.frameadvance() end\nclient.exit()\n"), extra_env={"CHIMERA_FRAME_TIMEOUT_MS": "500"})

@@ -3562,6 +3562,139 @@ bool recoveryWaits(const char *package, const char *rom)
 	return true;
 }
 
+/* The same project started again - System > Reboot Core, a script's reboot,
+ * a setting that restarts the core - keeps its changes not saved marked so,
+ * and what goes by the mark: the autosave and the copy kept against a
+ * crash. A saved project stays saved, and another project starts unmarked */
+bool rebootKeepsUnsaved(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-reboot-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "other");
+	fs::copy_file(rom, dir / "walker.testrom");
+	fs::copy_file(rom, dir / "other" / "other.testrom");
+	auto lines = [](const fs::path &file) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		uint64_t len = 0;
+		const char *log = p != nullptr ? ce_project_log_text(p, &len) : nullptr;
+		int64_t n = 0;
+		for (uint64_t i = 0; log != nullptr && i < len; i++) n += log[i] == '|' && (i == 0 || log[i - 1] == '\n') ? 1 : 0;
+		if (p != nullptr) ce_project_free(p);
+		return n;
+	};
+	/* what a crash now would give back: the movie the journal ends on */
+	auto journaled = [](const fs::path &kept, const fs::path &aside) {
+		fs::remove_all(aside);
+		copyAsCrashed(kept, aside);
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, (aside / "work.journal").string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		/* a write of the copy kept, held open while `hold` is set, 60 s at the most */
+		std::atomic<bool> hold{false}, held{false};
+		SessionViewModel session(d, inputs);
+		session.beforeRecoveryWrite = [&] {
+			for (int i = 0; hold && i < 6000; i++)
+			{
+				held = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			held = false;
+		};
+		session.turboSeek.set(true);
+		PianoRollViewModel roll(d, inputs, session);
+		std::string error;
+		session.recoveryFolder.set((dir / "recovery").string());
+		openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		auto record = [&](int64_t to) {
+			session.run("seek", {roll.frameCount.get()}, error);
+			if (!d.until([&] { return session.frame.get() == roll.frameCount.get(); }, 20)) return false;
+			session.recordingMode.set(true);
+			while (session.frame.get() < to)
+			{
+				const int64_t was = session.frame.get();
+				session.run("frameAdvance", {}, error);
+				if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+			}
+			return d.until([&] { return session.unsaved.get() && roll.frameCount.get() == to; }, 20);
+		};
+		auto again = [&](const std::function<void()> &how) {
+			const int64_t was = session.opens.get();
+			how();
+			const bool opened = d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60);
+			d.until([] { return false; }, 0.2);
+			return opened && !session.recordingMode.get();
+		};
+		auto reboot = [&] { session.run("restart", {}, error); };
+		const fs::path project = dir / "walker.chimeraProject";
+		auto save = [&] {
+			session.run("saveProject", {project.string()}, error);
+			return d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20);
+		};
+		CHECK(record(5) && save());
+		/* saved: still saved after each */
+		CHECK(again(reboot) && !session.unsaved.get());
+		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && !session.unsaved.get());
+		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 171}", [](bool, std::string) {}); }) && !session.unsaved.get());
+		/* not saved: still not saved after each, its frames still there */
+		CHECK(record(10));
+		CHECK(again(reboot) && session.unsaved.get() && roll.frameCount.get() == 10);
+		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && session.unsaved.get());
+		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 3}", [](bool, std::string) {}); }) && session.unsaved.get());
+		CHECK(roll.frameCount.get() == 10 && lines(project) == 5);
+		/* the autosave writes them */
+		CHECK(record(12) && again(reboot));
+		session.autosaveSeconds.set(1);
+		CHECK(d.until([&] { return !session.unsaved.get() && lines(project) == 12; }, 20));
+		session.autosaveSeconds.set(0);
+		/* A change made after the machine is up and before the window has
+		 * heard: kept marked. A save asked for then covers what came before
+		 * it, so it clears the mark; a change after that save does not let it */
+		auto beforeHeard = [&](const std::function<void()> &what) {
+			return again([&] {
+				reboot();
+				session.onMachineWait([](ce_session *) {});
+				what();
+			});
+		};
+		CHECK(beforeHeard([&] { roll.run("addMarker", {int64_t{3}, std::string("during")}, error); }) && session.unsaved.get());
+		CHECK(roll.markerCount.get() == 1);
+		CHECK(beforeHeard([&] { session.run("saveProject", {}, error); }) && d.until([&] { return !session.unsaved.get(); }, 5));
+		CHECK(beforeHeard([&] {
+			session.run("saveProject", {}, error);
+			roll.run("addMarker", {int64_t{4}, std::string("after")}, error);
+		}) && session.unsaved.get());
+		CHECK(save());
+		/* The copy kept against a crash: there after a reboot, and what is
+		 * recorded from then on goes in it. A write from before the reboot,
+		 * ending after it, is followed by newer ones and replaces none */
+		const fs::path kept = dir / "recovery" / session.projectId.get();
+		hold = true;
+		CHECK(record(15) && d.until([&] { return held.load(); }, 10));
+		reboot();
+		CHECK(d.until([&] { return session.frame.get() == 0; }, 60) && session.unsaved.get());
+		CHECK(held && fs::exists(kept / "work.journal") && journaled(kept, dir / "aside") == 15);
+		hold = false;
+		CHECK(record(20) && again(reboot) && session.unsaved.get());
+		CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 20; }, 20));
+		d.until([] { return false; }, 6);
+		CHECK(lines(kept / "snapshot.chimeraProject") == 20 && journaled(kept, dir / "aside") == 20);
+		/* another project: its own, with nothing changed, and the copy of the one left is let go */
+		CHECK(again([&] { openGame(session, package, (dir / "other" / "other.testrom").string(), error); }));
+		CHECK(session.projectTitle.get() == "other" && !session.unsaved.get() && !fs::exists(kept));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	removeTree(dir);
+	return true;
+}
+
 /* A branch made while playing ahead, the project saved, closed and opened
  * again, the branch loaded (issue 661). The reporter saw 4335/4334 in the
  * frame counter and took the movie to be a frame short. It was not: the
@@ -10366,6 +10499,59 @@ bool customFirmware(const char *rom, const char *hashedPackage, const char *game
 		CHECK(d.until([&] { return session.opens.get() > opensBefore && session.isOpen.get(); }, 60));
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		/* Started again with its firmware gone, the project waits for it too,
+		 * and goes on with its changes not saved still marked. Saved, it
+		 * goes on saved; and one opened instead of the one waiting is
+		 * its own, with nothing changed */
+		{
+			const fs::path gone = dir / "elsewhere" / "gone.bin";
+			const int64_t opensFirst = session.opens.get();
+			session.run("openProject", {made.string()}, error);
+			CHECK(d.until([&] { return session.opens.get() > opensFirst && session.isOpen.get(); }, 60));
+			auto waits = [&] {
+				fs::rename(away, gone);
+				installed.rememberFirmware("Synth Game", "logo", "");
+				session.run("restart", {}, error);
+				const bool waiting = d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60);
+				fs::rename(gone, away);
+				return waiting && !session.isOpen.get() && !session.unsaved.get();
+			};
+			/* located, and the window has heard so: it opens nothing before */
+			auto locate = [&] {
+				return session.run("locateProjectFile", {int64_t{1}, away.string()}, error).has_value() &&
+					d.until([&] { return cell(1, 3) == "found, hash matches"; }, 20);
+			};
+			auto goesOn = [&] {
+				const int64_t was = session.opens.get();
+				const bool located = locate() && session.run("openWithFiles", {}, error).has_value();
+				const bool opened = d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60);
+				d.until([] { return false; }, 0.2);
+				return located && opened;
+			};
+			CHECK(waits() && goesOn() && !session.unsaved.get());
+			session.markChanged();
+			CHECK(waits() && goesOn() && session.unsaved.get());
+			/* found, then gone again before it goes on: it waits a second time */
+			CHECK(waits() && locate());
+			fs::rename(away, gone);
+			installed.rememberFirmware("Synth Game", "logo", "");
+			CHECK(session.run("openWithFiles", {}, error).has_value());
+			CHECK(d.until([&] { return session.resolvingFiles.get(); }, 60) && !session.isOpen.get());
+			fs::rename(gone, away);
+			CHECK(goesOn() && session.unsaved.get());
+			CHECK(waits());
+			const int64_t was = session.opens.get();
+			session.run("openProject", {made.string()}, error);
+			CHECK(goesOn());
+			CHECK(d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60) && !session.unsaved.get());
+			/* ...and still has nothing changed when it is started again itself */
+			const int64_t once = session.opens.get();
+			session.run("restart", {}, error);
+			CHECK(d.until([&] { return session.opens.get() > once && session.isOpen.get(); }, 60) && !session.unsaved.get());
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+			installed.rememberFirmware("Synth Game", "logo", away.string());
+		}
 		/* remembered: the next open asks nothing */
 		const int64_t opensThen = session.opens.get();
 		session.run("openProject", {made.string()}, error);
@@ -13710,6 +13896,8 @@ int main(int argc, char **argv)
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
+		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
+		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
@@ -13782,6 +13970,7 @@ int main(int argc, char **argv)
 			ranMachine = backupAndHistory(argv[1], argv[2]) && ranMachine;
 			ranMachine = crashRecovery(argv[1], argv[2]) && ranMachine;
 			ranMachine = recoveryWaits(argv[1], argv[2]) && ranMachine;
+			ranMachine = rebootKeepsUnsaved(argv[1], argv[2]) && ranMachine;
 			ranMachine = customizeOptions(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneBudgets(argv[1], argv[2]) && ranMachine;
 			ranMachine = scriptRegisters(argv[1], argv[2]) && ranMachine;

@@ -693,7 +693,12 @@ it:
 The folder is a cache entry of its own ("Unsaved work" in the cache manager),
 locked by default: the auto-clean never takes it, it is in use while its
 session runs, and removing it by hand is a person's decision. Closing the
-project removes it.
+project removes it. Starting the same project again (System > Reboot Core, a
+script's reboot, a setting that restarts the core) does not: changes not
+saved stay marked as not saved, so closing still asks to save them, the
+autosave still saves them, and what is recorded next is kept too. A restart
+that has to wait for a missing firmware file has nothing open meanwhile, and
+the mark is back once the project is open again.
 
 Opening a project whose folder outlived its process rebuilds the work first: the
 newer of the snapshot and the saved file, with the journal's inputs, markers and

@@ -1066,7 +1066,11 @@ private:
 	 * covered, once it is written */
 	uint64_t changeGen_ = 0;
 	void savedAt(uint64_t gen);
+	/* another project is open, or none; not the same one started again,
+	 * whose changes not saved stay so */
 	void projectSwitched();
+	/* the UI's thread: the restart waiting for files had changes not saved */
+	bool unsavedWaiting_ = false;
 	void autosave();
 	std::atomic<bool> unsavedM_{false}, pauseAtEndM_{false};
 	/* the buttons recording may change (Chimera's "allow editing hidden

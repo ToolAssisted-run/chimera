@@ -5897,6 +5897,9 @@ void SessionViewModel::waitForFilesOnMachine(PendingOpen open, const std::string
 	pendingOpenM_ = std::move(open);
 	publishProjectFilesOnMachine();
 	later([this, said] {
+		/* a restart that waits, more than once maybe, goes on later with the
+		 * changes not saved that it had; any other open forgets them */
+		const bool changes = unsaved.get() || unsavedWaiting_;
 		isOpen.set(false);
 		running.set(false);
 		projectPath.set("");
@@ -5904,6 +5907,7 @@ void SessionViewModel::waitForFilesOnMachine(PendingOpen open, const std::string
 		projectId.set("");
 		hasProject.set(false);
 		projectSwitched();
+		unsavedWaiting_ = changes;
 		recoveredCopy.set("");
 		recoveredUpTo.set("");
 		resolvingFiles.set(true);
@@ -6217,7 +6221,17 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		projectTitle.set(title);
 		projectId.set(id);
 		hasProject.set(true);
-		projectSwitched();
+		if (!keepInputs)
+			projectSwitched();
+		else
+		{
+			/* The same project, started again with what it holds in memory:
+			 * changes not saved still are not, with any made since the
+			 * restart began. The count of changes stays too, so that a save
+			 * asked for meanwhile still covers those before it. */
+			recordingMode.set(false);
+			if (std::exchange(unsavedWaiting_, false)) markChanged();
+		}
 		lastAnswers_ = answers;
 		if (!path.empty()) addRecent(path);
 		recoveredCopy.set("");
@@ -6851,6 +6865,7 @@ void SessionViewModel::projectSwitched()
 	/* a project opens read only, as Chimera's TAStudio does */
 	recordingMode.set(false);
 	changeGen_++;
+	unsavedWaiting_ = false;
 	unsavedM_.store(false);
 	unsaved.set(false);
 }
