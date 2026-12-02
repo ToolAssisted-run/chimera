@@ -18511,3 +18511,27 @@ before this change 16 of those checks failed (there was no such rule);
 with it they pass; with the set ROM folder not looked at, 2 failed. Not
 tested: the window's two Browse buttons themselves, whose lines were
 checked by reading, and the system dialogs of Windows and macOS.
+
+## New Project's firmware page: columns that resize, names shown whole (user-decided, 2026-12-02, issue 706)
+
+New Project's firmware page lists each file a core needs in four columns of
+fixed widths (190, 130, 110 and 180 pixels). A long name, such as one of
+rsdkv4's data files, was cut short with no way to read it. Decided by the
+owner (2026-12-02): resizable columns, and the full name shown on hover.
+
+Each column's heading is now the one RAM Watch, RAM Search and the Lua
+Console use: its right edge dragged makes the column wider or narrower (24
+pixels at least), and the rows follow. Under the pointer, a cell whose text
+is cut short is shown whole in the row's tip, above what the core says the
+file is when it says anything; a cell shown whole adds nothing. The widths
+are not remembered between openings: that, and the tip holding both texts,
+were chosen while building it, not by the owner.
+
+Tested: the "new project drop" window test now also opens the firmware page
+with a package that needs a firmware file. It drags the expected file's
+heading from 130 pixels to 30 and checks the column, then puts the pointer
+on the cut name and reads the row's tip. On the window before this change
+it failed at once: the headings could not be dragged. With the change all
+22 of its checks pass; with the cut name left out of the tip, the tip check
+failed. Not tested: a real core's firmware page (rsdkv4's), a person's
+mouse, and the tip as it is drawn on a screen.

@@ -452,11 +452,14 @@ ApplicationWindow {
             ColumnLayout {
                 Heading { text: qsTrId("new_project.please_indicate_where_to_find_the") }
                 Rectangle {
+                    id: firmwareTable
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: palette.base
                     border.color: palette.mid
-                    readonly property var widths: [190, 130, 110, 180]
+                    // each column's width: its heading's right edge dragged
+                    // makes it wider or narrower, as the other lists' (issue 706)
+                    property var widths: [190, 130, 110, 180]
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 1
@@ -464,14 +467,14 @@ ApplicationWindow {
                         Row {
                             Repeater {
                                 model: [qsTrId("new_project.firmware"), qsTrId("new_project.expected_file"), qsTrId("new_project.sha1"), qsTrId("common.status")]
-                                delegate: Label {
+                                delegate: ColumnHeading {
                                     required property int index
                                     required property string modelData
+                                    objectName: "firmwareHeading" + index
                                     text: modelData
-                                    width: parent.parent.parent.widths[index]
-                                    leftPadding: 4; topPadding: 2; bottomPadding: 2
-                                    elide: Text.ElideRight
+                                    width: firmwareTable.widths[index]
                                     background: Rectangle { color: palette.button; border.color: palette.mid }
+                                    onResizing: (w) => { const all = firmwareTable.widths.slice(); all[index] = w; firmwareTable.widths = all }
                                 }
                             }
                         }
@@ -502,17 +505,41 @@ ApplicationWindow {
                                 color: isPicked ? palette.highlight : "transparent"
                                 // green against red says found or not, in line
                                 readonly property color ink: isPicked ? palette.highlightedText : need.satisfied ? win.goodColor : win.errorColor
-                                readonly property var widths: [190, 130, 110, 180]
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    Label { text: need.title; color: need.ink; width: need.widths[0]; leftPadding: 4; elide: Text.ElideRight }
-                                    Label { text: need.expected; color: need.ink; width: need.widths[1]; leftPadding: 4; elide: Text.ElideRight }
-                                    Label { text: need.sha1Shown; color: need.ink; width: need.widths[2]; leftPadding: 4; elide: Text.ElideRight }
-                                    Label { text: need.state; color: need.ink; width: need.widths[3]; leftPadding: 4; elide: Text.ElideRight }
+                                    Repeater {
+                                        id: needCells
+                                        model: [need.title, need.expected, need.sha1Shown, need.state]
+                                        delegate: Label {
+                                            required property int index
+                                            required property string modelData
+                                            text: modelData
+                                            color: need.ink
+                                            width: firmwareTable.widths[index]
+                                            leftPadding: 4
+                                            elide: Text.ElideRight
+                                        }
+                                    }
                                 }
-                                ToolTip.visible: needHover.hovered && need.description !== ""
+                                // the column under the pointer, -1 for none
+                                readonly property int hoveredColumn: {
+                                    if (!needHover.hovered) return -1
+                                    let right = 0
+                                    for (let i = 0; i < firmwareTable.widths.length; i++) {
+                                        right += firmwareTable.widths[i]
+                                        if (needHover.point.position.x < right) return i
+                                    }
+                                    return -1
+                                }
+                                // a name cut short is shown whole under the pointer (issue
+                                // 706), then what the core says the file is
+                                readonly property string tip: {
+                                    const cell = need.hoveredColumn >= 0 ? needCells.itemAt(need.hoveredColumn) : null
+                                    return [cell && cell.truncated ? cell.text : "", need.description].filter(t => t !== "").join("\n\n")
+                                }
+                                ToolTip.visible: needHover.hovered && need.tip !== ""
                                 ToolTip.delay: 600
-                                ToolTip.text: need.description
+                                ToolTip.text: need.tip
                                 HoverHandler { id: needHover }
                                 TapHandler {
                                     onTapped: win.firmwarePicked = need.index

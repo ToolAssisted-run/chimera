@@ -938,7 +938,7 @@ endif
     )
     test('new project drop', test_new_project_drop,
       args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-        meson.current_build_dir() / 'new-project-drop-test'],
+        meson.current_build_dir() / 'new-project-drop-test', synth_hashed],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
       timeout: 60)
     # the compile page while sessions run: its bar and its list (issue 618)
