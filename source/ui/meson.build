@@ -359,7 +359,7 @@ if host_machine.system() == 'darwin' and qt_dep.found() and qt_gui_pc.found()
 endif
 if qt_dep.found()
   qt_moc = qt6.compile_moc(
-    headers: ['qt/qml_view_model.hpp', 'qt/picture_item.hpp', 'qt/piano_roll_item.hpp', 'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/theme_palette.hpp', 'qt/clipboard_relay.hpp', 'qt/picture_files.hpp', 'qt/pointer_capture.hpp', 'qt/button_router.hpp', 'qt/headless_run.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/system_file_dialog.hpp', 'qt/core_windows.hpp'],
+    headers: ['qt/qml_view_model.hpp', 'qt/picture_item.hpp', 'qt/piano_roll_item.hpp', 'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/theme_palette.hpp', 'qt/clipboard_relay.hpp', 'qt/picture_files.hpp', 'qt/pointer_capture.hpp', 'qt/button_router.hpp', 'qt/headless_run.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/system_file_dialog.hpp', 'qt/core_windows.hpp', 'qt/window_placer.hpp'],
     include_directories: [vm_inc, engine_inc],
     dependencies: [qt_dep],
   )
@@ -407,6 +407,7 @@ if qt_dep.found()
     'qt/win32_file_dialog.cpp',
     'qt/project_windows.cpp',
     'qt/core_windows.cpp',
+    'qt/window_placer.cpp',
     qt_moc,
     qt_rcc,
     qt_dialogs_rcc,
@@ -955,6 +956,16 @@ endif
       args: [synth_compile, repo_root / 'tests/synth/roms/gridWalker.testrom', meson.current_build_dir() / 'compile-page-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
       timeout: 120)
+    # a tool window brought back, as TAStudio's menu item brings it: shown, no
+    # longer minimized, whole on a screen (issue 704)
+    test_window_placer = executable(
+      'test-window-placer',
+      ['qt/tests/test_window_placer.cpp', 'qt/window_placer.cpp', qt6.compile_moc(headers: ['qt/window_placer.hpp'], dependencies: [qt_dep])],
+      dependencies: [qt_test_dep, vm_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('window placer', test_window_placer, env: ['QT_QPA_PLATFORM=offscreen'], timeout: 60)
   endif
   # single instance mode's hand-over of the files named, in Chimera's payload
   test_single_instance = executable(

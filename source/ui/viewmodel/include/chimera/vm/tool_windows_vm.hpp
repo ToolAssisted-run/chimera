@@ -31,6 +31,19 @@ public:
 	/* a tool's option ("save", "top", "float"), as it is or by default */
 	bool option(const std::string &tool, const std::string &name) const;
 
+	/* A place on the screens, in the desktop's pixels */
+	struct Area
+	{
+		int64_t x = 0, y = 0, w = 0, h = 0;
+		bool operator==(const Area &) const = default;
+	};
+	/* where a window goes to be seen whole (issue 704): its frame, title bar
+	 * and edges included, moved onto the screen it is most on, else the one
+	 * nearest it, and made no larger than that screen's free area (without
+	 * the taskbar); a window already whole on a screen stays where it is.
+	 * screens: each screen's free area; none leaves the window as it is */
+	static Area keptOnScreen(const Area &frame, const std::vector<Area> &screens);
+
 	/* What only the window can do or say, for scripts (Chimera's client
 	 * library), given by the program: a screenshot to a file ("" for the
 	 * usual name and folder), the picture to the clipboard, the window sized

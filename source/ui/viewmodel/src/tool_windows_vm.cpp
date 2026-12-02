@@ -3,6 +3,7 @@
 
 #include "chimera/vm/json.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -50,6 +51,37 @@ void put(Json &tool, const std::string &name, Json value)
 
 bool known(const std::string &name) { return name == "save" || name == "top" || name == "float"; }
 } // namespace
+
+ToolWindowsViewModel::Area ToolWindowsViewModel::keptOnScreen(const Area &frame, const std::vector<Area> &screens)
+{
+	if (screens.empty()) return frame;
+	/* the screen most of the window is on; with none of it on any, the one
+	 * nearest its middle */
+	auto overlap = [&](const Area &s) {
+		const int64_t w = std::min(frame.x + frame.w, s.x + s.w) - std::max(frame.x, s.x);
+		const int64_t h = std::min(frame.y + frame.h, s.y + s.h) - std::max(frame.y, s.y);
+		return w > 0 && h > 0 ? w * h : int64_t{0};
+	};
+	auto distance = [&](const Area &s) {
+		const int64_t cx = frame.x + frame.w / 2, cy = frame.y + frame.h / 2;
+		const int64_t dx = cx < s.x ? s.x - cx : cx > s.x + s.w ? cx - (s.x + s.w) : 0;
+		const int64_t dy = cy < s.y ? s.y - cy : cy > s.y + s.h ? cy - (s.y + s.h) : 0;
+		return dx * dx + dy * dy;
+	};
+	const Area *best = &screens.front();
+	for (const Area &s : screens)
+	{
+		const int64_t a = overlap(s), b = overlap(*best);
+		if (a > b || (a == b && a == 0 && distance(s) < distance(*best))) best = &s;
+	}
+	const Area &s = *best;
+	Area out = frame;
+	out.w = std::min(frame.w, s.w);
+	out.h = std::min(frame.h, s.h);
+	out.x = std::clamp(frame.x, s.x, s.x + s.w - out.w);
+	out.y = std::clamp(frame.y, s.y, s.y + s.h - out.h);
+	return out;
+}
 
 ToolWindowsViewModel::ToolWindowsViewModel(Dispatcher &dispatcher) : ViewModel("toolWindows", dispatcher)
 {

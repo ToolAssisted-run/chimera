@@ -392,8 +392,10 @@ screen), and closes with the project. Closing it closes the project, as
 Chimera's TAStudio did: unsaved changes are asked about first, and Cancel
 keeps both open (issue 400). Its menus are Chimera's TAStudio
 menus (Edit, Metadata, Settings, Columns, Window) with "<< Hide" at their
-right; hidden, the main window shows "Show TAStudio >>" at the right of
-its menus. Beside the roll are Chimera's boxes: Playback (previous
+right; hidden or minimized, the main window shows "Show TAStudio >>" at the
+right of its menus, and Tools > TAStudio (or its hotkey) brings it back
+however it was lost: shown, no longer minimized, moved whole onto a screen,
+over the other windows (issue 704). Beside the roll are Chimera's boxes: Playback (previous
 marker, a frame back, pause or run, a frame on, next marker, follow
 cursor, auto-restore - off until ticked, as Chimera's, issue 426), Greenzone (every frame, every N frames, off),
 Branches and Markers, each with a few buttons and a right-click menu for

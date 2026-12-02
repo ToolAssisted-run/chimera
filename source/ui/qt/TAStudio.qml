@@ -28,6 +28,8 @@ ApplicationWindow {
     // whether Shift is held (the main window dragged alone)
     required property QtObject keyNamer
     property QtObject toolWindows: null
+    // shows a window restored, on a screen, raised (issue 704)
+    property QtObject windowPlacer: null
     // Config > Controllers, where the columns shown are chosen (issue 391)
     property var showControllers: () => {}
     // every hotkey's keys, {"action": "keys"}, for the tooltips that name them
@@ -105,6 +107,9 @@ ApplicationWindow {
             windowOptions.placeBack(true)
             tas.placeBesideMain()
         }
+        // however it was lost - minimized, off every screen, under other
+        // windows - it comes back shown, whole on a screen, on top (issue 704)
+        if (tas.windowPlacer) { tas.windowPlacer.bringBack(tas); return }
         tas.show()
         tas.raise()
     }

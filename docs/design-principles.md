@@ -18758,3 +18758,68 @@ and those the check can see failed `machine changes` too:
 - a branch made after a change keeping a state (4); a branch played to
   after a change given one (1); a history left with no state giving the
   machine none (1).
+
+## Tools > TAStudio brings TAStudio back, however it was lost (user-decided, 2026-12-02, issue 704)
+
+During a long session where an AI agent drove Chimera through its MCP
+server, TAStudio disappeared on Windows 11 while the game went on running:
+it was not on any screen and not in Windows' window switcher, the Tools menu
+had no TAStudio item, and only starting Chimera again brought it back.
+Decided by the owner (2026-12-02): first find out why; then make
+Tools > TAStudio (Show TAStudio) always bring it back, on screen, raised and
+restored.
+
+Why, as far as reading the code goes (the report's machine was not seen):
+
+- No MCP call or Lua function hides TAStudio while its project stays open.
+  close_tastudio, client.closerom and a project that fails to open close
+  it, and the project with it; it comes back with the next project. The
+  only other way it hides is its own "<< Hide", and then "Show TAStudio >>"
+  appears beside the menus.
+- TAStudio belongs to the main window unless Float From Main Window is on.
+  Windows then lists only the main window in its switcher and on the
+  taskbar, so TAStudio missing from the switcher is how it always is.
+- The way back was missing. The Tools menu had no TAStudio item, the
+  TAStudio hotkey has no key at first, and "Show TAStudio >>" shows only
+  after "<< Hide". A TAStudio that was minimized (its title bar has the
+  button; Windows+Down does it too) stayed minimized: showing it again
+  (`show()` and `raise()`) leaves a minimized window minimized, and a
+  window that belongs to another has no taskbar button to restore it from.
+  A TAStudio moved off the screens stayed there: nothing kept it on one.
+  Move with Main Window moves it with every move of the main window, and
+  the main window is moved when the picture changes size (another
+  project's, a script's padding, client.setwindowsize), with no check of
+  where TAStudio lands. Placing it beside the main window took the width
+  of the whole desktop for one screen's, so with two screens it could be
+  placed past an edge.
+
+So the likeliest causes are that TAStudio was minimized, or that it ended up
+off the screens; neither was reproduced on the reporter's computer, and no
+crash was found that would explain it.
+
+What changed: Tools has a TAStudio item (with the TAStudio hotkey's key, and
+"TAStudio" as its existing text) while a project is open. It, the hotkey and
+"Show TAStudio >>" bring TAStudio back the same way: shown; no longer
+minimized (to the state it had, so a maximized one stays maximized); moved
+whole onto the screen it is most on, or the nearest one, no larger than
+that screen's free area; raised and given the keys. "Show TAStudio >>" is
+also shown while TAStudio is minimized. Where a window goes is the view
+model's rule (ToolWindowsViewModel::keptOnScreen); the window asks the
+screens. That the button also shows while minimized, and the rule for a
+window across two screens (onto the one it is most on), were chosen while
+building it, not by the owner. Not changed: Move with Main Window still
+moves TAStudio without a check, other tool windows are not kept on a
+screen, and a script's client.opentasstudio still shows TAStudio without
+restoring it.
+
+Tested: a new window test, "window placer", brings a window back as the
+menu item does on Qt's offscreen platform (one screen, 800x800): from
+minimized, from far off the screen, from minimized and off the screen,
+larger than the screen, and hidden; and the view models test checks the
+rule on two screens, one at negative x, each with a taskbar. With the
+window brought back as TAStudio did before (shown and raised only), 3 of
+its 10 checks failed: the window stayed off the screen and larger than
+it. A minimized window came back with show() alone too on the offscreen
+platform, so the test cannot show that part; on Windows show() keeps a
+window minimized, from reading Qt, not tried. Not tested: Windows itself,
+two real screens, a person's minimize, and the reporter's long MCP session.

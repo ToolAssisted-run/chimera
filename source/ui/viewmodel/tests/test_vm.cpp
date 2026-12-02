@@ -624,6 +624,29 @@ void toolWindows()
 	/* Restore Defaults: the tool's own options and place gone, the others' kept */
 	tw.run("restoreDefaults", {std::string("luaConsole")}, error);
 	CHECK(tw.settings.get() == "{\"tastudio\": {\"float\": true}}" && tw.option("luaConsole", "save") && !tw.option("luaConsole", "top"));
+	/* a window brought back whole onto a screen (issue 704): two screens side by side, the left one at negative x,
+	 * each with its taskbar left out */
+	{
+		using Area = ToolWindowsViewModel::Area;
+		const std::vector<Area> screens{{0, 0, 1920, 1040}, {-1280, 0, 1280, 984}};
+		auto kept = [&](Area a) { return ToolWindowsViewModel::keptOnScreen(a, screens); };
+		/* whole on a screen: where it is */
+		CHECK((kept({100, 100, 720, 600}) == Area{100, 100, 720, 600}));
+		CHECK((kept({-1200, 50, 720, 600}) == Area{-1200, 50, 720, 600}));
+		/* past the right edge, half off: pulled in */
+		CHECK((kept({1800, 100, 720, 600}) == Area{1200, 100, 720, 600}));
+		/* on no screen at all: onto the nearest, whole */
+		CHECK((kept({5000, -3000, 720, 600}) == Area{1200, 0, 720, 600}));
+		CHECK((kept({-9000, 400, 720, 600}) == Area{-1280, 384, 720, 600}));
+		/* below the taskbar: its title bar back above it */
+		CHECK((kept({300, 1030, 720, 600}) == Area{300, 440, 720, 600}));
+		/* across both, more on the left: onto the left one */
+		CHECK((kept({-600, 0, 720, 600}) == Area{-720, 0, 720, 600}));
+		/* larger than the screen it is on: as large as it */
+		CHECK((kept({-1300, -10, 2000, 1200}) == Area{-1280, 0, 1280, 984}));
+		/* no screens known: as it is */
+		CHECK((ToolWindowsViewModel::keptOnScreen({5000, 5000, 10, 10}, {}) == Area{5000, 5000, 10, 10}));
+	}
 }
 
 /* Firmware is found by its hash when one is pinned (the project's first),
@@ -15705,6 +15728,7 @@ int main(int argc, char **argv)
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
+		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);

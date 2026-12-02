@@ -121,6 +121,7 @@
 #include "picture_files.hpp"
 #include "overlay_painter.hpp"
 #include "pointer_capture.hpp"
+#include "window_placer.hpp"
 #include "portal_file_chooser.hpp"
 #include "system_file_dialog.hpp"
 #include "file_places.hpp"
@@ -1541,6 +1542,7 @@ int main(int argc, char **argv)
 	qt::PictureFiles pictureFiles(session.screen);
 	/* Capture Mouse: the pointer kept over the picture */
 	qt::PointerCapture pointerCapture;
+	qt::WindowPlacer windowPlacer;
 	/* the pointer's buttons, routed as keys once the key routing is made */
 	qt::ButtonRouter buttonRouter;
 	/* files and folders picked with the desktop's own chooser, and what
@@ -1578,6 +1580,7 @@ int main(int argc, char **argv)
 		{QStringLiteral("clipboard"), QVariant::fromValue<QObject *>(&clipboard)},
 		{QStringLiteral("pictureFiles"), QVariant::fromValue<QObject *>(&pictureFiles)},
 		{QStringLiteral("pointerCapture"), QVariant::fromValue<QObject *>(&pointerCapture)},
+		{QStringLiteral("windowPlacer"), QVariant::fromValue<QObject *>(&windowPlacer)},
 		{QStringLiteral("buttonRouter"), QVariant::fromValue<QObject *>(&buttonRouter)},
 		{QStringLiteral("help"), QVariant::fromValue<QObject *>(&helpQml)},
 		{QStringLiteral("mcp"), QVariant::fromValue<QObject *>(&mcpQml)},

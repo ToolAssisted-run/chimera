@@ -31,6 +31,8 @@ ApplicationWindow {
     required property QtObject pictureFiles
     // Capture Mouse: keeps the pointer over the picture
     required property QtObject pointerCapture
+    // brings a tool window back on a screen, shown and restored (issue 704)
+    required property QtObject windowPlacer
     // the pointer's buttons, routed as keys (to the machine, a hotkey, or both)
     required property QtObject buttonRouter
     required property QtObject help
@@ -719,6 +721,10 @@ ApplicationWindow {
                     onOpenCoreTool: (core, id) => { root.coreTool.run("open", [core, id]); root.bring(coreToolWindow) }
                 }
                 MenuDivider {}
+                // TAStudio brought back however it was lost - hidden,
+                // minimized, off every screen - shown, on a screen and over
+                // the others (issue 704)
+                Action { objectName: "tastudioAction"; property string hotkey: "TAStudio"; text: qsTrId("tastudio.tastudio"); enabled: root.session.hasProject; onTriggered: tastudioWindow.engage() }
                 Action { id: ramWatchAction; property string hotkey: "RAM Watch"; text: qsTrId("main.ram_watch"); icon.source: "qrc:/chimera/menu/RamWatch.png"; onTriggered: { root.bring(ramWatchWindow) } }
                 Action { id: ramSearchAction; property string hotkey: "RAM Search"; text: qsTrId("main.ram_search"); icon.source: "qrc:/chimera/menu/RamSearch.png"; onTriggered: { root.bring(ramSearchWindow) } }
                 Action { id: luaConsoleAction; property string hotkey: "Lua Console"; text: qsTrId("main.lua_console"); icon.source: "qrc:/chimera/menu/LuaConsole.png"; onTriggered: { root.bring(luaConsoleWindow) } }
@@ -769,12 +775,12 @@ ApplicationWindow {
                 }
             }
         }
-        // at the right of the menus while TAStudio is hidden, as Chimera's
+        // at the right of the menus while TAStudio is hidden, as Chimera's, or minimized (issue 704)
         ToolButton {
             objectName: "showTAStudio"
             text: qsTrId("main.show_tastudio")
             flat: true
-            visible: !root.systemMenuBar && tastudioWindow.hiddenByPerson && root.session.hasProject
+            visible: !root.systemMenuBar && (tastudioWindow.hiddenByPerson || tastudioWindow.visibility === Window.Minimized) && root.session.hasProject
             onClicked: tastudioWindow.engage()
         }
     }
@@ -955,7 +961,7 @@ ApplicationWindow {
         id: tastudioWindow
         session: root.session; pianoRoll: root.pianoRoll; branches: root.branches
         clipboard: root.clipboard; customize: root.customize; keyedItem: keyedMenuItem; folderOf: root.folderOf; mainWindow: root
-        keyNamer: root.keyNamer; toolWindows: root.toolWindows; hotkeyKeys: root.hotkeyKeys
+        keyNamer: root.keyNamer; toolWindows: root.toolWindows; hotkeyKeys: root.hotkeyKeys; windowPlacer: root.windowPlacer
         showControllers: () => { controllerWindow.over = tastudioWindow; root.bring(controllerWindow) }
         visible: false
     }
@@ -1972,7 +1978,7 @@ ApplicationWindow {
                 text: qsTrId("main.show_tastudio")
                 flat: true
                 implicitHeight: 20
-                visible: root.systemMenuBar && tastudioWindow.hiddenByPerson && root.session.hasProject
+                visible: root.systemMenuBar && (tastudioWindow.hiddenByPerson || tastudioWindow.visibility === Window.Minimized) && root.session.hasProject
                 onClicked: tastudioWindow.engage()
             }
         }
