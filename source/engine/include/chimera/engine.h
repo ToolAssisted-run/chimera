@@ -1379,6 +1379,13 @@ CE_API int32_t ce_session_input_read(const ce_session *s, int64_t frame);
  * as it stands is then not what the movie makes there. 0 otherwise. The
  * machine's thread. */
 CE_API int32_t ce_session_edits_waiting(const ce_session *s, int64_t frame);
+/* Where two movies part, by the input each row gives this session's machine
+ * rather than by text, each log's lines read by its own LogKey: as
+ * ce_movie_log_divergent_point (-1 the same; else the first row that differs,
+ * or the shorter one's length). Columns in another order, or the same press
+ * written with another letter, are the same input; the same lines under other
+ * columns are not (user-decided, 2026-12-02). */
+CE_API int64_t ce_session_input_divergent_point(const ce_session *s, const ce_movie_log *a, const ce_movie_log *b);
 
 /* The last rendered frame, BGRA, video_width*video_height pixels.
  * Invalidated by the next rendered frame_advance. */

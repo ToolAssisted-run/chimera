@@ -383,7 +383,11 @@ keeps its state) is stored as a whole state when the machine plays it, and the
 machine's own frame when it is pinned; nothing else is stored. A branch's own
 state file is offered as a place to restore from too, when the branch's input
 up to its frame is the movie's (`ce_session_greenzone_external_add`; the window
-offers them again whenever the branches, the period or the movie change). A
+offers them again whenever the branches, the period or the movie change). The
+branch's input and the movie are compared by the input each row gives, each read
+by its own columns, not by their text (user-decided, 2026-12-02): the same lines
+under columns in another order are another movie, and the same input written
+another way is the same one (`ce_session_input_divergent_point`). A
 seek or an edit then goes back to the nearest of these at or before its target,
 or to frame 0. An edit before such a frame drops it, as it drops a stored
 state. A branch's state file is used only while the greenzone is off; with it

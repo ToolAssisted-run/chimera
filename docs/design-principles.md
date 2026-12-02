@@ -18597,3 +18597,44 @@ not seen (5).
 
 Not tested: a branch whose edits keep coming eight times over, which is made
 with no state; and real games.
+
+## With the greenzone off, a branch's state is matched to the movie by its input (user-decided, 2026-12-02)
+
+With the greenzone off, a branch's state file stands in for the frame it was
+made on when the movie gives the same input up to that frame (issue 660). The
+two movies were compared as text. After the project's file was changed
+outside Chimera so that its columns were in another order over the same
+lines, the text still matched, the input did not, and the branch's state was
+used for a movie that does not make it. The other way round, the same input
+written under other columns and letters did not match, and the state was not
+used. The owner decided: "check a branch's actual input, not its text, before
+using its state". Everything else below was chosen while building it.
+
+**Seen first**, on ed26ac49 unchanged, with the project's greenzone file
+removed so that only the branch's state could serve and its last row still,
+so that the two column orders end in different places: with the columns
+reordered over the same lines, going to the branch's frame ran no frame and
+the memory was not the movie's; with the lines rewritten to the same input,
+all 40 frames were played again.
+
+**What is done.** `ce_session_input_divergent_point` compares two movies by
+what each row gives this machine, each read by its own columns, as the
+engine already did when a movie with other columns was loaded. Lines that are
+the same text under the same columns are not read again. The window offers a
+branch's state only when that finds the same input up to the branch's frame.
+The estimate of how long a branch's load will take still compares text.
+
+**Tested.** `branchStateByInput` is new, in the view models' tests. With the
+greenzone off and no stored greenzone, it makes a branch at the end, changes
+the project's file outside Chimera, opens it and goes to the branch's frame by
+the engine: the branch's state is used (no frame run) for the same input -
+nothing changed, the columns and their lines reordered together, the presses
+written with other letters - and not used (all 40 frames played) for another -
+the same lines under columns in another order, one row changed. The memory is
+compared with `chimera-run` each time. On 3a0f5da6 unchanged, it failed 4
+checks.
+
+Broken on purpose, one at a time, each failed it: the two
+movies compared as text, as before (4 checks); lines of the same columns
+compared as text alone (1, the presses written with other letters); every
+branch's state offered whatever its movie (4).

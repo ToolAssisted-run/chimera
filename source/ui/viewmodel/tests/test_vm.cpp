@@ -15393,6 +15393,63 @@ bool branchOfOneMoment(const char *package, const char *rom)
 	return true;
 }
 
+/* With the greenzone off, a branch's state stands in for the frame it was
+ * made on, when the movie gives the same input up to there: by its input,
+ * not by its text (user-decided, 2026-12-02) */
+bool branchStateByInput(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	if (std::getenv("CHIMERA_RUN") == nullptr)
+	{
+		std::printf("SKIP a branch's state with the greenzone off: no runner (CHIMERA_RUN) to check the machine against\n");
+		return false;
+	}
+	std::string error;
+	const std::vector<std::pair<const char *, std::function<void(std::string &, HistoryBench::Rows &)>>> changes = {
+		{"nothing", [](std::string &, HistoryBench::Rows &) {}},
+		{"the columns in another order, the lines as they were",
+			[](std::string &k, HistoryBench::Rows &) { k = "#P1 Left|P1 Right|P1 Up|P1 Down|P1 A|P1 B|P1 Select|P1 Start|"; }},
+		{"the columns in another order and the lines with them",
+			[](std::string &k, HistoryBench::Rows &rows) {
+				k = "#P1 Down|P1 Up|P1 Left|P1 Right|P1 A|P1 B|P1 Select|P1 Start|";
+				for (std::string &r : rows) r = r[1] == 'U' ? "|.x......|" : r[2] == 'D' ? "|D.......|" : r;
+			}},
+		{"the presses written with other letters, the columns as they were",
+			[](std::string &, HistoryBench::Rows &rows) {
+				for (std::string &r : rows) r = r[1] == 'U' ? "|y.......|" : r[2] == 'D' ? "|.x......|" : r;
+			}},
+		{"one row", [](std::string &, HistoryBench::Rows &rows) { rows[20] = "|........|"; }},
+	};
+	for (const auto &[name, change] : changes)
+	{
+		const int was = failures;
+		HistoryBench b(package, rom, "branch-input");
+		CHECK(playedForty(b, true));
+		CHECK(b.branches.run("create", {std::string("end")}, error).has_value());
+		CHECK(b.d.until([&] { return b.branches.made.get() == 1; }, 30));
+		b.session.greenzonePeriod.set(0);
+		b.session.unsaved.set(true);
+		CHECK(b.save() && b.close());
+		/* the branch's state alone: no greenzone kept */
+		fs::remove(b.history());
+		b.changeFile(change);
+		CHECK(b.open() && b.session.greenzonePeriod.get() == 0);
+		/* the branches' states offered again, as a change of the greenzone does */
+		b.session.greenzonePeriod.set(1);
+		b.session.greenzonePeriod.set(0);
+		b.session.onMachineWait([](ce_session *) {});
+		const bool same = std::string(name) == "nothing" || std::string(name).find("and the lines") != std::string::npos ||
+			std::string(name).find("other letters") != std::string::npos;
+		b.ran = 0;
+		bool sought = false;
+		b.session.onMachineWait([&](ce_session *s) { sought = ce_session_seek(s, 40) == 0; });
+		CHECK(sought && b.ram() == b.played(b.movie(), 40));
+		CHECK(same ? b.ran == 0 : b.ran == 40);
+		if (failures != was) std::fprintf(stderr, "  (changed: %s; %lld frames run)\n", name, static_cast<long long>(b.ran));
+	}
+	return true;
+}
+
 /* what the status bar says beside a drive that swaps */
 void driveMediaText()
 {
@@ -15445,6 +15502,7 @@ int main(int argc, char **argv)
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "branchOfOneMoment") ran = branchOfOneMoment(argv[1], argv[2]);
+		else if (name == "branchStateByInput") ran = branchStateByInput(argv[1], argv[2]);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
@@ -15542,6 +15600,7 @@ int main(int argc, char **argv)
 			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
 			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
 			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
+			ranMachine = branchStateByInput(argv[1], argv[2]) && ranMachine;
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");

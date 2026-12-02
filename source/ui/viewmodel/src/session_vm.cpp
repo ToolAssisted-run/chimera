@@ -4017,7 +4017,8 @@ void SessionViewModel::offerBranchStatesOnMachine()
 	namespace fs = std::filesystem;
 	const fs::path dir = branchDirOnMachine();
 	if (dir.empty()) return;
-	const std::string now = movieTextOnMachine(), machine = machineIdOnMachine();
+	const std::string machine = machineIdOnMachine();
+	ce_movie_log *const now = parsedMovie(movieTextOnMachine());
 	std::error_code ec;
 	for (const Branch &b : branchesM_)
 	{
@@ -4026,10 +4027,16 @@ void SessionViewModel::offerBranchStatesOnMachine()
 		if (b.state.empty() || b.frame <= 0 || !branch_state::readNote(dir / (b.state + ".note"), note) ||
 			note.frame != b.frame || note.machine != machine || !fs::exists(file, ec))
 			continue;
-		const int64_t parts = partsAt(now, b.text);
+		/* by the input each row gives, not its text: the same lines under
+		 * columns in another order are another movie (user-decided,
+		 * 2026-12-02) */
+		ce_movie_log *const theirs = parsedMovie(b.text);
+		const int64_t parts = ce_session_input_divergent_point(s_, now, theirs);
+		ce_movie_log_free(theirs);
 		if (parts >= 0 && parts < b.frame) continue;
 		ce_session_greenzone_external_add(s_, b.frame, branch_state::utf8(file).c_str());
 	}
+	ce_movie_log_free(now);
 }
 
 std::filesystem::path SessionViewModel::projectCacheOnMachine() const

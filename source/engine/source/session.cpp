@@ -4495,8 +4495,10 @@ const uint8_t *ce_session_trace_drain(
 }
 
 /* How many entries two logs have the same from the start, as the input they
- * give the machine (movieLock held where one is the session's). */
-static int64_t entriesAgreed(const ce_session *s, const ce_movie_log *one, const ce_movie_log *two)
+ * give the machine (movieLock held where one is the session's). Lines of one
+ * LogKey are compared as text, and so are taken to differ when they hold the
+ * same input in other letters; byInput reads those as input too. */
+static int64_t entriesAgreed(const ce_session *s, const ce_movie_log *one, const ce_movie_log *two, bool byInput = false)
 {
 	const int64_t was = ce_movie_log_count(one);
 	const int64_t now = ce_movie_log_count(two);
@@ -4511,8 +4513,9 @@ static int64_t entriesAgreed(const ce_session *s, const ce_movie_log *one, const
 		{
 			agree++;
 		}
+		if (!byInput || agree == was || agree == now) return agree;
 	}
-	else
+	if (byInput || std::strcmp(oldKey != nullptr ? oldKey : "", newKey != nullptr ? newKey : "") != 0)
 	{
 		/* Other columns (a LogKey that gained a control): the lines differ
 		 * as text everywhere, so they are compared as the input they give
@@ -4530,6 +4533,13 @@ static int64_t entriesAgreed(const ce_session *s, const ce_movie_log *one, const
 		}
 	}
 	return agree;
+}
+
+int64_t ce_session_input_divergent_point(const ce_session *s, const ce_movie_log *a, const ce_movie_log *b)
+{
+	if (s == nullptr || a == nullptr || b == nullptr) return 0;
+	const int64_t agree = entriesAgreed(s, a, b, true);
+	return agree == ce_movie_log_count(a) && agree == ce_movie_log_count(b) ? -1 : agree;
 }
 
 int32_t ce_session_movie_load(ce_session *s, const ce_movie_log *log)
