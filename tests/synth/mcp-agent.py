@@ -160,6 +160,24 @@ movie = [line.rstrip("\r\n") for line in open(movie_path) if line.startswith("|"
 ram = open(ram_path, "rb").read()
 vram = open(vram_path, "rb").read()
 
+if mode == "window-history":
+    # Memory written on frame 20 of the window's project, and the movie played
+    # on to its end. The witness then looks at the greenzone the window keeps
+    # as it closes: none of its states may be from frame 20 on (user-decided,
+    # 2026-12-02). The frame is written to MCP_TEST_FIRST_WRITE.
+    check("seek goes to frame 20", facts("seek", frame=20).get("frame") == 20)
+    check("write_memory writes a byte", facts("write_memory", domain="RAM", address=0x800, values=[0x5A]).get("bytes_written") == 1)
+    first = facts("status").get("first_memory_write_frame")
+    check("status says the memory was written on frame 20", first == 20)
+    check("seek goes on to the movie's end", facts("seek", frame=len(movie)).get("frame") == len(movie))
+    with open(os.environ["MCP_TEST_FIRST_WRITE"], "w") as f:
+        f.write("%s\n" % first)
+    agent.stdin.close()
+    agent.wait()
+    for line in wrong:
+        print("WRONG: " + line)
+    sys.exit(1 if wrong else 0)
+
 if local:
     # no window: list what there is, start a project from a game, and write and play the movie
     rom, work = os.environ["MCP_TEST_ROM"], os.environ["MCP_TEST_WORK"]

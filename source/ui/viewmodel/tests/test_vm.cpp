@@ -15450,6 +15450,201 @@ bool branchStateByInput(const char *package, const char *rom)
 	return true;
 }
 
+/* What the movie does not hold - an address frozen, memory, a bus, a
+ * property or a register written, a state a script loaded - changes the
+ * machine, and the states from the frame it first did are not saved with the
+ * project; those before are, and are used (user-decided, 2026-12-02). Within
+ * the session they stay as they were. */
+bool historyKeepsNoChangedMachine(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	if (std::getenv("CHIMERA_RUN") == nullptr)
+	{
+		std::printf("SKIP a history after the machine was changed: no runner (CHIMERA_RUN) to check the machine against\n");
+		return false;
+	}
+	std::string error;
+	auto onRam = [](ce_session *s, const char *name) {
+		for (int32_t i = 0; i < ce_session_domain_count(s); i++)
+			if (std::string(ce_session_domain_name(s, i)) == name) return i;
+		return -1;
+	};
+	auto property = [](ce_session *s, const char *name, const char *text) {
+		uint32_t element = 0;
+		const int32_t index = ce_session_property_find(s, name, &element);
+		return index >= 0 && ce_session_property_set_text(s, index, element, text) == 0;
+	};
+	struct Change
+	{
+		const char *name;
+		int64_t at;      /* the frame it is made on */
+		int64_t kept;    /* the newest state the project keeps */
+		std::function<bool(HistoryBench &)> make;
+	};
+	const std::vector<Change> changes = {
+		{"nothing", 20, 40, [](HistoryBench &) { return true; }},
+		/* written first by the step to the last frame: the frames before it are put back, not played */
+		{"an address frozen", 20, 38, [&](HistoryBench &b) {
+			return b.session.run("freeze", {std::string("RAM"), int64_t{0x800}, int64_t{1}, false, int64_t{0x5A}}, error).has_value(); }},
+		{"an address frozen, then played again from before", 30, 8, [&](HistoryBench &b) {
+			return b.session.run("freeze", {std::string("RAM"), int64_t{0x800}, int64_t{1}, false, int64_t{0x5A}}, error).has_value() && b.seek(10); }},
+		/* a property frozen: written at once, and before every frame */
+		{"a property frozen", 20, 19, [&](HistoryBench &b) {
+			return b.session.run("freezeProperty", {std::string("Steps"), std::string("7")}, error).has_value(); }},
+		{"a property frozen, then played again from before", 30, 8, [&](HistoryBench &b) {
+			return b.session.run("freezeProperty", {std::string("Steps"), std::string("7")}, error).has_value() && b.seek(10); }},
+		{"memory written, as a script writes it", 20, 19, [&](HistoryBench &b) {
+			return b.session.run("writeMemory", {std::string("RAM"), int64_t{0x800}, std::string("\x5A")}, error).has_value(); }},
+		{"memory written on frame 0", 0, 0, [&](HistoryBench &b) {
+			return b.session.run("writeMemory", {std::string("RAM"), int64_t{0x800}, std::string("\x5A")}, error).has_value(); }},
+		{"memory written in the hex editor", 20, 19, [&](HistoryBench &b) {
+			HexEditorViewModel hex(b.d, b.session);
+			hex.watching.set(true);
+			if (!b.d.until([&] { return !hex.domains.get().empty(); }, 20)) return false;
+			hex.set("domain", std::string("RAM"), error);
+			return b.d.until([&] { return hex.writable.get(); }, 20) && hex.run("poke", {int64_t{0x800}, std::string("5A")}, error).has_value(); }},
+		{"a bus written", 20, 19, [&](HistoryBench &b) {
+			bool ok = false;
+			b.session.onMachineWait([&](ce_session *s) {
+				const int32_t bus = onRam(s, "Bus");
+				const uint8_t v = 0x5A;
+				ok = bus >= 0 && ce_session_domain_write(s, bus, 4, &v, 1) == 1;
+				ce_session_greenzone_invalidate(s, ce_session_frame(s));
+			});
+			return ok; }},
+		{"a property written", 20, 19, [&](HistoryBench &b) {
+			bool ok = false;
+			b.session.onMachineWait([&](ce_session *s) {
+				ok = property(s, "Steps", "7");
+				ce_session_greenzone_invalidate(s, ce_session_frame(s));
+			});
+			return ok; }},
+		{"a register written", 20, 19, [&](HistoryBench &b) {
+			const bool ok = b.session.writeRegister(0, 7);
+			b.session.onMachineWait([](ce_session *s) { ce_session_greenzone_invalidate(s, ce_session_frame(s)); });
+			return ok; }},
+		{"a core's window asked what it shows", 20, 40, [&](HistoryBench &b) {
+			bool asked = false;
+			b.session.onMachineWait([&](ce_session *s) {
+				const std::string get = "{\"op\":\"get\",\"window\":\"monitor\"}";
+				uint64_t len = 0;
+				asked = ce_session_window_request(s, get.data(), get.size(), &len) != nullptr;
+			});
+			return asked; }},
+		{"a core's window asked to set a value", 20, 19, [&](HistoryBench &b) {
+			bool asked = false;
+			b.session.onMachineWait([&](ce_session *s) {
+				const std::string set = "{\"op\":\"set\",\"window\":\"monitor\",\"name\":\"stopAt\",\"value\":\"-1\"}";
+				uint64_t len = 0;
+				asked = ce_session_window_request(s, set.data(), set.size(), &len) != nullptr;
+				ce_session_greenzone_invalidate(s, ce_session_frame(s));
+			});
+			return asked; }},
+		/* loaded on frame 35, onto the frame it was kept on, 30 */
+		{"a state a script loaded, made with another movie", 30, 29, [&](HistoryBench &b) {
+			std::string id;
+			if (!fromValue(b.session.run("saveCoreState", {}, error).value_or(Value{}), id) || id.empty()) return false;
+			return flipUp(b, 25) && b.seek(35) && b.session.run("loadCoreState", {id}, error).has_value(); }},
+	};
+	for (const Change &c : changes)
+	{
+		const int was = failures;
+		HistoryBench b(package, rom, "changed-machine");
+		CHECK(playedForty(b) && b.seek(c.at));
+		CHECK(c.make(b));
+		b.session.onMachineWait([](ce_session *) {});
+		CHECK(b.seek(40));
+		/* this session keeps its states */
+		CHECK(b.newest() == 40);
+		b.session.unsaved.set(true);
+		CHECK(b.save() && b.close() && b.open());
+		/* the project keeps those from before it, and plays the rest as its movie does */
+		CHECK(b.newest() == c.kept && (c.kept == 0 || b.loadedAsPlayed(c.kept)) && b.goneAsPlayed(40));
+		if (failures != was) std::fprintf(stderr, "  (changed: %s; newest state %lld)\n", c.name, static_cast<long long>(b.newest()));
+	}
+	/* A branch played to after the change is not given a state: one made
+	 * before, whose state is gone, stays without one */
+	{
+		HistoryBench b(package, rom, "changed-refresh");
+		auto load = [&](int64_t index) {
+			const int64_t was = b.branches.loads.get();
+			b.branches.run("load", {index}, error);
+			return b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == 40 &&
+				b.branches.status.get().find("replayed to") != std::string::npos;
+		};
+		CHECK(playedForty(b));
+		CHECK(b.branches.run("create", {std::string("before")}, error).has_value());
+		CHECK(b.d.until([&] { return b.branches.made.get() == 1; }, 30));
+		CHECK(b.seek(20) && b.session.run("writeMemory", {std::string("RAM"), int64_t{0x800}, std::string("\x5A")}, error).has_value());
+		CHECK(b.seek(40));
+		std::error_code ec;
+		for (const auto &e : fs::directory_iterator(b.cacheFolder() / "branches", ec))
+			if (e.path().extension() == ".state") fs::remove(e.path(), ec);
+		CHECK(b.seek(0) && load(0));
+		CHECK(b.seek(0) && load(0));
+	}
+	/* A branch made before the change keeps its state; one made after has
+	 * none, and loading it does not leave one (user-decided, 2026-12-02).
+	 * Loading a state the movie made is not a change. */
+	{
+		HistoryBench b(package, rom, "changed-branches");
+		/* what the branches say of the one just made */
+		auto madeWithState = [&](int64_t n) {
+			return b.d.until([&] { return b.branches.made.get() == n; }, 30) && b.branches.status.get().find("its state kept") != std::string::npos;
+		};
+		auto madeWithout = [&](int64_t n) {
+			return b.d.until([&] { return b.branches.made.get() == n; }, 30) && b.branches.status.get().find("its state") == std::string::npos;
+		};
+		auto changedAt = [&] {
+			int64_t at = -2;
+			b.session.onMachineWait([&](ce_session *s) { at = ce_session_changed_at(s); });
+			return at;
+		};
+		auto load = [&](int64_t index) {
+			const int64_t was = b.branches.loads.get();
+			b.branches.run("load", {index}, error);
+			return b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == 40;
+		};
+		/* what the branches say of the load: from the branch's own state, or played to */
+		auto fromState = [&] { return b.branches.status.get().find("from its state") != std::string::npos; };
+		auto playedTo = [&] { return b.branches.status.get().find("replayed to") != std::string::npos; };
+		CHECK(playedForty(b));
+		CHECK(b.branches.run("create", {std::string("before")}, error).has_value());
+		CHECK(madeWithState(1));
+		CHECK(b.seek(0) && load(0) && fromState() && changedAt() == -1);
+		CHECK(b.seek(20) && b.session.run("writeMemory", {std::string("RAM"), int64_t{0x800}, std::string("\x5A")}, error).has_value());
+		CHECK(b.seek(40) && changedAt() == 20);
+		/* a branch's state is found by its time, frame and movie: a second
+		 * later, so as not to be the first one's */
+		b.wait(1.1);
+		CHECK(b.branches.run("create", {std::string("after")}, error).has_value());
+		CHECK(madeWithout(2));
+		/* played to, it is not given one */
+		CHECK(b.seek(0) && load(1) && playedTo());
+		CHECK(b.seek(0) && load(1) && playedTo());
+		/* opened again: the first from its state, the second played to */
+		CHECK(b.save() && b.close() && b.open() && b.branches.count.get() == 2);
+		b.ran = 0;
+		CHECK(b.seek(0) && load(0) && fromState() && b.ran == 0 && b.ram() == b.played(b.movie(), 40));
+		const bool again = b.seek(0) && load(1);
+		CHECK(again && playedTo() && b.ram() == b.played(b.movie(), 40));
+		if (!(again && playedTo())) std::fprintf(stderr, "  (the branch made after the change, loaded: %d, frame %lld: %s)\n", again,
+			static_cast<long long>(b.session.frame.get()), b.branches.status.get().c_str());
+		/* a state of the movie that does not load leaves the machine as it
+		 * was before (frames played aside, say): a change; one that never
+		 * reached the machine is not. Last: the machine is not played on */
+		bool refused = false, untouched = false;
+		const fs::path none = b.dir / "no-such.state";
+		b.session.onMachineWait([&](ce_session *s) {
+			untouched = ce_session_movie_state_load_file(s, none.string().c_str(), nullptr, 0, nullptr) == 2 && ce_session_changed_at(s) == -1;
+			const uint8_t junk[16] = {1, 2, 3};
+			refused = ce_session_load_movie_state(s, junk, sizeof junk) != 0 && ce_session_changed_at(s) == 40;
+		});
+		CHECK(untouched && refused);
+	}
+	return true;
+}
+
 /* what the status bar says beside a drive that swaps */
 void driveMediaText()
 {
@@ -15503,6 +15698,7 @@ int main(int argc, char **argv)
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "branchOfOneMoment") ran = branchOfOneMoment(argv[1], argv[2]);
 		else if (name == "branchStateByInput") ran = branchStateByInput(argv[1], argv[2]);
+		else if (name == "historyKeepsNoChangedMachine") ran = historyKeepsNoChangedMachine(argv[1], argv[2]);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
@@ -15601,6 +15797,7 @@ int main(int argc, char **argv)
 			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
 			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchStateByInput(argv[1], argv[2]) && ranMachine;
+			ranMachine = historyKeepsNoChangedMachine(argv[1], argv[2]) && ranMachine;
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");

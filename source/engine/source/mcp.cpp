@@ -2566,12 +2566,10 @@ McpResult toolWriteMemory(ce_session *s, const cJSON *arguments)
 		return mcpError("'" + domain + "' is " + std::to_string(size) + " bytes, and the write goes past its end.");
 	if (domainIndex >= 0)
 	{
-		/* the same way the frontend's own memory tools write: through the
-		 * domain's memory itself */
-		uint8_t *memory = reinterpret_cast<uint8_t *>(ce_session_domain_ptr(s, domainIndex));
-		if (ce_session_domain_writable(s, domainIndex) == 0 || memory == nullptr)
+		/* the same way the frontend's own memory tools write */
+		if (ce_session_domain_writable(s, domainIndex) == 0 || ce_session_domain_ptr(s, domainIndex) == 0 ||
+			ce_session_domain_write(s, domainIndex, address, bytes.data(), static_cast<int64_t>(bytes.size())) != static_cast<int64_t>(bytes.size()))
 			return mcpError("'" + domain + "' cannot be written.");
-		std::memcpy(memory + address, bytes.data(), bytes.size());
 	}
 	else
 	{
@@ -3939,7 +3937,7 @@ bool playAside(Service &sv, ce_session *s, int64_t frames, const std::function<b
 	sv.trying = false;
 	ce_session_hold_callbacks(s, 0);
 	for (size_t b = 64; b < buttonCount; b++) ce_session_set_button(s, static_cast<int32_t>(b), 0);
-	if (ce_session_load_state(s, kept.data(), kept.size()) != 0)
+	if (ce_session_load_movie_state(s, kept.data(), kept.size()) != 0)
 	{
 		why = std::string("The machine could not be put back: ") + ce_session_last_error(s);
 		return false;
@@ -4245,7 +4243,7 @@ McpResult toolTryInput(Service &sv, ce_session *s, const cJSON *arguments)
 		pngOf(ce_session_video(s), ce_session_video_width(s), ce_session_video_height(s), maxWidth, png, outWidth, outHeight);
 	for (size_t b = 64; b < buttonCount; b++) ce_session_set_button(s, static_cast<int32_t>(b), 0);
 	/* the machine back as it was: the agent's writes before the try are in that state too */
-	const bool back = ce_session_load_state(s, kept.data(), kept.size()) == 0;
+	const bool back = ce_session_load_movie_state(s, kept.data(), kept.size()) == 0;
 	ce_session_take_loaded_low(s);
 	cJSON_AddBoolToObject(out, "restored", back);
 	McpResult result = textResult(out);

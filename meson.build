@@ -540,6 +540,9 @@ if not cross_build_for_other_os
   # no text written in the code: every text a person reads is a key in the
   # language tables (docs/translations.md, owner 2026-10-28)
   test('texts', find_program('python3'), args: [files('tools/check-texts.py'), meson.project_source_root()])
+  # every change to the machine that its movie does not hold goes through one
+  # engine function, which records it (user-decided, 2026-12-02)
+  test('machine changes', find_program('python3'), args: [files('tools/check-machine-changes.py'), meson.project_source_root()])
   # the synthetic core's: every key its code returns is in its table
   test('synth_texts', find_program('python3'),
     args: [files('tools/check-core-texts.py'), meson.project_source_root() / 'tests/synth/package-box'])

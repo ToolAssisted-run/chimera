@@ -3184,7 +3184,7 @@ void SessionViewModel::cancelLongSeekOnMachine()
 	}
 	/* the machine as it was, from what was kept in memory: its state, its
 	 * frame, its picture, running or not, and the moves and rerecords counted */
-	bool back = ce_session_load_state(s_, ls.state.data(), ls.state.size()) == 0;
+	bool back = ce_session_load_movie_state(s_, ls.state.data(), ls.state.size()) == 0;
 	if (back) back = ce_session_movie_at(s_, ls.startFrame) == 0;
 	const std::string why = back ? std::string() : ce_session_last_error(s_);
 	std::vector<uint8_t>().swap(ls.state);
@@ -3919,7 +3919,7 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 				ce_movie_log_free(of);
 				greenEndM_ = greenWas;
 			}
-			if (ce_session_state_load_file(s_, branch_state::utf8(restore).c_str(), nullptr, 0, nullptr) == 0 &&
+			if (ce_session_movie_state_load_file(s_, branch_state::utf8(restore).c_str(), nullptr, 0, nullptr) == 0 &&
 				ce_session_movie_at(s_, was) == 0)
 			{
 				frameM_ = was;
@@ -5003,7 +5003,11 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 		screen.takeIfNewer(~uint64_t{0}, *picture);
 		if (picture->width > 0 && picture->height > 0) b.picture = picture;
 		std::string why;
-		if (const fs::path dir = branchDirOnMachine(); !dir.empty() && caughtUp)
+		/* none of a machine changed by what no movie holds (an address frozen,
+		 * memory written, a state a script loaded): a load plays the branch's
+		 * movie to its frame (user-decided, 2026-12-02) */
+		const bool asMade = ce_session_changed_at(s_) < 0;
+		if (const fs::path dir = branchDirOnMachine(); !dir.empty() && caughtUp && asMade)
 		{
 			std::error_code ec;
 			fs::create_directories(dir, ec);
@@ -5137,7 +5141,7 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 	}
 	if (fits)
 	{
-		const int32_t loaded = ce_session_state_load_file(s_, branch_state::utf8(dir / (b.state + ".state")).c_str(), nullptr, 0, nullptr);
+		const int32_t loaded = ce_session_movie_state_load_file(s_, branch_state::utf8(dir / (b.state + ".state")).c_str(), nullptr, 0, nullptr);
 		if (loaded == 0 && ce_session_movie_at(s_, b.frame) == 0)
 		{
 			fromState = true;
@@ -5179,6 +5183,8 @@ void SessionViewModel::refreshBranchStateOnMachine(const Branch &b, const Pictur
 {
 	namespace fs = std::filesystem;
 	if (s_ == nullptr || b.state.empty() || ce_session_frame(s_) != b.frame) return;
+	/* not the movie's machine once it was changed outside it (user-decided, 2026-12-02) */
+	if (ce_session_changed_at(s_) >= 0) return;
 	const fs::path dir = branchDirOnMachine();
 	if (dir.empty()) return;
 	/* the picture shown now, else the one the branch kept */
@@ -5815,7 +5821,7 @@ void SessionViewModel::showFutureOnMachine()
 	}
 	for (size_t b = 64; b < states.size(); b++) ce_session_set_button(s_, static_cast<int32_t>(b), 0);
 	/* the machine back where it was, the future's picture kept on screen */
-	ce_session_load_state(s_, state.data(), state.size());
+	ce_session_load_movie_state(s_, state.data(), state.size());
 	if (drawn) publishPictureOnMachine();
 }
 

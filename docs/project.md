@@ -156,7 +156,11 @@ Not in the project:
   of the frame stores nothing (issue 614).
   A branch's input and its state are of one moment: an edit the machine had
   not caught up with when the branch was made is played first, and the
-  branch keeps it (user-decided, 2026-12-02).
+  branch keeps it (user-decided, 2026-12-02). Once the machine has been
+  changed in a way its movie does not hold (an address frozen, memory
+  written, a state a script loaded), a branch made after that keeps no
+  state, and none is stored when it is replayed to: a load plays it
+  (user-decided, 2026-12-02).
 - **Per-user preferences.** Keybinds, window positions, hotkeys and
   TAStudio's own preferences (font, autosave, scrolling) stay in user
   config; the project holds what affects sync and reproduction, and the

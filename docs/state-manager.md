@@ -2801,9 +2801,49 @@ input. So a stored history (`history.bin`) also says which movie made it.
   hash is reported before its machine is compared. A file that has a hash but
   is another machine's is still dropped without a word, and a damaged one is
   still not used.
-- **Not covered.** Other things that can change a state: an address frozen
-  while it was stored, or a script that wrote to memory. Branches' states are
-  not in this file (`docs/design-principles.md`, 2026-12-01).
+- **Not covered here.** What the movie does not hold, such as an address
+  frozen or memory written, is the next section's. Branches' states are not
+  in this file.
+
+### The machine changed outside its movie (user-decided, 2026-12-02)
+
+A state is the movie's only if nothing else changed the machine. Some things
+do: an address frozen (written before every frame), memory, a bus, a game
+property or a register written by a person, a script or an agent, a state a
+script or an agent loads, and a request from a core's own window to set
+something, run a command or take a file. The session records the first frame
+on which any of them changed the machine (`ce_session_changed_at`). A saved
+history keeps the states before that frame and none from it on. Within the
+session nothing is dropped: the person sees the machine they changed.
+
+All of these go through one engine function, `changedOutsideMovie`, and the
+engine's own C functions are the only callers:
+
+| What changes the machine | Where it is recorded |
+|---|---|
+| memory (Lua `memory.write*`, RAM Search, RAM Watch, the hex editor, MCP `write_memory`) | `ce_session_domain_write` |
+| a bus | `ce_session_bus_poke`, which a write to a bus domain calls |
+| a game property (the Game window, RAM Watch, MCP `set_property`) | `ce_session_property_set`, `_set_text` |
+| a register (the debugger, scripts, MCP `set_register`) | `ce_session_register_set` |
+| an address or a property frozen | the engine's own frame step, on each frame it writes |
+| a state loaded by a script, an MCP snapshot, `chimera-run --state` | `ce_session_load_state`, `ce_session_state_load_file`, and the frame `ce_session_movie_at` then gives |
+| a core window's request other than `describe` or `get` | `ce_session_window_request`, `_window_file` |
+
+A state the movie made is loaded with `ce_session_load_movie_state` or
+`ce_session_movie_state_load_file`, which record nothing: a branch's own state,
+the machine put back after a long seek, an encode or a look at the frames ahead
+(the MCP server's `try_input`, TAStudio's preview of what follows), and a branch
+state the greenzone restores from while it is off. Settings applied without a
+restart are those a core does not mark `sync`, which do not change what it
+emulates, and are not recorded.
+
+`tools/check-machine-changes.py` (the meson test `machine changes`) keeps it
+so. Every engine function that takes a session it may change has to be in one
+of its lists; one that changes the machine has to call `changedOutsideMovie`;
+the engine's own ways into the machine (a domain's pointer, a bus poke, a
+register, a property, a state load, a window's request) may be used only in
+the functions named for them; and nothing outside the engine may write
+through a domain's pointer.
 
 ### States written before format numbers
 

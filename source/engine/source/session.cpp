@@ -1154,6 +1154,18 @@ struct ce_session
 	ce_movie_log *movie = nullptr;
 	int32_t movieMode = 0; // 0 none, 1 play, 2 record, 3 finished
 	int64_t frame = 0;
+	/* The first frame on which the machine was changed by something the movie
+	 * does not hold - a write to its memory, a register, a property, an
+	 * address frozen, a state a script loaded - or -1. The states from there
+	 * on are not the movie's, and a saved history keeps none of them
+	 * (user-decided, 2026-12-02). */
+	int64_t changedAt = -1;
+	/* THE way every change of that kind is told: the engine's own functions
+	 * that make one call it, and nothing else does (tools/check-machine-
+	 * changes.py holds it). A state loaded is said again on the frame the
+	 * caller then puts the machine on (ce_session_movie_at). */
+	bool loadedChanged = false;
+	void changedOutsideMovie() { changedAt = changedAt < 0 ? frame : std::min(changedAt, frame); }
 	std::string mnemonics; // one char per button, for generated entries
 	chimera::EntryLayout layout; // the Bk2 entry order (see movie_entry.hpp)
 	/* The movie's own columns, when its LogKey names them: lines are read and
@@ -1964,7 +1976,7 @@ bool ce_session::greenzoneRestore(int64_t to)
 		if (const std::string *file = history.externalAt(to))
 		{
 			const std::string path = *file;
-			if (ce_session_state_load_file(this, path.c_str(), nullptr, 0, nullptr) == 0 && ce_session_movie_at(this, to) == 0)
+			if (ce_session_movie_state_load_file(this, path.c_str(), nullptr, 0, nullptr) == 0 && ce_session_movie_at(this, to) == 0)
 			{
 				greenzoneLoaded(to);
 				return true;
@@ -3577,7 +3589,7 @@ static int32_t loadState(ce_session *s, const uint8_t *data, uint64_t len)
 	return 0;
 }
 
-int32_t ce_session_load_state(ce_session *s, const uint8_t *data, uint64_t len)
+static int32_t loadStateHeld(ce_session *s, const uint8_t *data, uint64_t len)
 {
 	if (s->held)
 	{
@@ -3819,7 +3831,7 @@ void ce_session_state_file_bytes(const ce_session *s, uint64_t *raw_out, uint64_
 	if (stored_out != nullptr) *stored_out = s->stateFileStoredBytes;
 }
 
-int32_t ce_session_state_load_file(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out)
+static int32_t stateLoadFile(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out)
 {
 	s->error.clear();
 	if (tag_len_out != nullptr) *tag_len_out = 0;
@@ -4084,7 +4096,9 @@ int32_t ce_session_property_set(ce_session *s, int32_t index, uint32_t element, 
 	v.f = in->f;
 	if (in->data != nullptr && in->len > 0) v.data.assign(in->data, size_t(in->len));
 	s->placeProperty(index);
-	return s->properties.write(index, element, v, s->error) ? 0 : 1;
+	if (!s->properties.write(index, element, v, s->error)) return 1;
+	s->changedOutsideMovie();
+	return 0;
 }
 
 int32_t ce_session_property_text(ce_session *s, int32_t index, uint32_t element, int32_t named, char *buf, int32_t cap)
@@ -4105,7 +4119,9 @@ int32_t ce_session_property_set_text(ce_session *s, int32_t index, uint32_t elem
 {
 	s->error.clear();
 	s->placeProperty(index);
-	return s->properties.writeText(index, element, text != nullptr ? text : "", s->error) ? 0 : 1;
+	if (!s->properties.writeText(index, element, text != nullptr ? text : "", s->error)) return 1;
+	s->changedOutsideMovie();
+	return 0;
 }
 
 int64_t ce_session_domain_write(ce_session *s, int32_t index, int64_t offset, const uint8_t *buf, int64_t len)
@@ -4123,6 +4139,7 @@ int64_t ce_session_domain_write(ce_session *s, int32_t index, int64_t offset, co
 	const uintptr_t base = s->mdPtr(index);
 	if (base == 0) return 0;
 	std::memcpy(reinterpret_cast<uint8_t *>(base) + offset, buf, static_cast<size_t>(len));
+	s->changedOutsideMovie();
 	return len;
 }
 
@@ -4232,6 +4249,7 @@ int32_t ce_session_register_set(ce_session *s, int32_t index, int64_t value)
 {
 	if (s->regSet == nullptr || index < 0 || static_cast<size_t>(index) >= s->regNames.size()) return 1;
 	s->regSet(index, value);
+	s->changedOutsideMovie();
 	return 0;
 }
 
@@ -4323,7 +4341,14 @@ int32_t ce_session_bus_ranges(const ce_session *s, int32_t index, int64_t *pairs
 
 void ce_session_bus_poke(ce_session *s, int32_t index, int32_t addr, int32_t value)
 {
-	if (s->busPoke != nullptr && ce_session_bus_writable(s, index) != 0) s->busPoke(index, addr, value);
+	if (s->busPoke == nullptr || ce_session_bus_writable(s, index) == 0) return;
+	s->busPoke(index, addr, value);
+	s->changedOutsideMovie();
+}
+
+int64_t ce_session_changed_at(const ce_session *s)
+{
+	return s != nullptr ? s->changedAt : -1;
 }
 
 // ---- savedata export (docs/save-data.md) ----
@@ -5384,6 +5409,10 @@ static std::string historyIdToSave(ce_session *s, const char *machine_id, const 
 	/* edits made ahead of the machine wait for it to move, and it may not
 	 * have moved since */
 	s->takeEdits();
+	/* and none from the frame the machine was first changed outside the
+	 * movie: the state stored on that frame may be the changed machine's
+	 * too (a state a script loaded is stored on its frame) */
+	if (s->changedAt >= 0) agreed = std::min(agreed, s->changedAt - 1);
 	if (s->history.nearest(INT64_MAX) > agreed) s->history.invalidateAfter(agreed);
 	return id;
 }
@@ -5484,6 +5513,9 @@ static int32_t historyLoad(ce_session *s, const char *path, const char *machine_
 			agreed = entriesAgreed(s, s->movie, movie);
 		}
 		if (s->history.nearest(INT64_MAX) > agreed) s->history.invalidateAfter(agreed);
+		/* a file with no state left keeps none: the machine's frame is the
+		 * one the history starts from again */
+		if (s->history.count() == 0) s->greenzoneCapture();
 		return 0;
 	}
 	/* a file this machine's that turned out damaged has taken the states with
@@ -5585,6 +5617,51 @@ double ce_session_measured_fps(const ce_session *s, int32_t drawn)
 	return s->frameTimes[drawn != 0 ? 1 : 0].fps();
 }
 
+/* Loading a state: one of the caller's, which need not be what the movie
+ * makes, is a change of the machine; one the movie made (a branch's, the
+ * machine put back where it was) is not. */
+int32_t ce_session_load_state(ce_session *s, const uint8_t *data, uint64_t len)
+{
+	const int32_t loaded = loadStateHeld(s, data, len);
+	/* refused before it reached the machine, it changed nothing */
+	if (loaded == 0 || s->guestDied())
+	{
+		s->changedOutsideMovie();
+		s->loadedChanged = true;
+	}
+	return loaded;
+}
+
+/* A state the movie made that would not load leaves a machine it did not
+ * make: the frames played aside before it, or one the load broke. That is a
+ * change, as another state is (user-decided, 2026-12-02). */
+int32_t ce_session_load_movie_state(ce_session *s, const uint8_t *data, uint64_t len)
+{
+	const int32_t loaded = loadStateHeld(s, data, len);
+	if (loaded != 0) s->changedOutsideMovie();
+	return loaded;
+}
+
+int32_t ce_session_state_load_file(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out)
+{
+	const int32_t loaded = stateLoadFile(s, utf8_path, tag_out, tag_cap, tag_len_out);
+	/* 2: the machine was not touched */
+	if (loaded != 2)
+	{
+		s->changedOutsideMovie();
+		s->loadedChanged = true;
+	}
+	return loaded;
+}
+
+int32_t ce_session_movie_state_load_file(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out)
+{
+	const int32_t loaded = stateLoadFile(s, utf8_path, tag_out, tag_cap, tag_len_out);
+	/* 2: refused before the machine was touched, which is as it was */
+	if (loaded == 1) s->changedOutsideMovie();
+	return loaded;
+}
+
 int32_t ce_session_movie_at(ce_session *s, int64_t frame)
 {
 	s->error.clear();
@@ -5603,6 +5680,8 @@ int32_t ce_session_movie_at(ce_session *s, int64_t frame)
 	s->staleFrom = -1;
 	s->frame = frame;
 	s->machineFrame = frame;
+	/* a state of the caller's: changed from this frame on too */
+	if (std::exchange(s->loadedChanged, false)) s->changedOutsideMovie();
 	if (s->loadedUnsaid && (s->loadedLow < 0 || frame < s->loadedLow)) s->loadedLow = frame;
 	s->loadedUnsaid = false;
 	s->greenzoneCapture();
@@ -5986,6 +6065,17 @@ const char *ce_session_window_request(ce_session *s, const char *request, uint64
 	if (at == 0) return nullptr;
 	std::memcpy(reinterpret_cast<void *>(at), request, static_cast<size_t>(len));
 	const uintptr_t answer = s->windowRequest(static_cast<int32_t>(len));
+	/* What a window asks may change the machine, and only the core knows: a
+	 * request to set, run or give a file is taken to (user-decided,
+	 * 2026-12-02). Describing and getting only read, and a window asks them
+	 * every frame. */
+	{
+		cJSON *asked = cJSON_ParseWithLength(request, static_cast<size_t>(len));
+		const cJSON *op = asked != nullptr ? cJSON_GetObjectItemCaseSensitive(asked, "op") : nullptr;
+		const bool reads = cJSON_IsString(op) && (std::strcmp(op->valuestring, "describe") == 0 || std::strcmp(op->valuestring, "get") == 0);
+		cJSON_Delete(asked);
+		if (!reads) s->changedOutsideMovie();
+	}
 	/* the core's code ran, and may have drawn; part way through a frame the
 	 * frame's own context stays where the core left it */
 	if (!s->held) ce_gl_release();
@@ -6149,7 +6239,7 @@ void ce_session::applyFreezes()
 		{
 			std::string ignored;
 			placeProperty(f.property);
-			properties.writeText(f.property, f.element, f.text, ignored);
+			if (properties.writeText(f.property, f.element, f.text, ignored)) changedOutsideMovie();
 			continue;
 		}
 		if (f.address < 0 || f.address + f.size > ce_session_domain_size(this, f.domain)) continue;

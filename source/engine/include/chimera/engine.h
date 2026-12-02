@@ -1386,6 +1386,17 @@ CE_API int32_t ce_session_edits_waiting(const ce_session *s, int64_t frame);
  * written with another letter, are the same input; the same lines under other
  * columns are not (user-decided, 2026-12-02). */
 CE_API int64_t ce_session_input_divergent_point(const ce_session *s, const ce_movie_log *a, const ce_movie_log *b);
+/* The first frame of this session on which the machine was changed by
+ * something its movie does not hold, or -1 (user-decided, 2026-12-02). The
+ * engine's functions that make such a change say so themselves: a write to
+ * memory, a bus, a property or a register, what an address frozen writes
+ * before a frame, a state loaded with ce_session_load_state or
+ * ce_session_state_load_file (and the frame ce_session_movie_at then puts it
+ * on), and a core window's request to set, run or give a file. A saved history
+ * (ce_session_history_save) keeps no state from that frame on. Nothing else
+ * changes the machine's memory: a domain's pointer is for reading
+ * (tools/check-machine-changes.py holds both). */
+CE_API int64_t ce_session_changed_at(const ce_session *s);
 
 /* The last rendered frame, BGRA, video_width*video_height pixels.
  * Invalidated by the next rendered frame_advance. */
@@ -1433,6 +1444,10 @@ CE_API const int16_t *ce_session_sound(ce_session *s, int32_t *pairs);
  * invalidated by the next save. Load returns 0 on success. */
 CE_API const uint8_t *ce_session_save_state(ce_session *s, uint64_t *len_out);
 CE_API int32_t ce_session_load_state(ce_session *s, const uint8_t *data, uint64_t len);
+/* The same, for a state this movie made - the machine put back where it was,
+ * a branch's own - which is no change of the machine (ce_session_changed_at),
+ * unless it does not load: then the machine is not the movie's, and it is */
+CE_API int32_t ce_session_load_movie_state(ce_session *s, const uint8_t *data, uint64_t len);
 
 /* A state kept in a file. _save_state hands the whole machine over as one
  * buffer, and a frontend array cannot be more than 2 GiB; a PS3's state is
@@ -1458,6 +1473,11 @@ CE_API int32_t ce_session_load_state(ce_session *s, const uint8_t *data, uint64_
  * _last_error says which. */
 CE_API int32_t ce_session_state_save_file(ce_session *s, const char *utf8_path, const uint8_t *tag, uint32_t tag_len);
 CE_API int32_t ce_session_state_load_file(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out);
+/* _movie_state_load_file: a state this movie made (a branch's own, the machine
+ * put back), no change of the machine (ce_session_changed_at) unless it is
+ * loaded and refused (1); _state_load_file is a change whenever it reaches the
+ * machine (0 or 1). */
+CE_API int32_t ce_session_movie_state_load_file(ce_session *s, const char *utf8_path, uint8_t *tag_out, uint32_t tag_cap, uint32_t *tag_len_out);
 /* What the last state saved to or loaded from a file weighed: as the machine gave
  * it, and as the file holds it. Both saves and loads report through ce_progress_set
  * as they go - a load against the file's length, a save against what the last

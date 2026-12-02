@@ -1411,7 +1411,7 @@ int main(int argc, char **argv)
 	for (int64_t i = 0; i < firstPass; i++)
 	{
 		if (greenzonePeriod >= 0 && i == greenzonePeriodAt) ce_session_greenzone_capture_period(session, greenzonePeriod);
-		if (rerecord && ce_session_load_state(session, state.data(), state.size()) != 0)
+		if (rerecord && ce_session_load_movie_state(session, state.data(), state.size()) != 0)
 		{
 			return fail(metaPath, ce_session_last_error(session));
 		}
@@ -1536,7 +1536,7 @@ int main(int argc, char **argv)
 			uint64_t rawBytes = 0, storedBytes = 0;
 			ce_session_state_file_bytes(session, &rawBytes, &storedBytes);
 			/* and straight back, timed: what a branch costs both ways */
-			if (ce_session_state_load_file(session, sf->second.c_str(), nullptr, 0, nullptr) != 0)
+			if (ce_session_movie_state_load_file(session, sf->second.c_str(), nullptr, 0, nullptr) != 0)
 			{
 				return fail(metaPath, ce_session_last_error(session));
 			}
@@ -1553,7 +1553,7 @@ int main(int argc, char **argv)
 		{
 			const std::string path = (metaPath.empty() ? std::string("chimera-run") : metaPath) + ".roundtrip.state";
 			if (ce_session_state_save_file(session, path.c_str(), nullptr, 0) != 0
-				|| ce_session_state_load_file(session, path.c_str(), nullptr, 0, nullptr) != 0)
+				|| ce_session_movie_state_load_file(session, path.c_str(), nullptr, 0, nullptr) != 0)
 			{
 				return fail(metaPath, ce_session_last_error(session));
 			}

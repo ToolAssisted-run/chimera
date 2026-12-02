@@ -18638,3 +18638,123 @@ Broken on purpose, one at a time, each failed it: the two
 movies compared as text, as before (4 checks); lines of the same columns
 compared as text alone (1, the presses written with other letters); every
 branch's state offered whatever its movie (4).
+
+## No stored state from a machine changed outside its movie (user-decided, 2026-12-02)
+
+A state is the movie's only when nothing else changed the machine. An
+address frozen, memory written by a person, a script or an agent, a register,
+a game property, a state a script loads, or a core window's command changes
+it in a way the movie does not hold. The states stored after that were saved
+with the project, and opened again they were used as the movie's: the memory
+was not what the movie makes. The owner decided, on 2026-12-02:
+
+- "Keep states from before the first freeze or memory write, and drop the
+  later ones when saving."
+- On a core's own windows: "Option 1. Design the code in a way all writes go
+  through the same interface that always gets notified of a change." Every
+  way of changing the machine goes through one engine function, which
+  records it.
+- On which requests of a core's window count: "Count only writes." A request
+  to set something, run a command or give a file, and any request Chimera
+  does not know, is a change. One to describe the window or get what it
+  shows is not.
+- On branches: "Yes, no state for those." A branch made after the first
+  change in a session keeps no state, and none is stored for it when it is
+  replayed; loading it plays its movie.
+
+Everything else below was chosen while building it, by the contributor:
+
+- Why a window's describe and get are not counted: windows ask them every
+  frame, and counting them would drop the stored states whenever a window
+  is open. Chimera cannot prove that a core changes nothing while it answers
+  one.
+- Settings applied without a restart are those a core does not mark `sync`,
+  which do not change what it emulates. They are not counted.
+- A state the movie made, put back, is not a change; one that does not load
+  is.
+
+**Seen first**, on ed26ac49 unchanged. A project was played to frame 40,
+changed on a frame along the way, played to the end and closed. Opened
+again, every state up to frame 40 was still there, and with an address or a
+property frozen, memory written (as a script writes it, in the hex editor,
+through a bus), a property or a register written, a core window asked to
+set a value, or a state a script loaded from another movie, the memory at the
+end was not what the movie makes. In the window, with MCP, an agent wrote
+memory on frame 20 of a 70-frame project: the greenzone kept as it closed
+went to frame 70. A branch made after a memory write kept a state.
+
+**What is done.**
+
+- The session records the first frame on which the machine was changed
+  outside its movie (`ce_session_changed_at`). A save of the history
+  (`ce_session_history_save`) keeps the states before that frame and none
+  from it on: a state stored on that frame may be the changed machine's, as
+  a state a script loads is stored on its frame. A history left with none
+  gives the machine's frame again when it is loaded. Within the session
+  nothing is dropped.
+- Every way of changing the machine goes through the engine's own C
+  functions, and only they call the one function that records it
+  (`changedOutsideMovie`): `docs/state-manager.md` has the table. MCP's
+  `write_memory` wrote through the domain's pointer; it now writes through
+  `ce_session_domain_write`, which is the same copy into the same memory,
+  with the same answers. A frozen property was written without the session's
+  function; it is recorded now too. A state loaded is recorded on the frame
+  it is loaded on and on the frame `ce_session_movie_at` then gives.
+- A state the movie made - a branch's own, the machine put back after a long
+  seek, an encode or a look at the frames ahead (the MCP server's
+  `try_input`, TAStudio's preview), a branch's state the greenzone restores
+  from - is loaded with `ce_session_load_movie_state` or
+  `ce_session_movie_state_load_file`, which record nothing unless the load
+  fails: then the machine is not the movie's, and the change is recorded (a
+  state file that never reached the machine is not).
+- A core window's request is read for its `op`: `describe` and `get` are
+  not recorded; anything else is.
+- A branch made after the first change keeps no state, and a branch played
+  to after it is not given one (`refreshBranchStateOnMachine`). A branch made
+  before keeps its own and is loaded from it, without counting as a change.
+- `tools/check-machine-changes.py` is the meson test `machine changes`, with
+  its lists in `tools/machine-changes.txt`. It reads every `CE_API`
+  declaration in `engine.h` (it fails if it cannot read one), and every
+  function that takes a session it may change must be in one list. One that
+  changes the machine must record it, the engine's own ways into the machine
+  may be used only where named, the four state loads may be called only from
+  the functions named, as many times as named, and nothing outside the
+  engine may write through a domain's pointer.
+
+Not changed: a branch state made by an earlier Chimera after a change is
+still loaded as it is; an encode from frame 0 opens the machine again, and
+the states it puts back are those before the first change, so the session
+loses the later ones; `chimera-run --settle-probe-state` loads a state that
+is recorded as a change.
+
+**Tested.** `historyKeepsNoChangedMachine` is new, in the view models' tests.
+For each of the changes above, made on frame 20 or 30 and played on to 40 (a
+frozen address or property also played again from frame 10, and a state
+loaded on frame 35 onto frame 30): within the session the states stay; saved
+and opened again, the newest state is the last one before the change, loading
+it gives what `chimera-run` playing the movie gives, and so does going to
+frame 40. With nothing changed, and a window asked what it shows, all 40 are
+kept. A branch made before a memory write is loaded from its state, with no
+change recorded; one made after is played to, twice, and has no state after
+the project is opened again; and one made before whose state file is gone is
+played to, twice, with no state stored for it. A state of the movie that does
+not load is a change; a state file that is not there is not. The witness's
+`M:mcp:window:history` does the MCP write through the window and reads the
+greenzone file it keeps. On 3a0f5da6 unchanged, a version of it without its
+last three cases (a frozen property played again from before, a state loaded
+on another frame, a branch whose state file is gone) failed 17 checks.
+
+Broken on purpose, one at a time, each failed `historyKeepsNoChangedMachine`,
+and those the check can see failed `machine changes` too:
+
+- nothing dropped at the save (13 checks); the change's own frame kept (11);
+- not recorded: a memory write (11, and the check), a bus poke (1, and the
+  check), a property written (2, and the check), a property frozen (1, and
+  the check), a register (1, and the check), a window's request (1, and the
+  check), a state loaded (1, and the check), a state loaded on the frame it
+  is then put on (1);
+- a window's get counted (1); a branch's own state loaded as a change (3,
+  and the check); a failed put-back not recorded (1);
+- a branch made after a change keeping a state (4); a branch played to
+  after a change given one (1); a history left with no state giving the
+  machine none (1).

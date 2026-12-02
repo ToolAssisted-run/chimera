@@ -1,0 +1,156 @@
+# What changes the machine outside its movie, as tools/check-machine-changes.py
+# reads it (user-decided, 2026-12-02; docs/state-manager.md, "The machine
+# changed outside its movie"). A line in brackets starts a list; every other
+# line that is not empty and does not start with # is a name.
+
+# Every engine function that takes a session it may change (a ce_session *
+# that is not const) is in exactly one of the first five lists.
+
+[records a change]
+# its body calls ce_session::changedOutsideMovie, or one of these that does
+ce_session_domain_write
+ce_session_bus_poke
+ce_session_property_set
+ce_session_property_set_text
+ce_session_register_set
+ce_session_load_state
+ce_session_state_load_file
+ce_session_window_request
+ce_session_window_file
+
+[loads a state of the movie]
+# the machine put back where it was, a branch's own state: no change, unless
+# the load fails (then recorded)
+ce_session_load_movie_state
+ce_session_movie_state_load_file
+
+[plays the movie or keeps its states]
+ce_session_movie_load
+ce_session_movie_record
+ce_session_movie_set
+ce_session_movie_resize
+ce_session_movie_insert
+ce_session_movie_remove
+ce_session_movie_advance
+ce_session_movie_at
+ce_session_movie_journal_open
+ce_session_movie_journal_note
+ce_session_movie_journal_close
+ce_session_seek
+ce_session_seek_stop
+ce_session_set_rerecords
+ce_session_rerecord_counting
+ce_session_greenzone_enable
+ce_session_greenzone_budget
+ce_session_greenzone_bands
+ce_session_greenzone_before_advance
+ce_session_greenzone_restore
+ce_session_greenzone_pin
+ce_session_greenzone_unpin_all
+ce_session_greenzone_spill
+ce_session_greenzone_disk_budget
+ce_session_greenzone_max_near_stride
+ce_session_greenzone_capture_period
+ce_session_greenzone_external_add
+ce_session_greenzone_external_clear
+ce_session_greenzone_band_goal
+ce_session_greenzone_invalidate
+ce_session_greenzone_clear
+ce_session_greenzone_pictures
+ce_session_greenzone_picture_settle
+ce_session_greenzone_capture
+ce_session_history_save
+ce_session_history_load
+ce_session_history_save_later
+ce_session_history_save_pending
+ce_session_history_save_wait
+
+[changes nothing of the machine]
+# read, watched, or told how to run. A frozen address changes the machine
+# when the engine writes it before a frame, through ce_session_domain_write or
+# a property's write, which record it. ce_session_frame_advance plays frames
+# aside, which are put back with ce_session_load_movie_state (the MCP server's
+# try_input, TAStudio's preview). Settings applied live are those a core does
+# not mark "sync", which do not change what it emulates.
+ce_session_free
+ce_session_set_axis
+ce_session_set_button
+ce_session_set_input_poll_callback
+ce_session_watch_memory
+ce_session_set_memory_callback
+ce_session_add_memory_observer
+ce_session_remove_memory_observer
+ce_session_hold_callbacks
+ce_session_window_picture
+ce_session_set_stop_callback
+ce_session_frame_advance
+ce_session_draw_every_frame
+ce_session_sound
+ce_session_save_state
+ce_session_state_save_file
+ce_session_property_find
+ce_session_property_get
+ce_session_property_text
+ce_session_property_refresh
+ce_session_property_offset
+ce_session_game_time_ms
+ce_session_last_error
+ce_session_guest_death
+ce_session_apply_settings
+ce_session_surface_render
+ce_session_savedata_count
+ce_session_savedata_read
+ce_session_trace_enable
+ce_session_trace_drain
+ce_session_movie_text
+ce_session_movie_key
+ce_session_take_loaded_low
+ce_session_add_frame_watch
+ce_session_remove_frame_watch
+ce_session_freeze
+ce_session_freeze_property
+ce_session_unfreeze
+ce_session_unfreeze_all
+ce_session_freeze_enable
+
+[through the functions above]
+# the MCP server's: its tools change the machine through the session's own functions
+ce_mcp_service
+ce_mcp_answer
+ce_mcp_search_step
+ce_mcp_diff_memory
+ce_mcp_capture
+ce_mcp_condition_set
+ce_mcp_condition_met
+
+# Who loads a state, and how many times: a file, the function the calls are
+# in, and their count. A load of a state the movie made uses the second pair
+# of functions; one that may not be the movie's uses the first.
+
+[calls ce_session_load_state or ce_session_state_load_file]
+# a script's state (memorysavestate, loadCoreState)
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::SessionViewModel 1
+# an MCP snapshot put back
+source/engine/source/mcp_local.cpp McpLocal::runHost 1
+# --state, --state-file, and --settle-probe-state's state
+source/engine/tools/chimera-run.cpp main 3
+tests/gpu/reopen.cpp main 2
+
+[calls ce_session_load_movie_state or ce_session_movie_state_load_file]
+# the machine put back after frames played aside (try_input, a trace)
+source/engine/source/mcp.cpp playAside 1
+source/engine/source/mcp.cpp toolTryInput 1
+# put back after a long seek that was cancelled
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::cancelLongSeekOnMachine 1
+# put back after an encode
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::borrowMachine 1
+# a branch's own state
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::loadBranchOnMachine 1
+# put back after TAStudio's look at the frames ahead
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::showFutureOnMachine 1
+# a branch's state restored from while the greenzone is off
+source/engine/source/session.cpp ce_session::greenzoneRestore 1
+# --rerecord, and a state file saved and loaded straight back
+source/engine/tools/chimera-run.cpp main 3
+# the view models' test of them, which loads one that is not there and one that is not a state
+source/ui/viewmodel/tests/test_vm.cpp historyKeepsNoChangedMachine 2
