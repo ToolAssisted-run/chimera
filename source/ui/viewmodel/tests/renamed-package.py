@@ -34,6 +34,13 @@ video = json.loads(sys.argv[13]) if len(sys.argv) > 13 and sys.argv[13] else Non
 # the machine has ({"axes": [...], "activeButtons": 10, "activeAxes": 1}): a device not plugged in has its
 # controls declared and absent (issue 635)
 plugged = json.loads(sys.argv[14]) if len(sys.argv) > 14 and sys.argv[14] else None
+# and more of the config, as JSON, put over it ({"romFile": "nogame"}: the
+# project's game mounted where the core does not read it, as a game core's
+# whose game is its firmware, OpenSamurai's and open4Dboxing's)
+config_over = json.loads(sys.argv[15]) if len(sys.argv) > 15 and sys.argv[15] else None
+# and the package's slots, as JSON, in place of its own ({"slots": []}: its
+# projects hold no file)
+slots = sys.argv[16] if len(sys.argv) > 16 and sys.argv[16] else None
 try:
     zin = zipfile.ZipFile(src)
 except OSError:
@@ -70,6 +77,8 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
                 for key in ("activeButtons", "activeAxes"):
                     cfg.setdefault("settings", []).append({"name": key, "display": "setting.initfillbyte", "description": "setting.initfillbyte.about",
                         "type": "int", "min": 0, "max": 1000000, "default": plugged[key], "sync": True})
+            if config_over is not None:
+                cfg.update(config_over)
             if players_over is not None:
                 controls = cfg["input"]["buttons"] + [a["name"] for a in cfg["input"].get("axes", [])]
                 def player(n):
@@ -80,4 +89,6 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
                 most = max([player(n) for n in controls] + [0])
                 cfg["input"]["players"] = [[n for n in controls if player(n) == p] for p in range(1, most + 1)]
             data = json.dumps(cfg, indent=2).encode()
+        elif info.filename == "file_slots.json" and slots is not None:
+            data = json.dumps(json.loads(slots), indent=2).encode()
         zout.writestr(info, data)

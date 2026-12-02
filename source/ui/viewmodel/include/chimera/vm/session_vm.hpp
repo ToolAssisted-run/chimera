@@ -481,6 +481,11 @@ public:
 	Property<std::string> projectTitle;
 	/* the game's name: its file's, without the kind (a project's first file) */
 	Property<std::string> gameName;
+	/* the open project's name, as TAStudio's title shows it and Save Project As
+	 * suggests it: its title, else its file's name without the kind, else the
+	 * game's, else the core's. A game core's project may have no file and no
+	 * title (issue 705); "" while no project is open */
+	Property<std::string> projectName;
 	/* where a project's backups go (Chimera's "Movie backups" path) */
 	Property<std::string> backupFolder;
 	/* projects opened, newest first, a line each (ten kept) */
@@ -1044,6 +1049,9 @@ private:
 	std::string journaledMarkers_, journaledOrder_;
 	std::map<std::string, std::string> journaledBranches_;
 	Connection recoveryWatch_, backupWatch_, crashWatch_;
+	/* projectName follows the title, the file, the game and the core */
+	std::vector<Connection> projectNameWatches_;
+	std::string nameOfProject() const;
 	PendingOpen pendingOpenM_;
 	void publishProjectFilesOnMachine();
 	/* where this machine found a project's files, kept in its cache folder

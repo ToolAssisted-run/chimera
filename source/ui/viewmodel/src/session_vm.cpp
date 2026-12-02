@@ -922,6 +922,11 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("hasProject", "a project is open, saved or not yet", hasProject);
 	expose("projectTitle", "the open project's title", projectTitle);
 	expose("gameName", "the game's name: its file's, without the kind", gameName);
+	expose("projectName", "the open project's name, as TAStudio's title shows it: its title, else its file's name without "
+		"the kind, else the game's, else the core's (a game core's project may have neither, issue 705); \"\" with none open",
+		projectName);
+	for (Signal<> *s : {&projectTitle.changed, &projectPath.changed, &gameName.changed, &coreName.changed, &hasProject.changed})
+		projectNameWatches_.push_back(s->connect([this] { projectName.set(nameOfProject()); }));
 	expose("backupFolder", "where a project's backups go", backupFolder, true);
 	backupWatch_ = backupFolder.changed.connect([this] { submit([this, f = backupFolder.get()] { backupFolderM_ = f; }); });
 	expose("recoveryFolder", "where a project's unsaved work is kept against a crash, a folder per project; \"\" keeps none",
@@ -979,7 +984,10 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			std::string folder;
 			if (!arg(a, 0, folder, error)) return {};
 			if (!projectPath.get().empty()) return projectPath.get();
-			const std::string name = projectFileName(gameName.get().empty() ? projectTitle.get() : gameName.get());
+			/* the game's name, else the project's: never none, which left the
+			 * name the dialog last had, another project's (issue 705) */
+			std::string name = projectFileName(gameName.get());
+			if (name.empty()) name = projectFileName(nameOfProject());
 			if (name.empty()) return folder;
 			return (std::filesystem::path(folder) / (name + ".chimeraProject")).string();
 		}, &hasProject);
@@ -6863,6 +6871,18 @@ void SessionViewModel::saveTo(const std::string &path)
 	submit([this, path, gen] {
 		if (saveProjectOnMachine(path)) later([this, gen] { savedAt(gen); });
 	});
+}
+
+std::string SessionViewModel::nameOfProject() const
+{
+	if (!hasProject.get()) return "";
+	if (!projectTitle.get().empty()) return projectTitle.get();
+	/* its file's name, without the folder and the kind */
+	std::string file = projectPath.get();
+	if (const size_t slash = file.find_last_of("/\\"); slash != std::string::npos) file.erase(0, slash + 1);
+	if (const size_t dot = file.rfind('.'); dot != std::string::npos && dot > 0) file.erase(dot);
+	if (!file.empty()) return file;
+	return !gameName.get().empty() ? gameName.get() : coreName.get();
 }
 
 std::string SessionViewModel::backupPathFor(const std::string &projectFile) const

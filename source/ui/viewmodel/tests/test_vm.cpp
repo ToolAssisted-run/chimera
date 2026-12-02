@@ -13127,6 +13127,88 @@ bool unpluggedControls(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* A game core's project that holds no file and has no title, as OpenSamurai's and open4Dboxing's (issue 705):
+ * it is known by its core's name, which Save Project As suggests and TAStudio's title shows, then by its file's
+ * once saved; the next such project is known by its own name again, not by the file the last one was saved to */
+bool namelessProject(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(package, ec) == 0 || ec)
+	{
+		std::printf("SKIP a project with no file: no package of a core whose projects hold none\n");
+		return true;
+	}
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-nameless-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	fs::create_directories(dir / "Movies");
+	fs::copy_file(package, dir / "Cores" / "synth-nofile.chimeraCore");
+	const fs::path game = dir / "gridWalker.testrom";
+	fs::copy_file(rom, game);
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel wizard(d, session, installed);
+	const std::string movies = (dir / "Movies").string();
+	auto suggested = [&] {
+		std::string at;
+		fromValue(session.run("suggestedProjectFile", {movies}, error).value_or(Value()), at);
+		return at;
+	};
+	/* made with no file and no title, the game given as the core's firmware */
+	auto make = [&](const std::string &title) {
+		CHECK(wizard.run("chooseCore", {std::string("Synth NoFile")}, error).has_value());
+		CHECK(wizard.run("chooseFirmware", {std::string("rom"), game.string()}, error).has_value());
+		CHECK(wizard.set("title", title, error));
+		CHECK(wizard.ready.get());
+		CHECK(wizard.run("create", {}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+	};
+	CHECK(session.projectName.get().empty());
+	make("");
+	std::printf("a project with no file: title '%s', game '%s', name '%s', suggested %s\n", session.projectTitle.get().c_str(),
+		session.gameName.get().c_str(), session.projectName.get().c_str(), suggested().c_str());
+	CHECK(session.projectPath.get().empty() && session.projectTitle.get().empty() && session.gameName.get().empty());
+	CHECK(session.projectName.get() == "Synth NoFile");
+	CHECK(suggested() == (dir / "Movies" / "Synth NoFile.chimeraProject").string());
+	/* saved under a name of the person's: known by it */
+	const fs::path boxing = dir / "Movies" / "4dboxing.chimeraProject";
+	CHECK(session.run("saveProject", {boxing.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == boxing.string(); }, 20));
+	CHECK(session.projectName.get() == "4dboxing" && suggested() == boxing.string());
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get() && !session.hasProject.get(); }, 20));
+	CHECK(session.projectName.get().empty());
+	/* the next project with no file: its own name, not the last one's file */
+	make("");
+	CHECK(session.projectPath.get().empty() && session.projectName.get() == "Synth NoFile");
+	CHECK(suggested() == (dir / "Movies" / "Synth NoFile.chimeraProject").string());
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* a title given is the name */
+	make("Samurai: any%");
+	CHECK(session.projectName.get() == "Samurai: any%");
+	CHECK(suggested() == (dir / "Movies" / "Samurai - any%.chimeraProject").string());
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the saved one opened again: its file's name */
+	session.run("openProject", {boxing.string()}, error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == boxing.string(); }, 60));
+	CHECK(session.projectName.get() == "4dboxing");
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return failures == before;
+}
+
 bool wideButtons(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -14876,6 +14958,7 @@ int main(int argc, char **argv)
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
+		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
@@ -15001,6 +15084,7 @@ int main(int argc, char **argv)
 			ranMachine = longSeek(argv[1], argv[2]) && ranMachine;
 			if (argc >= 18) ranMachine = greenzoneNotKept(argv[1], argv[2], argv[17]) && ranMachine;
 			if (argc >= 19) ranMachine = unpluggedControls(argv[18], argv[2]) && ranMachine;
+			if (argc >= 20) ranMachine = namelessProject(argv[19], argv[2]) && ranMachine;
 			ranMachine = coreWindows(argv[1], argv[2]) && ranMachine;
 			if (argc >= 9) ranMachine = coreManager(argv[1], argv[6], argv[8]) && ranMachine;
 			ranMachine = elsewherePackages(argv[1]) && ranMachine;

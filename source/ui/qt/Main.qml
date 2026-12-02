@@ -244,12 +244,14 @@ ApplicationWindow {
         askSaveDialog.open()
     }
     // Save Project As, as Chimera's: its own file once it has one, else the
-    // game's name in the Movies folder (issue 399)
+    // game's name in the Movies folder (issue 399), else the project's (its
+    // core's for a game core's with no file); never the name the dialog was
+    // last given, another project's (issue 705)
     function askSaveAs() {
         const folder = root.paths.run("dialogFolder", ["Movies"]) || ""
         const suggested = root.session.run("suggestedProjectFile", [folder]) || folder
         saveAsDialog.currentFolder = root.pictureFiles.folderUrl(suggested === folder ? folder : suggested.replace(/[\\/][^\\/]*$/, ""))
-        if (suggested !== folder) saveAsDialog.selectedFile = root.pictureFiles.folderUrl(suggested)
+        saveAsDialog.selectedFile = suggested !== folder ? root.pictureFiles.folderUrl(suggested) : ""
         saveAsDialog.open()
     }
     function quitProgram() { root.leaveProject(() => { root.leaving = true; Qt.quit() }) }

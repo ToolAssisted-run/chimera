@@ -79,7 +79,7 @@ ApplicationWindow {
     // "<< Hide": the main window offers it back
     property bool hiddenByPerson: false
     title: !tas.session.hasProject ? qsTrId("tastudio.tastudio")
-         : qsTrId("tastudio.tastudio_2").arg(tas.session.projectTitle).arg(tas.session.unsaved ? "*" : "")
+         : qsTrId("tastudio.tastudio_2").arg(tas.session.projectName).arg(tas.session.unsaved ? "*" : "")
     width: 720
     height: 600
     minimumWidth: 600

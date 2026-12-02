@@ -18203,3 +18203,37 @@ always kept.
 
 Not covered: real games, other cores, a real screen or gamepad, and Windows
 beyond compiling the engine, the view models and their tests.
+
+## A project with no game file is known by its core's name (user-decided, 2026-12-02, issue 705)
+
+A game core's project may hold no file of its own: OpenSamurai's and
+open4Dboxing's games come as their firmware. Such a project made with no
+title had no name at all. Save Project As then suggested a blank name, and
+after another project had been saved in the same run it suggested that
+project's file name instead, because the dialog kept the name it was last
+given. TAStudio's title said "TAStudio - " with nothing after it.
+
+Decided by the owner (2026-12-02): Save must never suggest a blank name or
+the previous project's name; it suggests a name from the game or the core
+instead, and TAStudio's title shows the project's name.
+
+What a project is called now (the session's new `projectName`): its title,
+else its file's name without ".chimeraProject", else the game's name (its
+first file's), else the core's name. TAStudio's title shows it. Save Project
+As suggests the game's name as before, else that name, so a game core's
+project with no title is suggested as "OpenSamurai.chimeraProject" in the
+Movies folder until it is saved. The dialog is now given a name every time
+it opens, or none, and never keeps the one it had. The order of those names
+was chosen while building it, not by the owner.
+
+Tested: a new view models test, `namelessProject`, makes projects with a
+package whose projects hold no file (the synthetic core's game given as its
+firmware, as OpenSamurai's is). On unmodified main it failed 6 of its checks:
+the name was empty and Save Project As suggested the Movies folder alone. With
+the change it passes: "Synth NoFile" before saving, "4dboxing" once saved as
+4dboxing.chimeraProject, "Synth NoFile" again for the next new project (not
+4dboxing), a title when one is given, and the file's name when the saved one
+is opened again. With the core's name taken out of the rule, 4 checks failed.
+Not tested: the dialog's own line in the window that sets the name, which
+was checked by reading; OpenSamurai and open4Dboxing themselves, which need
+firmware that is not on the test machine.
