@@ -2,6 +2,7 @@
 #include "chimera/vm/tr.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 #include <vector>
 
@@ -18,6 +19,8 @@ namespace {
 constexpr int AL_FORMAT_STEREO16 = 0x1103, AL_BUFFERS_PROCESSED = 0x1016, AL_BUFFERS_QUEUED = 0x1015,
 	AL_SOURCE_STATE = 0x1010, AL_PLAYING = 0x1012;
 constexpr int ALC_DEVICE_SPECIFIER = 0x1005, ALC_ALL_DEVICES_SPECIFIER = 0x1013;
+/* ALC_EXT_disconnect: whether the device is still there */
+constexpr int ALC_CONNECTED = 0x313;
 /* buffers in flight: one a frame, so at most this many frames may wait
  * (more than a second's at 60 a second) */
 constexpr int kBuffers = 80;
@@ -43,7 +46,10 @@ struct Sound::Api
 	void (*alSourceStop)(unsigned) = nullptr;
 	const char *(*alcGetString)(void *, int) = nullptr;
 	int (*alcIsExtensionPresent)(void *, const char *) = nullptr;
+	void (*alcGetIntegerv)(void *, int, int, int *) = nullptr;
 	void *device = nullptr, *context = nullptr;
+	/* the device can say it is lost (ALC_EXT_disconnect) */
+	bool tellsLost = false;
 	/* the sample pairs in each buffer queued */
 	std::map<unsigned, int64_t> inFlight;
 	unsigned source = 0;
@@ -63,7 +69,7 @@ struct Sound::Api
 	}
 };
 
-Sound::Sound(const std::string &device, int32_t bufferMs) : api_(std::make_unique<Api>())
+Sound::Sound(const std::string &device, int32_t bufferMs) : api_(std::make_unique<Api>()), device_(device)
 {
 	mostAhead_ = static_cast<int64_t>(std::clamp<int32_t>(bufferMs, 10, 1000)) * kRate / 1000;
 	Api &a = *api_;
@@ -98,11 +104,18 @@ Sound::Sound(const std::string &device, int32_t bufferMs) : api_(std::make_uniqu
 	}
 	a.bind(a.alcGetString, "alcGetString");
 	a.bind(a.alcIsExtensionPresent, "alcIsExtensionPresent");
-	a.device = a.alcOpenDevice(device.empty() ? nullptr : device.c_str());
+	a.bind(a.alcGetIntegerv, "alcGetIntegerv");
+	openDevice(device);
+}
+
+bool Sound::openDevice(const std::string &name)
+{
+	Api &a = *api_;
+	a.device = a.alcOpenDevice(name.empty() ? nullptr : name.c_str());
 	if (a.device == nullptr)
 	{
-		problem_ = device.empty() ? tr("sound.no_device") : tr("sound.device_refused", {device});
-		return;
+		problem_ = name.empty() ? tr("sound.no_device") : tr("sound.device_refused", {name});
+		return false;
 	}
 	a.context = a.alcCreateContext(a.device, nullptr);
 	if (a.context == nullptr || a.alcMakeContextCurrent(a.context) == 0)
@@ -110,15 +123,22 @@ Sound::Sound(const std::string &device, int32_t bufferMs) : api_(std::make_uniqu
 		problem_ = tr("sound.not_started");
 		if (a.context != nullptr) a.alcDestroyContext(a.context);
 		a.alcCloseDevice(a.device);
-		return;
+		a.device = a.context = nullptr;
+		return false;
 	}
 	a.alGenSources(1, &a.source);
 	a.alGenBuffers(kBuffers, a.buffers);
 	a.free.assign(a.buffers, a.buffers + kBuffers);
+	a.inFlight.clear();
+	ahead_ = 0;
+	a.tellsLost = a.alcGetIntegerv != nullptr && a.alcIsExtensionPresent != nullptr &&
+		a.alcIsExtensionPresent(a.device, "ALC_EXT_disconnect") != 0;
 	a.started = true;
+	problem_.clear();
+	return true;
 }
 
-Sound::~Sound()
+void Sound::closeDevice()
 {
 	Api &a = *api_;
 	if (!a.started) return;
@@ -128,7 +148,52 @@ Sound::~Sound()
 	a.alcMakeContextCurrent(nullptr);
 	a.alcDestroyContext(a.context);
 	a.alcCloseDevice(a.device);
+	a.device = a.context = nullptr;
+	a.free.clear();
+	a.inFlight.clear();
+	ahead_ = 0;
+	a.started = false;
+}
+
+Sound::~Sound()
+{
+	closeDevice();
 	/* OpenAL stays loaded: unloading a library that started threads is not safe */
+}
+
+bool Sound::soundBack()
+{
+	Api &a = *api_;
+	const auto now = std::chrono::steady_clock::now();
+	if (!lost_)
+	{
+		/* gone: what it held goes with it, and a device is looked for at once */
+		closeDevice();
+		lost_ = true;
+		saidNone_ = false;
+		retryAt_ = now;
+	}
+	if (now < retryAt_) return false;
+	/* the device named, else the system's own */
+	std::string on = device_;
+	bool open = openDevice(device_);
+	if (!open && !device_.empty()) open = openDevice(on = "");
+	if (open)
+	{
+		lost_ = false;
+		reopened_++;
+		std::fprintf(stderr, "Chimera: the sound device was lost; the sound plays again on %s\n",
+			on.empty() ? "the system's own device" : on.c_str());
+		return true;
+	}
+	if (!saidNone_)
+	{
+		std::fprintf(stderr, "Chimera: the sound device was lost and no sound device would open (%s); trying again every second\n",
+			problem_.c_str());
+		saidNone_ = true;
+	}
+	retryAt_ = now + std::chrono::seconds(1);
+	return a.started;
 }
 
 bool Sound::available() const { return api_->started; }
@@ -180,6 +245,13 @@ int64_t Sound::ahead()
 void Sound::play(const int16_t *samples, int32_t pairs, int32_t volume)
 {
 	Api &a = *api_;
+	/* the device lost (OpenAL stops its sources then, and they would never play again): another opened */
+	if (lost_ || (a.started && a.tellsLost && [&a] {
+			int connected = 1;
+			a.alcGetIntegerv(a.device, ALC_CONNECTED, 1, &connected);
+			return connected == 0;
+		}()))
+		if (!soundBack()) return;
 	if (!a.started || samples == nullptr || pairs <= 0 || volume <= 0) return;
 	if (volume < 100)
 	{

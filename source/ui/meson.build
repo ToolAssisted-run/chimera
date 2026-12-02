@@ -112,6 +112,17 @@ test_vm = executable(
   override_options: ['cpp_std=c++20'],
   build_by_default: true,
 )
+# the sound output when its device is lost: OpenAL Soft's wave writer into a
+# named pipe the test closes and opens again (issue 718); skipped on Windows
+test_sound_device = executable(
+  'test-sound-device',
+  'viewmodel/tests/test_sound_device.cpp',
+  dependencies: [vm_dep],
+  cpp_args: ['-UNDEBUG'],
+  override_options: ['cpp_std=c++20'],
+  build_by_default: true,
+)
+test('sound device', test_sound_device, timeout: 60)
 # the contract between Chimera and the core packages it is given: its rules on
 # packages made up here, and every package in build/Cores (a core's CI runs it
 # on its own package: CHIMERA_CORES_DIR=<folder> test-packages)

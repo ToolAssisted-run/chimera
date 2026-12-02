@@ -18354,3 +18354,46 @@ failed: 0 sample pairs were queued while the machine played over 40 frames.
 With the fix, 8,085 pairs had been queued after 10 frames and 30,135 at the
 check. With the line that ends the mute taken out again, it failed in the
 same way.
+
+## A lost sound device is opened again (user-decided, 2026-12-02)
+
+Found while looking for the cause of issue 718. When OpenAL Soft loses the
+sound device while it plays, it stops every source and plays nothing more on
+that device. This happens when a device is unplugged, or with a monitor's
+HDMI or DisplayPort sound when the display changes. Chimera kept queuing
+sound to the stopped device, so the sound stayed off until the sound device
+or buffer setting was changed, or Chimera was started again. OpenAL Soft
+1.24 does not reopen the device itself. It only says so, through
+ALC_EXT_disconnect and an event. The owner's decision: "Fix both"
+(user-decided, 2026-12-02).
+
+Now, before each frame's sound, the sound output asks OpenAL whether the
+device is still connected (ALC_CONNECTED). When it is not, the output closes
+the device and opens a new one: the one chosen in Config > Sound, or else the
+system's own. If none opens, it tries again every second. It says once on
+standard error that the device was lost and where the sound plays again, or
+that no device would open.
+
+This is not known to be the cause of issue 718. Nothing in Chimera brought
+a lost device back, and in the report, leaving full screen or rewinding
+did. Only the reporter's log can show whether a device was lost.
+
+**The test** (`test_sound_device.cpp`) uses OpenAL Soft's wave writer as the
+device, writing into a named pipe that the test reads. The test closes its
+end of the pipe, so the writer's next write fails, and OpenAL Soft takes the
+same path as for a real device that goes (handleDisconnect): the device is
+marked as not connected and its sources stop. The test then opens the pipe
+again and plays on. Sound arrives through the pipe again only when a device
+has been opened anew. It shows that OpenAL Soft's own "lost" state is noticed
+and followed by a working device. It does not show a lost device on Windows
+(WASAPI), macOS or a Linux sound server, a device that comes back under
+another name, or what a person hears. It is skipped on Windows, which has no
+named pipes.
+
+Measured: half a second before the pipe was closed, 188,416 bytes of sound
+came through it. In the second after it was opened again, nothing came
+through without the fix (the test failed), and 380,928 bytes came through
+with it, with the line "Chimera: the sound device was lost; the sound plays
+again on the system's own device". With the reopening taken out again, only
+4,096 bytes came through (what the old device still held), and the test
+failed.
