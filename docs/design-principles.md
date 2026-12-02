@@ -18886,3 +18886,74 @@ its own name, nothing was filled in). With the change it passes; with no
 zip opened, 12 failed. miniBox's own tests: 28 passed, 6 expected to fail,
 0 failed, and its C++ guest build. Not tried: a real core (Opera, Mesen),
 which gets the new kit only when rebuilt; the Windows and macOS dialogs.
+
+## A restart with changes not saved asks to save them first (user-decided, 2026-12-02)
+
+A restart of the machine that failed, or that waited for a missing file and
+was cancelled, closed the project without asking. Changes not saved could
+then be recovered only from the copy kept against a crash, at the next start
+of Chimera, and were lost if the project was opened again in the same
+Chimera and then closed, saved or recorded in. Changes made the moment
+before a restart, too new for that copy, were lost however the restart
+ended: a script that inserted frames and rebooted at once lost them in 15
+runs of 15, and in the window 3 of 3. This was measured on main, unchanged,
+at 1de00c9a on 2026-12-01.
+
+The owner decided (user-decided, 2026-12-02): before a restart with changes
+not saved, ask Save, Don't Save or Cancel. This covers projects never saved
+too, and Customize's "never ask to save" skips the question. Scripts and
+runs with no window are not asked. Everything else below was chosen while
+building it, not by the owner.
+
+**In the window.** System > Reboot Core, its hotkey, the core log's reboot,
+and Project Settings' Restart with these ask the question closing asks,
+"Save Chimera Project?" with Yes, No and Cancel, titled by what restarts the
+machine ("Reboot Core", or "Project Settings", over that window). Yes saves,
+a running machine paused first as closing pauses it, and restarts once the
+project is saved; a project with no file asks where with Save As, and
+cancelling that cancels the restart. No restarts. Cancel does nothing. The
+hotkey ran the restart itself; it now goes through the window, as Close
+Project's does. A save that fails restarts nothing, and a box titled as the
+question says why. That holds for a close and for the program quitting too,
+which before went on waiting for the save: a save made later then did what
+had waited, closing the project or restarting the machine. No new text: the
+titles and the question are the window's own already.
+
+**Scripts.** `client.reboot_core`, a script's settings and its Project
+Settings are not asked about, nor is the MCP server, which restarts the
+machine only through a script. Before any restart with changes not saved,
+the journal of the copy kept against a crash is begun, if it was not yet,
+so a restart that fails leaves even the changes made the moment before it
+to be recovered at the next start.
+
+With this change, on 91808db2: restartKeepsWork, new, failed without it (the
+frames inserted just before a failed restart were not kept, either way of
+restarting, and no failed save was counted) and passed 3 times of 3 with it.
+The window's test, new, failed 5 of its 8 checks without it and passed 3
+times of 3 with it. Broken on purpose, each alone: without the journal begun
+at the restart, 2 checks failed; without the failed save counted, 2; the
+menu's Reboot Core restarting at once, 2 of the window's; the hotkey
+restarting at once, 1; Project Settings not asking, 1; the window not
+letting go of what waited for a failed save, no box was shown. In the window
+drawn off screen, with a driver clicking its buttons: Cancel restarted
+nothing; No restarted with the 20 frames still not saved, and closing asked
+again; Yes saved 20 frames and restarted, a running machine paused first
+(133 saved); a project never saved asked where, its Save As cancelled
+restarted nothing, and a file chosen held 20 frames before the restart; a
+save into a folder that could not be written showed a box titled Reboot Core
+and restarted nothing, then or after a later save; No, then a restart that
+failed, left the 20 frames offered at the next start; a restart that waited
+for firmware held 20 frames in the file after Yes, and offered 20 after No
+and Cancel; Project Settings asked over its own window, and Cancel left it
+open; the core log's reboot asked. All 88 meson tests passed. The witness
+passed from an empty work folder and again with the folder reused: 126
+passed, none failed, one known exception each time (no decimal comma locale
+could be built). The engine, the view models and their tests compiled for
+Windows. Only this entry was written after that.
+
+Not covered: a project never saved, answered No, has no copy kept against a
+crash, and its changes are lost if the restart then fails, as before. Work
+left by a restart that failed is offered at the next start of Chimera, and
+not when the project is opened again in the same one; that is unchanged.
+The answers were clicked by a driver in the window drawn off screen, not on
+a real screen; Windows and macOS were compiled only.

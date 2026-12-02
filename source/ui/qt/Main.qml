@@ -238,10 +238,14 @@ ApplicationWindow {
     // asked from a window that is modal over this one (New Project), the
     // question and the Save As picker are shown over that window, which
     // takes the clicks while it is open (issue 392)
-    function leaveProject(then, over) {
+    // A restart of the machine asks the same question first, titled by what
+    // is restarting it (user-decided, 2026-12-02)
+    property string askTitle: ""
+    function leaveProject(then, over, title) {
         // Customize's "never ask to save": the changes are let go
         if (!root.session.unsaved || root.customize.neverAskSave) { then(); return }
         root.afterAsk = then
+        root.askTitle = title || ""
         askSaveDialog.parent = over ? over.contentItem : root.contentItem
         saveAsDialog.parentWindow = over ? over : root
         askSaveDialog.open()
@@ -257,6 +261,10 @@ ApplicationWindow {
         saveAsDialog.selectedFile = suggested !== folder ? root.pictureFiles.folderUrl(suggested) : ""
         saveAsDialog.open()
     }
+    // System > Reboot Core, its hotkey, and the core log's reboot: the changes
+    // not saved are asked about first. A script's reboot is not asked about
+    function restartAsking(then, over, title) { root.leaveProject(then, over, title || qsTrId("hotkey.reboot_core")) }
+    function rebootCore() { root.restartAsking(() => root.session.run("restart")) }
     function quitProgram() { root.leaveProject(() => { root.leaving = true; Qt.quit() }) }
     // a project started: the open one's changes asked about, then Chimera's
     // question when freezes are on (Yes keeps them, No switches them off,
@@ -354,6 +362,16 @@ ApplicationWindow {
                 then()
             }
         }
+        // a save that did not write the project: what waited for it (a close,
+        // a restart, the program quitting) is not done, and the box says why
+        function onSaveFailuresChanged() {
+            if (!root.afterSave) return
+            root.afterSave = null
+            root.saveWhenPaused = false
+            saveFailedDialog.title = askSaveDialog.title
+            saveFailedDialog.text = root.session.status
+            saveFailedDialog.open()
+        }
         function onRunningChanged() {
             if (root.session.running || !root.saveWhenPaused) return
             root.saveWhenPaused = false
@@ -378,7 +396,7 @@ ApplicationWindow {
     // window; TAStudio's editing is TAStudio's
     readonly property var hotkeyActions: ({
         "RAM Search": ramSearchAction, "RAM Watch": ramWatchAction, "Hex Editor": hexEditorAction, "Lua Console": luaConsoleAction,
-        "Open Project": openProjectAction, "Close Project": closeAction
+        "Open Project": openProjectAction, "Close Project": closeAction, "Reboot Core": rebootCoreAction
     })
     Connections {
         target: root.hotkeyRelay
@@ -530,7 +548,7 @@ ApplicationWindow {
                     onTriggered: root.session.run(root.session.running ? "pause" : "play")
                 }
                 MenuDivider {}
-                Action { property string hotkey: "Reboot Core"; text: qsTrId("main.reboot_core"); icon.source: "qrc:/chimera/menu/RebootCore.png"; enabled: root.session.restartEnabled; onTriggered: root.session.run("restart") }
+                Action { id: rebootCoreAction; property string hotkey: "Reboot Core"; text: qsTrId("main.reboot_core"); icon.source: "qrc:/chimera/menu/RebootCore.png"; enabled: root.session.restartEnabled; onTriggered: root.rebootCore() }
                 MenuDivider {}
                 Action { text: qsTrId("main.loaded_core").arg(root.session.coreName).arg(root.session.systemId); enabled: false }
             }
@@ -1080,6 +1098,11 @@ ApplicationWindow {
         title: qsTrId("main.cannot_open_the_project")
         buttons: MessageDialog.Ok
     }
+    MessageDialog {
+        id: saveFailedDialog
+        objectName: "saveFailedDialog"
+        buttons: MessageDialog.Ok
+    }
     Connections {
         target: root.session
         function onOpenFailuresChanged() {
@@ -1179,7 +1202,7 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
             width: 420
         }
-        onAccepted: root.session.run("restart")
+        onAccepted: root.rebootCore()
     }
     Dialog {
         id: coreLogInfoDialog
@@ -1210,7 +1233,7 @@ ApplicationWindow {
     Dialog {
         id: askSaveDialog
         objectName: "askSaveDialog"
-        title: qsTrId("common.closing_with_unsaved_changes")
+        title: root.askTitle !== "" ? root.askTitle : qsTrId("common.closing_with_unsaved_changes")
         anchors.centerIn: parent
         modal: true
         // over another window only for the one question (leaveProject)
@@ -1803,7 +1826,10 @@ ApplicationWindow {
     PathsConfig { id: pathsWindow; vm: root.paths; session: root.session; mainWindow: root; themeColor: root.osdColor; visible: false }
     FirmwareConfig { id: firmwareWindow; vm: root.firmware; folderOf: root.folderOf; themeColor: root.osdColor; visible: false }
     McpServer { id: mcpServerWindow; vm: root.mcp; clipboard: root.clipboard; mainWindow: root; visible: false }
-    ProjectSettings { id: projectSettingsWindow; vm: root.settings; themeColor: root.osdColor; mainWindow: root; visible: false }
+    ProjectSettings {
+        id: projectSettingsWindow; vm: root.settings; themeColor: root.osdColor; mainWindow: root; visible: false
+        askFirst: (then) => root.restartAsking(then, projectSettingsWindow, qsTrId("project_settings.project_settings"))
+    }
     DataFolderConfig { id: dataFolderWindow; vm: root.dataFolder; themeColor: root.osdColor; mainWindow: root; visible: false }
     PrecompiledModules { id: precompiledWindow; vm: root.precompiled; themeColor: root.osdColor; visible: false }
     MacroTool {

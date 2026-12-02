@@ -14,6 +14,8 @@ ApplicationWindow {
     required property QtObject vm
     property var themeColor: (role, fallback) => fallback
     property Window mainWindow: null
+    // the main window's question about changes not saved, asked over this window
+    property var askFirst: (then) => then()
     title: qsTrId("project_settings.project_settings")
     width: 600
     height: 520
@@ -64,6 +66,7 @@ ApplicationWindow {
             wrapMode: Text.Wrap
             text: qsTrId("project_settings.restart_the_machine_with_the_new")
         }
-        onAccepted: { win.vm.run("restartWith"); win.close() }
+        // changes not saved are asked about first, as a reboot asks (user-decided, 2026-12-02)
+        onAccepted: win.askFirst(() => { win.vm.run("restartWith"); win.close() })
     }
 }

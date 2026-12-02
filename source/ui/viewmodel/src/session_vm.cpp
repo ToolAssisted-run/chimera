@@ -170,6 +170,8 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("restarted", "the machine opened last is the same project started again (Restart, a change that restarts it, a "
 		"script's reboot), not a project opened or made", restarted);
 	expose("openFailures", "how many opens failed, a file that is no project among them; the status says why", openFailures);
+	expose("saveFailures", "how many saves of the project (Save, Save As, the autosave) did not write it; the status says why. "
+		"The window lets go of what waited for the save: a close, a restart, the program quitting", saveFailures);
 	expose("starting", "while a core starts a project's machine, what the window says about it; \"\" otherwise", starting);
 	expose("unplayableMovies", "how many times the movie could not be played; the status says why", unplayableMovies);
 	expose("projectId", "the open project's id (its cache folder's name), \"\" for none", projectId);
@@ -5919,6 +5921,13 @@ void SessionViewModel::openProjectOnMachine(const std::string &path, const std::
 	 * work, does not open after this one has: its open ends here, and
 	 * what was kept against a crash for it stays */
 	if (!keepInputs) dropPendingOpenOnMachine();
+	/* Started again with changes not saved, which may be too new for the
+	 * copy kept against a crash (a script that edits and reboots at once):
+	 * its journal is begun now, before the machine goes, so a start that
+	 * fails leaves them to be recovered. One begun already is up to date. */
+	if (keepInputs && s_ != nullptr && projectM_ != nullptr && unsavedM_.load() && !projectPathM_.empty() &&
+		!recoveryFolderM_.empty() && ce_session_movie_journaling(s_) == 0)
+		journalOnMachine();
 	/* another project, or the same one again from its file: this one closes */
 	if (!keepInputs) keepHistoryAtCloseOnMachine();
 	freeSessionOnMachine();
@@ -6958,6 +6967,7 @@ void SessionViewModel::saveTo(const std::string &path)
 	const uint64_t gen = changeGen_;
 	submit([this, path, gen] {
 		if (saveProjectOnMachine(path)) later([this, gen] { savedAt(gen); });
+		else later([this] { saveFailures.set(saveFailures.get() + 1); });
 	});
 }
 

@@ -629,9 +629,8 @@ int main(int argc, char **argv)
 		/* the window's: a project with changes is asked about first */
 		window("General", "Close Project", "Ctrl+W");
 		window("General", "Load Last Project", "");
-		hotkeys.add("General", "Reboot Core", "Ctrl+R", [&session, run](bool down) {
-			if (down) run(session, "restart");
-		});
+		/* the window's: changes not saved are asked about first (user-decided, 2026-12-02) */
+		window("General", "Reboot Core", "Ctrl+R");
 		hotkeys.add("General", "Volume Up", "", [&session, run](bool down) {
 			if (down) run(session, "volumeUp");
 		});

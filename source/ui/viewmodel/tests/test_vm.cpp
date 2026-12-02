@@ -3750,6 +3750,90 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 	return true;
 }
 
+/* A restart with changes not saved (user-decided, 2026-12-02): the window
+ * asks Save, Don't Save or Cancel first (window tests), and a script's
+ * restart is not asked about. Either way a restart that fails leaves the
+ * changes to be recovered, even ones made the moment before it, too new
+ * for the copy kept every five seconds: a script that edits and reboots at
+ * once lost them, with nothing kept. And a save that fails is counted, so
+ * that the window lets go of the restart (or close) that waited for it. */
+bool restartKeepsWork(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-restart-work-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "away");
+	fs::copy_file(package, dir / "synth.chimeraCore");
+	fs::copy_file(rom, dir / "walker.testrom");
+	const fs::path core = dir / "synth.chimeraCore", project = dir / "walker.chimeraProject";
+	/* what a crash now would give back: the movie the journal ends on */
+	auto journaled = [&](const fs::path &kept) {
+		const fs::path aside = dir / "aside";
+		fs::remove_all(aside);
+		copyAsCrashed(kept, aside);
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, (aside / "work.journal").string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	std::string error;
+	session.recoveryFolder.set((dir / "recovery").string());
+	auto saveFailuresNow = [&] {
+		const std::optional<Value> v = session.get("saveFailures");
+		return v.has_value() && std::holds_alternative<int64_t>(*v) ? std::get<int64_t>(*v) : int64_t{-1};
+	};
+	for (const char *how : {"restart", "rebootForScript"})
+	{
+		const int64_t was = session.opens.get();
+		openGame(session, core.string(), rom, error, project);
+		CHECK(d.until([&] { return session.opens.get() > was && session.isOpen.get() && session.hasProject.get(); }, 60));
+		session.recordingMode.set(true);
+		for (int i = 0; i < 10; i++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return roll.frameCount.get() == 10; }, 20));
+		session.run("saveProject", {}, error);
+		CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
+		const fs::path kept = dir / "recovery" / session.projectId.get();
+		d.until([] { return false; }, 0.3);
+		CHECK(!fs::exists(kept));
+		/* five frames put in, and the restart asked for at once; its core is gone, so it fails */
+		fs::rename(core, dir / "away" / "synth.chimeraCore");
+		const int64_t failed = session.openFailures.get();
+		CHECK(roll.run("insertFrames", {int64_t{10}, int64_t{5}}, error).has_value() && session.unsaved.get());
+		session.run(how, {}, error);
+		CHECK(d.until([&] { return session.openFailures.get() > failed && !session.isOpen.get(); }, 60));
+		fs::rename(dir / "away" / "synth.chimeraCore", core);
+		/* the fifteen frames are kept against a crash, the five new ones with them */
+		CHECK(journaled(kept) == 15);
+		fs::remove_all(kept);
+	}
+	/* a save that fails: counted, the changes still not saved */
+	{
+		const int64_t was = session.opens.get();
+		openGame(session, core.string(), rom, error, project);
+		CHECK(d.until([&] { return session.opens.get() > was && session.isOpen.get() && session.hasProject.get(); }, 60));
+		session.recordingMode.set(true);
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.unsaved.get(); }, 20));
+		const int64_t before = saveFailuresNow();
+		CHECK(before >= 0);
+		/* a folder where the file would go */
+		fs::create_directories(dir / "taken.chimeraProject");
+		session.run("saveProject", {(dir / "taken.chimeraProject").string()}, error);
+		CHECK(d.until([&] { return saveFailuresNow() == before + 1; }, 20));
+		CHECK(session.unsaved.get() && session.status.get().rfind("Could not save", 0) == 0);
+		session.run("saveProject", {}, error);
+		CHECK(d.until([&] { return !session.unsaved.get(); }, 20) && saveFailuresNow() == before + 1);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	removeTree(dir);
+	return true;
+}
+
 /* A project waiting to open - for a file it needs, or for the answer about
  * a crash's work - while another project is opened instead, as a script,
  * the MCP server or a file handed over by a second start of Chimera can
@@ -15951,6 +16035,7 @@ int main(int argc, char **argv)
 		else if (name == "historyKeepsNoChangedMachine") ran = historyKeepsNoChangedMachine(argv[1], argv[2]);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
+		else if (name == "restartKeepsWork") ran = restartKeepsWork(argv[1], argv[2]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
@@ -16060,8 +16145,9 @@ int main(int argc, char **argv)
 			if (argc >= 7) ranMachine = coreTools(argv[6], argv[2]) && ranMachine;
 			else std::printf("SKIP New Project: no slots package given\n");
 			if (argc >= 9) ranMachine = customFirmware(argv[2], argv[7], argv[8]) && ranMachine;
-			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
 			else std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
+			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
+			ranMachine = restartKeepsWork(argv[1], argv[2]) && ranMachine;
 			if (argc >= 10) ranMachine = columnsMenu(argv[9], argv[2]) && ranMachine;
 			if (argc >= 10) ranMachine = unboundPlayers(argv[9], argv[2]) && ranMachine;
 			else std::printf("SKIP the Columns menu: no package with players and keys given\n");

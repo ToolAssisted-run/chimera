@@ -715,6 +715,23 @@ What was kept against a crash for it stays: its folder after a restart that
 waited, the copy among the backups after the question. Before, its Open went
 on over the other project, and the program stopped.
 
+A restart with changes not saved asks first, as closing the project does
+(user-decided, 2026-12-02). System > Reboot Core, its hotkey, the core log's
+reboot and Project Settings' Restart with these ask "Save Chimera Project?",
+with Yes, No and Cancel, under the name of what restarts it. Yes saves first,
+and restarts once the project is saved; a project with no file of its own
+asks where with Save As, and cancelling that cancels the restart. A save
+that fails restarts nothing, and a box says why. No restarts with the
+changes still in memory and still not saved; the copy kept against a crash
+stays, so a restart that then fails leaves them to be recovered at the next
+start of Chimera. A project never saved has no such copy. Cancel restarts
+nothing. Customize's "never ask to save" skips the question. A script's
+reboot (`client.reboot_core`) and a script's settings are not asked about,
+nor is the MCP server, which restarts only through a script: they restart
+as before. Before any restart with changes not saved, the copy's journal is
+begun if it was not yet, so changes made the moment before a restart that
+fails are kept too.
+
 Opening a project whose folder outlived its process rebuilds the work first: the
 newer of the snapshot and the saved file, with the journal's inputs, markers and
 branches, written to the backups folder as `<name>.recovered <time>.chimeraProject`.
