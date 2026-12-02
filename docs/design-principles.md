@@ -18327,3 +18327,30 @@ with a scale other than 1. On Windows and X11, Qt moves the pointer at once, whi
 what the fix needs. On macOS the pointer may move only later, or only with
 the Accessibility permission. The capture should then fall back to the old
 way, with one jump of the movement when it starts. That was not run.
+
+## Letting go of frame advance always ends its mute (user-decided, 2026-12-02)
+
+Found while looking for the cause of issue 718, where the music cut out in
+live play. With Mute Frame Advance on (the default), the sound is muted while
+frame advance is held and the machine runs. If rewind was pressed while frame
+advance was still held, and frame advance was let go first, the mute stayed
+on. From then on the machine played silently whenever it ran, until frame
+advance was pressed again. Letting go of frame advance only ended the run it
+had started if frame advance was still the hold in charge, and a rewind had
+taken over. The owner's decision for this and the lost sound device below:
+"Fix both" (user-decided, 2026-12-02).
+
+Now letting go of frame advance always ends its mute. It still pauses the
+machine only when its own run is the one going.
+
+This is not known to be the cause of issue 718. Rewinding did not bring the
+sound back in this case, and in the report it did. Only the reporter's log
+can show whether it played a part.
+
+Tested: the view models test holds frame advance until the machine runs,
+presses rewind, lets go of frame advance and then of rewind, plays, and
+checks that sound reaches OpenAL's null device. Before the fix that check
+failed: 0 sample pairs were queued while the machine played over 40 frames.
+With the fix, 8,085 pairs had been queued after 10 frames and 30,135 at the
+check. With the line that ends the mute taken out again, it failed in the
+same way.

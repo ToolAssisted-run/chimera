@@ -2152,15 +2152,21 @@ void SessionViewModel::holdFrameAdvance(bool down)
 			holdSince_ = Clock::now();
 			holdRunning_ = false;
 		}
-		else if (holdM_ == Hold::Advance)
+		else
 		{
-			holdM_ = Hold::None;
-			if (holdRunning_)
+			if (holdM_ == Hold::Advance)
 			{
-				runningM_ = false;
-				holdRunning_ = false;
-				later([this] { running.set(false); });
+				holdM_ = Hold::None;
+				if (holdRunning_)
+				{
+					runningM_ = false;
+					later([this] { running.set(false); });
+				}
 			}
+			/* let go, frame advance's run is over and its sound comes back (Mute Frame
+			 * Advance), even when a rewind pressed while it was held took the machine
+			 * over: the mute stayed on until frame advance was pressed again (issue 718) */
+			holdRunning_ = false;
 		}
 	});
 }

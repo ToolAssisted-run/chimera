@@ -8463,6 +8463,30 @@ bool controlsAndHotkeys(const char *package, const char *rom)
 	const int64_t back = session.frame.get();
 	d.until([] { return false; }, 0.3);
 	CHECK(session.frame.get() == back && back >= 0);
+	/* frame advance held until it runs (muted: Mute Frame Advance), rewind pressed while it is still
+	 * held, and frame advance let go first: once the machine plays again, its sound is heard. The
+	 * mute stayed on until frame advance was pressed again (issue 718, found on the way) */
+	if (session.sound.get() == "Sound on")
+	{
+		session.holdFrameAdvance(true);
+		CHECK(d.until([&] { return session.running.get(); }, 5));
+		session.holdRewind(true);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+		session.holdFrameAdvance(false);
+		session.holdRewind(false);
+		d.until([] { return false; }, 0.2);
+		session.run("play", {}, error);
+		const int64_t playFrom = session.frame.get();
+		CHECK(d.until([&] { return session.frame.get() > playFrom + 10; }, 10));
+		const int64_t heard = session.soundQueued.get();
+		CHECK(d.until([&] { return session.frame.get() > playFrom + 40 && session.soundQueued.get() > heard; }, 10));
+		std::printf("sound after frame advance and rewind: %lld pairs, then %lld\n", static_cast<long long>(heard),
+			static_cast<long long>(session.soundQueued.get()));
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+	}
+	else
+		std::printf("SKIP the sound after frame advance and rewind: %s\n", session.sound.get().c_str());
 	/* fast forward: faster than the machine's own rate while held */
 	session.run("play", {}, error);
 	session.holdFastForward(true);
