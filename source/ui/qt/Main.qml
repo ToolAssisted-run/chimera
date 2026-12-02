@@ -1788,7 +1788,8 @@ ApplicationWindow {
     }
     Connections {
         target: root.session
-        function onRecoveredCopyChanged() { if (root.session.recoveredCopy !== "") recoveryDialog.open() }
+        // and closed when another project opened meanwhile takes its place
+        function onRecoveredCopyChanged() { if (root.session.recoveredCopy !== "") recoveryDialog.open(); else recoveryDialog.close() }
     }
     ReportIssue { id: reportIssueWindow; vm: root.help; clipboard: root.clipboard; pictureFiles: root.pictureFiles; folderOf: root.folderOf; gameRunning: root.session.isOpen; mainWindow: root; visible: false }
     PathsConfig { id: pathsWindow; vm: root.paths; session: root.session; mainWindow: root; themeColor: root.osdColor; visible: false }

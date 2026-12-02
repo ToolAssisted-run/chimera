@@ -3702,6 +3702,175 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 	return true;
 }
 
+/* A project waiting to open - for a file it needs, or for the answer about
+ * a crash's work - while another project is opened instead, as a script,
+ * the MCP server or a file handed over by a second start of Chimera can
+ * (user-decided, 2026-12-02): the other project's open ends the wait and
+ * closes Locate Project Files or the question, and the project that waited
+ * never starts over the one now open. Before, its Open went on over it and
+ * the program stopped (miniBox: "failed to map block"). What was kept
+ * against a crash for the project that waited stays. */
+bool anotherOpenEndsWait(const char *package, const char *rom, const char *hashedPackage)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(hashedPackage, ec) == 0 || ec)
+	{
+		std::printf("SKIP another open ends a wait: the package with a hashed firmware was not made\n");
+		return false;
+	}
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-wait-other-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	for (const char *sub : {"Cores", "Firmware", "a", "b", "away"}) fs::create_directories(dir / sub);
+	fs::copy_file(hashedPackage, dir / "Cores" / "synth-hashed.chimeraCore");
+	fs::copy_file(package, dir / "Cores" / "synth-box.chimeraCore");
+	fs::copy_file(rom, dir / "a" / "a.testrom");
+	fs::copy_file(rom, dir / "b" / "b.testrom");
+	const fs::path logo = dir / "Firmware" / "logo.bin", away = dir / "away" / "logo.bin";
+	std::ofstream(logo, std::ios::binary) << "the original logo";
+	const fs::path A = gameProject((dir / "Cores" / "synth-hashed.chimeraCore").string(), (dir / "a" / "a.testrom").string(), dir / "a" / "a.chimeraProject", "a");
+	const fs::path B = gameProject((dir / "Cores" / "synth-box.chimeraCore").string(), (dir / "b" / "b.testrom").string(), dir / "b" / "b.chimeraProject", "b");
+	auto lines = [](const fs::path &file) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		uint64_t len = 0;
+		const char *log = p != nullptr ? ce_project_log_text(p, &len) : nullptr;
+		int64_t n = 0;
+		for (uint64_t i = 0; log != nullptr && i < len; i++) n += log[i] == '|' && (i == 0 || log[i - 1] == '\n') ? 1 : 0;
+		if (p != nullptr) ce_project_free(p);
+		return n;
+	};
+	/* what a crash now would give back: the movie the journal ends on */
+	auto journaled = [&](const fs::path &kept) {
+		const fs::path aside = dir / "aside";
+		fs::remove_all(aside);
+		copyAsCrashed(kept, aside);
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, (aside / "work.journal").string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	session.recoveryFolder.set((dir / "recovery").string());
+	session.backupFolder.set((dir / "backup").string());
+	session.cacheFolder.set((dir / "cache").string());
+	RowModel *files = nullptr;
+	for (const auto &r : session.rowLists())
+		if (r.name == "projectFiles") files = r.model;
+	CHECK(files != nullptr);
+	if (files == nullptr) return false;
+	auto open = [&](const fs::path &project, const char *title) {
+		const int64_t was = session.opens.get();
+		session.run("openProject", {project.string()}, error);
+		const bool opened = d.until([&] { return session.opens.get() > was && session.isOpen.get() && session.projectTitle.get() == title; }, 60);
+		d.until([] { return false; }, 0.2);
+		return opened;
+	};
+	auto record = [&](int64_t to) {
+		session.run("seek", {roll.frameCount.get()}, error);
+		if (!d.until([&] { return session.frame.get() == roll.frameCount.get(); }, 20)) return false;
+		session.recordingMode.set(true);
+		while (session.frame.get() < to)
+		{
+			const int64_t was = session.frame.get();
+			session.run("frameAdvance", {}, error);
+			if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+		}
+		return d.until([&] { return session.unsaved.get() && roll.frameCount.get() == to; }, 20);
+	};
+	/* moved, a failure said rather than thrown */
+	auto move = [&](const fs::path &from, const fs::path &to) {
+		fs::rename(from, to, ec);
+		CHECK(!ec);
+	};
+	/* A, made afresh: five frames saved, ten in all, the ten kept against a
+	 * crash; then started again with its firmware gone, so that it waits */
+	auto waitingA = [&] {
+		gameProject((dir / "Cores" / "synth-hashed.chimeraCore").string(), (dir / "a" / "a.testrom").string(), A, "a");
+		if (!open(A, "a") || !record(5)) return fs::path();
+		session.run("saveProject", {}, error);
+		if (!d.until([&] { return !session.unsaved.get(); }, 20) || !record(10)) return fs::path();
+		const fs::path kept = dir / "recovery" / session.projectId.get();
+		if (!d.until([&] { return journaled(kept) == 10; }, 20)) return fs::path();
+		move(logo, away);
+		session.run("restart", {}, error);
+		const bool waits = d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60);
+		return waits && !session.isOpen.get() ? kept : fs::path();
+	};
+
+	/* another project opened while A waits for its firmware: the wait ends
+	 * and Locate Project Files closes; B is open; A's work is still kept */
+	fs::path kept = waitingA();
+	CHECK(!kept.empty());
+	CHECK(open(B, "b"));
+	CHECK(d.until([&] { return !session.resolvingFiles.get() && files->rowCount() == 0; }, 20));
+	CHECK(!session.run("openWithFiles", {}, error).has_value());
+	CHECK(journaled(kept) == 10);
+	CHECK(lines(A) == 5);
+	move(away, logo);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+
+	/* the same with A's firmware located first, then B opened with work of
+	 * its own, then Open pressed in the Locate window had it stayed: A does
+	 * not start over B, and B's work is untouched */
+	kept = waitingA();
+	CHECK(!kept.empty());
+	move(away, logo);
+	CHECK(session.run("locateProjectFile", {int64_t{1}, logo.string()}, error).has_value());
+	CHECK(d.until([&] {
+		std::string state;
+		if (files->rowCount() == 2) fromValue(files->cell(1, 3), state);
+		return state == "found, hash matches";
+	}, 20));
+	CHECK(open(B, "b") && record(3));
+	CHECK(d.until([&] { return !session.resolvingFiles.get(); }, 20));
+	CHECK(!session.run("openWithFiles", {}, error).has_value());
+	d.until([] { return false; }, 1);
+	CHECK(session.isOpen.get() && session.projectTitle.get() == "b" && roll.frameCount.get() == 3 && session.unsaved.get());
+	CHECK(journaled(kept) == 10);
+	session.run("saveProject", {}, error);
+	CHECK(d.until([&] { return !session.unsaved.get(); }, 20) && lines(B) == 3);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+
+	/* A's work left as a crash would leave it (its writer a process that has
+	 * ended), A opened again: the question about it is asked, and B opened
+	 * meanwhile closes it; A does not start over B, and the copy of A's work
+	 * made among the backups stays */
+	{
+		std::string writer = readFile(kept / "session.json");
+		const std::string own = "\"processId\": " + std::to_string(currentProcessId());
+		const size_t at = writer.find(own);
+		CHECK(at != std::string::npos);
+		if (at != std::string::npos) writer.replace(at, own.size(), "\"processId\": 2147483000");
+		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << writer;
+	}
+	session.run("openProject", {A.string()}, error);
+	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 30));
+	const fs::path copy = session.recoveredCopy.get();
+	CHECK(!session.isOpen.get() && lines(copy) == 10);
+	CHECK(open(B, "b"));
+	CHECK(d.until([&] { return session.recoveredCopy.get().empty(); }, 20));
+	CHECK(!session.run("recoverWork", {true}, error).has_value());
+	d.until([] { return false; }, 1);
+	CHECK(session.isOpen.get() && session.projectTitle.get() == "b" && roll.frameCount.get() == 3);
+	CHECK(fs::exists(copy) && lines(copy) == 10);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return true;
+}
+
 /* A branch made while playing ahead, the project saved, closed and opened
  * again, the branch loaded (issue 661). The reporter saw 4335/4334 in the
  * frame counter and took the movie to be a frame short. It was not: the
@@ -15088,6 +15257,7 @@ int main(int argc, char **argv)
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
+		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
@@ -15192,6 +15362,7 @@ int main(int argc, char **argv)
 			if (argc >= 7) ranMachine = coreTools(argv[6], argv[2]) && ranMachine;
 			else std::printf("SKIP New Project: no slots package given\n");
 			if (argc >= 9) ranMachine = customFirmware(argv[2], argv[7], argv[8]) && ranMachine;
+			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
 			else std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
 			if (argc >= 10) ranMachine = columnsMenu(argv[9], argv[2]) && ranMachine;
 			if (argc >= 10) ranMachine = unboundPlayers(argv[9], argv[2]) && ranMachine;

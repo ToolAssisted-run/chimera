@@ -700,6 +700,14 @@ autosave still saves them, and what is recorded next is kept too. A restart
 that has to wait for a missing firmware file has nothing open meanwhile, and
 the mark is back once the project is open again.
 
+Another project opened while one waits to open - for a file it needs
+(Locate Project Files), or for the answer about a crash's work - ends that
+wait (user-decided, 2026-12-02): Locate Project Files or the question
+closes, and the project that waited never starts over the one now open.
+What was kept against a crash for it stays: its folder after a restart that
+waited, the copy among the backups after the question. Before, its Open went
+on over the other project, and the program stopped.
+
 Opening a project whose folder outlived its process rebuilds the work first: the
 newer of the snapshot and the saved file, with the journal's inputs, markers and
 branches, written to the backups folder as `<name>.recovered <time>.chimeraProject`.

@@ -18430,3 +18430,58 @@ zip, and the project from the zip asked for them. With the change it
 passes, and only the board's memory, which is not save data, is asked for.
 With the rule taking no slot, the same 4 checks failed. Not tried: a real
 core's project (the reporter's Mesen one).
+
+## Opening another project ends the wait of the project waiting to open (user-decided, 2026-12-02)
+
+While a restart waited for a missing firmware file, another project could
+still be opened: by a script (`client.openproject`), by the MCP server, or by
+a file handed over by a second start of Chimera. That project opened, but
+Locate Project Files stayed in front of it. Cancel then left the other
+project open. Open, once the missing file had been located, started the
+waiting project on top of the open one, and the program stopped (`miniBox:
+FATAL failed to map block`). Reproduced on main, unchanged, at a15d5c0a and
+again at ed26ac49. The question about a crash's work behaved the same way:
+another project opened while it was asked left it shown, and answering it
+did nothing.
+
+The owner decided (user-decided, 2026-12-02): opening another project cancels
+the waiting project's search for its files but keeps its recovery copy, and
+the project that waited never starts on top of an open project. Everything
+else below was chosen while building it, not by the owner.
+
+**The fix.** Every open of another project first lets go of a project
+waiting to open, for its files or for the answer about a crash's work.
+Locate Project Files and the question close. What was kept against a crash
+for the waiting project is not touched: the folder a waiting restart left,
+or the copy among the backups that the question offered. Open in Locate
+Project Files and the answer to the question also refuse to start a waiting
+project while a machine or project is open. With the first part in place,
+that check cannot be reached; it is there so that nothing else can start
+one project over another.
+
+**Tested.** `anotherOpenEndsWait` is new. It opens another project while a
+restart waits for its firmware, then again after the firmware was located,
+with frames recorded in the other project, then while the question about a
+crash's work is asked. On ed26ac49 without the fix it failed: Locate
+Project Files stayed open. In the window, drawn off screen with the program
+unchanged, Locate Project Files and the question both stayed in front of
+the project handed over; with the fix, both closed and the project waiting
+did not start. The crash was seen in a separate run on a15d5c0a, with the
+file located first and Open pressed after the other project opened.
+
+With the fix, on ed26ac49: the new test passed 3 times of 3. Broken on
+purpose, each alone: without the first part, 10 of its checks failed; without
+both, the same 10; without the check alone, it passed, as that check cannot be
+reached. In the window the project handed over stayed open with its frames,
+and the next start of Chimera offered the waiting project's work. All 84
+meson tests passed. The witness passed from an empty work folder and again
+with the folder reused: 126 passed, none failed, and one known exception
+each time (no decimal comma locale could be built). The engine, the view
+models and their tests compiled for Windows. Only this entry was written
+after that.
+
+Not covered: two projects opened in quick succession from two places at
+once (the open asked for while Open is already on its way); the same
+project opened again from its file while its restart waits, which opens it
+as last saved, its recovery copy left as before; Windows and macOS beyond
+compiling, and a real screen.

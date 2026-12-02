@@ -1026,6 +1026,10 @@ private:
 	void findFilesAndBootOnMachine(PendingOpen open);
 	/* the project waits for files to be located (Locate Project Files), saying why */
 	void waitForFilesOnMachine(PendingOpen open, const std::string &said);
+	/* A project waiting to open, for its files or for the answer about a
+	 * crash's work, let go as another project opens: it never starts over
+	 * one that is open. What was kept against a crash for it stays. */
+	void dropPendingOpenOnMachine();
 	bool recoveredM_ = false;
 	std::string recoveryFolderM_, backupFolderM_, crashFolderM_;
 	std::filesystem::path recoveryDirOf(ce_project *p) const;

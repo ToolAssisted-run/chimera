@@ -304,6 +304,12 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 				PendingOpen o = std::move(pendingOpenM_);
 				pendingOpenM_ = PendingOpen{};
 				if (o.project == nullptr) return;
+				/* another project opened meanwhile: this one does not start over it */
+				if (s_ != nullptr || projectM_ != nullptr)
+				{
+					ce_project_free(o.project);
+					return;
+				}
 				bool mismatch = false;
 				for (int32_t i = 0; i < ce_project_file_count(o.project); i++) mismatch = mismatch || ce_project_file_status(o.project, i) == 2;
 				recoveredM_ = o.recovered;
@@ -315,11 +321,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	command("cancelOpen", "leaves the waiting project unopened", {}, [this](const Args &, std::string &) -> Value {
 		resolvingFiles.set(false);
 		submit([this] {
-			missingFirmwareM_.clear();
-			locatedFirmwareM_.clear();
-			/* nobody's: a reused project was let go by projectM_ when its open began */
-			if (pendingOpenM_.project != nullptr) ce_project_free(pendingOpenM_.project);
-			pendingOpenM_ = PendingOpen{};
+			dropPendingOpenOnMachine();
 			later([this] {
 				projectFiles_.clear();
 				projectFileRows_.reset.emit();
@@ -958,6 +960,12 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 				PendingOpen o = std::move(pendingOpenM_);
 				pendingOpenM_ = PendingOpen{};
 				if (o.project == nullptr) return;
+				/* another project opened meanwhile: this one does not start over it */
+				if (s_ != nullptr || projectM_ != nullptr)
+				{
+					ce_project_free(o.project);
+					return;
+				}
 				if (open)
 				{
 					const char *err = nullptr;
@@ -5856,6 +5864,10 @@ void SessionViewModel::openProjectOnMachine(const std::string &path, const std::
 {
 	const std::string kept = keepInputs && s_ != nullptr ? movieTextOnMachine() : std::string();
 	const uint64_t keptRerecords = keepInputs && s_ != nullptr ? ce_session_rerecords(s_) : 0;
+	/* a project waiting for its files, or for the answer about a crash's
+	 * work, does not open after this one has: its open ends here, and
+	 * what was kept against a crash for it stays */
+	if (!keepInputs) dropPendingOpenOnMachine();
 	/* another project, or the same one again from its file: this one closes */
 	if (!keepInputs) keepHistoryAtCloseOnMachine();
 	freeSessionOnMachine();
@@ -5969,6 +5981,25 @@ void SessionViewModel::waitForFilesOnMachine(PendingOpen open, const std::string
 		recoveredUpTo.set("");
 		resolvingFiles.set(true);
 		status.set(said);
+	});
+}
+
+void SessionViewModel::dropPendingOpenOnMachine()
+{
+	missingFirmwareM_.clear();
+	locatedFirmwareM_.clear();
+	if (pendingOpenM_.project == nullptr) return;
+	/* nobody's: a reused project was let go by projectM_ when its open began */
+	ce_project_free(pendingOpenM_.project);
+	pendingOpenM_ = PendingOpen{};
+	later([this] {
+		/* Locate Project Files and the question about a crash's work close */
+		resolvingFiles.set(false);
+		projectFiles_.clear();
+		projectFileRows_.reset.emit();
+		unsavedWaiting_ = false;
+		recoveredCopy.set("");
+		recoveredUpTo.set("");
 	});
 }
 
