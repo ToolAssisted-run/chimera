@@ -623,6 +623,18 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('picture pointer', test_picture_pointer, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    # Capture Mouse: the movement goes on past the picture's edges (issue 703); and at a 1.5 scale
+    test_pointer_capture = executable(
+      'test-pointer-capture',
+      ['qt/tests/test_pointer_capture.cpp', 'qt/pointer_capture.cpp',
+        qt6.compile_moc(headers: ['qt/pointer_capture.hpp'], dependencies: [qt_dep])],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('pointer capture', test_pointer_capture, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    test('pointer capture scaled', test_pointer_capture,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_SCALE_FACTOR=1.5'], timeout: 60)
     # TAStudio's text prompt: the field fits, Enter is OK (issues 437, 455)
     test_text_prompt = executable(
       'test-text-prompt',

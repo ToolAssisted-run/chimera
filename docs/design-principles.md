@@ -18260,3 +18260,70 @@ folder. Before the change it failed that check (the folder was not made);
 with it, it passes; with the folder's making taken out again, it fails.
 Not tested: the dialog itself in the window, whose lines were checked by
 reading; Export Save Data in a real core.
+
+## Capture Mouse: the movement goes on past the picture's edges (2026-12-02, issue 703)
+
+With the pointer captured (Capture Mouse, the middle button by default), a
+game in DSDA-Doom stopped turning once the pointer reached the side of the
+window. The owner's decision: "Investigate and fix" (user-decided,
+2026-12-02).
+
+**The cause.** DSDA-Doom binds its Mouse Turn control to RMouse X: how far
+the pointer moved since the last frame. Qt has no cursor clip and no raw
+mouse input, so the window worked out the movement from where the pointer
+was over the picture, and Capture Mouse put a pointer that left the picture
+back one pixel inside it. At an edge the pointer stayed there, its place
+stopped changing, and the movement was 0. The reporter's movie shows it:
+Mouse Turn adds up to about 526 pixels of movement to the right and then
+nothing, and their window was 526 pixels wide.
+
+**What changed.** Only the window changed. The engine, the cores and how a
+movie records the mouse did not: a movie holds each frame's axis values, and
+playing one back never reads the mouse. While the pointer is captured, the
+capture looks at the real pointer every 8 ms, and how far it moved since the
+last look is the movement. The real pointer is hidden. Once it is a quarter
+of the picture away from the middle, it is put back in the middle, so one
+look never finds it at an edge, and the movement goes on as raw mouse input
+does.
+
+The pointer the machine is told of (WMouse X and Y, and where the buttons
+are pressed) is now the capture's own. It moves as far as the real one and
+stops a pixel inside the picture's edges, the same edges as before, so a
+game that reads where the pointer is reaches the same places as before.
+When capture ends with the window active, the real pointer is put where the
+machine's pointer is, so neither jumps.
+
+The pointer is put back only while the window is active and nothing is open
+over it. While a menu or a dialog is open (an item in the window's overlay,
+or a popup window), the real pointer is the machine's and is kept inside, as
+before, so the menu can be used. Some systems do not let a program move the
+pointer (Wayland), or move it only later (Qt on macOS posts an event). If
+the pointer is not where it was put, give or take a pixel of the screen's
+scale, the capture stops moving it until capture is next turned on, and
+works as before: the movement stops at the edges.
+
+**Measured.** The real window under Xvfb, with DSDA-Doom and Freedoom: Phase
+2 (free), a 534 by 448 window, the pointer captured with a middle click and
+moved 40 pixels right 40 times through the X server's test extension:
+- main's build recorded 265 pixels of the 1600 moved (397 Mouse Turn units
+  at 1.5 a pixel), and the pointer ended at the window's right edge;
+- the fixed build recorded all 1600 pixels (2400 units), the pointer was back
+  in the middle, and after the second middle click it was put at the right
+  edge, where the machine's pointer was;
+- the wheel, turned three notches while captured, said 360 in both builds.
+
+The 1441-frame movie recorded in main's build played back frame by frame
+through main's engine and the fixed build's, with the same picture and the
+same sound on every frame. The new test (`test_pointer_capture.cpp`) puts
+the picture against the screen's right edge, as in full screen, with a
+pointer held to the screen as a real one is. It runs as it is and at a 1.5
+scale. With the pointer no longer put back, it failed in both: the movement
+stopped at the screen's edge. A run on the second of two offscreen screens
+was tried and dropped: that platform gives each screen a pointer of its own,
+which no real system does, and the test passed there only some of the time.
+
+**Not tested.** Windows, macOS, Wayland, two real screens, and a real screen
+with a scale other than 1. On Windows and X11, Qt moves the pointer at once, which is
+what the fix needs. On macOS the pointer may move only later, or only with
+the Accessibility permission. The capture should then fall back to the old
+way, with one jump of the movement when it starts. That was not run.

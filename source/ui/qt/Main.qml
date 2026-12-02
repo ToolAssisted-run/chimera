@@ -215,9 +215,10 @@ ApplicationWindow {
         for (const hotkey in bound) out[hotkey] = root.keyNamer.shown(bound[hotkey], root.session.padFaces)
         return out
     }
-    // Chimera's Capture Mouse: while the window is active the pointer is hidden and kept over the picture
+    // Chimera's Capture Mouse: while the window is active the pointer is hidden and kept over the picture;
+    // the capture says where the machine's pointer is and how far the real one moved (issue 703)
     readonly property bool capturing: root.session.captureMouse && root.active
-    onCapturingChanged: root.capturing ? root.pointerCapture.confine(pictureArea) : root.pointerCapture.release()
+    onCapturingChanged: root.capturing ? root.pointerCapture.confine(pictureArea, root.overlay) : root.pointerCapture.release()
     // a menu item that shows the keys of the hotkey its action names
     Component {
         id: keyedMenuItem
@@ -1379,11 +1380,24 @@ ApplicationWindow {
                 root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
             }
         }
+        // Capture Mouse: the real pointer is hidden and put back in the middle of the picture, so the capture
+        // says where the machine's pointer is and how far the real one moved, past the picture's edges too
+        Connections {
+            target: root.pointerCapture
+            function onMoved(at, dx, dy) { pictureArea.notePointer(at, -1, Qt.point(dx, dy)) }
+        }
         // where the pointer last was, for how far it moved (an analog control bound to RMouse X or Y)
         property point lastAt: Qt.point(NaN, NaN)
-        function notePointer(at, buttons) {
-            if (root.session.mouseBound && !isNaN(pictureArea.lastAt.x) && (at.x !== pictureArea.lastAt.x || at.y !== pictureArea.lastAt.y))
-                root.session.run("pointerMoved", [Math.round(at.x - pictureArea.lastAt.x), Math.round(at.y - pictureArea.lastAt.y)])
+        // `moved`: how far the pointer moved, said by the capture; else the difference from where it last was
+        function notePointer(at, buttons, moved) {
+            const captured = root.pointerCapture.active
+            if (captured && moved === undefined) at = root.pointerCapture.at
+            if (root.session.mouseBound) {
+                if (moved !== undefined) {
+                    if (moved.x !== 0 || moved.y !== 0) root.session.run("pointerMoved", [moved.x, moved.y])
+                } else if (!captured && !isNaN(pictureArea.lastAt.x) && (at.x !== pictureArea.lastAt.x || at.y !== pictureArea.lastAt.y))
+                    root.session.run("pointerMoved", [Math.round(at.x - pictureArea.lastAt.x), Math.round(at.y - pictureArea.lastAt.y)])
+            }
             pictureArea.lastAt = at
             const shown = picture.shownRect, src = picture.sourceRect
             if (shown.width > 0 && shown.height > 0) {
