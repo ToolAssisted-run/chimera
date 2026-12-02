@@ -1957,6 +1957,20 @@ MCPPY
 	# is won or lost (SPEC/rom), and a frozen machine ignores input, which would
 	# make the RAM comparison prove nothing. Held from there, Down retraces the
 	# winning path, so every extended frame is a real move.
+	#
+	# Where the seek starts depends on the stored states, so the three runs are
+	# made three times: with whatever the work folder's cache holds from an
+	# earlier witness (shared), with no stored state at all (none), and with a
+	# state at the movie's end (end), left by a read-only run before each. From
+	# that state the seek's first part added an empty frame (2026-12-01).
+	# "first" says which frame the seek took the machine to first, so none and
+	# end are known to have started where they should.
+	#
+	# The script unpauses after asking for the seek, which ends the seek: from
+	# there on this is the machine playing in recording mode, where each frame
+	# played becomes what is held. With no stored state that is from frame 0,
+	# so the movie's five rows are recorded over too. From the state at the end
+	# they are not played, and stay as they were.
 	if [ "$record" -eq 0 ]; then
 		tname=gridWalker.win
 		trom="$here/roms/${tname%%.*}.testrom"
@@ -1977,49 +1991,86 @@ project_file.write(sys.argv[3], {
 })
 TASPY
 		textend=8
-		tfailed=0
-		for case in "held:1:1" "empty:1:0" "readonly:0:1"; do
-			cname="${case%%:*}"; trest="${case#*:}"
-			trecord="${trest%%:*}"; tpress="${trest#*:}"
-			tjob="$work/job.tastudio-$cname.txt"
+		# tastudio_run <name> <record> <press> <cache folder>
+		tastudio_run() {
+			tjob="$work/job.tastudio-$1.txt"
 			{
-				echo "meta=$tdir/$cname.meta.txt"
-				echo "outram=$tdir/$cname.ram.bin"
+				echo "meta=$tdir/$1.meta.txt"
+				echo "outram=$tdir/$1.ram.bin"
+				echo "outmovie=$tdir/$1.movie.txt"
 				echo "extend=$textend"
 				echo "button=P1 Down"
-				echo "press=$tpress"
-				echo "record=$trecord"
+				echo "press=$3"
+				echo "record=$2"
 			} > "$tjob"
-			rm -f "$tdir/$cname.meta.txt" "$tdir/$cname.ram.bin"
-			cp "$config" "$work/settings.tastudio-$cname.json"
-			( cd "$repo_root" && CHIMERA_JOB="$tjob" timeout 300 "$chimera_exe" --headless \
-				"--config=$work/settings.tastudio-$cname.json" "--core=$repo_root/build/Cores/synth-box.chimeraCore" \
-				"--project=$tdir/$tname.chimeraProject" "--lua=$here/synth-tastudio-input.lua" ) > "$tdir/$cname.log" 2>&1
-			if [ ! -f "$tdir/$cname.meta.txt" ] || ! grep -q "^status=OK" "$tdir/$cname.meta.txt"; then
-				report "T:box:$cname" FAIL "$(sed -n 's/^detail=//p' "$tdir/$cname.meta.txt" 2>/dev/null || echo "run failed") (see $tdir/$cname.log)"
-				tfailed=1
+			rm -f "$tdir/$1.meta.txt" "$tdir/$1.ram.bin" "$tdir/$1.movie.txt"
+			cp "$config" "$work/settings.tastudio-$1.json"
+			( cd "$repo_root" && CHIMERA_QT_CACHE="$4" CHIMERA_JOB="$tjob" timeout 300 "$chimera_exe" --headless \
+				"--config=$work/settings.tastudio-$1.json" "--core=$repo_root/build/Cores/synth-box.chimeraCore" \
+				"--project=$tdir/$tname.chimeraProject" "--lua=$here/synth-tastudio-input.lua" ) > "$tdir/$1.log" 2>&1
+			[ -f "$tdir/$1.meta.txt" ] && grep -q "^status=OK" "$tdir/$1.meta.txt"
+		}
+		tvalue() { sed -n "s/^$2=//p" "$tdir/$1.meta.txt"; }
+		tfailed=0
+		tinput=""
+		tquiet=""
+		for tcache in shared none end; do
+			for case in "held:1:1" "empty:1:0" "readonly:0:1"; do
+				cname="${case%%:*}"; trest="${case#*:}"
+				trecord="${trest%%:*}"; tpress="${trest#*:}"
+				tfolder="$CHIMERA_QT_CACHE"
+				[ "$tcache" = shared ] || tfolder="$tdir/cache-$tcache-$cname"
+				trun="$cname-$tcache"
+				if [ "$tcache" = end ] && ! tastudio_run "before-$cname" 0 0 "$tfolder"; then
+					report "T:box:$trun" FAIL "the read-only run before it failed (see $tdir/before-$cname.log)"
+					tfailed=1
+					continue
+				fi
+				if ! tastudio_run "$trun" "$trecord" "$tpress" "$tfolder"; then
+					report "T:box:$trun" FAIL "$(sed -n 's/^detail=//p' "$tdir/$trun.meta.txt" 2>/dev/null || echo "run failed") (see $tdir/$trun.log)"
+					tfailed=1
+					continue
+				fi
+				# where it started, and what that makes of the five rows (the first holds nothing, the rest Down)
+				twant=01111
+				case "$tcache" in
+					none)
+						[ "$(tvalue "$trun" first)" = 1 ] || tinput="$trun: with no stored state the seek first went to frame $(tvalue "$trun" first), not 1"
+						[ "$cname" != held ] || twant=11111
+						[ "$cname" != empty ] || twant=00000 ;;
+					end)
+						[ "$(tvalue "$trun" first)" = 5 ] || tinput="$trun: with a state at the movie's end the seek first went to frame $(tvalue "$trun" first), not 5" ;;
+				esac
+				if [ "$tcache" != shared ] && [ "$(tvalue "$trun" before)" != "$twant" ]; then
+					tinput="$trun: the movie's own rows are $(tvalue "$trun" before), not $twant"
+				fi
+				# the core against its reference, given the movie's rows
+				if ! "$here/native/synth-run" "$tdir/gridWalker.testrom" "$tdir/$trun.movie.txt" --dump-ram "$tdir/$trun.ref.bin" > /dev/null ||
+					! cmp -s "$tdir/$trun.ram.bin" "$tdir/$trun.ref.bin"; then
+					tinput="$trun: the machine is not the reference core's after the movie's rows"
+				fi
+				tgot="$(tvalue "$trun" recorded)"
+				case "$cname" in
+					held)
+						if [ "$tgot" != "$textend" ]; then
+							tinput="$trun: the held button reached $tgot of $textend extended frames in the log"
+						elif [ "$(tvalue "$trun" machine)" != "$textend" ]; then
+							tinput="$trun: the log holds every press but the core was handed $(tvalue "$trun" machine) of $textend"
+						fi ;;
+					empty) [ "$tgot" = 0 ] || tquiet="$trun: nothing was pressed, yet $tgot extended frames hold the button" ;;
+					readonly) [ "$tgot" = 0 ] || tquiet="$trun: read-only play past the end wrote $tgot pressed frames; only the autoholds may reach it" ;;
+				esac
+			done
+			if [ "$tfailed" -eq 0 ] && cmp -s "$tdir/held-$tcache.ram.bin" "$tdir/empty-$tcache.ram.bin"; then
+				tinput="$tcache: RAM identical to the run that held nothing - the press never moved the machine"
 			fi
 		done
 		if [ "$tfailed" -eq 0 ]; then
-			theld="$(sed -n 's/^recorded=//p' "$tdir/held.meta.txt")"
-			theldout="$(sed -n 's/^machine=//p' "$tdir/held.meta.txt")"
-			tempty="$(sed -n 's/^recorded=//p' "$tdir/empty.meta.txt")"
-			tro="$(sed -n 's/^recorded=//p' "$tdir/readonly.meta.txt")"
-			if [ "$theld" != "$textend" ]; then
-				report "T:box:luaInput" FAIL "the held button reached $theld of $textend extended frames in the log"
-			elif [ "$theldout" != "$textend" ]; then
-				report "T:box:luaInput" FAIL "the log holds every press but the core was handed $theldout of $textend"
-			elif cmp -s "$tdir/held.ram.bin" "$tdir/empty.ram.bin"; then
-				report "T:box:luaInput" FAIL "RAM identical to the run that held nothing - the press never moved the machine"
-			else
-				report "T:box:luaInput" PASS "a script's press authors every extended frame, and the core plays it"
+			if [ -n "$tinput" ]; then report "T:box:luaInput" FAIL "$tinput"
+			else report "T:box:luaInput" PASS "a script's press authors every extended frame, and the core plays it, whatever states are stored"
 			fi
-			if [ "$tempty" != "0" ]; then
-				report "T:box:luaQuiet" FAIL "nothing was pressed, yet $tempty extended frames hold the button"
-			elif [ "$tro" != "0" ]; then
-				report "T:box:luaQuiet" FAIL "read-only play past the end wrote $tro pressed frames; only the autoholds may reach it"
-			else
-				report "T:box:luaQuiet" PASS "an unpressed frame stays empty, and read-only extension still takes only the autoholds"
+			if [ -n "$tquiet" ]; then report "T:box:luaQuiet" FAIL "$tquiet"
+			else report "T:box:luaQuiet" PASS "an unpressed frame stays empty, and read-only extension still takes only the autoholds"
 			fi
 		fi
 	fi

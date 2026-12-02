@@ -2629,14 +2629,21 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 	 * the machine's own speed, every frame drawn */
 	if (!turboSeekM_.load() && s_ != nullptr)
 	{
-		const int64_t from = ce_session_frame(s_);
+		const int64_t from = ce_session_frame(s_), length = ce_session_movie_length(s_);
 		const int64_t stored = target > 0 ? ce_session_greenzone_nearest(s_, target - 1) : 0;
-		if (stored < target - 1)
+		if (stored < target - 1 || target > length)
 		{
 			/* to the state itself: a seek lands a frame after the state it restores, so the one to go to
 			 * is the frame after it (a seek to the stored frame went back to the state before it, and
-			 * with the greenzone off, to frame 0 past a marker or a branch's state: issue 660) */
-			if (target < from || stored > from) seekOnMachine(std::max<int64_t>(stored + 1, 0));
+			 * with the greenzone off, to frame 0 past a marker or a branch's state: issue 660). A state
+			 * at the movie's end has no frame after it: it is loaded and nothing is run. Going there
+			 * adds no frame to the movie - it added an empty one, played without the input held
+			 * (owner, 2026-12-01). */
+			if (target < from || stored > from)
+			{
+				if (stored >= length) seekOnMachine(stored, false, false);
+				else seekOnMachine(std::max<int64_t>(stored + 1, 0), false);
+			}
 			const int64_t at = ce_session_frame(s_);
 			if (at == target) return;
 			if (at < target)
@@ -7792,7 +7799,7 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 	return lag;
 }
 
-void SessionViewModel::seekOnMachine(int64_t target, bool grow)
+void SessionViewModel::seekOnMachine(int64_t target, bool grow, bool drawn)
 {
 	if (s_ == nullptr || target < 0) return;
 	movesM_++;
@@ -7811,11 +7818,21 @@ void SessionViewModel::seekOnMachine(int64_t target, bool grow)
 	 * movie. It draws nothing on the way, so the seek stops a frame short
 	 * and the last frame is run with its picture. What it ran, roughly: from
 	 * the stored state it went back to, or from where it was. */
-	const int64_t want = target > 0 ? target - 1 : 0;
+	const bool runsLast = drawn && target > 0;
+	const int64_t want = runsLast ? target - 1 : target;
 	/* an edit the engine has not honoured yet (greenEnd fell to it) sends
 	 * the machine back before it */
 	const int64_t stored = ce_session_greenzone_nearest(s_, greenEndM_ < from ? std::min(want, greenEndM_) : want);
-	const int64_t ran = (stored >= 0 && (stored > from || from > want) ? want - stored : want - from) + (target > 0 ? 1 : 0);
+	const int64_t ran = (stored >= 0 && (stored > from || from > want) ? want - stored : want - from) + (runsLast ? 1 : 0);
+	/* a landing that runs no frame: what the engine's picture was, to know
+	 * whether it has put up the one it keeps for the frame */
+	std::vector<uint32_t> pictureWas;
+	auto picture = [this] {
+		const uint32_t *px = ce_session_video(s_);
+		const int32_t w = ce_session_video_width(s_), h = ce_session_video_height(s_);
+		return px == nullptr || w <= 0 || h <= 0 ? std::vector<uint32_t>() : std::vector<uint32_t>(px, px + static_cast<size_t>(w) * static_cast<size_t>(h));
+	};
+	if (!drawn) pictureWas = picture();
 	const int32_t sought = ce_session_seek(s_, want);
 	if (sought == 2)
 	{
@@ -7844,7 +7861,8 @@ void SessionViewModel::seekOnMachine(int64_t target, bool grow)
 		return;
 	}
 	frameM_ = ce_session_frame(s_);
-	if (target > 0) stepOnMachine(false, true, grow);
+	if (runsLast) stepOnMachine(false, true, grow);
+	else if (!drawn) landedOnMachine(picture() != pictureWas);
 	const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 	later([this, ms, ran] {
 		lastSeekMs.set(ms);
@@ -7853,6 +7871,25 @@ void SessionViewModel::seekOnMachine(int64_t target, bool grow)
 	report(-1, -1, -1, -1, -1);
 	/* the scripts' turn on the frame the machine landed on */
 	scriptTurnOnMachine(scriptsAfterM_);
+}
+
+void SessionViewModel::landedOnMachine(bool newPicture)
+{
+	/* What running the frame before would have told: the input it was played
+	 * with (joypad.getwithmovie), the memory tools, and the picture, when the
+	 * engine keeps one for this frame. Otherwise the picture on screen stays
+	 * until the next frame is played, as after a long seek's jump: loading a
+	 * state draws nothing. */
+	greenEndM_ = std::max(greenEndM_, frameM_);
+	crash::noteFrame(frameM_);
+	const size_t axisCount = static_cast<size_t>(ce_session_axis_count(s_));
+	statesBuf_.resize(static_cast<size_t>(ce_session_button_count(s_)));
+	axesBuf_.resize(axisCount);
+	if (frameM_ > 0 && ce_session_movie_get(s_, frameM_ - 1, statesBuf_.data(), axisCount ? axesBuf_.data() : nullptr) == 0)
+		playedM_.set(Buttons::fromStates(statesBuf_.data(), statesBuf_.size()));
+	for (const Hooks &h : hooksM_)
+		if (h.frame) h.frame(s_);
+	if (newPicture) publishPictureOnMachine();
 }
 
 void SessionViewModel::dropStatesAfterOnMachine(int64_t frame)

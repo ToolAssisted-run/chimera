@@ -20,6 +20,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <utility>
@@ -12420,6 +12421,346 @@ bool greenzoneOffRewind(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* The RAM after these rows on a machine started for it: no project cache, the
+ * greenzone off and every frame stepped from frame 0, so no stored state can
+ * stand in for a frame. What the core was really given shows in it. A process
+ * holds one machine, so the machine compared with it is closed first. */
+std::vector<uint8_t> ramOfRows(const char *package, const char *rom, const std::vector<Buttons> &rows)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	session.greenzonePeriod.set(0);
+	inputs.resize(static_cast<int64_t>(rows.size()));
+	for (size_t f = 0; f < rows.size(); f++) inputs.set(static_cast<int64_t>(f), rows[f]);
+	session.edited(0);
+	for (size_t f = 0; f < rows.size(); f++) session.run("frameAdvance", {}, error);
+	CHECK(d.until([&] { return session.frame.get() == static_cast<int64_t>(rows.size()); }, 60));
+	CHECK(inputs.size() == static_cast<int64_t>(rows.size()));
+	return session.readDomain("RAM");
+}
+
+/* With Turbo seek off, a seek past the movie's end first goes to the nearest
+ * stored state and plays from there. That first part adds no frame to the
+ * movie: from a state at the very end it added an empty one, played without
+ * what was held. The state at the end is loaded itself, and no frame is run
+ * (owner, 2026-12-01). */
+bool seekPastEndStart(const char *package, const char *rom)
+{
+	const int before = failures;
+	namespace fs = std::filesystem;
+	constexpr int64_t L = 5;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-past-end-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	/* rows played and the RAM they left, compared with a machine started for each once this one is closed */
+	struct Played { std::string what; std::vector<Buttons> rows; std::vector<uint8_t> ram; };
+	std::vector<Played> kept;
+	std::vector<std::vector<Buttons>> twoMovies;
+	{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	LuaBridge lua;
+	lua.add(session);
+	std::vector<std::string> said;
+	lua.onLog = [&](const std::string &l) { said.push_back(l); };
+	lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
+	lua.toWindow = [&session](const std::function<void()> &job) { return session.onWindowWait(job); };
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error, dir / "walker.chimeraProject");
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+	const auto button = [&](const char *name) {
+		return static_cast<size_t>(std::find(session.buttonNames().begin(), session.buttonNames().end(), name) - session.buttonNames().begin());
+	};
+	const size_t down = button("P1 Down"), a = button("P1 A");
+	CHECK(down < session.buttonNames().size() && a < session.buttonNames().size());
+	/* five rows, the first and the third without Down: the last row is not played as the first is */
+	Buttons both, only;
+	both.set(down);
+	both.set(a);
+	only.set(a);
+	const std::vector<Buttons> movie{only, both, only, both, both};
+	roll.markersKeepStates.set(false);
+	session.markerFramesInGreenzone.set(false);
+	static std::atomic<int64_t> ran{0}, told{0};
+	session.onMachineWait([&](ce_session *s) {
+		if (s != nullptr) ce_session_add_frame_watch(s, [](void *, ce_session *) { ran.fetch_add(1); }, nullptr);
+	});
+	const int hook = session.addMachineHooks([](ce_session *) { told.fetch_add(1); }, {});
+	auto settle = [&](double seconds = 0.15) { d.until([] { return false; }, seconds); };
+	auto nearest = [&](int64_t frame) {
+		int64_t at = -2;
+		session.onMachineWait([&](ce_session *s) { if (s != nullptr) at = ce_session_greenzone_nearest(s, frame); });
+		return at;
+	};
+	/* the movie of five rows again, every state of it kept, the machine on a frame */
+	auto begin = [&](int64_t at) {
+		session.recordingMode.set(false);
+		session.greenzonePeriod.set(1);
+		settle(0.05);
+		inputs.resize(L);
+		for (int64_t f = 0; f < L; f++) inputs.set(f, movie[static_cast<size_t>(f)]);
+		session.edited(0);
+		session.run("seek", {int64_t{0}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 0 && session.seekingTo.get() == -1; }, 20));
+		for (int64_t f = 0; f < L; f++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == L; }, 20));
+		session.run("seek", {at}, error);
+		CHECK(d.until([&] { return session.frame.get() == at && session.seekingTo.get() == -1 && !session.running.get(); }, 20));
+		settle();
+		CHECK(inputs.size() == L);
+	};
+	/* commands that reach the machine's thread together, so none of them can come a frame late */
+	auto together = [&](const std::vector<std::pair<std::string, Args>> &commands) {
+		std::promise<void> go;
+		std::shared_future<void> gate = go.get_future().share();
+		session.onMachine([gate](ce_session *) { gate.wait(); });
+		for (const auto &[name, args] : commands) CHECK(session.run(name, args, error).has_value());
+		go.set_value();
+	};
+	auto rowsNow = [&] {
+		std::vector<Buttons> rows(static_cast<size_t>(inputs.size()));
+		for (size_t f = 0; f < rows.size(); f++) rows[f] = inputs.at(static_cast<int64_t>(f));
+		return rows;
+	};
+	auto keep = [&](const std::string &what, const std::vector<Buttons> &rows) { kept.push_back({what, rows, session.readDomain("RAM")}); };
+	twoMovies = {movie, {both, both, both, both, both}};
+	CHECK(lua.run(R"(turns = {}
+event.onframeend(function() turns[#turns + 1] = emu.framecount() .. (joypad.getwithmovie()["P1 Down"] and "D" or ".") end))", "turns", error));
+	auto turns = [&] {
+		said.clear();
+		CHECK(lua.run("print(table.concat(turns, ' ')) turns = {}", "said", error));
+		return said.empty() ? std::string("none") : said.back();
+	};
+
+	auto pictureNow = [&] {
+		Picture::Frame shown;
+		session.screen.takeIfNewer(0, shown);
+		return shown.pixels;
+	};
+	/* the first part alone: the seek, and a pause before the first frame it would play.
+	 * One frame past the end, two, and more. The machine starts on frame 1, played
+	 * without Down, and shows its picture. Where the engine keeps pictures, the one
+	 * of the frame landed on comes up; otherwise the one on screen stays, until a
+	 * frame is played */
+	for (const bool pictures : {false, true})
+		for (const int64_t target : {L + 1, L + 2, L + 8})
+		{
+			session.onMachineWait([&](ce_session *s) { ce_session_greenzone_pictures(s, pictures ? uint64_t{64} << 20 : 0, 0); });
+			begin(L);
+			const std::vector<uint32_t> atEnd = pictureNow();
+			session.run("seek", {int64_t{1}}, error);
+			CHECK(d.until([&] { return session.frame.get() == 1; }, 20));
+			settle();
+			const std::vector<uint32_t> atOne = pictureNow();
+			CHECK(atEnd != atOne);
+			CHECK(nearest(target - 1) == L);
+			turns();
+			ran = told = 0;
+			together({{"seek", {target}}, {"pause", {}}});
+			CHECK(d.until([&] { return session.frame.get() == L && session.seekingTo.get() == -1 && !session.running.get(); }, 20));
+			settle();
+			CHECK(inputs.size() == L && rowsNow() == movie);
+			CHECK(session.frame.get() == L && session.greenEnd.get() >= L);
+			CHECK(ran == 0 && session.lastSeekFrames.get() == 0);
+			CHECK(told == 1);                          /* the memory tools, once */
+			CHECK(turns() == "5D");                    /* the scripts' turn there, with the last row's input */
+			CHECK(pictureNow() == (pictures ? atEnd : atOne));
+			keep("on the state at the end", movie);
+			session.run("frameAdvance", {}, error);
+			CHECK(d.until([&] { return session.frame.get() == L + 1; }, 20));
+			settle();
+			CHECK(pictureNow() != atOne);
+		}
+	session.onMachineWait([&](ce_session *s) { ce_session_greenzone_pictures(s, 0, 0); });
+	/* and a picture on screen that the engine did not draw (a branch's, loaded at
+	 * frame 1 from frame 3) is not replaced by the engine's last one */
+	{
+		begin(1);
+		const std::vector<uint32_t> atOne = pictureNow();
+		CHECK(branches.run("create", {std::string("one")}, error).has_value());
+		CHECK(d.until([&] { return branches.made.get() == 1; }, 30));
+		settle(0.3);
+		session.run("seek", {int64_t{3}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 3; }, 20));
+		settle();
+		CHECK(pictureNow() != atOne);
+		CHECK(branches.run("load", {int64_t{0}}, error).has_value());
+		CHECK(d.until([&] { return branches.loads.get() == 1 && session.frame.get() == 1; }, 30));
+		settle();
+		CHECK(branches.loadedFromState.get() && pictureNow() == atOne && nearest(L) == L);
+		together({{"seek", {L + 8}}, {"pause", {}}});
+		CHECK(d.until([&] { return session.frame.get() == L; }, 20));
+		settle();
+		CHECK(pictureNow() == atOne);
+	}
+	/* to the end exactly: the last row run again, for its picture, as before */
+	begin(0);
+	turns();
+	ran = 0;
+	CHECK(session.run("seek", {L}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == L; }, 20));
+	settle();
+	CHECK(ran == 1 && inputs.size() == L && turns() == "5D");
+	keep("a seek to the end", movie);
+	/* on the last state already: no jump, and none back */
+	begin(L);
+	ran = 0;
+	together({{"seek", {L + 4}}, {"pause", {}}});
+	settle();
+	CHECK(session.frame.get() == L && ran == 0 && inputs.size() == L);
+
+	/* played on from there, recording: the frames past the end take what is held, from the first */
+	for (const char *how : {"key", "autohold"})
+		for (const int64_t from : {int64_t{0}, int64_t{3}, L})
+			for (const int64_t target : {L + 1, L + 2, L + 8})
+			{
+				begin(from);
+				const bool key = std::string(how) == "key";
+				if (key)
+				{
+					session.recordingMode.set(true);
+					session.key("Down", true);
+				}
+				else CHECK(session.run("toggleAutohold", {std::string("P1 Down")}, error).has_value());
+				settle();
+				together({{"seek", {target}}, {"play", {}}});
+				CHECK(d.until([&] { return session.frame.get() >= L + 3; }, 20));
+				session.run("pause", {}, error);
+				CHECK(d.until([&] { return !session.running.get(); }, 20));
+				settle();
+				session.key("Down", false);
+				session.run("clearAutohold", {}, error);
+				const std::vector<Buttons> rows = rowsNow();
+				bool same = rows.size() >= static_cast<size_t>(L) + 3 && rows.size() == static_cast<size_t>(session.frame.get());
+				for (size_t f = 0; same && f < rows.size(); f++) same = f < movie.size() ? rows[f] == movie[f] : rows[f].test(down) && !rows[f].test(a);
+				if (!same) std::printf("  past the end: %s from %lld to %lld: the rows are wrong\n", how, static_cast<long long>(from), static_cast<long long>(target));
+				CHECK(same);
+				keep(std::string("played on from a seek past the end: ") + how, rows);
+			}
+
+	/* An edit not honoured yet, the states after it still listed: the engine
+	 * drops them first, so the machine is the new movie's. Told of the edit
+	 * only by the engine, it stays on the end; told by the window too, the
+	 * edit's own turn then takes it back to the edit (no autoRestore). */
+	for (const bool window : {false, true})
+	{
+		begin(0);
+		std::vector<Buttons> edited = movie;
+		edited[2] = both;
+		std::promise<void> go;
+		std::shared_future<void> gate = go.get_future().share();
+		session.onMachine([gate](ce_session *) { gate.wait(); });
+		session.run("seek", {L + 8}, error);
+		session.run("pause", {}, error);
+		inputs.set(2, both);
+		if (window) session.edited(2);
+		go.set_value();
+		settle(0.5);
+		const int64_t at = window ? 2 : L;
+		CHECK(session.frame.get() == at && !session.running.get() && rowsNow() == edited);
+		keep(window ? "an edit not honoured yet, the window's turn after it" : "an edit not honoured yet",
+			{edited.begin(), edited.begin() + static_cast<std::ptrdiff_t>(at)});
+	}
+	/* and the same with the movie cut to three rows: to its new end */
+	begin(0);
+	{
+		std::promise<void> go;
+		std::shared_future<void> gate = go.get_future().share();
+		session.onMachine([gate](ce_session *) { gate.wait(); });
+		session.run("seek", {L + 8}, error);
+		session.run("pause", {}, error);
+		inputs.resize(3);
+		session.edited(3);
+		go.set_value();
+		CHECK(d.until([&] { return session.frame.get() == 3 && !session.running.get(); }, 20));
+		settle();
+		CHECK(inputs.size() == 3);
+		keep("a movie cut and not honoured yet", {only, both, only});
+	}
+
+	/* The greenzone off (issue 660), 60 frames: a marker's state or a branch's, at the end or
+	 * before it, is what the seek starts from, and nothing is replayed up to it */
+	constexpr int64_t Long = 60;
+	auto off = [&](int64_t markerAt, int64_t branchAt) {
+		session.recordingMode.set(false);
+		inputs.resize(0);
+		session.edited(0);
+		settle();
+		session.greenzonePeriod.set(0);
+		settle();
+		session.run("clearGreenzone", {}, error);
+		inputs.resize(Long);
+		session.edited(0);
+		settle();
+		session.onMachineWait([&](ce_session *s) {
+			ce_session_greenzone_unpin_all(s);
+			if (markerAt >= 0) ce_session_greenzone_pin(s, markerAt, 1);
+		});
+		const int64_t until = branchAt >= 0 ? branchAt : Long;
+		for (int64_t f = session.frame.get(); f < until; f++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == until; }, 30));
+		settle();
+		if (branchAt >= 0)
+		{
+			const int64_t made = branches.made.get();
+			CHECK(branches.run("create", {std::string("off")}, error).has_value());
+			CHECK(d.until([&] { return branches.made.get() > made; }, 30));
+			settle(0.4);
+			session.onMachineWait([&](ce_session *s) { ce_session_greenzone_unpin_all(s); });
+		}
+		session.run("seek", {int64_t{0}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 0 && !session.running.get(); }, 30));
+		settle();
+	};
+	struct Off { const char *what; int64_t marker, branch, lands, runs; };
+	/* the branches made stay, so the one at the end comes last */
+	for (const Off &o : {Off{"a marker at the end", Long, -1, Long, 0}, Off{"a marker before it", 40, -1, 41, 1},
+			 Off{"a branch before it", -1, 40, 41, 1}, Off{"a branch at the end", -1, Long, Long, 0}})
+		for (const int64_t target : {Long + 1, Long + 2, Long + 8})
+		{
+			off(o.marker, o.branch);
+			const int64_t state = nearest(Long);
+			/* the history itself holds frame 0 alone with a branch, so it is the branch's file that is used */
+			int64_t inHistory = -1;
+			session.onMachineWait([&](ce_session *s) { if (s != nullptr) inHistory = ce_session_greenzone_count(s); });
+			if (o.branch >= 0) CHECK(inHistory == 1);
+			ran = 0;
+			together({{"seek", {target}}, {"pause", {}}});
+			CHECK(d.until([&] { return session.frame.get() == o.lands && !session.running.get(); }, 30));
+			settle();
+			std::printf("greenzone off, %s (state at %lld), a seek to %lld: on %lld after %lld frames, the movie has %lld\n", o.what,
+				static_cast<long long>(state), static_cast<long long>(target), static_cast<long long>(session.frame.get()),
+				static_cast<long long>(ran.load()), static_cast<long long>(inputs.size()));
+			CHECK(state == (o.marker >= 0 ? o.marker : o.branch));
+			CHECK(session.frame.get() == o.lands && ran == o.runs && inputs.size() == Long);
+		}
+	session.removeMachineHooks(hook);
+	session.setScriptTurns({}, {});
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	CHECK(ramOfRows(package, rom, twoMovies[0]) != ramOfRows(package, rom, twoMovies[1]));   /* the RAM tells movies apart */
+	for (const Played &p : kept)
+	{
+		const bool same = p.ram == ramOfRows(package, rom, p.rows);
+		if (!same) std::printf("  past the end: not the fresh machine's RAM: %s (%zu rows)\n", p.what.c_str(), p.rows.size());
+		CHECK(same);
+	}
+	std::printf("past the end: %zu machines compared with fresh ones\n", kept.size());
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 /* A drag over many frames, past which the machine is, goes back once
  * (issue 689). Each frame the drag crosses is an edit of its own, sent while
  * the machine was still going back for the one before; going back for each
@@ -14526,6 +14867,7 @@ int main(int argc, char **argv)
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
+		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
@@ -14651,6 +14993,7 @@ int main(int argc, char **argv)
 			if (argc >= 17) ranMachine = shownColumns(argv[16], argv[1], argv[2]) && ranMachine;
 			ranMachine = markerFrames(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneOffRewind(argv[1], argv[2]) && ranMachine;
+			ranMachine = seekPastEndStart(argv[1], argv[2]) && ranMachine;
 			ranMachine = dragGoesBackOnce(argv[1], argv[2]) && ranMachine;
 			ranMachine = listsWhilePlaying(argv[1], argv[2]) && ranMachine;
 			ranMachine = longMovie(argv[1], argv[2]) && ranMachine;

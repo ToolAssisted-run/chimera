@@ -1259,8 +1259,12 @@ private:
 	int32_t stepOnMachine(bool live, bool render, bool grow = true);
 	/* puts the machine on a frame; past the movie's end the movie grows to
 	 * it, unless grow is false (going back after an edit): then it stops at
-	 * the end */
-	void seekOnMachine(int64_t target, bool grow = true);
+	 * the end. drawn false: it lands by a seek of the engine's alone, so a
+	 * state stored on the target is loaded and no frame is run */
+	void seekOnMachine(int64_t target, bool grow = true, bool drawn = true);
+	/* the machine was put on a frame without running the one before it;
+	 * newPicture: the engine had that frame's picture kept, and shows it */
+	void landedOnMachine(bool newPicture);
 	void report(int64_t changedFirst, int64_t changedLast, int64_t appendedFrom, int64_t appendedTo, double fpsNow);
 	void tick();
 

@@ -156,6 +156,8 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   buttons and tooltips (the hotkeys named), a branch dragged by its number
   into another's place, Edit Marker Frame, Turbo seek (off at first: a seek
   past the greenzone plays there at the machine's own speed, as Chimera's;
+  the jump to the stored state it starts from adds no frame to the movie, and
+  a state at the movie's end is loaded itself (user-decided, 2026-12-01);
   the way back after an edit and the green arrow go the same way, so the
   window is answered on the way: issue 406; a drag over many frames, each
   frame an edit of its own, goes back once, to the earliest frame edited,

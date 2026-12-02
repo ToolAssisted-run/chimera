@@ -18088,3 +18088,118 @@ numbers are failed checks:
 Not covered: real games and cores, the message seen in a window, and any
 system but Linux at this point (the Windows build is compiled, not run).
 Restarts that fail, a full disk, and edits during an encode were not run.
+
+## A seek past the movie's end starts without adding a frame (user-decided, 2026-12-01)
+
+The owner decided to find out why the test `T:box:luaInput` failed when its
+work folder was reused, and then, shown the cause: "Stop at movie's end: The
+first jump would never add frames. When a state is stored at the end, Chimera
+would load it directly."
+
+**What happened.** With Turbo seek off, a seek past what is stored has two
+parts. It first goes to the nearest stored state, and then plays the rest at
+the machine's own speed. Since issue 660, the first part goes to the frame
+after the state, so that the state itself is what is restored. A state stored
+at the movie's end has no frame after it. The seek added an empty one to the
+movie and played it as a replayed frame, so a button held then was not in the
+movie, and the core was not given it. When playing went on before the seek
+had ended, everything after that frame was recorded as usual:
+
+- a held key or gamepad button, autohold and an Auto-hold column lost the
+  first new frame, autohold and the column also while not recording;
+- autofire began its pattern one frame late;
+- a script's press made for one frame landed one frame late when it was set
+  before the seek, and was lost when the script waited for the end frame,
+  which it never saw.
+
+It did not need a reopened project. Reaching the end and going back in the
+same session was enough. The movie and what the core was given agreed, so
+this was not a desync. The test failed the second time because a read-only
+run in the first left a state at the end in the kept history
+(`history.bin`); no other file mattered.
+
+**What it does now** (`seekAsAskedOnMachine`):
+
+- The first part never adds a frame to the movie.
+- A state at the end is loaded itself, and no frame is run. Going to the end
+  with no more than "do not add frames" restored the state before it
+  instead. With the greenzone off and only a marker's or a branch's state
+  kept, that replayed the whole movie, which is what issue 660 removed. Any
+  other state is used as issue 660 made it.
+- A seek of exactly one frame past the end, with a state at the end, took
+  neither part and added its frame at once. It goes the same way now.
+- Edits the engine has not honoured yet are still honoured first: it drops
+  the states after the edit and replays from an earlier one.
+
+Loading a state runs no frame, so the landing now does what that frame did
+for others (`landedOnMachine`). The memory tools are told, the input last
+played (`joypad.getwithmovie`) is the last row's, and scripts get their turn
+on the end frame, before any new frame. `lastSeekFrames` says 0. Loading
+draws nothing: the frame's own picture is shown if the engine keeps it
+(chimera#190). Otherwise the picture already on screen stays until the next
+frame is played, as after a long seek's jump. That is left so on purpose
+(chosen by the contributor, 2026-12-02): it shows only when the seek is
+stopped before its next frame, and the picture of the frame itself would
+cost either a picture kept for every frame of every core, or a frame
+replayed from the state before, which is what loading the state directly
+avoids.
+
+**The other ways to go to a stored state** were read and not changed. The way
+back after an edit stops at the movie's end. A long seek is never asked for
+past the end, and its jump loads the state itself. An agent's `seek` with
+`extend` adds its empty frames first, as a step of its own.
+
+**Not changed here:** what the new frames hold when a seek past the end is
+left to finish. They are still empty, whatever is held.
+
+**The tests.** `seekPastEndStart` (view models) is new. It sends the seek and
+the command after it together, so no timing decides the result, and counts
+the frames the machine runs. It covers:
+
+- seeks to the end, and one, two and more frames past it, from before the
+  stored state and from the end;
+- the memory tools, the last input, the scripts' turn, and the picture: kept,
+  not kept, and a branch's;
+- held keys and autohold, edits not honoured yet, and, with the greenzone
+  off, a marker's or a branch's state at the end and before it.
+
+Each movie it plays is also played on a machine started for it, with no
+stored states, and the RAM is compared. With the state at the end, 0 frames
+were run, and with one at frame 40 of 60, 1 frame was run.
+
+`T:box:luaInput` and `T:box:luaQuiet` now run with three caches: the work
+folder's, as it is; an empty one; and one that a read-only run has just left
+a state at the end in. The script reports the first frame the seek reached,
+so the last two are known to have started where they should. They check
+every row the project had, and the reference core plays each run's movie and
+must give the same RAM. The script's unpause ends the seek, so from an empty
+cache this is the machine playing in recording mode from frame 0, which
+records over the five rows. The test now says so and checks it.
+
+Broken on purpose, one part at a time, each seen to fail:
+
+- main's jump: `seekPastEndStart` and `T:box:luaInput`, with an empty and
+  with a reused work folder;
+- not adding frames, but replaying from the state before: `seekPastEndStart`
+  (60 frames run instead of 0 from the marker at the end);
+- one frame past the end going there at once, the memory tools, the last
+  input or the kept picture left out, and the picture always replaced:
+  `seekPastEndStart`;
+- no scripts' turn on landing: `seekPastEndStart` and `T:box:luaInput`;
+- issue 660's line put back as it was: `seekPastEndStart` and
+  `greenzoneOffRewind`.
+
+Run on this change over 7fc83089: all 84 meson tests passed; the witness,
+from an empty work folder and then again in the same one, had 125 pass, none
+fail and one known exception each time (the decimal comma locale could not be
+built); the engine, the view models and their tests compiled for Windows.
+The breaks ran on the same code over 1de00c9a, except the picture always
+replaced, which ran over 7fc83089. Only this paragraph was written after
+that.
+
+Clear Greenzone, which seemed to keep a frame it should not, did not. It kept
+frame 0 and the run's own Last input and Run end markers, whose states are
+always kept.
+
+Not covered: real games, other cores, a real screen or gamepad, and Windows
+beyond compiling the engine, the view models and their tests.

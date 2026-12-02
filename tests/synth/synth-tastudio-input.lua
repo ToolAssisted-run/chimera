@@ -22,6 +22,7 @@
 -- Job description is read from the file named by the CHIMERA_JOB env var:
 --   meta=<path for result metadata>
 --   outram=<path for the final RAM dump>
+--   outmovie=<path for the movie up to the last frame, for the reference core>
 --   extend=<frames to add past the end of the log>
 --   button=<button to hold while they are added>
 --   press=1     hold that button from the script every frame (0: press nothing)
@@ -43,6 +44,8 @@ local function finish(status, detail)
 		"recorded=" .. (meta.recorded or -1),
 		"machine=" .. (meta.machine or -1),
 		"recording=" .. tostring(meta.recording),
+		"first=" .. (meta.first or -1),
+		"before=" .. (meta.before or ""),
 	}
 	if meta.metaPath then
 		writeAll(meta.metaPath, table.concat(lines, "\n") .. "\n")
@@ -105,6 +108,9 @@ while emu.framecount() < target and spins < 20 * extend + 200 do
 	emu.yield()
 	local now = emu.framecount()
 	if now > was then
+		-- the first frame the seek took the machine to: the movie's end when a
+		-- state was stored there, frame 1 when nothing was
+		meta.first = meta.first or now
 		-- `was` is the frame that just ran, so only count once the seek has left
 		-- the rows the project already had: those come from the log and hold
 		-- whatever the project recorded, which is not what is being asked here
@@ -130,6 +136,18 @@ for f = length, target - 1 do
 	local entry = movie.getinput(f)
 	if entry ~= nil and entry[button] then recorded = recorded + 1 end
 end
+-- the rows the project already had, and the whole movie for the reference core
+local before, lines, keys = "", {}, "UDLRABST"
+for f = 0, target - 1 do
+	local entry, line = movie.getinput(f) or {}, "|"
+	if f < length then before = before .. (entry[button] and "1" or "0") end
+	for i, name in ipairs({ "Up", "Down", "Left", "Right", "A", "B", "Select", "Start" }) do
+		line = line .. (entry["P1 " .. name] and keys:sub(i, i) or ".")
+	end
+	lines[#lines + 1] = line .. "|"
+end
+meta.before = before
+writeAll(job.outmovie, table.concat(lines, "\n") .. "\n")
 meta.frames = target - length
 meta.recorded = recorded
 
