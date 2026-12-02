@@ -35,6 +35,15 @@ game's picture. It sends nothing: the person attaches the zip. Save as Zip
 opens in the Bug reports folder of Config > Paths, a Reports folder in
 Chimera's own by default (issue 340).
 
+The project's save data is listed too, ticked, and goes in the zip beside
+the project, under its own name, so the project in the zip finds it and
+opens as it did (issue 719). Chimera knows save data only by its slot: a
+file of a slot whose id starts with "save" (savedata, savedata2, save,
+savedgame, savestate, as cores name them) is save data; no other slot's
+file is taken, so the game itself never is. A person who does not want to
+share their save unticks it. The zip is still said to be too large for
+GitHub past 25 MB, its save data counted.
+
 The crash note listed is the newest one written since a report was last
 saved, and, while a project is open, one from that project; there is none
 when no note fits. A crash already reported, or one of another game, is not

@@ -297,11 +297,22 @@ synth_nofile = custom_target(
   build_always_stale: true,
   build_by_default: false,
 )
+# a core whose projects keep save data, in two slots named as cores name
+# them, and memory of another kind, for what a bug report takes (issue 719)
+synth_saves = custom_target(
+  'synth-saves',
+  output: 'synth-saves.chimeraCore',
+  command: [find_program('python3'), files('viewmodel/tests/renamed-package.py'),
+    repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Saves', '@OUTPUT@', '', '', '', '', '', '', '', '', '', '', '', '',
+    '{"slots": [{"id": "rom", "title": "slot.rom", "min": 1, "max": 1, "formats": ["testrom"]}, {"id": "savedata", "title": "Save data", "min": 0, "max": 1, "formats": ["sav"]}, {"id": "savedgame", "title": "Saved game", "min": 0, "max": 1, "formats": ["dat", "zip"]}, {"id": "boardmemory", "title": "Board memory", "min": 0, "max": 1, "formats": ["nvmem"]}]}'],
+  build_always_stale: true,
+  build_by_default: false,
+)
 test(
   'view models',
   test_vm,
   args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile],
+    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves],
   # OpenAL's device that plays to nowhere: the sound check runs with no speakers;
   # the ffmpeg the build ships, for the encode
   # and the headless runner, which compile sessions are

@@ -18397,3 +18397,36 @@ with it, with the line "Chimera: the sound device was lost; the sound plays
 again on the system's own device". With the reopening taken out again, only
 4,096 bytes came through (what the old device still held), and the test
 failed.
+
+## A bug report's zip holds the project's save data (user-decided, 2026-12-02, issue 719)
+
+A project that starts from save data (a Mesen project with battery3.sav in
+its save data slot) could not be opened from the zip Report an Issue saved:
+the zip held the project file but not the save, so the project asked for a
+file nobody had sent. Decided by the owner (2026-12-02): the zip includes
+the project's save data files, so the project in the zip opens properly,
+and they are listed in the report's file list.
+
+Chimera has no notion of save data; a core names its slots. Decided by the
+owner too (2026-12-02), after asking: the files of every slot whose id
+starts with "save" are taken, and nothing else - no game slot, and not
+Flycast's and DuckStation's "boardmemory". Among the official cores that
+is "savedata" (53 of them, as docs/save-data.md has it), "savedata2" to
+"savedata4" (the Gear cores and Gambatte), bsnes's "save", OpenSamurai's
+"savedgame" and SDLPoP's "savestate". No declaration was added.
+
+Each such file the project has found on this computer is listed, ticked, so
+the person can untick it, and goes in the zip beside the project under its
+own name, as the project's other files would. The only size limit there
+was, 25 MB, is GitHub's: past it the report still says the zip is too
+large, with the save data counted; nothing new is refused.
+
+Tested: a new view models test, reportSaveData, makes a project of a game,
+a save data file, a saved game and a board's memory (each in its own slot,
+beside the project), makes the report and saves its zip, then opens the
+project from the zip with the game alone put beside it. On the code before
+this change 4 of its checks failed: the saves were not listed, not in the
+zip, and the project from the zip asked for them. With the change it
+passes, and only the board's memory, which is not save data, is asked for.
+With the rule taking no slot, the same 4 checks failed. Not tried: a real
+core's project (the reporter's Mesen one).

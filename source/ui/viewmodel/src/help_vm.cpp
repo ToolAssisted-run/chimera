@@ -72,6 +72,21 @@ std::string comparable(const std::string &path)
 	return out;
 }
 
+/* a slot of a project's save data: its id starts with "save", as cores name
+ * them ("savedata" as docs/save-data.md has it, "savedata2", "save",
+ * "savedgame", "savestate"); the game's slots never do (issue 719) */
+bool isSaveSlot(const std::string &slot)
+{
+	return slot.rfind("save", 0) == 0;
+}
+
+/* a line of a list, a line each */
+bool hasLine(const std::string &list, const std::string &line)
+{
+	const std::vector<std::string> lines = linesOf(list);
+	return std::find(lines.begin(), lines.end(), line) != lines.end();
+}
+
 std::string lowered(std::string s)
 {
 	for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -134,6 +149,8 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 			facts.threads = std::thread::hardware_concurrency();
 			facts.memory = ce_host_memory_total();
 			facts.projectOpen = session_.hasProject.get();
+			/* the project's save data, where this machine has it */
+			std::vector<std::string> saves;
 			if (facts.projectOpen)
 			{
 				/* the open project's own list: slot and file name */
@@ -143,6 +160,9 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 					{
 						const char *slot = ce_project_file_slot(p, i), *name = ce_project_file_name(p, i);
 						facts.files.emplace_back(slot != nullptr ? slot : "", name != nullptr ? name : "");
+						const char *at = ce_project_file_source_path(p, i);
+						if (slot != nullptr && isSaveSlot(slot) && ce_project_file_status(p, i) == 0 && at != nullptr && *at != '\0')
+							saves.emplace_back(at);
 					}
 				});
 			}
@@ -163,6 +183,11 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 			std::string list;
 			std::error_code ec;
 			if (session_.hasProject.get() && std::filesystem::is_regular_file(session_.projectPath.get(), ec)) list = session_.projectPath.get();
+			/* the save data the project starts with, beside it in the zip, where
+			 * the project finds it: without it, the project in the zip does not
+			 * open (issue 719). Never the game: a game may not be shared */
+			for (const std::string &save : saves)
+				if (std::filesystem::is_regular_file(save, ec) && !hasLine(list, save)) list += (list.empty() ? "" : "\n") + save;
 			std::vector<std::filesystem::path> logs;
 			if (const char *named = std::getenv("MINIBOX_LOG"); named != nullptr && *named != '\0') logs.emplace_back(named);
 			else

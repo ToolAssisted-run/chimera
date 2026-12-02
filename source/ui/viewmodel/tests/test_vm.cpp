@@ -13239,6 +13239,108 @@ bool namelessProject(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* A bug report's zip holds the project's save data (issue 719): the files of the slots whose id starts with "save"
+ * are listed and go in the zip beside the project, which then opens from the zip with the game alone given; the game
+ * and memory of another slot never go */
+bool reportSaveData(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(package, ec) == 0 || ec)
+	{
+		std::printf("SKIP a report's save data: no package with save data slots\n");
+		return true;
+	}
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-report-saves-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	for (const char *sub : {"Cores", "Firmware", "run", "unzipped"}) fs::create_directories(dir / sub);
+	fs::copy_file(package, dir / "Cores" / "synth-saves.chimeraCore");
+	/* the project beside its files, where it finds them when it opens */
+	const fs::path game = dir / "run" / "walker.testrom", save = dir / "run" / "slot1.sav", saved = dir / "run" / "walker.dat",
+		board = dir / "run" / "walker.nvmem";
+	fs::copy_file(rom, game);
+	/* a save under a name the synthetic core takes back (it takes only its own, as Opera's does: issue 716) */
+	std::ofstream(save, std::ios::binary) << std::string(16, '\x05');
+	std::ofstream(saved, std::ios::binary) << "a saved game";
+	std::ofstream(board, std::ios::binary) << "the board's memory";
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel wizard(d, session, installed);
+	SettingsViewModel settings(d, session);
+	HelpViewModel help(d, session, settings);
+	const fs::path project = dir / "run" / "walker.chimeraProject";
+	CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("savedata"), save.string()}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("savedgame"), saved.string()}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("boardmemory"), board.string()}, error).has_value());
+	CHECK(wizard.ready.get());
+	CHECK(wizard.run("create", {project.string()}, error).has_value());
+	CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == project.string(); }, 60));
+	if (!session.isOpen.get()) std::printf("not open: %s / %s\n", wizard.status.get().c_str(), session.status.get().c_str());
+	std::string text;
+	CHECK(fromValue(help.run("makeReport", {}, error).value_or(Value()), text));
+	const std::string files = help.reportFiles.get();
+	std::printf("a report's files:\n%s\n", files.c_str());
+	auto listed = [&](const fs::path &p) { return ("\n" + files + "\n").find("\n" + p.string() + "\n") != std::string::npos; };
+	CHECK(listed(project) && listed(save) && listed(saved));
+	CHECK(!listed(game) && !listed(board));
+	CHECK(text.find("savedata: slot1.sav") != std::string::npos);
+	const fs::path zip = dir / "report.zip";
+	CHECK(help.run("saveReport", {zip.string(), std::string()}, error).has_value());
+	std::vector<std::string> names;
+	{
+		mz_zip_archive z{};
+		CHECK(mz_zip_reader_init_file(&z, zip.string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&z); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&z, i, name, sizeof name);
+			names.push_back(name);
+			CHECK(mz_zip_reader_extract_to_file(&z, i, (dir / "unzipped" / name).string().c_str(), 0));
+		}
+		mz_zip_reader_end(&z);
+	}
+	/* the report, the project and its two saves (beside the logs a report also takes); never the game or the board's memory */
+	auto has = [&](const char *name) { return std::find(names.begin(), names.end(), name) != names.end(); };
+	CHECK(has("report.md") && has("walker.chimeraProject") && has("slot1.sav") && has("walker.dat"));
+	CHECK(!has("walker.testrom") && !has("walker.nvmem"));
+	CHECK(help.status.get().find("GitHub takes up to") == std::string::npos);
+	/* unticked, a save stays out */
+	{
+		const fs::path some = dir / "some.zip";
+		CHECK(help.run("saveReport", {some.string(), std::string(), project.string() + "\n" + saved.string()}, error).has_value());
+		mz_zip_archive z{};
+		CHECK(mz_zip_reader_init_file(&z, some.string().c_str(), 0));
+		CHECK(mz_zip_reader_get_num_files(&z) == 3 && mz_zip_reader_locate_file(&z, "slot1.sav", nullptr, 0) < 0);
+		mz_zip_reader_end(&z);
+	}
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the project in the zip opens with the game alone given beside it: its save data is there; the board's memory,
+	 * which was never sent, is the one file asked for */
+	fs::copy_file(game, dir / "unzipped" / "walker.testrom");
+	session.run("openProject", {(dir / "unzipped" / "walker.chimeraProject").string()}, error);
+	CHECK(d.until([&] { return session.resolvingFiles.get() || session.isOpen.get(); }, 60));
+	std::string missing;
+	for (const SessionViewModel::ProjectFile &f : session.projectFiles())
+		if (!f.firmware && f.status != 0) missing += (missing.empty() ? "" : ", ") + f.name;
+	std::printf("the project from the zip: files not found: %s\n", missing.empty() ? "none" : missing.c_str());
+	CHECK(session.resolvingFiles.get() && missing == "walker.nvmem");
+	if (session.resolvingFiles.get()) session.run("cancelOpen", {}, error);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get() && !session.resolvingFiles.get(); }, 20));
+	removeTree(dir);
+	return failures == before;
+}
+
 bool wideButtons(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -14990,6 +15092,7 @@ int main(int argc, char **argv)
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
+		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
@@ -15116,6 +15219,7 @@ int main(int argc, char **argv)
 			if (argc >= 18) ranMachine = greenzoneNotKept(argv[1], argv[2], argv[17]) && ranMachine;
 			if (argc >= 19) ranMachine = unpluggedControls(argv[18], argv[2]) && ranMachine;
 			if (argc >= 20) ranMachine = namelessProject(argv[19], argv[2]) && ranMachine;
+			if (argc >= 21) ranMachine = reportSaveData(argv[20], argv[2]) && ranMachine;
 			ranMachine = coreWindows(argv[1], argv[2]) && ranMachine;
 			if (argc >= 9) ranMachine = coreManager(argv[1], argv[6], argv[8]) && ranMachine;
 			ranMachine = elsewherePackages(argv[1]) && ranMachine;
