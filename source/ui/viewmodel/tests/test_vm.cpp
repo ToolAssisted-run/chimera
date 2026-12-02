@@ -15230,6 +15230,169 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 	return true;
 }
 
+/* forty rows that each move the cursor, played to the end and saved; with
+ * lastStill, the last row moves nothing, so the end differs with columns
+ * read in another order */
+static bool playedForty(HistoryBench &b, bool lastStill = false)
+{
+	b.changeFile([&](std::string &, HistoryBench::Rows &rows) {
+		rows.clear();
+		for (int i = 0; i < 40; i++) rows.push_back(lastStill && i == 39 ? "|........|" : i % 2 == 0 ? "|.D......|" : "|U.......|");
+	});
+	return b.open() && b.seek(40) && b.save();
+}
+
+/* Up flipped on a row, by the piano roll, as a person's edit */
+static bool flipUp(HistoryBench &b, int64_t row)
+{
+	std::string error;
+	const bool was = b.inputs.at(row).test(0);
+	b.roll.run("toggle", {row, int64_t{0}}, error);
+	return b.inputs.at(row).test(0) != was;
+}
+
+/* A branch made in the moment before the machine is told of an edit: its
+ * movie has the edit, and its state is the machine that movie makes - the
+ * machine plays the edit before the state is taken (user-decided,
+ * 2026-12-02) */
+bool branchOfOneMoment(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	if (std::getenv("CHIMERA_RUN") == nullptr)
+	{
+		std::printf("SKIP a branch made as an edit comes: no runner (CHIMERA_RUN) to check the machine against\n");
+		return false;
+	}
+	std::string error;
+	/* the machine kept busy while what is given is asked of it, so that it
+	 * comes to all of it later, in that order */
+	auto whileBusy = [](HistoryBench &b, const std::function<void()> &asked) {
+		std::atomic<bool> go{false};
+		b.session.onMachine([&go](ce_session *) {
+			while (!go) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		});
+		asked();
+		go = true;
+		b.session.onMachineWait([](ce_session *) {});
+	};
+	auto made = [](HistoryBench &b, int64_t n) { return b.d.until([&] { return b.branches.made.get() == n; }, 30); };
+	/* loaded from its state, with nothing played, onto the machine its movie makes */
+	auto fromItsState = [](HistoryBench &b, int64_t index, int64_t frame) {
+		std::string why;
+		if (!b.seek(0)) return false;
+		b.ran = 0;
+		const int64_t was = b.branches.loads.get();
+		b.branches.run("load", {index}, why);
+		if (!b.d.until([&] { return b.branches.loads.get() > was; }, 30) || b.session.frame.get() != frame) return false;
+		b.session.onMachineWait([](ce_session *) {});
+		return b.ran == 0 && b.ram() == b.played(b.movie(), frame);
+	};
+	/* asked for before the edit's turn */
+	{
+		HistoryBench b(package, rom, "branch-edit");
+		CHECK(playedForty(b));
+		whileBusy(b, [&] {
+			CHECK(b.branches.run("create", {std::string("one")}, error).has_value());
+			CHECK(flipUp(b, 20));
+		});
+		CHECK(made(b, 1) && b.inputs.at(20).test(0));
+		CHECK(fromItsState(b, 0, 40));
+		/* and from the project opened again */
+		CHECK(b.save() && b.close() && b.open());
+		CHECK(b.branches.count.get() == 1 && fromItsState(b, 0, 40) && b.inputs.at(20).test(0));
+	}
+	/* between two edits, each before the machine; and an edit ahead of it, which is not played */
+	{
+		HistoryBench b(package, rom, "branch-edits");
+		CHECK(playedForty(b));
+		whileBusy(b, [&] {
+			CHECK(flipUp(b, 30));
+			CHECK(b.branches.run("create", {std::string("two")}, error).has_value());
+			CHECK(flipUp(b, 10));
+		});
+		CHECK(made(b, 1));
+		CHECK(fromItsState(b, 0, 40) && b.inputs.at(30).test(0) && b.inputs.at(10).test(0));
+		CHECK(b.seek(10));
+		whileBusy(b, [&] {
+			CHECK(flipUp(b, 30));
+			b.ran = 0;
+			CHECK(b.branches.run("create", {std::string("ahead")}, error).has_value());
+		});
+		CHECK(made(b, 2) && b.ran == 0 && !b.inputs.at(30).test(0));
+		CHECK(fromItsState(b, 1, 10));
+	}
+	/* the engine's answer, asked directly: a movie loaded that parts from the
+	 * machine's before its frame leaves the machine past an edit, which
+	 * waits too; one that parts at or after it does not */
+	{
+		HistoryBench b(package, rom, "branch-waiting");
+		CHECK(playedForty(b));
+		bool past = false;
+		b.session.onMachineWait([&](ce_session *s) {
+			uint64_t len = 0;
+			const char *text = ce_session_movie_text(s, &len);
+			ce_movie_log *log = ce_movie_log_new();
+			ce_movie_log_parse(log, text, len);
+			ce_movie_log_set(log, 30, "|........|");
+			ce_session_movie_load(s, log);
+			ce_movie_log_free(log);
+			past = ce_session_edits_waiting(s, 40) == 1 && ce_session_edits_waiting(s, 30) == 0;
+			ce_session_seek(s, 40);
+			past = past && ce_session_edits_waiting(s, 40) == 0;
+		});
+		CHECK(past);
+	}
+	/* an edit made while the machine plays the ones before it: early, on a
+	 * frame of its way back (the engine's), and late, on the frame it shows
+	 * (the window's) */
+	for (const bool early : {true, false})
+	{
+		HistoryBench b(package, rom, early ? "branch-during" : "branch-after");
+		CHECK(playedForty(b));
+		struct During
+		{
+			std::atomic<bool> armed{false};
+			bool done = false;
+		} during;
+		auto editRow25 = [&during](ce_session *s) {
+			if (!during.armed || during.done || ce_session_frame(s) >= 25) return;
+			during.done = true;
+			std::vector<uint8_t> row(static_cast<size_t>(ce_session_button_count(s)));
+			ce_session_movie_get(s, 25, row.data(), nullptr);
+			row[0] = row[0] != 0 ? 0 : 1;
+			ce_session_movie_set(s, 25, row.data(), nullptr);
+		};
+		static std::function<void(ce_session *)> watched;
+		watched = editRow25;
+		const ce_frame_fn watch = [](void *, ce_session *s) { watched(s); };
+		int hooks = -1;
+		if (early) b.session.onMachineWait([&](ce_session *s) { ce_session_add_frame_watch(s, watch, nullptr); });
+		else hooks = b.session.addMachineHooks([&during](ce_session *s) {
+			if (during.armed && !during.done)
+			{
+				during.done = true;
+				std::vector<uint8_t> row(static_cast<size_t>(ce_session_button_count(s)));
+				ce_session_movie_get(s, 25, row.data(), nullptr);
+				row[0] = row[0] != 0 ? 0 : 1;
+				ce_session_movie_set(s, 25, row.data(), nullptr);
+			}
+		}, {});
+		/* the branch's turn first: the way back is its own */
+		whileBusy(b, [&] {
+			CHECK(b.branches.run("create", {std::string("three")}, error).has_value());
+			CHECK(flipUp(b, 5));
+			during.armed = true;
+		});
+		CHECK(made(b, 1) && during.done);
+		during.armed = false;
+		if (early) b.session.onMachineWait([&](ce_session *s) { ce_session_remove_frame_watch(s, watch, nullptr); });
+		else b.session.removeMachineHooks(hooks);
+		CHECK(!b.inputs.at(5).test(0) && !b.inputs.at(25).test(0) && fromItsState(b, 0, 40));
+		if (failures != 0) std::fprintf(stderr, "  (an edit %s)\n", early ? "on the way back" : "on the frame shown");
+	}
+	return true;
+}
+
 /* what the status bar says beside a drive that swaps */
 void driveMediaText()
 {
@@ -15281,6 +15444,7 @@ int main(int argc, char **argv)
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
+		else if (name == "branchOfOneMoment") ran = branchOfOneMoment(argv[1], argv[2]);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
@@ -15377,6 +15541,7 @@ int main(int argc, char **argv)
 			ranMachine = tastudioSettings(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
 			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
+			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");

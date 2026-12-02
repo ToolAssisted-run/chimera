@@ -4789,6 +4789,14 @@ int32_t ce_session_input_read(const ce_session *s, int64_t frame)
 	return s->inputReads[static_cast<size_t>(frame)];
 }
 
+int32_t ce_session_edits_waiting(const ce_session *s, int64_t frame)
+{
+	if (s == nullptr) return 0;
+	if (s->staleFrom >= 0 && s->staleFrom < frame) return 1;
+	std::lock_guard<std::mutex> movieLocked(s->movieLock);
+	return s->editedFrom >= 0 && s->editedFrom < frame ? 1 : 0;
+}
+
 void ce_session::takeEdits()
 {
 	int64_t from;

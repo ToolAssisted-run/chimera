@@ -154,6 +154,9 @@ Not in the project:
   branch's frame a state of the running machine is stored over the old one,
   so the next load comes from it. A replay that is cancelled or stops short
   of the frame stores nothing (issue 614).
+  A branch's input and its state are of one moment: an edit the machine had
+  not caught up with when the branch was made is played first, and the
+  branch keeps it (user-decided, 2026-12-02).
 - **Per-user preferences.** Keybinds, window positions, hotkeys and
   TAStudio's own preferences (font, autosave, scrolling) stay in user
   config; the project holds what affects sync and reproduction, and the

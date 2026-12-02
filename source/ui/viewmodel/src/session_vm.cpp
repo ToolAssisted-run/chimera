@@ -4972,8 +4972,22 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 		Branch b;
 		b.name = name;
 		b.time = time;
+		/* The branch's movie and its state are of one moment. An edit the
+		 * machine has not been put right for yet (made while this waited its
+		 * turn) is in the movie and not in the machine: the machine goes back
+		 * and plays it first, to the frame it is on, and the movie is read
+		 * when no edit before that frame waits any more (user-decided,
+		 * 2026-12-02). An edit made after that is not the branch's. Edits
+		 * that keep coming leave the branch without a state, which a load
+		 * plays to. */
+		bool caughtUp = false;
+		for (int tries = 0; tries < 8 && !caughtUp; tries++)
+		{
+			if (ce_session_edits_waiting(s_, ce_session_frame(s_)) != 0) seekOnMachine(ce_session_frame(s_), false);
+			b.text = movieTextOnMachine();
+			caughtUp = ce_session_edits_waiting(s_, ce_session_frame(s_)) == 0;
+		}
 		b.frame = ce_session_frame(s_);
-		b.text = movieTextOnMachine();
 		b.frames = ce_session_movie_length(s_);
 		/* the scripts' userdata as it is now, which loading the branch puts back */
 		if (userdataTurnM_) b.userdata = userdataTurnM_();
@@ -4982,7 +4996,7 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 		screen.takeIfNewer(~uint64_t{0}, *picture);
 		if (picture->width > 0 && picture->height > 0) b.picture = picture;
 		std::string why;
-		if (const fs::path dir = branchDirOnMachine(); !dir.empty())
+		if (const fs::path dir = branchDirOnMachine(); !dir.empty() && caughtUp)
 		{
 			std::error_code ec;
 			fs::create_directories(dir, ec);

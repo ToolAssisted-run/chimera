@@ -18549,3 +18549,51 @@ project's own is. Nothing changes on Linux and macOS, whose separator is
 '/' already. It was pushed without a test round of its own, to bring the
 Windows CI back: on Linux the change does nothing, so only the Windows CI
 jobs, which run reportSaveData, can show it works.
+
+## A branch keeps a state of its own movie (user-decided, 2026-12-02)
+
+A branch is a movie and, kept beside it, the machine's state on the branch's
+frame, which a load puts back without playing. The machine is told of an edit
+in its own turn, after the window changes the movie. A branch asked for
+before that turn kept the movie with the edit and the machine without it:
+loaded again, it put back a machine its movie does not make. The owner
+decided: "make new branches apply pending edits before saving their state".
+Everything else below was chosen while building it.
+
+**Seen first**, on ed26ac49 unchanged, with the machine kept busy so that
+the branch's turn came before the edit's. A branch made that way, loaded
+again in the same session or after the project was opened again, had memory
+other than its own movie's, compared with `chimera-run` playing that movie
+from frame 0 in a process of its own. So did one made between two edits
+before the machine, and one made while the machine was going back for an
+edit and another came on the way, or on the frame it showed.
+
+**What is done.** Before the branch reads the movie, the machine plays any
+edit it has not caught up with before its frame (`ce_session_edits_waiting`),
+as a seek to the frame it is on, and the movie is read again until no edit
+before that frame is waiting. A state is then taken. An edit made after that
+is not the branch's. Edits that keep coming, eight times over, leave the
+branch with no state, which a load plays to. An edit ahead of the machine's
+frame changes nothing the machine has played, and nothing is played for it.
+
+**Tested.** `branchOfOneMoment` is new, in the view models' tests. It compares
+the branch's memory, loaded from its own state with no frame run, with
+`chimera-run` playing the branch's movie in a process of its own: a branch
+asked for before the edit's turn, in the same session and after the project is
+opened again; one asked for between two edits; one made with an edit ahead of
+the machine, which plays nothing; and one made while another edit comes during
+its catching up, early (on a frame of the way back, from the engine) and late
+(on the frame shown, from the window). It also asks the engine directly: a
+movie loaded that parts from the machine's before its frame leaves an edit
+waiting. On 3a0f5da6 unchanged, it failed 6 checks (one asks the engine for
+the function this work adds).
+
+Broken on purpose, one at a time, each failed it: the machine
+not made to catch up (5 checks); the movie read before catching up and not
+again (1, the edit made early on the way back); caught up once and not
+again (1, the edit made late, on the frame shown); an edit the machine is
+already past not seen (1, the engine asked directly); an edit not yet taken
+not seen (5).
+
+Not tested: a branch whose edits keep coming eight times over, which is made
+with no state; and real games.

@@ -1373,6 +1373,12 @@ CE_API int32_t ce_session_frame_advance(ce_session *s, uint64_t buttons, int32_t
  * replay too; those ce_session_frame_advance runs are not the movie's and are
  * not. The machine's thread. */
 CE_API int32_t ce_session_input_read(const ce_session *s, int64_t frame);
+/* 1 when the movie has been edited at a row before `frame` and the machine
+ * has not yet been put right for it: an edit made since it last moved (it is
+ * honoured when the machine next moves), or one it is still past. The machine
+ * as it stands is then not what the movie makes there. 0 otherwise. The
+ * machine's thread. */
+CE_API int32_t ce_session_edits_waiting(const ce_session *s, int64_t frame);
 
 /* The last rendered frame, BGRA, video_width*video_height pixels.
  * Invalidated by the next rendered frame_advance. */
