@@ -1409,6 +1409,12 @@ void pathsConfig()
 	CHECK(paths.outputFor("") == (dir / "program" / "output").string());
 	/* a name that is not a folder's name cannot leave the Output folder */
 	CHECK(paths.outputFor("..") == (dir / "program" / "output").string() && paths.outputFor("a/b:c") == (dir / "program" / "output" / "abc").string());
+	/* asked for a file a core is about to write there (a core window's, Export Save Data's), the folder is made (issue 717) */
+	CHECK(fromValue(paths.run("outputFor", {std::string("mesen")}, error).value_or(Value()), got) &&
+		got == (dir / "program" / "output" / "mesen").string() && !fs::exists(dir / "program" / "output"));
+	CHECK(fromValue(paths.run("outputFor", {std::string("mesen"), true}, error).value_or(Value()), got) &&
+		got == (dir / "program" / "output" / "mesen").string() && fs::is_directory(dir / "program" / "output" / "mesen"));
+	removeTree(dir / "program" / "output");
 	CHECK(paths.rowLists()[0].model->columnCount() == 4 && paths.properties().size() == 5);
 	/* the person can change it, as any folder; the base is where a relative one starts */
 	CHECK(fromValue(paths.run("setPath", {std::string("Output"), (dir / "elsewhere").string()}, error).value_or(Value()), got) && got == (dir / "elsewhere").string());
@@ -14959,6 +14965,7 @@ int main(int argc, char **argv)
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
+		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);

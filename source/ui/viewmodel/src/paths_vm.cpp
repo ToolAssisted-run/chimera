@@ -128,11 +128,16 @@ PathsViewModel::PathsViewModel(Dispatcher &dispatcher) : ViewModel("paths", disp
 		return r;
 	});
 	command("outputFor", "where a core's own files go by default: the Output folder, then a folder named by the core's id "
-		"(its name in lower case, dashes for spaces; never its version); the Output folder itself for \"\"; nothing is made",
-		{"core"}, [this](const Args &a, std::string &error) -> Value {
+		"(its name in lower case, dashes for spaces; never its version); the Output folder itself for \"\". With make, the "
+		"folder is made first, for a file about to be saved there (a core window's, issue 717); else nothing is made",
+		{"core", "make"}, [this](const Args &a, std::string &error) -> Value {
 			std::string core;
-			if (!arg(a, 0, core, error)) return {};
-			return outputFor(core);
+			bool make = false;
+			if (!arg(a, 0, core, error) || (a.size() > 1 && !arg(a, 1, make, error))) return {};
+			const std::string folder = outputFor(core);
+			std::error_code ec;
+			if (make) fs::create_directories(fs::path(folder), ec);
+			return folder;
 		});
 	command("absolute", "a path made absolute as Chimera does", {"path"},
 		[this](const Args &a, std::string &error) -> Value {

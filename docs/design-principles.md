@@ -18237,3 +18237,26 @@ is opened again. With the core's name taken out of the rule, 4 checks failed.
 Not tested: the dialog's own line in the window that sets the name, which
 was checked by reading; OpenSamurai and open4Dboxing themselves, which need
 firmware that is not on the test machine.
+
+## A core's window saves its file in the core's folder of Output (user-decided, 2026-12-02, issue 717)
+
+Export Save Data opened its dialog in whatever folder a dialog of that kind
+was last in (for the reporter, Movies), not where a core's other files go.
+Decided by the owner (2026-12-02): it starts in the core's output folder, as
+decided in issue 655 for screenshots and other output, not the last folder
+used.
+
+Export Save Data is a core's own window (issue 610), so Chimera cannot tell
+it from the others. Every file a core's own window asks to save (Export Save
+Data's, a log a window keeps) is offered in `output/<core id>` under the
+Output folder of Paths, which is made as the dialog opens, and the name the
+core suggests is put in that folder. A file a core's window asks to open
+still starts where the last one was picked. That this goes for every core
+window that saves a file, and for logs, was chosen while building it, not
+by the owner. Paths' `outputFor` makes the folder when asked to.
+
+Tested: the view models test of Paths now asks outputFor to make the core's
+folder. Before the change it failed that check (the folder was not made);
+with it, it passes; with the folder's making taken out again, it fails.
+Not tested: the dialog itself in the window, whose lines were checked by
+reading; Export Save Data in a real core.

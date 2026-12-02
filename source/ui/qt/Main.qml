@@ -1031,7 +1031,10 @@ ApplicationWindow {
     }
     // A file a core's own window asks for: picked here, in Chimera's own
     // dialog, and given to the core; neither the core nor its window opens a
-    // file of the computer by itself (owner, 2026-11-17, issue 610)
+    // file of the computer by itself (owner, 2026-11-17, issue 610). One it
+    // writes starts in the core's own folder of Output, made for it, where
+    // its screenshots go too (issues 655, 717); one it reads, where the last
+    // file was picked
     FileDialog {
         id: coreFileDialog
         property string windowId
@@ -1049,7 +1052,10 @@ ApplicationWindow {
             coreFileDialog.title = title
             coreFileDialog.nameFilters = nameFilters.length > 0 ? nameFilters : [qsTrId("common.all_files")]
             coreFileDialog.fileMode = mode === "read" ? FileDialog.OpenFile : FileDialog.SaveFile
-            coreFileDialog.selectedFile = mode !== "read" && name !== "" ? localFiles.folderUrl(name) : ""
+            const folder = mode !== "read" ? root.paths.run("outputFor", [root.session.coreId, true]) || "" : ""
+            if (folder !== "") coreFileDialog.currentFolder = localFiles.folderUrl(folder)
+            coreFileDialog.selectedFile = mode === "read" || name === "" ? ""
+                : localFiles.folderUrl(folder !== "" ? folder + "/" + name : name)
             coreFileDialog.open()
         }
     }
