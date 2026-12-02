@@ -2384,6 +2384,8 @@
 		"session.seek_interrupted": "Pozycja odtwarzania zatrzymała się na klatce %1, a nie na klatce %2: przeskok został przerwany.",
 		"session.settings_applied": "Zastosowano w działającej maszynie",
 		"session.settings_not_restarted": "Maszyna nie uruchomiłaby się ponownie z tymi ustawieniami",
+		"session.settings_not_started": "Maszyna nie uruchomiła się ani z nowymi ustawieniami (%1), ani ponownie z dotychczasowymi (%2), więc projekt został zamknięty.",
+		"session.settings_put_back": "Maszyna nie uruchomiła się z nowymi ustawieniami (%1), więc uruchomiła się ponownie z dotychczasowymi.",
 		"session.settings_restarted": "Maszyna uruchomiła się ponownie z tymi ustawieniami, od klatki 0",
 		"session.sound_off": "Dźwięk wyłączony",
 		"session.sound_on": "Dźwięk włączony",

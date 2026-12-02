@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "回放位置停在第 %1 帧，而非第 %2 帧：跳转被中断。",
 		"session.settings_applied": "已应用到运行中的机器",
 		"session.settings_not_restarted": "机器无法以这些设置重新启动",
+		"session.settings_not_started": "机器既未能以新设置启动（%1），也未能以原来的设置重新启动（%2），因此项目已关闭。",
+		"session.settings_put_back": "机器未能以新设置启动（%1），因此已用原来的设置重新启动。",
 		"session.settings_restarted": "机器已以这些设置重新启动，从第 0 帧开始",
 		"session.sound_off": "声音已关闭",
 		"session.sound_on": "声音已开启",

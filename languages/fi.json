@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "Toistokohta pysähtyi kuvaan %1 eikä kuvaan %2: haku keskeytyi.",
 		"session.settings_applied": "Otettu käyttöön käynnissä olevassa koneessa",
 		"session.settings_not_restarted": "Kone ei käynnistynyt uudelleen niillä",
+		"session.settings_not_started": "Kone ei käynnistynyt uusilla asetuksilla (%1) eikä uudelleen aiemmilla asetuksilla (%2), joten projekti on suljettu.",
+		"session.settings_put_back": "Kone ei käynnistynyt uusilla asetuksilla (%1), joten se käynnistyi uudelleen aiemmilla asetuksilla.",
 		"session.settings_restarted": "Kone käynnistyi uudelleen niillä, kuvasta 0 alkaen",
 		"session.sound_off": "Ääni pois",
 		"session.sound_on": "Ääni päällä",

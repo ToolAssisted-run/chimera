@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "Uppspelningspositionen stannade på bildruta %1, inte på bildruta %2: hoppet avbröts.",
 		"session.settings_applied": "Tillämpades på den körande maskinen",
 		"session.settings_not_restarted": "Maskinen skulle inte starta om med dem",
+		"session.settings_not_started": "Maskinen startade varken med de nya inställningarna (%1) eller igen med de inställningar den hade (%2), så projektet är stängt.",
+		"session.settings_put_back": "Maskinen startade inte med de nya inställningarna (%1), så den startade igen med de inställningar den hade.",
 		"session.settings_restarted": "Maskinen startade om med dem, vid bildruta 0",
 		"session.sound_off": "Ljud av",
 		"session.sound_on": "Ljud på",

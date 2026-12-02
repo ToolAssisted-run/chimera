@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "La posició de reproducció s'ha aturat al fotograma %1, no al fotograma %2: el salt s'ha interromput.",
 		"session.settings_applied": "Aplicat a la màquina en marxa",
 		"session.settings_not_restarted": "La màquina no s'hi tornaria a iniciar",
+		"session.settings_not_started": "La màquina no s'ha iniciat amb els paràmetres nous (%1) ni de nou amb els que tenia (%2), així que el projecte s'ha tancat.",
+		"session.settings_put_back": "La màquina no s'ha iniciat amb els paràmetres nous (%1), així que s'ha tornat a iniciar amb els que tenia.",
 		"session.settings_restarted": "La màquina s'ha tornat a iniciar amb aquests paràmetres, al fotograma 0",
 		"session.sound_off": "So desactivat",
 		"session.sound_on": "So activat",

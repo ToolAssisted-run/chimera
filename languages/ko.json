@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "재생 위치가 프레임 %2이(가) 아닌 프레임 %1에서 멈춰서, 이동이 중단되었습니다.",
 		"session.settings_applied": "실행 중인 기계에 적용했습니다",
 		"session.settings_not_restarted": "기계가 이 설정으로 다시 시작되지 않았습니다",
+		"session.settings_not_started": "기계가 새 설정으로도(%1), 이전 설정으로도(%2) 시작되지 않아서 프로젝트가 닫혔습니다.",
+		"session.settings_put_back": "기계가 새 설정으로 시작되지 않아서(%1), 이전 설정으로 다시 시작되었습니다.",
 		"session.settings_restarted": "기계가 이 설정으로 프레임 0에서 다시 시작되었습니다",
 		"session.sound_off": "소리 끔",
 		"session.sound_on": "소리 켬",

@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "再生位置がフレーム %2 ではなくフレーム %1 で止まりました。シークが中断されました。",
 		"session.settings_applied": "実行中のマシンに適用しました",
 		"session.settings_not_restarted": "マシンはこれらの設定で再起動できませんでした",
+		"session.settings_not_started": "マシンは新しい設定でも（%1）、以前の設定でも（%2）起動しなかったため、プロジェクトは閉じられました。",
+		"session.settings_put_back": "マシンは新しい設定で起動しなかったため（%1）、以前の設定で再起動しました。",
 		"session.settings_restarted": "マシンはこれらの設定で、フレーム 0 から再起動しました",
 		"session.sound_off": "サウンドオフ",
 		"session.sound_on": "サウンドオン",

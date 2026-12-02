@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "A lejátszási pozíció a(z) %1. képkockán állt meg, nem a(z) %2. képkockán: az ugrás megszakadt.",
 		"session.settings_applied": "Alkalmazva a futó gépen",
 		"session.settings_not_restarted": "A gép nem indulna újra ezekkel",
+		"session.settings_not_started": "A gép nem indult el sem az új beállításokkal (%1), sem újra a korábbiakkal (%2), ezért a projekt bezárult.",
+		"session.settings_put_back": "A gép nem indult el az új beállításokkal (%1), ezért a korábbi beállításaival indult újra.",
 		"session.settings_restarted": "A gép újraindult ezekkel, a 0. képkockánál",
 		"session.sound_off": "Hang kikapcsolva",
 		"session.sound_on": "Hang bekapcsolva",

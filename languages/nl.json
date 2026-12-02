@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "De afspeelpositie stopte bij frame %1, niet bij frame %2: het zoeken is onderbroken.",
 		"session.settings_applied": "Toegepast op de draaiende machine",
 		"session.settings_not_restarted": "De machine zou met deze instellingen niet opnieuw starten",
+		"session.settings_not_started": "De machine is niet gestart met de nieuwe instellingen (%1) en ook niet opnieuw met de instellingen die ze had (%2), dus het project is gesloten.",
+		"session.settings_put_back": "De machine is niet gestart met de nieuwe instellingen (%1), dus is ze opnieuw gestart met de instellingen die ze had.",
 		"session.settings_restarted": "De machine is opnieuw gestart met deze instellingen, bij frame 0",
 		"session.sound_off": "Geluid uit",
 		"session.sound_on": "Geluid aan",

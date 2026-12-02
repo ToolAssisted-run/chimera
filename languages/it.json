@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "La posizione di riproduzione si è fermata al fotogramma %1, non al fotogramma %2: lo spostamento è stato interrotto.",
 		"session.settings_applied": "Applicato alla macchina in esecuzione",
 		"session.settings_not_restarted": "La macchina non si sarebbe riavviata con queste",
+		"session.settings_not_started": "La macchina non si è avviata né con le nuove impostazioni (%1) né di nuovo con quelle che aveva (%2), quindi il progetto è chiuso.",
+		"session.settings_put_back": "La macchina non si è avviata con le nuove impostazioni (%1), quindi si è riavviata con quelle che aveva.",
 		"session.settings_restarted": "La macchina si è riavviata con queste, al fotogramma 0",
 		"session.sound_off": "Audio disattivato",
 		"session.sound_on": "Audio attivato",

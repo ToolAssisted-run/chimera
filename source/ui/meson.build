@@ -297,6 +297,20 @@ synth_nofile = custom_target(
   build_always_stale: true,
   build_by_default: false,
 )
+# a core that does not start with a setting (startTrouble: 1 refused, 2 stopped,
+# 3 never coming back; 4 needs a firmware file): new settings that do not
+# start, and the machine started again with the ones it had (user-decided, 2026-12-02)
+trouble_setting = '[{"name": "startTrouble", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 4, "default": 0, "sync": true}]'
+trouble_firmware = '[{"id": "logo", "display": "The logo", "name": "logo.bin", "sha1": "CE31CFD83A86A850B5B110A3AC05B634F186C1F1", "requiredWhen": {"setting": "startTrouble", "is": 4}}]'
+synth_trouble = custom_target(
+  'synth-trouble',
+  output: 'synth-trouble.chimeraCore',
+  command: [find_program('python3'), files('viewmodel/tests/renamed-package.py'),
+    repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Trouble', '@OUTPUT@', '', trouble_firmware, '', '', '', '', '', '', '', '', '', '', '',
+    trouble_setting],
+  build_always_stale: true,
+  build_by_default: false,
+)
 # a core whose projects keep save data, in two slots named as cores name
 # them, and memory of another kind, for what a bug report takes (issue 719)
 synth_saves = custom_target(
@@ -314,7 +328,7 @@ test(
   'view models',
   test_vm,
   args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves],
+    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves, synth_trouble],
   # OpenAL's device that plays to nowhere: the sound check runs with no speakers;
   # the ffmpeg the build ships, for the encode
   # and the headless runner, which compile sessions are
@@ -325,6 +339,17 @@ test(
   # 2026-11-30, after issue 689's checks: 201 s on macOS x86_64, about 230 s
   # on the development machine). 600 leaves room (user-decided, 2026-11-30)
   timeout: 600,
+)
+
+# new settings with which the core never comes back: the start given up after
+# eight seconds (two minutes by default), then the ones it had
+test(
+  'view models, settings that hang',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
+    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves, synth_trouble],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=settingsThatHang', 'CHIMERA_START_TIMEOUT_MS=8000'],
+  timeout: 300,
 )
 
 qt6 = import('qt6')

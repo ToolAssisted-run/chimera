@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "La position de lecture s'est arrêtée à l'image %1, et non à l'image %2 : le positionnement a été interrompu.",
 		"session.settings_applied": "Appliqué à la machine en marche",
 		"session.settings_not_restarted": "La machine n'aurait pas pu redémarrer avec eux",
+		"session.settings_not_started": "La machine n'a démarré ni avec les nouveaux paramètres (%1) ni de nouveau avec ceux qu'elle avait (%2), donc le projet est fermé.",
+		"session.settings_put_back": "La machine n'a pas démarré avec les nouveaux paramètres (%1), donc elle a redémarré avec ceux qu'elle avait.",
 		"session.settings_restarted": "La machine a redémarré avec eux, à l'image 0",
 		"session.sound_off": "Son coupé",
 		"session.sound_on": "Son activé",

@@ -41,6 +41,8 @@ config_over = json.loads(sys.argv[15]) if len(sys.argv) > 15 and sys.argv[15] el
 # and the package's slots, as JSON, in place of its own ({"slots": []}: its
 # projects hold no file)
 slots = sys.argv[16] if len(sys.argv) > 16 and sys.argv[16] else None
+# and settings added to the package's, as JSON (a list of declarations)
+more_settings = json.loads(sys.argv[17]) if len(sys.argv) > 17 and sys.argv[17] else []
 try:
     zin = zipfile.ZipFile(src)
 except OSError:
@@ -79,6 +81,8 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
                         "type": "int", "min": 0, "max": 1000000, "default": plugged[key], "sync": True})
             if config_over is not None:
                 cfg.update(config_over)
+            if more_settings:
+                cfg.setdefault("settings", []).extend(more_settings)
             if players_over is not None:
                 controls = cfg["input"]["buttons"] + [a["name"] for a in cfg["input"].get("axes", [])]
                 def player(n):

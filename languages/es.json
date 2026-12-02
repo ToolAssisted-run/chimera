@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "La posición de reproducción se detuvo en el fotograma %1, no en el %2: la búsqueda se interrumpió.",
 		"session.settings_applied": "Aplicado a la máquina en marcha",
 		"session.settings_not_restarted": "La máquina no volvería a iniciarse con ellos",
+		"session.settings_not_started": "La máquina no se inició con los ajustes nuevos (%1) ni de nuevo con los que tenía (%2), así que el proyecto se ha cerrado.",
+		"session.settings_put_back": "La máquina no se inició con los ajustes nuevos (%1), así que se volvió a iniciar con los que tenía.",
 		"session.settings_restarted": "La máquina se volvió a iniciar con ellos, en el fotograma 0",
 		"session.sound_off": "Sonido desactivado",
 		"session.sound_on": "Sonido activado",

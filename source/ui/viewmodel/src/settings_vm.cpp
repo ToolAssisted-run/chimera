@@ -67,9 +67,12 @@ SettingsViewModel::SettingsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 				return {};
 			}
 			status.set(tr("settings.restarting"));
-			session_.changeProjectSettings(json::write(form_.recorded()), *clock, [this](bool ok) {
-				status.set(ok ? tr("settings.restarted")
-							  : tr("settings.not_restarted"));
+			/* what happened, said once the machine has started or not, and still
+			 * said once its opening has been heard */
+			const int64_t opensBefore = session_.opens.get();
+			session_.changeProjectSettings(json::write(form_.recorded()), *clock, [this, opensBefore](bool, std::string said) {
+				if (session_.opens.get() > opensBefore) restartSaid_ = said;
+				status.set(said);
 			});
 			return {};
 		}, &canRestart);
@@ -91,12 +94,14 @@ SettingsViewModel::SettingsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 		{}, [this](const Args &, std::string &) -> Value {
 			const Json values = form_.values();
 			status.set(tr("settings.applying"));
-			session_.changeSettings(json::write(values), [this, values](bool ok, std::string what) {
+			const int64_t opensBefore = session_.opens.get();
+			session_.changeSettings(json::write(values), [this, values, opensBefore](bool ok, std::string what) {
 				if (ok)
 				{
 					applied_ = values;
 					pending.set(json::write(form_.values()) != json::write(applied_));
 				}
+				if (session_.opens.get() > opensBefore) restartSaid_ = what;
 				status.set(what);
 				evaluate();
 			});
@@ -147,7 +152,8 @@ SettingsViewModel::SettingsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 				applied_ = v;
 				form_.setValues(v);
 				pending.set(false);
-				status.set(tr("settings.declared", declared));
+				status.set(restartSaid_.empty() ? tr("settings.declared", declared) : restartSaid_);
+				restartSaid_.clear();
 				madeFrom_ = machineText(form_.declarations(), v);
 				clockBefore_ = clock;
 				clockStart.set(NewProjectViewModel::clockText(clock));

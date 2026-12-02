@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "A posição de reprodução parou no quadro %1, e não no quadro %2: o avanço foi interrompido.",
 		"session.settings_applied": "Aplicado à máquina em execução",
 		"session.settings_not_restarted": "A máquina não iniciaria de novo com elas",
+		"session.settings_not_started": "A máquina não iniciou com as novas configurações (%1) nem de novo com as que tinha (%2), então o projeto foi fechado.",
+		"session.settings_put_back": "A máquina não iniciou com as novas configurações (%1), então foi iniciada de novo com as configurações que tinha.",
 		"session.settings_restarted": "A máquina foi iniciada de novo com elas, no quadro 0",
 		"session.sound_off": "Som desligado",
 		"session.sound_on": "Som ligado",

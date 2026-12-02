@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "Die Wiedergabeposition blieb bei Frame %1 stehen, nicht bei Frame %2: Das Springen wurde unterbrochen.",
 		"session.settings_applied": "Auf die laufende Maschine angewendet",
 		"session.settings_not_restarted": "Die Maschine ließ sich mit ihnen nicht neu starten",
+		"session.settings_not_started": "Die Maschine ist weder mit den neuen Einstellungen (%1) noch erneut mit den bisherigen (%2) gestartet, daher ist das Projekt geschlossen.",
+		"session.settings_put_back": "Die Maschine ist mit den neuen Einstellungen nicht gestartet (%1), daher wurde sie mit den bisherigen Einstellungen neu gestartet.",
 		"session.settings_restarted": "Die Maschine wurde mit ihnen neu gestartet, bei Frame 0",
 		"session.sound_off": "Ton aus",
 		"session.sound_on": "Ton an",

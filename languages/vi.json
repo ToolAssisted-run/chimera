@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "Vị trí phát dừng ở khung %1, không phải khung %2: việc chuyển đến khung đã bị gián đoạn.",
 		"session.settings_applied": "Đã áp dụng cho máy đang chạy",
 		"session.settings_not_restarted": "Máy sẽ không khởi động lại với các cài đặt đó",
+		"session.settings_not_started": "Máy không khởi động được với thiết lập mới (%1) lẫn với thiết lập trước đó (%2), nên dự án đã đóng.",
+		"session.settings_put_back": "Máy không khởi động với thiết lập mới (%1), nên đã khởi động lại với thiết lập trước đó.",
 		"session.settings_restarted": "Máy đã khởi động lại với các cài đặt đó, từ khung 0",
 		"session.sound_off": "Âm thanh tắt",
 		"session.sound_on": "Âm thanh bật",

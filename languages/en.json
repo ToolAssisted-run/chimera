@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "The playback position stopped on frame %1, not on frame %2: the seek was interrupted.",
 		"session.settings_applied": "Applied to the running machine",
 		"session.settings_not_restarted": "The machine would not start again with them",
+		"session.settings_not_started": "The machine did not start with the new settings (%1), nor again with the settings it had (%2), so the project is closed.",
+		"session.settings_put_back": "The machine did not start with the new settings (%1), so it started again with the settings it had.",
 		"session.settings_restarted": "The machine started again with them, at frame 0",
 		"session.sound_off": "Sound off",
 		"session.sound_on": "Sound on",

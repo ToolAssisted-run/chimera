@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "播放位置停在影格 %1，而非影格 %2：跳轉已中斷。",
 		"session.settings_applied": "已套用至執行中的機器",
 		"session.settings_not_restarted": "機器無法以這些設定重新啟動",
+		"session.settings_not_started": "機器既未能以新設定啟動（%1），也未能以原本的設定重新啟動（%2），因此專案已關閉。",
+		"session.settings_put_back": "機器未能以新設定啟動（%1），因此已用原本的設定重新啟動。",
 		"session.settings_restarted": "機器已以這些設定重新啟動，從影格 0 開始",
 		"session.sound_off": "聲音關閉",
 		"session.sound_on": "聲音開啟",

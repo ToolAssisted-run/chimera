@@ -324,10 +324,13 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		resolvingFiles.set(false);
 		submit([this] {
 			dropPendingOpenOnMachine();
-			later([this] {
+			/* the new settings waited for a file: the machine starts again with the ones it had */
+			std::string why = settingsTryM_.fallingBack ? tr("session.not_opened") : settingsTryM_.why;
+			const bool again = settingsFailedOnMachine(why);
+			later([this, again] {
 				projectFiles_.clear();
 				projectFileRows_.reset.emit();
-				status.set(tr("session.not_opened"));
+				if (!again) status.set(tr("session.not_opened"));
 			});
 		});
 		return {};
@@ -2513,6 +2516,8 @@ void SessionViewModel::loop()
 	keepHistoryAtCloseOnMachine();
 	freeSessionOnMachine();
 	freeProjectOnMachine();
+	if (settingsTryM_.before != nullptr) ce_project_free(settingsTryM_.before);
+	settingsTryM_ = SettingsTry{};
 	padsM_.reset(); /* SDL stops on the thread that started it */
 	if (averageM_ != nullptr) ce_average_fps_destroy(averageM_);
 	averageM_ = nullptr;
@@ -2603,58 +2608,141 @@ void SessionViewModel::changeSettings(std::string json, std::function<void(bool,
 			answer(false, tr("session.core_refused_settings", {ce_session_last_error(s_)}));
 			return;
 		}
-		/* kept in the project for the next open */
-		if (projectM_ != nullptr)
+		if (live == 0 || projectM_ == nullptr)
 		{
-			const char *error = nullptr;
-			if (ce_project_set_settings_text(projectM_, json.c_str(), &error) != 0)
+			/* kept in the project for the next open */
+			if (projectM_ != nullptr)
 			{
-				answer(false, tr("session.project_refused_settings", {error != nullptr ? error : tr("common.no_reason")}));
-				return;
+				const char *error = nullptr;
+				if (ce_project_set_settings_text(projectM_, json.c_str(), &error) != 0)
+				{
+					answer(false, tr("session.project_refused_settings", {error != nullptr ? error : tr("common.no_reason")}));
+					return;
+				}
 			}
-		}
-		if (live == 0)
-		{
-			answer(true, tr("session.settings_applied"));
+			answer(live == 0, live == 0 ? tr("session.settings_applied") : tr("session.settings_not_restarted"));
 			return;
 		}
-		/* the core takes them only at start: open it again with them */
-		runningM_ = false;
-		later([this] { running.set(false); });
-		if (projectM_ != nullptr) openProjectOnMachine(projectPathM_, package_, true, projectM_);
-		answer(s_ != nullptr, s_ != nullptr ? tr("session.settings_restarted")
-											: tr("session.settings_not_restarted"));
+		/* the core takes them only at start: open it again with them, and
+		 * with the ones it had when it does not start with these */
+		restartWithSettingsOnMachine(json, std::nullopt, [this, answer](SettingsOutcome o, const std::string &why) {
+			switch (o)
+			{
+			case SettingsOutcome::Started: answer(true, tr("session.settings_restarted")); break;
+			case SettingsOutcome::PutBack:
+				later([this, why] { status.set(tr("session.settings_put_back", {why})); });
+				answer(false, tr("settings.not_restarted"));
+				break;
+			case SettingsOutcome::Closed: answer(false, why); break;
+			case SettingsOutcome::Left: answer(false, tr("session.not_opened")); break;
+			case SettingsOutcome::Refused: answer(false, tr("session.project_refused_settings", {why})); break;
+			}
+		});
 	});
 }
 
-void SessionViewModel::changeProjectSettings(std::string json, int64_t clockStart, std::function<void(bool)> done)
+void SessionViewModel::changeProjectSettings(std::string json, int64_t clockStart, std::function<void(bool, std::string)> done)
 {
 	submit([this, json, clockStart, done] {
 		if (projectM_ == nullptr || s_ == nullptr)
 		{
-			later([done] { done(false); });
+			later([done] { done(false, tr("session.no_machine")); });
 			return;
 		}
-		const std::string before = settingsOnMachine();
-		const int64_t clockBefore = clockOnMachine();
-		auto boot = [this](const std::string &settings, int64_t clock) {
-			const char *error = nullptr;
-			if (ce_project_set_settings_text(projectM_, settings.c_str(), &error) != 0 || ce_project_set_clock_start(projectM_, clock) != 0)
-				return false;
-			/* as Reboot Core in a project: opened again as it is in memory */
-			runningM_ = false;
-			later([this] { running.set(false); });
-			openProjectOnMachine(projectPathM_, package_, true, projectM_);
-			return s_ != nullptr && projectM_ != nullptr;
-		};
-		const bool ok = boot(json, clockStart);
-		if (!ok && projectM_ != nullptr) boot(before, clockBefore);
-		/* changed, the project is unsaved: a save writes what it now boots with */
-		later([this, done, ok] {
-			if (ok) markChanged();
-			done(ok);
+		/* as Reboot Core in a project: opened again as it is in memory */
+		restartWithSettingsOnMachine(json, clockStart, [this, done](SettingsOutcome o, const std::string &why) {
+			later([this, done, o, why] {
+				switch (o)
+				{
+				case SettingsOutcome::Started:
+					/* changed, the project is unsaved: a save writes what it now boots with */
+					markChanged();
+					done(true, tr("settings.restarted"));
+					break;
+				case SettingsOutcome::PutBack:
+					status.set(tr("session.settings_put_back", {why}));
+					done(false, tr("settings.not_restarted"));
+					break;
+				case SettingsOutcome::Closed: done(false, why); break;
+				case SettingsOutcome::Left: done(false, tr("session.not_opened")); break;
+				case SettingsOutcome::Refused: done(false, tr("session.project_refused_settings", {why})); break;
+				}
+			});
 		});
 	});
+}
+
+void SessionViewModel::restartWithSettingsOnMachine(const std::string &json, std::optional<int64_t> clock,
+	std::function<void(SettingsOutcome, const std::string &)> done)
+{
+	/* the project as it is, settings and clock and all, to start again with */
+	ce_project *before = ce_project_copy(projectM_);
+	const char *error = nullptr;
+	if (before == nullptr || ce_project_set_settings_text(projectM_, json.c_str(), &error) != 0 ||
+		(clock && ce_project_set_clock_start(projectM_, *clock) != 0))
+	{
+		/* not taken: the project keeps what it had */
+		if (before != nullptr)
+		{
+			uint64_t len = 0;
+			const char *had = ce_project_settings_text(before, &len);
+			const char *ignored = nullptr;
+			ce_project_set_settings_text(projectM_, std::string(had != nullptr ? had : "{}", had != nullptr ? len : 2).c_str(), &ignored);
+			ce_project_set_clock_start(projectM_, ce_project_clock_start(before));
+			ce_project_free(before);
+		}
+		done(SettingsOutcome::Refused, error != nullptr ? error : tr("common.no_reason"));
+		return;
+	}
+	settingsLeftOnMachine();
+	settingsTryM_ = SettingsTry{before, projectPathM_, package_, movieTextOnMachine(), ce_session_rerecords(s_), false, {}, std::move(done)};
+	runningM_ = false;
+	later([this] { running.set(false); });
+	openProjectOnMachine(projectPathM_, package_, true, projectM_);
+}
+
+bool SessionViewModel::settingsStartedOnMachine()
+{
+	if (!settingsTryM_.done) return false;
+	SettingsTry t = std::move(settingsTryM_);
+	settingsTryM_ = SettingsTry{};
+	if (t.before != nullptr) ce_project_free(t.before);
+	t.done(t.fallingBack ? SettingsOutcome::PutBack : SettingsOutcome::Started, t.why);
+	return true;
+}
+
+bool SessionViewModel::settingsFailedOnMachine(std::string &why)
+{
+	if (!settingsTryM_.done) return false;
+	SettingsTry &t = settingsTryM_;
+	if (!t.fallingBack)
+	{
+		/* not started with the new settings: again with the ones it had,
+		 * the project as it was before them and the movie as it was then */
+		t.fallingBack = true;
+		if (!why.empty()) t.why = why;
+		ce_project *p = std::exchange(t.before, nullptr);
+		const std::string path = t.path, package = t.package, kept = t.kept;
+		const uint64_t rerecords = t.rerecords;
+		bootProjectOnMachine(p, path, package, true, p, kept, rerecords, 0);
+		return true;
+	}
+	/* the settings it had did not start either: the project closes, as a restart that fails */
+	SettingsTry gone = std::move(settingsTryM_);
+	settingsTryM_ = SettingsTry{};
+	if (gone.before != nullptr) ce_project_free(gone.before);
+	why = tr("session.settings_not_started", {gone.why, why});
+	gone.done(SettingsOutcome::Closed, why);
+	return false;
+}
+
+void SessionViewModel::settingsLeftOnMachine()
+{
+	if (!settingsTryM_.done) return;
+	SettingsTry gone = std::move(settingsTryM_);
+	settingsTryM_ = SettingsTry{};
+	if (gone.before != nullptr) ce_project_free(gone.before);
+	gone.done(SettingsOutcome::Left, {});
 }
 
 int64_t SessionViewModel::clockOnMachine() const
@@ -5920,7 +6008,11 @@ void SessionViewModel::openProjectOnMachine(const std::string &path, const std::
 	/* a project waiting for its files, or for the answer about a crash's
 	 * work, does not open after this one has: its open ends here, and
 	 * what was kept against a crash for it stays */
-	if (!keepInputs) dropPendingOpenOnMachine();
+	if (!keepInputs)
+	{
+		dropPendingOpenOnMachine();
+		settingsLeftOnMachine();
+	}
 	/* Started again with changes not saved, which may be too new for the
 	 * copy kept against a crash (a script that edits and reboots at once):
 	 * its journal is begun now, before the machine goes, so a start that
@@ -6023,6 +6115,7 @@ void SessionViewModel::waitForFilesOnMachine(PendingOpen open, const std::string
 	if (pendingOpenM_.project != nullptr && pendingOpenM_.project != open.project) ce_project_free(pendingOpenM_.project);
 	/* the machine is closed already; the project it ran goes too, unless it is the one waiting */
 	if (open.reuse == nullptr) freeProjectOnMachine();
+	if (settingsTryM_.done && !settingsTryM_.fallingBack) settingsTryM_.why = said;
 	pendingOpenM_ = std::move(open);
 	publishProjectFilesOnMachine();
 	later([this, said] {
@@ -6057,7 +6150,6 @@ void SessionViewModel::dropPendingOpenOnMachine()
 		resolvingFiles.set(false);
 		projectFiles_.clear();
 		projectFileRows_.reset.emit();
-		unsavedWaiting_ = false;
 		recoveredCopy.set("");
 		recoveredUpTo.set("");
 	});
@@ -6068,9 +6160,11 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 {
 	const bool recovered = std::exchange(recoveredM_, false);
 	/* nothing is open after a failed open: the machine went before it, and
-	 * the project that was open goes with it, as a close would take it */
-	auto fail = [this](const std::string &why) {
+	 * the project that was open goes with it, as a close would take it;
+	 * a restart with new settings starts again with the ones it had first */
+	auto fail = [this](std::string why) {
 		freeProjectOnMachine();
+		if (settingsFailedOnMachine(why)) return;
 		later([this, why] {
 			status.set(why);
 			openFailures.set(openFailures.get() + 1);
@@ -6433,6 +6527,8 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		crash::noteGlRecorder(recorder, recorderBytes);
 	}
 	startProjectSessionOnMachine(!keepInputs);
+	/* a restart with new settings: started with them, or with the ones it had */
+	settingsStartedOnMachine();
 }
 
 void SessionViewModel::checkHistoryOnMachine(const std::string &keepIn)

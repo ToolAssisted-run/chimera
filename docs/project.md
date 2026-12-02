@@ -577,8 +577,17 @@ of the machine's clock. The machine (the System box of a core with
 several) is not there: it decides which files the project takes. After
 the question above, the new settings are the project's and the movie's,
 and the machine restarts with them; a save writes them. When the
-machine does not start with the new settings, the old ones are put back
-and it starts with those again.
+machine does not start with the new settings - the core refuses them, stops
+or does not come back while starting, or a file they need is not found and
+Locate Project Files is cancelled - it starts again with the settings it
+had (user-decided, 2026-12-02). The changes not saved are still there and
+still marked so, and the status line says why the new settings did not
+start. While a file the new settings need is looked for, nothing is said to
+have failed yet. Only when the settings it had do not start either does the
+project close, as a restart that fails closes it, and both reasons are
+said. A core's settings applied by a script, which restart the machine, go
+the same way. Before, the project closed, while Project Settings said it
+kept the settings it had.
 
 ## Opening
 

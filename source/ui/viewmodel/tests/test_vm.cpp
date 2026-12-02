@@ -3750,6 +3750,192 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 	return true;
 }
 
+/* New settings with which the machine does not start - Project Settings'
+ * Restart with these, or a core's settings applied - start it again with the
+ * ones it had (user-decided, 2026-12-02), and say so. Before, the project was
+ * closed, while Project Settings said it kept the settings it had; and a wait
+ * for a file the new settings need was said, at once, not to have started.
+ * The core here refuses (startTrouble 1), stops (2) or never comes back (3,
+ * alone with a start limit of seconds: settingsThatHang); 4 needs a file. */
+bool settingsFallBack(const char *rom, const char *troublePackage, bool hang)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(troublePackage, ec) == 0 || ec)
+	{
+		std::printf("SKIP settings fall back: the package that starts badly was not made\n");
+		return false;
+	}
+	if (hang && std::getenv("CHIMERA_START_TIMEOUT_MS") == nullptr)
+	{
+		std::printf("SKIP settings that hang: CHIMERA_START_TIMEOUT_MS is not set, and the start would be given up after two minutes\n");
+		return false;
+	}
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-settings-back-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	for (const char *sub : {"Cores", "Firmware", "away"}) fs::create_directories(dir / sub);
+	const fs::path core = dir / "Cores" / "synth-trouble.chimeraCore";
+	fs::copy_file(troublePackage, core);
+	const fs::path logo = dir / "away" / "logo.bin";
+	std::ofstream(logo, std::ios::binary) << "the original logo";
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	SettingsViewModel settings(d, session);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	session.recoveryFolder.set((dir / "recovery").string());
+	RowModel *files = nullptr;
+	for (const auto &r : session.rowLists())
+		if (r.name == "projectFiles") files = r.model;
+	CHECK(files != nullptr);
+	if (files == nullptr) return false;
+	const fs::path project = gameProject(core.string(), rom, dir / "p" / "p.chimeraProject", "p");
+	auto trouble = [&] {
+		std::string t;
+		session.onMachineWait([&](ce_session *) { t = session.settingsOnMachine(); });
+		json::Json j;
+		std::string err;
+		const json::Json *v = json::parse(t, j, err) ? j.find("startTrouble") : nullptr;
+		return v != nullptr ? static_cast<int64_t>(v->number()) : int64_t{0};
+	};
+	/* the project open, ten frames saved and five more not */
+	/* recorded up to a frame, a frame at a time */
+	auto recordTo = [&](int64_t to) {
+		session.recordingMode.set(true);
+		while (session.frame.get() < to)
+		{
+			const int64_t was = session.frame.get();
+			session.run("frameAdvance", {}, error);
+			if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+		}
+		return d.until([&] { return roll.frameCount.get() == to; }, 20);
+	};
+	auto fresh = [&] {
+		const int64_t was = session.opens.get();
+		session.run("openProject", {project.string()}, error);
+		const char *step = "open";
+		bool ok = d.until([&] { return session.opens.get() > was && session.isOpen.get() && session.hasProject.get(); }, 60);
+		if (ok) step = "ten frames", ok = recordTo(10);
+		if (ok)
+		{
+			step = "the save";
+			session.run("saveProject", {}, error);
+			ok = d.until([&] { return !session.unsaved.get(); }, 20);
+		}
+		if (ok) step = "five more", ok = recordTo(15) && d.until([&] { return session.unsaved.get(); }, 20);
+		if (ok) step = "the settings' rows", ok = d.until([&] { return settings.rowLists()[0].model->rowCount() > 0; }, 20);
+		if (!ok)
+			std::fprintf(stderr, "  the project not made ready at %s: frame %lld, frames %lld, unsaved %d, recording %d\n", step,
+				(long long)session.frame.get(), (long long)roll.frameCount.get(), session.unsaved.get(), session.recordingMode.get());
+		return ok;
+	};
+	/* the setting given, and the restart asked for the way named */
+	auto tryIt = [&](int64_t value, bool project) {
+		settings.status.set("");
+		if (!settings.run("set", {std::string("startTrouble"), value}, error)) return false;
+		return project ? settings.run("restartWith", {}, error).has_value() : settings.run("apply", {}, error).has_value();
+	};
+	const std::string putBack = "The machine did not start with the new settings, so the project keeps the settings it had.";
+	auto keptOld = [&](int64_t failedBefore, const char *what) {
+		const bool said = d.until([&] { return settings.status.get() == putBack; }, 300);
+		/* still said once the machine's opening has been heard */
+		d.until([] { return false; }, 1);
+		const bool ok = said && settings.status.get() == putBack && session.isOpen.get() && session.hasProject.get() && session.unsaved.get() && roll.frameCount.get() == 15 &&
+			trouble() == 0 && session.openFailures.get() == failedBefore &&
+			session.status.get().rfind("The machine did not start with the new settings (", 0) == 0 &&
+			session.status.get().find("so it started again with the settings it had") != std::string::npos;
+		if (!ok)
+			std::fprintf(stderr, "  %s: said \"%s\", open %d, unsaved %d, frames %lld, startTrouble %lld, boxes %lld, status \"%s\"\n", what,
+				settings.status.get().c_str(), session.isOpen.get(), session.unsaved.get(), (long long)roll.frameCount.get(), (long long)trouble(),
+				(long long)(session.openFailures.get() - failedBefore), session.status.get().c_str());
+		return ok;
+	};
+	if (hang)
+	{
+		/* never comes back: the start given up, and the settings it had */
+		for (bool viaProject : {true, false})
+		{
+			CHECK(fresh());
+			const int64_t failed = session.openFailures.get();
+			CHECK(tryIt(3, viaProject));
+			CHECK(keptOld(failed, viaProject ? "hang, Project Settings" : "hang, applied"));
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		}
+		removeTree(dir);
+		return true;
+	}
+	/* refused, and stopped: started again with the settings it had, the
+	 * changes not saved still there and still so marked, and no box */
+	for (int64_t value : {int64_t{1}, int64_t{2}})
+		for (bool viaProject : {true, false})
+		{
+			CHECK(fresh());
+			const int64_t failed = session.openFailures.get();
+			CHECK(tryIt(value, viaProject));
+			CHECK(keptOld(failed, value == 1 ? (viaProject ? "refused, Project Settings" : "refused, applied") : (viaProject ? "stopped, Project Settings" : "stopped, applied")));
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		}
+	/* a file the new settings need, not found: the wait is not said to have
+	 * failed. Located, the machine starts with them; cancelled, with the ones it had */
+	for (bool locate : {true, false})
+	{
+		CHECK(fresh());
+		const int64_t failed = session.openFailures.get();
+		CHECK(tryIt(4, true));
+		CHECK(d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60));
+		d.until([] { return false; }, 0.5);
+		CHECK(settings.status.get() == "Restarting...");
+		if (locate)
+		{
+			CHECK(session.run("locateProjectFile", {int64_t{1}, logo.string()}, error).has_value());
+			CHECK(d.until([&] {
+				std::string state;
+				if (files->rowCount() == 2) fromValue(files->cell(1, 3), state);
+				return state == "found, hash matches";
+			}, 20));
+			CHECK(session.run("openWithFiles", {}, error).has_value());
+			CHECK(d.until([&] { return settings.status.get() == "The machine started again with the new settings, at frame 0"; }, 60));
+			d.until([] { return false; }, 1);
+			CHECK(settings.status.get() == "The machine started again with the new settings, at frame 0");
+			CHECK(session.isOpen.get() && session.unsaved.get() && roll.frameCount.get() == 15 && trouble() == 4);
+		}
+		else
+		{
+			CHECK(session.run("cancelOpen", {}, error).has_value());
+			CHECK(keptOld(failed, "the file not located"));
+			CHECK(session.status.get().find("The firmware this project needs was not found") != std::string::npos);
+		}
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the settings it had do not start either (its core gone meanwhile): the
+	 * project closes, as a restart that fails, and both are said */
+	{
+		CHECK(fresh());
+		const int64_t failed = session.openFailures.get();
+		settings.status.set("");
+		CHECK(settings.run("set", {std::string("startTrouble"), int64_t{1}}, error));
+		fs::rename(core, dir / "away" / "synth-trouble.chimeraCore");
+		CHECK(settings.run("restartWith", {}, error).has_value());
+		CHECK(d.until([&] { return session.openFailures.get() > failed; }, 60));
+		d.until([] { return false; }, 0.5);
+		CHECK(!session.isOpen.get() && !session.hasProject.get());
+		CHECK(settings.status.get().rfind("The machine did not start with the new settings (", 0) == 0 &&
+			settings.status.get().find("nor again with the settings it had (") != std::string::npos && settings.status.get() == session.status.get());
+		fs::rename(dir / "away" / "synth-trouble.chimeraCore", core);
+	}
+	removeTree(dir);
+	return true;
+}
+
 /* A restart with changes not saved (user-decided, 2026-12-02): the window
  * asks Save, Don't Save or Cancel first (window tests), and a script's
  * restart is not asked about. Either way a restart that fails leaves the
@@ -16036,6 +16222,8 @@ int main(int argc, char **argv)
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "restartKeepsWork") ran = restartKeepsWork(argv[1], argv[2]);
+		else if (name == "settingsFallBack" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], false);
+		else if (name == "settingsThatHang" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], true);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
@@ -16148,6 +16336,7 @@ int main(int argc, char **argv)
 			else std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
 			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
 			ranMachine = restartKeepsWork(argv[1], argv[2]) && ranMachine;
+			if (argc >= 22) ranMachine = settingsFallBack(argv[2], argv[21], false) && ranMachine;
 			if (argc >= 10) ranMachine = columnsMenu(argv[9], argv[2]) && ranMachine;
 			if (argc >= 10) ranMachine = unboundPlayers(argv[9], argv[2]) && ranMachine;
 			else std::printf("SKIP the Columns menu: no package with players and keys given\n");

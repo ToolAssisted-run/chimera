@@ -249,6 +249,22 @@ static int32_t g_saveCount = 2;
 ECL_EXPORT int Init(void) {
 	add_windows();
 	g_loadError[0] = 0;
+	/* A package that declares the setting startTrouble (the view models'
+	 * tests make one; the synthetic core's own package does not) starts
+	 * badly with it: 1 refused, 2 stopped on purpose, 3 never coming back,
+	 * for settings that do not start (user-decided, 2026-12-02). */
+	switch (wbx_setting_long("startTrouble", 0)) {
+	case 1:
+		snprintf(g_loadError, sizeof g_loadError, "the core refuses to start with startTrouble 1");
+		return 0;
+	case 2:
+		fprintf(stderr, "synth: dying in Init on purpose (startTrouble 2)\n");
+		abort();
+	case 3:
+		for (;;) g_spun++;
+	default:
+		break;
+	}
 	/* A game's own firmware (SuggestSettings answers it, with the game's own
 	 * setting that calls for it): with that setting on, the game does not
 	 * start unless the file is mounted under its id. */

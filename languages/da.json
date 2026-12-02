@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "Afspilningspositionen stoppede på billede %1, ikke på billede %2: springet blev afbrudt.",
 		"session.settings_applied": "Anvendt på den kørende maskine",
 		"session.settings_not_restarted": "Maskinen ville ikke starte igen med dem",
+		"session.settings_not_started": "Maskinen startede hverken med de nye indstillinger (%1) eller igen med dem, den havde (%2), så projektet er lukket.",
+		"session.settings_put_back": "Maskinen startede ikke med de nye indstillinger (%1), så den startede igen med dem, den havde.",
 		"session.settings_restarted": "Maskinen startede igen med dem, ved billede 0",
 		"session.sound_off": "Lyd fra",
 		"session.sound_on": "Lyd til",

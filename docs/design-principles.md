@@ -18957,3 +18957,70 @@ left by a restart that failed is offered at the next start of Chimera, and
 not when the project is opened again in the same one; that is unchanged.
 The answers were clicked by a driver in the window drawn off screen, not on
 a real screen; Windows and macOS were compiled only.
+
+## New settings that do not start put back the ones the project had (user-decided, 2026-12-02)
+
+Project Settings' Restart with these promised that when the machine did not
+start with the new settings, the old ones were put back and it started with
+those. It did not: the failed start had already let go of the project, so
+the second start could not be tried, and the project closed while Project
+Settings said "the project keeps the settings it had". A setting that needs
+a file not found was said at once not to have started, while Locate Project
+Files still waited for the file. A core's settings applied by a script went
+the same way, with no second start at all. Measured on main, unchanged, at
+1de00c9a on 2026-12-01, with a core that refuses, stops or never comes back
+when a setting is given.
+
+The owner decided (user-decided, 2026-12-02): if new settings fail, reopen
+the project with its old settings and show the correct message. If it still
+fails, follow the choice made at the question before the restart.
+Everything else below was chosen while building it, not by the owner.
+
+**The fix.** A restart with new settings keeps a copy of the project as it
+was, settings and clock and all, and the movie as it was. When the machine
+does not start with the new settings - refused, stopped, out of time, or
+Locate Project Files cancelled for a file they need - it starts from that
+copy instead, without a box and with the changes not saved still marked so.
+The status line says why the new settings did not start; Project Settings
+says it keeps the settings it had. While a file the new settings need is
+looked for, nothing is said yet: Project Settings still says it is
+restarting. Located, the machine starts with the new settings. Only when the
+settings it had do not start either does the project close, as any restart
+that fails, with a box that gives both reasons; the question asked before
+the restart has kept the changes by then, saved or kept against a crash.
+Another project opened while the new settings wait for a file ends the
+attempt, and the settings it had are not tried. Two new texts, in all 26
+languages: what the status line says when the settings are put back, and
+what it says when neither starts.
+
+The synthetic core reads a setting, startTrouble, that only a package made
+by the view models' tests declares: with it, the core refuses to start, stops
+in its start, or never comes back. The core's own package does not declare
+it, so the witness and every other test run the core as before.
+
+With this change, on 6c6e6589: settingsFallBack, new, failed without it
+(refused and stopped, through Project Settings and through a script's
+settings: the project closed, with a box) and passed 3 times of 3 with it;
+the core that never comes back, in a test of its own with a start limit of
+eight seconds, failed without it and passed 2 times of 2. Broken on purpose,
+each alone: no second start after a failed one, 1 check failed (the first;
+the rest waited out the test's time); a cancelled wait not trying the
+settings it had, 2; the start not said, 1; a wait said at once to have
+failed, 2; Project Settings' answer not kept over the opening that follows,
+6. In the window drawn off screen, Project Settings with a setting the core
+refuses started the machine again with the settings it had, the 20 frames
+still not saved, no box, and the status line saying why; cancelling Locate
+Project Files for a file a setting needs did the same, Project Settings
+saying "Restarting..." while it waited; with the core gone too, the project
+closed with a box giving both reasons, and the next start offered the 20
+frames. All 89 meson tests passed. The witness passed from an empty work
+folder and again with the folder reused: 126 passed, none failed, one known
+exception each time (no decimal comma locale could be built). The engine,
+the view models and their tests compiled for Windows. Only this entry was
+written after that.
+
+Not covered: a core's own setting that the engine itself refuses (a value
+out of its range was taken, as before); the settings it had needing a file
+that is no longer there, cancelled (the project closes, and the second reason
+says the project was not opened); Windows and macOS beyond compiling, and a
+real screen.

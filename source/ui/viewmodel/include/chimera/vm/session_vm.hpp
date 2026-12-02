@@ -915,8 +915,11 @@ public:
 	 * (Chimera's File > Project Settings, issue 370): they become the project's,
 	 * and the machine starts again with them at frame 0, the inputs kept; a
 	 * greenzone kept with the old ones is not used. When it does not start, the
-	 * old ones are put back and it starts with those; done(false) then. */
-	void changeProjectSettings(std::string json, int64_t clockStart, std::function<void(bool)> done);
+	 * old ones are put back and it starts with those (user-decided,
+	 * 2026-12-02); done(false) then. The answer comes once the machine has
+	 * started or not, after a wait for a file the new settings need too; with
+	 * what happened, in the language in use. */
+	void changeProjectSettings(std::string json, int64_t clockStart, std::function<void(bool, std::string)> done);
 	/* The MCP server (Tools > MCP Server..., docs/mcp-server.md). While it is
 	 * started the machine's thread runs the agent's calls between frames; the
 	 * engine answers what needs only the machine and hands the rest to `host`,
@@ -1031,6 +1034,31 @@ private:
 	 * crash's work, let go as another project opens: it never starts over
 	 * one that is open. What was kept against a crash for it stays. */
 	void dropPendingOpenOnMachine();
+	/* A restart with settings changed (Project Settings, a core's settings
+	 * applied) keeps the project as it was before them: when the machine does
+	 * not start with the new ones - refused, stopped, out of time, or its wait
+	 * for a file they need cancelled - it starts again with the ones it had
+	 * (user-decided, 2026-12-02). */
+	enum class SettingsOutcome { Started, PutBack, Closed, Left, Refused };
+	struct SettingsTry
+	{
+		ce_project *before = nullptr; /* the project as it was, settings and all; nobody's once tried */
+		std::string path, package, kept;
+		uint64_t rerecords = 0;
+		bool fallingBack = false;     /* the settings it had, being tried */
+		std::string why;              /* why the new ones did not start */
+		std::function<void(SettingsOutcome, const std::string &)> done; /* on the machine's thread */
+	};
+	SettingsTry settingsTryM_;
+	void restartWithSettingsOnMachine(const std::string &json, std::optional<int64_t> clock,
+		std::function<void(SettingsOutcome, const std::string &)> done);
+	/* the machine started (or not) in a restart with new settings: told how it
+	 * went, or the settings it had tried; false when nothing was tried, and
+	 * when the settings it had did not start either (why then says both) */
+	bool settingsStartedOnMachine();
+	bool settingsFailedOnMachine(std::string &why);
+	/* another project opened while the new settings waited for a file */
+	void settingsLeftOnMachine();
 	bool recoveredM_ = false;
 	std::string recoveryFolderM_, backupFolderM_, crashFolderM_;
 	std::filesystem::path recoveryDirOf(ce_project *p) const;

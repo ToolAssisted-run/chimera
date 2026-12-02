@@ -2296,6 +2296,8 @@
 		"session.seek_interrupted": "Posisi pemutaran berhenti di frame %1, bukan di frame %2: pencarian terganggu.",
 		"session.settings_applied": "Diterapkan ke mesin yang berjalan",
 		"session.settings_not_restarted": "Mesin tidak dapat dimulai ulang dengan pengaturan ini",
+		"session.settings_not_started": "Mesin tidak dimulai dengan pengaturan baru (%1), juga tidak dengan pengaturan sebelumnya (%2), jadi proyek ditutup.",
+		"session.settings_put_back": "Mesin tidak dimulai dengan pengaturan baru (%1), jadi mesin dimulai ulang dengan pengaturan sebelumnya.",
 		"session.settings_restarted": "Mesin dimulai ulang dengan pengaturan ini, di frame 0",
 		"session.sound_off": "Suara mati",
 		"session.sound_on": "Suara hidup",

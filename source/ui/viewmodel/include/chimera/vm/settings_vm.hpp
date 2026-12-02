@@ -68,6 +68,9 @@ private:
 	Connection opensWatch_, clockWatch_;
 	json::Json applied_;
 	std::string madeFrom_;
+	/* what a restart with new settings said, kept over the machine's opening
+	 * that follows it, which would say only how many settings it declares */
+	std::string restartSaid_;
 	int64_t clockBefore_ = 0;
 };
 

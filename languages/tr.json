@@ -2340,6 +2340,8 @@
 		"session.seek_interrupted": "Oynatma konumu %2. kare yerine %1. karede durdu: arama kesildi.",
 		"session.settings_applied": "Çalışan makineye uygulandı",
 		"session.settings_not_restarted": "Makine bu ayarlarla yeniden başlayamadı",
+		"session.settings_not_started": "Makine ne yeni ayarlarla (%1) ne de önceki ayarlarıyla (%2) başladı, bu yüzden proje kapatıldı.",
+		"session.settings_put_back": "Makine yeni ayarlarla başlamadı (%1), bu yüzden önceki ayarlarıyla yeniden başladı.",
 		"session.settings_restarted": "Makine bu ayarlarla, 0. karede yeniden başladı",
 		"session.sound_off": "Ses kapalı",
 		"session.sound_on": "Ses açık",
