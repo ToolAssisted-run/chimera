@@ -109,8 +109,9 @@ the GPU bridge and the real cores are not run there.
 | macOS x86_64, aarch64 | every meson test built for macOS | macos-15-intel, macos-26 |
 
 Windows has no test of the desktop's own file chooser (Linux's), of a gamepad
-through a stand-in SDL (a Linux library) or of the MCP server in the window
-(a shell script runs it), and the two tests that check the code's texts run
+through a stand-in SDL (a Linux library), of the MCP server in the window
+(a shell script runs it) or of a lost sound device (it needs a named pipe of
+a kind Windows has not got), and the two tests that check the code's texts run
 on Linux, as they give the same answer everywhere. On Windows the window's
 tests use the bundle's own Qt, so they test what a person downloads. They
 draw with no screen, in the fonts the Linux tests use (DejaVu), which the
