@@ -18535,3 +18535,17 @@ it failed at once: the headings could not be dragged. With the change all
 22 of its checks pass; with the cut name left out of the tip, the tip check
 failed. Not tested: a real core's firmware page (rsdkv4's), a person's
 mouse, and the tip as it is drawn on a screen.
+
+## A report lists save files with the system's own separators (2026-12-02, issue 719)
+
+On Windows the bug report's list gave a save file found beside its project
+as `...\run/slot1.sav`: the engine joins such a file to the project's
+folder with '/', while every other path in the list has the system's
+backslashes. The list then did not hold the path a person or a script
+ticks, and the view models test reportSaveData failed on both Windows CI
+jobs (run 46941398151, on 91808db2). A save's path is now made normal and
+written with the system's separators before it goes in the list, as the
+project's own is. Nothing changes on Linux and macOS, whose separator is
+'/' already. It was pushed without a test round of its own, to bring the
+Windows CI back: on Linux the change does nothing, so only the Windows CI
+jobs, which run reportSaveData, can show it works.

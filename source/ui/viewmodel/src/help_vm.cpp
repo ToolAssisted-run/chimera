@@ -161,8 +161,11 @@ HelpViewModel::HelpViewModel(Dispatcher &dispatcher, SessionViewModel &session, 
 						const char *slot = ce_project_file_slot(p, i), *name = ce_project_file_name(p, i);
 						facts.files.emplace_back(slot != nullptr ? slot : "", name != nullptr ? name : "");
 						const char *at = ce_project_file_source_path(p, i);
+						/* written the way the rest of the list is, with the system's own
+						 * separators: the engine joins a file found beside its project with
+						 * '/', which a list of Windows paths did not match (issue 719) */
 						if (slot != nullptr && isSaveSlot(slot) && ce_project_file_status(p, i) == 0 && at != nullptr && *at != '\0')
-							saves.emplace_back(at);
+							saves.emplace_back(std::filesystem::path(at).lexically_normal().make_preferred().string());
 					}
 				});
 			}
