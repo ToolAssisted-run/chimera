@@ -16,6 +16,13 @@ folder, the shape, and where to write it; the bar and the current file name show
 the work; Cancel stops it and leaves nothing behind. Closing the window while a
 file is being made asks first, and stops it only on Yes (issue 503).
 
+Browse... starts in the ROM folder set in Config > Paths; when none is set
+there, in the folder that held the last folder picked; and before anything
+was picked, where a game's dialog opens (where the last game came from,
+while Always use recent path for ROMs is on). Save as... starts where the
+file to write is named, and with none named yet, as Browse... does (issue
+702).
+
 ## What is deliberately left out
 
 Each of these is a way for the packing machine to leak into the output, and each

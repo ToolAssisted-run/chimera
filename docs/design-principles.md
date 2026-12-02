@@ -18485,3 +18485,29 @@ once (the open asked for while Open is already on its way); the same
 project opened again from its file while its restart waits, which opens it
 as last saved, its recovery copy left as before; Windows and macOS beyond
 compiling, and a real screen.
+
+## The Media Maker's Browse starts in the ROM folder (user-decided, 2026-12-02, issue 702)
+
+The Reproducible Media Maker's Browse... and Save as... opened wherever the
+system's or Chimera's dialog last was, which the reporter found "all over
+the place". Decided by the owner (2026-12-02): the Browse buttons start in
+the ROMs folder set under Paths, or the last folder used if none is set.
+
+A ROM folder is "set" when the person chose one in Config > Paths (Chimera's
+own is ".", the program's folder). Then Browse... starts there. When none is
+set, it starts in the folder that held the folder last picked in it, and
+before anything was picked, where a game's dialog opens (where the last game
+came from, while Always use recent path for ROMs is on, else Chimera's ROM
+folder). Save as... starts where the file to write is named (beside the
+folder, as before), and with none named yet, as Browse... does. What "the
+last folder used" is, and that Save as... keeps the place of the file it
+names, were chosen while building it, not by the owner. The rule is Paths'
+`browseFolder`.
+
+Tested: the view models test of Paths asks browseFolder where the dialogs
+open, with and without a ROM folder set, with the last folder picked there
+or gone, and with Always use recent path for ROMs on and off. On the code
+before this change 16 of those checks failed (there was no such rule);
+with it they pass; with the set ROM folder not looked at, 2 failed. Not
+tested: the window's two Browse buttons themselves, whose lines were
+checked by reading, and the system dialogs of Windows and macOS.

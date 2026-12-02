@@ -1441,6 +1441,31 @@ void pathsConfig()
 	/* a game picked in a dialog is where the last game came from (issue 402) */
 	CHECK(paths.run("gameChosen", {(dir / "games" / "a game.nes").string()}, error).has_value() &&
 		paths.lastRomFolder.get() == (dir / "games").string());
+	/* the Media Maker's dialogs (issue 702): in the ROM folder when one is set in Paths, else in the folder that holds
+	 * what was last picked in the dialog, else where a game's dialog opens */
+	{
+		fs::create_directories(dir / "games" / "Sonic");
+		fs::create_directories(dir / "roms");
+		auto browse = [&](const std::string &last) {
+			std::string at;
+			CHECK(fromValue(paths.run("browseFolder", {last}, error).value_or(Value()), at));
+			return at;
+		};
+		paths.recentForRoms.set(true);
+		CHECK(browse("") == (dir / "games").string());
+		paths.recentForRoms.set(false);
+		CHECK(browse("") == (dir / "program").string());
+		CHECK(browse((dir / "games" / "Sonic").string()) == (dir / "games").string());
+		CHECK(browse((dir / "games" / "Sonic" / "Sonic.iso").string()) == (dir / "games" / "Sonic").string());
+		CHECK(browse((dir / "nowhere" / "Sonic").string()) == (dir / "program").string());
+		CHECK(paths.run("setPath", {std::string("ROM"), (dir / "roms").string()}, error).has_value());
+		CHECK(browse((dir / "games" / "Sonic").string()) == (dir / "roms").string() && browse("") == (dir / "roms").string());
+		paths.recentForRoms.set(true);
+		CHECK(browse("") == (dir / "roms").string());
+		paths.recentForRoms.set(false);
+		CHECK(paths.run("setPath", {std::string("ROM"), std::string("")}, error).has_value());
+		CHECK(browse((dir / "games" / "Sonic").string()) == (dir / "games").string());
+	}
 	/* Temp Files: nothing while it is not set (the system's own folder), the folder when it is */
 	CHECK(paths.tempFolder().empty());
 	CHECK(paths.run("setPath", {std::string("Temp Files"), std::string("./tmp")}, error).has_value() &&

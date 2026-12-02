@@ -175,6 +175,24 @@ PathsViewModel::PathsViewModel(Dispatcher &dispatcher) : ViewModel("paths", disp
 			while (!at.empty() && !fs::is_directory(at, ec) && at.has_parent_path() && at.parent_path() != at) at = at.parent_path();
 			return at.string();
 		});
+	command("browseFolder", "where a dialog that picks a game's files opens (the Media Maker's, issue 702): the ROM folder "
+		"when one is set in Paths, else the folder that holds what was last picked in that dialog (\"last\", a folder or a "
+		"file, while that folder is there), else where a game's dialog opens (dialogFolder's ROM)", {"last"},
+		[this](const Args &a, std::string &error) -> Value {
+			std::string last;
+			if (a.size() > 0 && !arg(a, 0, last, error)) return {};
+			std::error_code ec;
+			const json::Json all = objectOf(changed.get());
+			const json::Json *rom = all.find("ROM");
+			const bool set = rom != nullptr && rom->kind == json::Json::Kind::String && !rom->text.empty();
+			const fs::path holder = fs::path(last).parent_path();
+			if (!set && !last.empty() && !holder.empty() && fs::is_directory(holder, ec)) return holder.string();
+			if (!set && recentForRoms.get() && !lastRomFolder.get().empty() && fs::is_directory(lastRomFolder.get(), ec)) return lastRomFolder.get();
+			/* the folder, or the nearest one above it that is there */
+			fs::path at(resolve("ROM"));
+			while (!at.empty() && !fs::is_directory(at, ec) && at.has_parent_path() && at.parent_path() != at) at = at.parent_path();
+			return at.string();
+		});
 	command("gameChosen", "a game file picked in a dialog: its folder is where the last game came from, which the ROM "
 		"dialogs open in when recentForRoms", {"path"}, [this](const Args &a, std::string &error) -> Value {
 			std::string path;

@@ -16,6 +16,8 @@ ApplicationWindow {
     id: win
     objectName: "mediaMakerWindow"
     required property QtObject vm
+    // Paths, for where Browse... and Save as... start
+    property QtObject paths: null
     property Window mainWindow: null
     title: qsTrId("media_maker.reproducible_media_maker")
     // as wide as always, as tall as what is shown needs (the result may be
@@ -80,6 +82,14 @@ ApplicationWindow {
     }
     // a path as a file dialog takes it
     function urlOf(path) { return localFiles.folderUrl(path) }
+    // a dialog opened in the ROM folder set in Paths, else in the folder of
+    // what was last picked in it, else where a game's dialog opens (issue
+    // 702); Save as... with a file named opens where that file goes
+    function browse(dialog, last) {
+        if (dialog === outputDialog && win.vm.output !== "") dialog.currentFolder = win.urlOf(win.vm.output.replace(/[\\/][^\\/]*$/, ""))
+        else if (win.paths) dialog.currentFolder = win.urlOf(win.paths.run("browseFolder", [last]) || "")
+        dialog.open()
+    }
     readonly property var extensions: [".zip", ".iso", ".img"]
 
     Shortcut { sequence: "Escape"; onActivated: win.close() }
@@ -106,7 +116,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Caption { text: qsTrId("media_maker.folder"); Layout.row: 0; Layout.column: 0 }
             TextField { text: win.vm.folder; readOnly: true; Layout.row: 0; Layout.column: 1; Layout.fillWidth: true }
-            Button { text: qsTrId("common.browse"); Layout.row: 0; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: folderDialog.open() }
+            Button { text: qsTrId("common.browse"); Layout.row: 0; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: win.browse(folderDialog, win.vm.folder) }
             Caption { text: qsTrId("media_maker.format"); Layout.row: 1; Layout.column: 0 }
             ComboBox {
                 Layout.row: 1
@@ -137,7 +147,7 @@ ApplicationWindow {
             }
             Caption { text: qsTrId("media_maker.save_as"); Layout.row: 4; Layout.column: 0 }
             TextField { text: win.vm.output; onEditingFinished: win.vm.output = text; Layout.row: 4; Layout.column: 1; Layout.fillWidth: true }
-            Button { text: qsTrId("media_maker.save_as_dialog"); Layout.row: 4; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: outputDialog.open() }
+            Button { text: qsTrId("media_maker.save_as_dialog"); Layout.row: 4; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: win.browse(outputDialog, "") }
         }
         ProgressBar { Layout.fillWidth: true; Layout.topMargin: 6; from: 0; to: 1; value: win.vm.progress }
         Label { text: win.vm.current; elide: Text.ElideRight; Layout.fillWidth: true; Layout.minimumHeight: 18 }
