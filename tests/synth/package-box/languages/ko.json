@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "합성 코어가 %1바이트의 이 게임을 거부합니다.",
+		"error.save_name": "합성 코어는 자신의 저장 데이터(notes.txt, card/slot1.sav, slot1.sav)만 받습니다. %1은(는) 받지 않습니다.",
+		"error.save_unread": "합성 코어가 저장 데이터 %1을(를) 읽지 못했습니다.",
 		"game_firmware.gamelogo": "게임 로고",
 		"game_setting.gamelogo": "게임 로고",
 		"game_setting.gamelogo.about": "이 게임 전용: 자체 파일에서 로고를 표시합니다.",

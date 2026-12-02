@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Den syntetiske kerne afviser dette spil på %1 byte.",
+		"error.save_name": "Den syntetiske kerne tager kun sine egne gemte data (notes.txt, card/slot1.sav eller slot1.sav), ikke %1.",
+		"error.save_unread": "Den syntetiske kerne kunne ikke læse sine gemte data %1.",
 		"game_firmware.gamelogo": "Spillogo",
 		"game_setting.gamelogo": "Spillogo",
 		"game_setting.gamelogo.about": "Spillets eget: viser dets logo fra en fil for sig selv.",

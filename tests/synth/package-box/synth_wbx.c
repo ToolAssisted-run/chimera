@@ -20,6 +20,7 @@
 #include <sched.h>
 
 #include <waterbox_settings.h>  /* miniBox guest kit: read the host settings channel */
+#include <waterbox_slots.h>     /* the project's slots, by their names */
 
 /* synthcore.c public API (see tests/synth/SPEC.md). */
 typedef struct synth synth_t;
@@ -241,6 +242,10 @@ static char g_loadError[256];
 ECL_EXPORT const char *GetLoadError(void) { return g_loadError; }
 
 static void add_windows(void); /* the core's own window, below */
+/* the note the save data exports (notes.txt): its own, or the one a project gave it */
+static char g_note[256] = "gridWalker was here\n";
+static size_t g_noteLen = sizeof "gridWalker was here\n" - 1;
+static int32_t g_saveCount = 2;
 ECL_EXPORT int Init(void) {
 	add_windows();
 	g_loadError[0] = 0;
@@ -255,6 +260,31 @@ ECL_EXPORT int Init(void) {
 			return 0;
 		}
 		fclose(l);
+	}
+	/* How many save files it holds: 2, or 1 (its card alone) where a package's
+	 * setting "saveFiles" says so, for an export of one file. And save data
+	 * given back (issue 716): a package made from this one may declare a
+	 * "savedata" slot. It takes only the names this core exports, as Opera's
+	 * and Pokket's take only theirs - notes.txt, card/slot1.sav, or slot1.sav
+	 * given as a file of its own - and refuses any other with a sentence of
+	 * its own. notes.txt is the note exported from then on. */
+	g_saveCount = wbx_setting_long("saveFiles", 2) == 1 ? 1 : 2;
+	for (int i = 0, n = wbx_slot_count("savedata"); i < n; i++) {
+		char entry[256];
+		if (!wbx_slot_name("savedata", i, entry, (int)sizeof entry)) continue;
+		if (strcmp(entry, "notes.txt") != 0 && strcmp(entry, "card/slot1.sav") != 0 && strcmp(entry, "slot1.sav") != 0) {
+			snprintf(g_loadError, sizeof g_loadError, "error.save_name" TEXT_ARG "%s", entry);
+			return 0;
+		}
+		if (strcmp(entry, "notes.txt") == 0) {
+			FILE *f = fopen(entry, "rb");
+			if (!f) {
+				snprintf(g_loadError, sizeof g_loadError, "error.save_unread" TEXT_ARG "%s", entry);
+				return 0;
+			}
+			g_noteLen = fread(g_note, 1, sizeof g_note, f);
+			fclose(f);
+		}
 	}
 	uint32_t len = 0;
 	uint8_t *rom = read_rom(&len);
@@ -703,12 +733,11 @@ ECL_EXPORT int      InputWasRead(void)   { die_if_armed(3, "InputWasRead"); retu
  * a window of 7 bytes at a time (ReadSaveDataFile and GetSaveDataScratch),
  * and the whole-file pointer answers null, as the 86box, PCem and DOSBox-X
  * cores do, so the reading in windows is what every export here takes. */
-static const char g_saveNote[] = "gridWalker was here\n";
 static uint8_t g_saveWindow[7];
-static const uint8_t *save_bytes(int32_t i) { return i == 0 ? synth_get_ram(g_synth) : i == 1 ? (const uint8_t *)g_saveNote : 0; }
-ECL_EXPORT int32_t GetSaveDataFileCount(void) { return g_synth ? 2 : 0; }
+static const uint8_t *save_bytes(int32_t i) { return i == 0 ? synth_get_ram(g_synth) : i == 1 ? (const uint8_t *)g_note : 0; }
+ECL_EXPORT int32_t GetSaveDataFileCount(void) { return g_synth ? g_saveCount : 0; }
 ECL_EXPORT const char *GetSaveDataFileName(int32_t i) { return i == 0 ? "card/slot1.sav" : i == 1 ? "notes.txt" : 0; }
-ECL_EXPORT int64_t GetSaveDataFileSize(int32_t i) { return i == 0 ? 16 : i == 1 ? (int64_t)(sizeof g_saveNote - 1) : 0; }
+ECL_EXPORT int64_t GetSaveDataFileSize(int32_t i) { return i == 0 ? 16 : i == 1 ? (int64_t)g_noteLen : 0; }
 ECL_EXPORT const uint8_t *GetSaveDataFileBuffer(int32_t i) { (void)i; return 0; }
 ECL_EXPORT const uint8_t *GetSaveDataScratch(void) { return g_saveWindow; }
 ECL_EXPORT int64_t ReadSaveDataFile(int32_t i, int64_t offset, int64_t len)

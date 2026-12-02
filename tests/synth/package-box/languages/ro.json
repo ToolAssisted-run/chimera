@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Core-ul sintetic refuză acest joc (%1 octeți).",
+		"error.save_name": "Nucleul sintetic acceptă doar propriile date salvate (notes.txt, card/slot1.sav sau slot1.sav), nu %1.",
+		"error.save_unread": "Nucleul sintetic nu a putut citi datele salvate %1.",
 		"game_firmware.gamelogo": "Sigla jocului",
 		"game_setting.gamelogo": "Sigla jocului",
 		"game_setting.gamelogo.about": "Propriu acestui joc: îi arată sigla, dintr-un fișier al său.",

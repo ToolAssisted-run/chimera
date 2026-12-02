@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Core tổng hợp từ chối trò chơi %1 byte này.",
+		"error.save_name": "Lõi tổng hợp chỉ nhận dữ liệu lưu của chính nó (notes.txt, card/slot1.sav hoặc slot1.sav), không nhận %1.",
+		"error.save_unread": "Lõi tổng hợp không đọc được dữ liệu lưu %1.",
 		"game_firmware.gamelogo": "Logo trò chơi",
 		"game_setting.gamelogo": "Logo trò chơi",
 		"game_setting.gamelogo.about": "Riêng của trò chơi này: hiển thị logo của nó, từ một tệp riêng.",

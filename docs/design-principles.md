@@ -18823,3 +18823,66 @@ it. A minimized window came back with show() alone too on the offscreen
 platform, so the test cannot show that part; on Windows show() keeps a
 window minimized, from reading Qt, not tried. Not tested: Windows itself,
 two real screens, a person's minimize, and the reporter's long MCP session.
+
+## Export Save Data writes a zip named after the game and the time, and a save slot opens a zip (user-decided, 2026-12-02, issue 716)
+
+Mesen's Export Save Data suggested "battery.sav" for The Legend of Zelda: a
+name that says nothing of the game, and that the next export overwrites.
+The reporter asked for "{game filename} {date and time}.{extension}".
+
+Renaming the file the export writes was not enough: a project's save data
+slot gives the core each file under the name it lies under, and several
+cores take only their own names (Opera refuses anything but NVRAM.ram, and
+Pokket, DuckStation's memory cards and the RSDK cores' saves do the same).
+A save renamed after the game would not have gone back in. Decided by the
+owner (2026-12-02), with each part asked:
+
+- "Always zip it, unzip on load when/if required": every export is a zip
+  of the core's files under their own names, one file too, and a zip given
+  to a save slot is opened, the core given its files under those names.
+- "Only where asked": a core's own window may put `{game}` and `{date}` in
+  the name it suggests for a file, and Chimera fills them in when its Save
+  dialog opens; any other name is used as it is, so no other window
+  changes. miniBox's Export Save Data window suggests `{game} {date}.zip`.
+
+`{game}` is the game's file name without its kind (the first file's, for a
+project of several), else the project's name as issue 705 has it (its
+title, else its file's name, else the core's), made fit for a file name on
+Windows, macOS and Linux as a project's name is. `{date}` is the time as a
+screenshot has it, "2026-12-02 14.05.33". A text in braces Chimera does
+not know is kept as it is. A core built against an older miniBox suggests
+what it did and writes one file as it is until it is rebuilt; a rebuilt
+core in an older Chimera suggests "{game} {date}.zip" with the braces, which
+every system takes as a file name.
+
+A zip is opened only in a slot whose id starts with "save" (the rule issue
+719 uses) and whose declared formats do not name zip: PPSSPP's and RPCS3's,
+which take zips themselves, and a slot that names no formats, get the zip
+as before. New Project and the engine's check of a project take such a zip
+whatever kinds the slot names. The project records the zip, its name and
+its hash, so it opens on any computer; a project of plain files is
+unchanged. The engine opens it when the machine starts, with the zip reader
+it already has (miniz), and refuses it with why when it does not read,
+holds no file, holds two files of one name, holds a name that is not plain
+and relative, comes to more than 256 MB (a memory card is 8 MB, and the
+files are held in memory while the machine starts), or would give the slot
+more files than its max. Those limits, and that the file count is checked
+against max, were chosen while building it, not by the owner.
+
+Tested: a new view models test, saveZip, with a package of the synthetic
+core that has save slots (the synthetic core now takes back only its own
+save names, as Opera does, and holds one save file where a package's
+setting says so). It gives the zip the export writes back to a project,
+opens that project again as on another computer, exports one file through
+miniBox's own window, gives that back, and tries a zip with another name
+in it, one with a name above itself, a folder's own entry, two files of
+one name, three files for a slot of two, a damaged zip, 300 MB of zeros,
+the same zip in a slot that takes zips, and a project of a plain file; and
+fills the names "{game} {date}.zip", others with no placeholder or one it
+does not know, and a game named with characters no Windows name may hold.
+On the code before this change, with miniBox's kit as it was, 25 of its
+checks failed (a zip was not taken, one file was exported as it is under
+its own name, nothing was filled in). With the change it passes; with no
+zip opened, 12 failed. miniBox's own tests: 28 passed, 6 expected to fail,
+0 failed, and its C++ guest build. Not tried: a real core (Opera, Mesen),
+which gets the new kit only when rebuilt; the Windows and macOS dialogs.

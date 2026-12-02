@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "El nucli sintètic rebutja aquest joc de %1 bytes.",
+		"error.save_name": "El nucli sintètic només accepta les seves pròpies dades desades (notes.txt, card/slot1.sav o slot1.sav), no %1.",
+		"error.save_unread": "El nucli sintètic no ha pogut llegir les seves dades desades %1.",
 		"game_firmware.gamelogo": "Logotip del joc",
 		"game_setting.gamelogo": "Logotip del joc",
 		"game_setting.gamelogo.about": "Propi d'aquest joc: mostra el seu logotip, des d'un fitxer propi.",

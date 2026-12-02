@@ -999,6 +999,30 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			if (name.empty()) return folder;
 			return (std::filesystem::path(folder) / (name + ".chimeraProject")).string();
 		}, &hasProject);
+	command("coreFileName", "a name a core's own window suggests for a file it saves, with its placeholders filled in "
+		"(owner, 2026-12-02, issue 716): {game} the game's file name without its kind (the first file's, for a project of "
+		"several), else the project's name (a project with no file), else the core's; {date} the date and time as a "
+		"screenshot has them (2026-12-02 14.05.33). What {game} gives is made fit for a file name on every system; any other "
+		"name, or text, is kept as it is", {"name"},
+		[this](const Args &a, std::string &error) -> Value {
+			std::string name;
+			if (!arg(a, 0, name, error)) return {};
+			std::string game = projectFileName(gameName.get());
+			if (game.empty()) game = projectFileName(nameOfProject());
+			if (game.empty()) game = projectFileName(coreName.get());
+			if (game.empty()) game = "Chimera";
+			const std::time_t now = std::time(nullptr);
+			char when[32];
+			std::strftime(when, sizeof when, "%Y-%m-%d %H.%M.%S", std::localtime(&now));
+			std::string out;
+			for (size_t at = 0; at < name.size();)
+			{
+				if (name.compare(at, 6, "{game}") == 0) out += game, at += 6;
+				else if (name.compare(at, 6, "{date}") == 0) out += when, at += 6;
+				else out += name[at++];
+			}
+			return out;
+		});
 	command("saveBackup", "writes the project as it stands to the backup folder, named for it and the date and time, "
 		"as Chimera's Save Project Backup does; the project's own file is left as it is", {},
 		[this](const Args &, std::string &error) -> Value {

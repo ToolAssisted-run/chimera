@@ -664,11 +664,17 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 		}
 		const std::string name = baseName(path), kind = kindOf(name);
 		const std::vector<std::string> formats = formatsFor(*s);
+		/* a zip of save data (a slot whose id starts with "save", as the
+		 * engine's ceIsSaveSlot) is opened for the core when the machine
+		 * starts, its files under their own names (owner, 2026-12-02, issue
+		 * 716): taken whatever kinds the slot names, and its own name is not
+		 * the core's to judge */
+		const bool saveZip = kind == "zip" && s->id.rfind("save", 0) == 0;
 		/* a file goes only in a slot that takes its kind (issue 664, user-decided
 		 * 2026-11-27: a disk in the disc slot was taken, and said nothing until
 		 * the machine changed). The refusal names the slot that takes it, when
 		 * one does, else the kinds this slot takes. */
-		if (!formats.empty() && std::find(formats.begin(), formats.end(), kind) == formats.end())
+		if (!saveZip && !formats.empty() && std::find(formats.begin(), formats.end(), kind) == formats.end())
 		{
 			if (const Slot *other = slotTaking(kind, id); other != nullptr)
 				error = tr(other->exposed ? "new_project.goes_in_other_slot" : "new_project.goes_in_closed_slot", {name, s->title, other->title});
@@ -680,7 +686,7 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 			}
 			return {};
 		}
-		if (!s->namePattern.empty())
+		if (!s->namePattern.empty() && !saveZip)
 		{
 			bool matches = false;
 			try

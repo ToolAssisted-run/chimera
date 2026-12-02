@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Synteettinen ydin hylkää tämän %1 tavun pelin.",
+		"error.save_name": "Synteettinen ydin ottaa vain omat tallennustietonsa (notes.txt, card/slot1.sav tai slot1.sav), ei %1.",
+		"error.save_unread": "Synteettinen ydin ei voinut lukea tallennustietojaan %1.",
 		"game_firmware.gamelogo": "Pelin logo",
 		"game_setting.gamelogo": "Pelin logo",
 		"game_setting.gamelogo.about": "Tämän pelin oma: näyttää sen logon omasta tiedostostaan.",

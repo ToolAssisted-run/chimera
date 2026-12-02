@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Core sintetis menolak game berukuran %1 byte ini.",
+		"error.save_name": "Inti sintetis hanya menerima data simpanannya sendiri (notes.txt, card/slot1.sav, atau slot1.sav), bukan %1.",
+		"error.save_unread": "Inti sintetis tidak dapat membaca data simpanannya %1.",
 		"game_firmware.gamelogo": "Logo game",
 		"game_setting.gamelogo": "Logo Game",
 		"game_setting.gamelogo.about": "Milik game ini sendiri: menampilkan logonya, dari berkasnya sendiri.",

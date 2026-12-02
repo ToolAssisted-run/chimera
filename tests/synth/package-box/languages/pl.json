@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Syntetyczny rdzeń odrzuca tę grę o rozmiarze %1 bajtów.",
+		"error.save_name": "Syntetyczny rdzeń przyjmuje tylko własne dane zapisu (notes.txt, card/slot1.sav lub slot1.sav), nie %1.",
+		"error.save_unread": "Syntetyczny rdzeń nie mógł odczytać swoich danych zapisu %1.",
 		"game_firmware.gamelogo": "Logo gry",
 		"game_setting.gamelogo": "Logo gry",
 		"game_setting.gamelogo.about": "Własne ustawienie tej gry: pokazuje jej logo z jej własnego pliku.",

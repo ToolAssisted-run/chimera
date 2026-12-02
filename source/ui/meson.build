@@ -303,8 +303,10 @@ synth_saves = custom_target(
   'synth-saves',
   output: 'synth-saves.chimeraCore',
   command: [find_program('python3'), files('viewmodel/tests/renamed-package.py'),
-    repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Saves', '@OUTPUT@', '', '', '', '', '', '', '', '', '', '', '', '',
-    '{"slots": [{"id": "rom", "title": "slot.rom", "min": 1, "max": 1, "formats": ["testrom"]}, {"id": "savedata", "title": "Save data", "min": 0, "max": 1, "formats": ["sav"]}, {"id": "savedgame", "title": "Saved game", "min": 0, "max": 1, "formats": ["dat", "zip"]}, {"id": "boardmemory", "title": "Board memory", "min": 0, "max": 1, "formats": ["nvmem"]}]}'],
+    repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Saves', '@OUTPUT@', '', '', '', '', '', '', '', '', '', '', '',
+    # how many save files the machine holds, 2 or 1, for an export of one file (issue 716)
+    '{"settings": [{"name": "initFillByte", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 255, "default": 0, "sync": true}, {"name": "saveFiles", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 1, "max": 2, "default": 2, "sync": true}]}',
+    '{"slots": [{"id": "rom", "title": "slot.rom", "min": 1, "max": 1, "formats": ["testrom"]}, {"id": "savedata", "title": "Save data", "min": 0, "max": 2, "formats": ["sav"]}, {"id": "savedgame", "title": "Saved game", "min": 0, "max": 1, "formats": ["dat", "zip"]}, {"id": "boardmemory", "title": "Board memory", "min": 0, "max": 1, "formats": ["nvmem"]}]}'],
   build_always_stale: true,
   build_by_default: false,
 )

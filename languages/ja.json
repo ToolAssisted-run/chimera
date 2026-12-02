@@ -660,6 +660,7 @@
 		"engine.progress_starting": "マシンを起動しています",
 		"engine.project_file_changed": "プロジェクト: '%1' が記録されたハッシュと一致しません",
 		"engine.project_file_missing": "プロジェクト: '%1' が見つかりませんでした",
+		"engine.save_zip": "zip で渡されたセーブデータ %1 を開けませんでした: %2",
 		"engine.seconds": "%1 秒",
 		"engine.seek_needs_movie": "シークにはムービーが必要です",
 		"engine.seek_past_end": "ムービーの終わりを超えてシークすることはできません",
@@ -1825,6 +1826,14 @@
 		"project.not_zip": "このファイルは Chimera のプロジェクトではありません（zip ではありません）",
 		"project.old_form": "このプロジェクトは古い形式（JSON ファイル 1 つ）で、この Chimera では開けません。現在のプロジェクトは project.json と入力を収めた zip です",
 		"project.rerecords": "\"rerecords\" は回数ではありません",
+		"project.save_zip_empty": "ファイルが入っていません",
+		"project.save_zip_entry": "中の「%1」を読み込めませんでした",
+		"project.save_zip_large": "中のファイルの合計が %1 MB を超えており、セーブデータとしては大きすぎます",
+		"project.save_zip_many": "スロットのファイルが %1 個になりますが、受け付けるのは %2 個までです",
+		"project.save_zip_name": "中の「%1」は単純なファイル名ではありません",
+		"project.save_zip_not_zip": "zip ではありません",
+		"project.save_zip_twice": "中の 2 つのファイルが同じ名前「%1」です",
+		"project.save_zip_unread": "ファイルを読み込めませんでした",
 		"project.slot_id": "宣言されたスロットの項目ごとに、文字列の \"id\" が必要です",
 		"project.slot_needs": {
 			"other": "スロット '%1' には少なくとも %n 件のファイルが必要ですが、%2 件指定されています"

@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "合成コアはこの %1 バイトのゲームを拒否します。",
+		"error.save_name": "合成コアは自分のセーブデータ (notes.txt、card/slot1.sav、slot1.sav) しか受け付けません。%1 は受け付けません。",
+		"error.save_unread": "合成コアはセーブデータ %1 を読み込めませんでした。",
 		"game_firmware.gamelogo": "ゲームのロゴ",
 		"game_setting.gamelogo": "ゲームのロゴ",
 		"game_setting.gamelogo.about": "このゲーム独自の設定: 専用のファイルからロゴを表示します。",

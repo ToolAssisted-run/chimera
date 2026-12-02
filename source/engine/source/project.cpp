@@ -1626,6 +1626,108 @@ std::vector<std::string> ceFirmwarePinMismatches(const ce_project *p,
 	return out;
 }
 
+bool ceIsSaveSlot(const std::string &slot)
+{
+	return slot.rfind("save", 0) == 0;
+}
+
+bool ceSaveZipFiles(const char *utf8Path, std::vector<std::pair<std::string, std::string>> &files, std::string &why)
+{
+	files.clear();
+	std::vector<uint8_t> raw;
+	if (utf8Path == nullptr || !chimera::readFile(utf8Path, raw))
+	{
+		why = tr("project.save_zip_unread");
+		return false;
+	}
+	mz_zip_archive zip{};
+	if (mz_zip_reader_init_mem(&zip, raw.data(), raw.size(), 0) == MZ_FALSE)
+	{
+		why = tr("project.save_zip_not_zip");
+		return false;
+	}
+	const mz_uint count = mz_zip_reader_get_num_files(&zip);
+	/* what save data comes to, at most, all its files together: a memory card
+	 * is 8 MB, and every file is held in memory while the machine starts */
+	constexpr uint64_t kLimit = uint64_t{256} << 20;
+	uint64_t total = 0;
+	for (mz_uint i = 0; i < count; i++)
+	{
+		mz_zip_archive_file_stat stat{};
+		if (!mz_zip_reader_is_file_a_directory(&zip, i) && mz_zip_reader_file_stat(&zip, i, &stat) == MZ_TRUE) total += stat.m_uncomp_size;
+	}
+	if (total > kLimit)
+	{
+		mz_zip_reader_end(&zip);
+		why = tr("project.save_zip_large", {std::to_string(kLimit >> 20)});
+		return false;
+	}
+	std::set<std::string> seen;
+	for (mz_uint i = 0; i < count && why.empty(); i++)
+	{
+		if (mz_zip_reader_is_file_a_directory(&zip, i)) continue;
+		char nameBuf[512] = {};
+		mz_zip_reader_get_filename(&zip, i, nameBuf, sizeof nameBuf);
+		const std::string name = nameBuf;
+		/* one name, one file: the core is given it under that name */
+		if (!seen.insert(name).second)
+		{
+			why = tr("project.save_zip_twice", {name});
+			break;
+		}
+		/* a name of the core's own: relative, never above itself */
+		bool plain = !name.empty() && name[0] != '/' && name.find('\\') == std::string::npos && name.find(':') == std::string::npos;
+		for (size_t at = 0; plain && at <= name.size();)
+		{
+			const size_t end = std::min(name.find('/', at), name.size());
+			const std::string part = name.substr(at, end - at);
+			if (part.empty() || part == "." || part == "..") plain = false;
+			at = end + 1;
+		}
+		if (!plain)
+		{
+			why = tr("project.save_zip_name", {name});
+			break;
+		}
+		mz_zip_archive_file_stat stat{};
+		size_t len = 0;
+		void *data = mz_zip_reader_file_stat(&zip, i, &stat) == MZ_TRUE && stat.m_uncomp_size <= kLimit
+			? mz_zip_reader_extract_to_heap(&zip, i, &len, 0) : nullptr;
+		if (data == nullptr)
+		{
+			why = tr("project.save_zip_entry", {name});
+			break;
+		}
+		files.emplace_back(name, std::string(static_cast<const char *>(data), len));
+		mz_free(data);
+	}
+	mz_zip_reader_end(&zip);
+	if (why.empty() && files.empty()) why = tr("project.save_zip_empty");
+	if (!why.empty()) files.clear();
+	return why.empty();
+}
+
+std::vector<std::pair<std::string, int32_t>> ceSlotsOpeningZips(const char *slots_json, uint64_t slots_len)
+{
+	std::vector<std::pair<std::string, int32_t>> out;
+	cJSON *root = slots_json != nullptr ? cJSON_ParseWithLength(slots_json, static_cast<size_t>(slots_len)) : nullptr;
+	const cJSON *slots = root != nullptr ? cJSON_GetObjectItemCaseSensitive(root, "slots") : nullptr;
+	const cJSON *item = nullptr;
+	cJSON_ArrayForEach(item, slots)
+	{
+		const cJSON *id = cJSON_GetObjectItemCaseSensitive(item, "id");
+		const cJSON *formats = cJSON_GetObjectItemCaseSensitive(item, "formats");
+		if (!cJSON_IsString(id) || !ceIsSaveSlot(id->valuestring) || !cJSON_IsArray(formats) || cJSON_GetArraySize(formats) == 0) continue;
+		bool zip = false;
+		const cJSON *f = nullptr;
+		cJSON_ArrayForEach(f, formats) zip = zip || (cJSON_IsString(f) && std::string(f->valuestring) == "zip");
+		const cJSON *max = cJSON_GetObjectItemCaseSensitive(item, "max");
+		if (!zip) out.emplace_back(id->valuestring, cJSON_IsNumber(max) ? static_cast<int32_t>(max->valuedouble) : -1);
+	}
+	cJSON_Delete(root);
+	return out;
+}
+
 extern "C" {
 
 int32_t ce_project_validate(const ce_project *p, const char *slots_json, uint64_t slots_len, const char **error_out)
@@ -1705,6 +1807,8 @@ int32_t ceProjectValidate(const ce_project *p, const char *slots_json, uint64_t 
 			{
 				if (f == ext) { ok = true; break; }
 			}
+			/* a zip of save data is opened for the core (issue 716) */
+			if (!ok && ext == "zip" && ceIsSaveSlot(e.slot)) ok = true;
 			if (!ok) return failV(tr("project.wrong_format", {e.name, e.slot}));
 		}
 	}

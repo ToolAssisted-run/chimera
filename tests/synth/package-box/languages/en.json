@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "The synthetic core refuses this game of %1 bytes.",
+		"error.save_name": "The synthetic core takes only its own save data (notes.txt, card/slot1.sav or slot1.sav), not %1.",
+		"error.save_unread": "The synthetic core could not read its save data %1.",
 		"game_firmware.gamelogo": "Game logo",
 		"game_setting.gamelogo": "Game Logo",
 		"game_setting.gamelogo.about": "This game's own: shows its logo, from a file of its own.",

@@ -660,6 +660,7 @@
 		"engine.progress_starting": "memulai mesin",
 		"engine.project_file_changed": "proyek: '%1' tidak cocok dengan hash yang tercatat",
 		"engine.project_file_missing": "proyek: '%1' tidak ditemukan",
+		"engine.save_zip": "%1, data simpanan yang diberikan sebagai zip, tidak dapat dibuka: %2",
 		"engine.seconds": "%1 detik",
 		"engine.seek_needs_movie": "lompat membutuhkan movie",
 		"engine.seek_past_end": "tidak dapat melompat melewati akhir movie",
@@ -1825,6 +1826,14 @@
 		"project.not_zip": "berkas ini bukan proyek Chimera (bukan zip)",
 		"project.old_form": "proyek ini berbentuk lama, satu berkas JSON, yang tidak dibuka oleh Chimera ini: proyek sekarang berupa zip berisi project.json dan inputnya",
 		"project.rerecords": "\"rerecords\" bukan jumlah",
+		"project.save_zip_empty": "tidak berisi berkas apa pun",
+		"project.save_zip_entry": "\"%1\" di dalamnya tidak dapat dibaca",
+		"project.save_zip_large": "berkas-berkasnya lebih dari %1 MB, lebih besar dari data simpanan",
+		"project.save_zip_many": "slot akan berisi %1 berkas, dan slot itu menerima paling banyak %2",
+		"project.save_zip_name": "\"%1\" di dalamnya bukan nama berkas biasa",
+		"project.save_zip_not_zip": "ini bukan zip",
+		"project.save_zip_twice": "dua berkas di dalamnya bernama \"%1\"",
+		"project.save_zip_unread": "berkas tidak dapat dibaca",
 		"project.slot_id": "setiap slot yang dideklarasikan membutuhkan string \"id\"",
 		"project.slot_needs": {
 			"other": "slot '%1' membutuhkan setidaknya %n berkas, %2 diberikan"

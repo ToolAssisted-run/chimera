@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Der synthetische Core lehnt dieses Spiel mit %1 Bytes ab.",
+		"error.save_name": "Der synthetische Core nimmt nur seine eigenen Speicherdaten (notes.txt, card/slot1.sav oder slot1.sav), nicht %1.",
+		"error.save_unread": "Der synthetische Core konnte seine Speicherdaten %1 nicht lesen.",
 		"game_firmware.gamelogo": "Spiellogo",
 		"game_setting.gamelogo": "Spiellogo",
 		"game_setting.gamelogo.about": "Gehört zu diesem Spiel: zeigt sein Logo, aus einer eigenen Datei.",

@@ -660,6 +660,7 @@
 		"engine.progress_starting": "正在启动机器",
 		"engine.project_file_changed": "项目：'%1' 与其记录的哈希值不符",
 		"engine.project_file_missing": "项目：未找到 '%1'",
+		"engine.save_zip": "无法打开以 zip 给出的存档数据 %1：%2",
 		"engine.seconds": "%1 秒",
 		"engine.seek_needs_movie": "跳转需要录像",
 		"engine.seek_past_end": "无法跳转到录像末尾之后",
@@ -1825,6 +1826,14 @@
 		"project.not_zip": "该文件不是 Chimera 项目（不是 zip）",
 		"project.old_form": "此项目是旧格式（单个 JSON 文件），此 Chimera 不再打开：现在的项目是一个包含 project.json 和输入的 zip",
 		"project.rerecords": "\"rerecords\" 不是计数",
+		"project.save_zip_empty": "其中没有文件",
+		"project.save_zip_entry": "无法读取其中的“%1”",
+		"project.save_zip_large": "其中的文件合计超过 %1 MB，比存档数据大得多",
+		"project.save_zip_many": "该槽位将有 %1 个文件，而它最多接受 %2 个",
+		"project.save_zip_name": "其中的“%1”不是普通文件名",
+		"project.save_zip_not_zip": "它不是 zip",
+		"project.save_zip_twice": "其中有两个文件都叫“%1”",
+		"project.save_zip_unread": "无法读取该文件",
 		"project.slot_id": "每个已声明的插槽都需要字符串 \"id\"",
 		"project.slot_needs": {
 			"other": "插槽 '%1' 至少需要 %n 个文件，实际给出 %2 个"

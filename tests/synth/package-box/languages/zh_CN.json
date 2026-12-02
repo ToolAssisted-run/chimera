@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "合成核心拒绝这个 %1 字节的游戏。",
+		"error.save_name": "合成核心只接受它自己的存档数据（notes.txt、card/slot1.sav 或 slot1.sav），不接受 %1。",
+		"error.save_unread": "合成核心无法读取它的存档数据 %1。",
 		"game_firmware.gamelogo": "游戏标志",
 		"game_setting.gamelogo": "游戏标志",
 		"game_setting.gamelogo.about": "此游戏专有：从它自己的文件显示其标志。",

@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "De synthetische core weigert dit spel van %1 bytes.",
+		"error.save_name": "De synthetische core neemt alleen zijn eigen opgeslagen gegevens (notes.txt, card/slot1.sav of slot1.sav), niet %1.",
+		"error.save_unread": "De synthetische core kon zijn opgeslagen gegevens %1 niet lezen.",
 		"game_firmware.gamelogo": "Spellogo",
 		"game_setting.gamelogo": "Spellogo",
 		"game_setting.gamelogo.about": "Van dit spel zelf: toont zijn logo, uit een eigen bestand.",

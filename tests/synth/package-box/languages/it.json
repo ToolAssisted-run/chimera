@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Il core sintetico rifiuta questo gioco di %1 byte.",
+		"error.save_name": "Il core sintetico accetta solo i propri dati di salvataggio (notes.txt, card/slot1.sav o slot1.sav), non %1.",
+		"error.save_unread": "Il core sintetico non ha potuto leggere i propri dati di salvataggio %1.",
 		"game_firmware.gamelogo": "Logo del gioco",
 		"game_setting.gamelogo": "Logo del gioco",
 		"game_setting.gamelogo.about": "Proprio di questo gioco: mostra il suo logo, da un suo file.",

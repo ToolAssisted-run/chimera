@@ -660,6 +660,7 @@
 		"engine.progress_starting": "正在啟動機器",
 		"engine.project_file_changed": "專案：「%1」與記錄的雜湊值不符",
 		"engine.project_file_missing": "專案：找不到「%1」",
+		"engine.save_zip": "無法開啟以 zip 提供的存檔資料 %1：%2",
 		"engine.seconds": "%1 秒",
 		"engine.seek_needs_movie": "跳轉需要影片",
 		"engine.seek_past_end": "無法跳轉到影片結尾之後",
@@ -1825,6 +1826,14 @@
 		"project.not_zip": "此檔案不是 Chimera 專案（不是 zip）",
 		"project.old_form": "此專案是舊格式（單一 JSON 檔案），此 Chimera 不再開啟：現在的專案是包含 project.json 與輸入的 zip",
 		"project.rerecords": "「rerecords」不是次數",
+		"project.save_zip_empty": "其中沒有檔案",
+		"project.save_zip_entry": "無法讀取其中的「%1」",
+		"project.save_zip_large": "其中的檔案合計超過 %1 MB，比存檔資料大得多",
+		"project.save_zip_many": "該插槽將有 %1 個檔案，而它最多接受 %2 個",
+		"project.save_zip_name": "其中的「%1」不是一般的檔案名稱",
+		"project.save_zip_not_zip": "它不是 zip",
+		"project.save_zip_twice": "其中有兩個檔案都叫「%1」",
+		"project.save_zip_unread": "無法讀取該檔案",
 		"project.slot_id": "每個已宣告的插槽都需要字串「id」",
 		"project.slot_needs": {
 			"other": "插槽「%1」至少需要 %n 個檔案，但提供了 %2 個"

@@ -1040,8 +1040,9 @@ ApplicationWindow {
     // dialog, and given to the core; neither the core nor its window opens a
     // file of the computer by itself (owner, 2026-11-17, issue 610). One it
     // writes starts in the core's own folder of Output, made for it, where
-    // its screenshots go too (issues 655, 717); one it reads, where the last
-    // file was picked
+    // its screenshots go too (issues 655, 717), under the name it suggests
+    // with {game} and {date} filled in (issue 716); one it reads, where the
+    // last file was picked
     FileDialog {
         id: coreFileDialog
         property string windowId
@@ -1061,8 +1062,9 @@ ApplicationWindow {
             coreFileDialog.fileMode = mode === "read" ? FileDialog.OpenFile : FileDialog.SaveFile
             const folder = mode !== "read" ? root.paths.run("outputFor", [root.session.coreId, true]) || "" : ""
             if (folder !== "") coreFileDialog.currentFolder = localFiles.folderUrl(folder)
-            coreFileDialog.selectedFile = mode === "read" || name === "" ? ""
-                : localFiles.folderUrl(folder !== "" ? folder + "/" + name : name)
+            // the name the core suggests, its {game} and {date} filled in (issue 716)
+            const named = mode === "read" || name === "" ? "" : root.session.run("coreFileName", [name]) || name
+            coreFileDialog.selectedFile = named === "" ? "" : localFiles.folderUrl(folder !== "" ? folder + "/" + named : named)
             coreFileDialog.open()
         }
     }

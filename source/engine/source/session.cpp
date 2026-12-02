@@ -33,6 +33,7 @@ using chimera::lang::tr;
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -2974,6 +2975,7 @@ static ce_session *openProjectSession(
 
 	/* the core the project names, against the package given; and the project's
 	 * files against the slots that package declares, when it declares any */
+	std::vector<std::pair<std::string, int32_t>> zipOpeningSlots; /* save slots that take a zip to be opened, with their most files (issue 716) */
 	{
 		const char *packageError = nullptr;
 		ce_package *pkg = ce_package_open(package_path, &packageError);
@@ -2994,6 +2996,7 @@ static ce_session *openProjectSession(
 			const std::string declText = declBytes != nullptr
 				? std::string(reinterpret_cast<const char *>(declBytes), static_cast<size_t>(declLen)) : std::string();
 			const char *decl = declBytes != nullptr ? declText.c_str() : nullptr;
+			zipOpeningSlots = ceSlotsOpeningZips(decl, declLen);
 			/* A slot gated on a setting is judged by the value the machine
 			 * will boot with: the package's default where neither the caller
 			 * nor the project gives one. Judged on the project's settings
@@ -3036,7 +3039,57 @@ static ce_session *openProjectSession(
 	 * name, and the first file that is not a support file as the rom, with its
 	 * name as "rom.name" and the later files of its slot as rom2..N
 	 * (docs/project.md). Files are given by where they lie, never read here. */
-	const std::string slotsText = ce_project_slots_text(project, &len);
+	std::string slotsText = ce_project_slots_text(project, &len);
+
+	/* A zip given to a save slot that does not take zips is opened, and the
+	 * core is given the files in it under their own names, as it exported
+	 * them; the slot lists those names in the zip's place (owner, 2026-12-02,
+	 * issue 716). The project records the zip, checked by its hash as any of
+	 * its files. Read here: what the core is given is copied as it is mounted. */
+	std::vector<std::vector<std::pair<std::string, std::string>>> opened(static_cast<size_t>(fileCount));
+	{
+		cJSON *map = cJSON_Parse(slotsText.c_str());
+		bool changed = false;
+		for (int32_t i = 0; i < fileCount && map != nullptr; i++)
+		{
+			const std::string slot = ce_project_file_slot(project, i), name = ce_project_file_name(project, i);
+			std::string tail = name.size() >= 4 ? name.substr(name.size() - 4) : std::string();
+			for (char &c : tail) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			const auto taking = std::find_if(zipOpeningSlots.begin(), zipOpeningSlots.end(), [&](const auto &z) { return z.first == slot; });
+			if (tail != ".zip" || taking == zipOpeningSlots.end()) continue;
+			std::string why;
+			if (!ceSaveZipFiles(ce_project_file_source_path(project, i), opened[static_cast<size_t>(i)], why))
+			{
+				cJSON_Delete(map);
+				return fail(tr("engine.save_zip", {name, why}));
+			}
+			/* the files the slot holds now, the zip's in its place: no more than it takes */
+			const cJSON *list = cJSON_GetObjectItemCaseSensitive(map, slot.c_str());
+			const int64_t given = static_cast<int64_t>(cJSON_GetArraySize(list)) - 1 + static_cast<int64_t>(opened[static_cast<size_t>(i)].size());
+			if (taking->second >= 0 && given > taking->second)
+			{
+				cJSON_Delete(map);
+				return fail(tr("engine.save_zip", {name, tr("project.save_zip_many", {std::to_string(given), std::to_string(taking->second)})}));
+			}
+			cJSON *names = cJSON_CreateArray();
+			const cJSON *item = nullptr;
+			cJSON_ArrayForEach(item, list)
+			{
+				if (cJSON_IsString(item) && name == item->valuestring)
+					for (const auto &f : opened[static_cast<size_t>(i)]) cJSON_AddItemToArray(names, cJSON_CreateString(f.first.c_str()));
+				else cJSON_AddItemToArray(names, cJSON_Duplicate(item, true));
+			}
+			cJSON_ReplaceItemInObjectCaseSensitive(map, slot.c_str(), names);
+			changed = true;
+		}
+		if (changed)
+		{
+			char *text = cJSON_PrintUnformatted(map);
+			if (text != nullptr) slotsText = text;
+			cJSON_free(text);
+		}
+		cJSON_Delete(map);
+	}
 
 	std::vector<std::string> names;      /* the names this function makes */
 	names.reserve(static_cast<size_t>(fileCount) + 1); /* pointers into it go out: it must not move */
@@ -3061,7 +3114,9 @@ static ce_session *openProjectSession(
 	addBytes("slots", slotsText);
 	for (int32_t i = 0; i < fileCount; i++)
 	{
-		addFile(ce_project_file_name(project, i), ce_project_file_source_path(project, i));
+		if (!opened[static_cast<size_t>(i)].empty())
+			for (const auto &[name, bytes] : opened[static_cast<size_t>(i)]) addBytes(name.c_str(), bytes);
+		else addFile(ce_project_file_name(project, i), ce_project_file_source_path(project, i));
 	}
 	const int32_t primary = ce_project_game_file(project);
 	/* a project may hold no game at all: a machine that starts without a

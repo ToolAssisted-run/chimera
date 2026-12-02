@@ -660,6 +660,7 @@
 		"engine.progress_starting": "đang khởi động máy",
 		"engine.project_file_changed": "dự án: '%1' không khớp với mã băm đã ghi",
 		"engine.project_file_missing": "dự án: không tìm thấy '%1'",
+		"engine.save_zip": "Không mở được %1, dữ liệu lưu được đưa dưới dạng zip: %2",
 		"engine.seconds": "%1 giây",
 		"engine.seek_needs_movie": "tua cần có movie",
 		"engine.seek_past_end": "không thể tua qua cuối movie",
@@ -1825,6 +1826,14 @@
 		"project.not_zip": "tệp này không phải là dự án Chimera (không phải zip)",
 		"project.old_form": "dự án này ở dạng cũ, một tệp JSON duy nhất, mà Chimera này không mở: giờ đây một dự án là một tệp zip chứa project.json và đầu vào của nó",
 		"project.rerecords": "\"rerecords\" không phải là một số đếm",
+		"project.save_zip_empty": "không chứa tệp nào",
+		"project.save_zip_entry": "không đọc được \"%1\" bên trong",
+		"project.save_zip_large": "các tệp bên trong cộng lại hơn %1 MB, lớn hơn dữ liệu lưu",
+		"project.save_zip_many": "khe sẽ có %1 tệp, nhưng khe chỉ nhận tối đa %2",
+		"project.save_zip_name": "\"%1\" bên trong không phải tên tệp đơn giản",
+		"project.save_zip_not_zip": "đây không phải zip",
+		"project.save_zip_twice": "hai tệp bên trong cùng tên \"%1\"",
+		"project.save_zip_unread": "không đọc được tệp",
 		"project.slot_id": "mọi ô đã khai báo cần có \"id\" là chuỗi",
 		"project.slot_needs": {
 			"other": "ô '%1' cần ít nhất %n tệp, đã đưa vào %2"

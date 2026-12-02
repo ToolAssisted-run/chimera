@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "A szintetikus mag elutasítja ezt a játékot (%1 bájt).",
+		"error.save_name": "A szintetikus mag csak a saját mentett adatait fogadja el (notes.txt, card/slot1.sav vagy slot1.sav), a(z) %1 fájlt nem.",
+		"error.save_unread": "A szintetikus mag nem tudta beolvasni a(z) %1 mentett adatát.",
 		"game_firmware.gamelogo": "Játéklogó",
 		"game_setting.gamelogo": "Játéklogó",
 		"game_setting.gamelogo.about": "A játék saját beállítása: megjeleníti a logóját egy saját fájlból.",

@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Sentetik çekirdek bu %1 baytlık oyunu reddediyor.",
+		"error.save_name": "Sentetik çekirdek yalnızca kendi kayıt verisini (notes.txt, card/slot1.sav veya slot1.sav) alır, %1 değil.",
+		"error.save_unread": "Sentetik çekirdek kayıt verisi %1 dosyasını okuyamadı.",
 		"game_firmware.gamelogo": "Oyun logosu",
 		"game_setting.gamelogo": "Oyun Logosu",
 		"game_setting.gamelogo.about": "Bu oyuna özgü: logosunu kendi dosyasından gösterir.",

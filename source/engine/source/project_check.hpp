@@ -7,6 +7,7 @@
 #include "../../extern/cjson/cJSON.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 /* ce_project_validate, with the slots' exposedWhen conditions read against
@@ -31,3 +32,19 @@ std::vector<std::string> ceFirmwarePinMismatches(const ce_project *p,
  * would be refused there is refused here, with why - given an id of its own,
  * and saved to path. 0 when it was. */
 int32_t ceProjectPack(const std::string &json, const std::string &input, const char *path, std::string &why);
+
+/* A slot of save data: its id starts with "save" (savedata, savedata2, save,
+ * savedgame, savestate, as cores name them). A .zip given to such a slot
+ * whose declared formats do not take zips is opened when the machine starts:
+ * the core is given the files in it under their own names, as it exported
+ * them (owner, 2026-12-02, issue 716). */
+bool ceIsSaveSlot(const std::string &slot);
+/* the files of such a zip, by their own names, with their bytes; refused,
+ * false with why: a zip that does not read, holds no file, two files of one
+ * name, a name that is not a plain relative one ("..", a backslash, a leading
+ * slash, a drive), or files that come to more than 256 MB */
+bool ceSaveZipFiles(const char *utf8Path, std::vector<std::pair<std::string, std::string>> &files, std::string &why);
+/* the slots of a package's file_slots.json that take a .zip of save data to
+ * open, with the most files each takes (-1 for any number): save slots whose
+ * formats are declared and do not name zip */
+std::vector<std::pair<std::string, int32_t>> ceSlotsOpeningZips(const char *slots_json, uint64_t slots_len);

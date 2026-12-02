@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Den syntetiska kärnan vägrar detta spel på %1 byte.",
+		"error.save_name": "Den syntetiska kärnan tar bara sina egna sparade data (notes.txt, card/slot1.sav eller slot1.sav), inte %1.",
+		"error.save_unread": "Den syntetiska kärnan kunde inte läsa sina sparade data %1.",
 		"game_firmware.gamelogo": "Spellogotyp",
 		"game_setting.gamelogo": "Spellogotyp",
 		"game_setting.gamelogo.about": "Spelets eget: visar dess logotyp, från en egen fil.",

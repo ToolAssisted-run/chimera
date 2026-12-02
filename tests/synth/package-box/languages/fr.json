@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Le cœur synthétique refuse ce jeu de %1 octets.",
+		"error.save_name": "Le cœur synthétique ne prend que ses propres données de sauvegarde (notes.txt, card/slot1.sav ou slot1.sav), pas %1.",
+		"error.save_unread": "Le cœur synthétique n'a pas pu lire ses données de sauvegarde %1.",
 		"game_firmware.gamelogo": "Logo du jeu",
 		"game_setting.gamelogo": "Logo du jeu",
 		"game_setting.gamelogo.about": "Propre à ce jeu : affiche son logo, depuis un fichier à lui.",

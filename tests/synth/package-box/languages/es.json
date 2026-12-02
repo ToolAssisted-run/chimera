@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "El núcleo sintético rechaza este juego de %1 bytes.",
+		"error.save_name": "El núcleo sintético solo acepta sus propios datos guardados (notes.txt, card/slot1.sav o slot1.sav), no %1.",
+		"error.save_unread": "El núcleo sintético no pudo leer sus datos guardados %1.",
 		"game_firmware.gamelogo": "Logotipo del juego",
 		"game_setting.gamelogo": "Logotipo del juego",
 		"game_setting.gamelogo.about": "Propio de este juego: muestra su logotipo, desde un archivo propio.",

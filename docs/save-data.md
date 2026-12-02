@@ -124,18 +124,58 @@ Data is no longer Chimera's menu item: it is the core's own window, miniBox's
 ready-made `kit.savedata` (`waterbox_windows.h`), offered for every core that
 has the exports below and listed in the Emulator menu (`Game` for a game
 core) as `Export Save Data...`. It shows the files the machine holds now;
-Export... asks Chimera's own file dialog for the file to write (one file is
-suggested under its own name, more as `savedata.zip`; the dialog opens in
-the core's own folder of Output, `output/<core id>`, made for it, as
-screenshots go there: issue 717), and the core writes it
-there itself: one file as it is, more as a zip of them stored as they are -
-the same as Chimera's own export wrote, so a project's save data slot takes
-it back. Chimera never sees a byte of it; the core never sees a path. The
-earlier Chimera-side export (issue 499's names after the game and the time,
-issue 500's Paths "Save data" folder) went with it.
+Export... asks Chimera's own file dialog for the file to write. The dialog
+opens in the core's own folder of Output, `output/<core id>`, made for it,
+as screenshots go there (issue 717). The core writes the file there itself:
+always a zip of its files, one file too, each stored as it is under the
+core's own name, suggested as `{game} {date}.zip`, which Chimera fills in:
+"Legend of Zelda, The (U) (PRG 0) 2026-12-02 14.05.33.zip" (user-decided,
+2026-12-02, issue 716). Chimera never sees a byte of it; the core never
+sees a path. The earlier Chimera-side export (issue 499's names after the
+game and the time, issue 500's Paths "Save data" folder) went with it.
+
+`{game}` is the game's file name without its kind (the first file's, for a
+project of several), else the project's name for a project with no game
+file (its title, else its file's name, else the core's: issue 705), made
+fit for a file name on Windows, macOS and Linux (`/` and `|` become `+`,
+`:` becomes ` -`, and `"<>\?*` are left out). `{date}` is the date and time
+as a screenshot names them, `2026-12-02 14.05.33`. A name a core suggests
+without them is used as it is, so every other core window keeps its own.
+
+What each side gets: a core built against miniBox before 2026-12-02 still
+writes one file as it is, under its own name, and more as a zip suggested as
+`savedata.zip`, until it is rebuilt; nothing changes for it. A core rebuilt
+since, in a Chimera from before 2026-12-02, suggests the name with its braces
+as they are, `{game} {date}.zip`, which every system takes as a file name.
+
+A zip given back to a save slot is opened (below), so the zip may be named
+anything, and a core that takes only its own names (Opera's NVRAM.ram,
+Pokket's, DuckStation's memory cards, the RSDK cores' saves) is given its
+files under them.
 
 There is no import UI here and none is planned: files go back in as game
 inputs.
+
+## A zip given to a save slot (user-decided, 2026-12-02, issue 716)
+
+A `.zip` put in a slot whose id starts with "save" (savedata, savedata2,
+save, savedgame, savestate), when the slot's formats are declared and do not
+name `zip`, is opened when the machine starts: the core is given each file
+in it under its own name, as files given one by one are, and the slot's list
+(`wbx_slot_count`, `wbx_slot_name`) holds those names in the zip's place.
+New Project takes such a zip whatever kinds the slot names, and the engine's
+check of a project does too. The project records the zip itself, its name
+and its hash, so it opens on any computer, and a project of plain files is
+unchanged. A slot that names `zip` among its formats (PPSSPP's, RPCS3's) or
+names none still gets the zip as it is.
+
+The zip is refused, and the machine not started, with why: when it does not
+read as a zip, holds no file, holds two files of one name, holds a name that
+is not a plain relative one (`..`, a backslash, a leading slash, a drive), or
+when its files come to more than 256 MB together (a memory card is 8 MB, and
+every file is held in memory while the machine starts), or would make the
+slot hold more files than its `max`. A folder's own entry in it is no file.
+A name the core does not take is the core's to refuse, as for any file.
 
 ## Taking it back in (BUILT, 2026-08-28)
 

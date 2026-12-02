@@ -558,7 +558,13 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
       its own. Any file may be read or written, but only one the person picks
       in Chimera's own file dialog: `files.choose(purpose, mode, title,
       nameFilters, name)` asks for it (mode `"read"` to open one, `"write"` to
-      save one, `name` a name to suggest, never a place). Chimera opens the
+      save one, `name` a name to suggest, never a place). A file to save is
+      offered in the core's own folder of Output (`output/<core id>`, issue
+      717), and in `name` Chimera fills in `{game}` (the game's file name
+      without its kind, else the project's name) and `{date}` (the date and
+      time as a screenshot has them, `2026-12-02 14.05.33`); any other text
+      is kept as it is, and a Chimera from before 2026-12-02 shows the braces
+      as they are (issue 716). Chimera opens the
       file picked and gives it to the core, not to the QML (see "file"
       below); `files` then says `chosen(purpose, name)` with the file's own
       name, or `cancelled(purpose)`.

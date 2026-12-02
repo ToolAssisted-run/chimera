@@ -13558,6 +13558,233 @@ bool reportSaveData(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* Save data given back as a zip (owner, 2026-12-02, issue 716): a zip in a save slot that does not take zips is opened
+ * when the machine starts, and the core is given the files in it under their own names, so a core that takes only its
+ * own names (the synthetic core, as Opera) takes it; a project of a plain file opens as before; a zip in a slot that
+ * takes zips is given as it is; and a file a core's window saves is suggested under the game's name and the time */
+bool saveZip(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(package, ec) == 0 || ec)
+	{
+		std::printf("SKIP save data as a zip: no package with save data slots\n");
+		return true;
+	}
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-save-zip-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	for (const char *sub : {"Cores", "Firmware"}) fs::create_directories(dir / sub);
+	/* every project beside its files, where it finds them when it opens */
+	fs::copy_file(package, dir / "Cores" / "synth-saves.chimeraCore");
+	const fs::path game = dir / "walker.testrom";
+	fs::copy_file(rom, game);
+	/* a zip as the export writes one: stored, each file by its own name */
+	auto zipOf = [](const fs::path &path, const std::vector<std::pair<std::string, std::string>> &files) {
+		mz_zip_archive z{};
+		bool ok = mz_zip_writer_init_file(&z, path.string().c_str(), 0);
+		for (const auto &[name, bytes] : files) ok = ok && mz_zip_writer_add_mem(&z, name.c_str(), bytes.data(), bytes.size(), MZ_NO_COMPRESSION);
+		ok = ok && mz_zip_writer_finalize_archive(&z);
+		mz_zip_writer_end(&z);
+		return ok;
+	};
+	const std::string note = "a note of my own\n";
+	const fs::path exported = dir / "walker 2026-12-02 14.05.33.zip", renamed = dir / "renamed.zip", evil = dir / "evil.zip";
+	CHECK(zipOf(exported, {{"card/slot1.sav", std::string(16, '\x07')}, {"notes.txt", note}}));
+	CHECK(zipOf(renamed, {{"battery.sav", std::string(16, '\x07')}}));
+	CHECK(zipOf(evil, {{"../notes.txt", note}}));
+	/* a folder's own entry beside its file, two files of one name, more files than the slot takes, a zip
+	 * damaged, and one far larger than save data (300 MB of zeros, which pack small) */
+	const fs::path folders = dir / "folders.zip", twice = dir / "twice.zip", many = dir / "many.zip", damaged = dir / "damaged.zip",
+		big = dir / "big.zip";
+	CHECK(zipOf(folders, {{"card/", ""}, {"card/slot1.sav", std::string(16, '\x07')}, {"notes.txt", note}}));
+	CHECK(zipOf(twice, {{"notes.txt", note}, {"notes.txt", "another"}}));
+	CHECK(zipOf(many, {{"card/slot1.sav", std::string(16, '\x07')}, {"notes.txt", note}, {"slot1.sav", std::string(16, '\x05')}}));
+	{
+		std::ofstream out(damaged, std::ios::binary);
+		std::ifstream in(exported, std::ios::binary);
+		std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		bytes.resize(bytes.size() / 2);
+		out << bytes;
+	}
+	{
+		mz_zip_archive z{};
+		const std::string zeros(size_t{300} << 20, '\0');
+		CHECK(mz_zip_writer_init_file(&z, big.string().c_str(), 0) && mz_zip_writer_add_mem(&z, "notes.txt", zeros.data(), zeros.size(), MZ_BEST_SPEED) &&
+			mz_zip_writer_finalize_archive(&z));
+		mz_zip_writer_end(&z);
+	}
+	std::ofstream(dir / "slot1.sav", std::ios::binary) << std::string(16, '\x05');
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel wizard(d, session, installed);
+	/* a project of the game and one more file in a slot; opened or refused, with why */
+	auto open = [&](const char *slot, const fs::path &file, const char *project) {
+		CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+		if (!wizard.run("addFile", {std::string(slot), file.string()}, error)) return "not taken: " + error;
+		const int64_t failed = session.openFailures.get();
+		CHECK(wizard.run("create", {(dir / project).string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() || session.openFailures.get() != failed; }, 60));
+		std::string said = session.isOpen.get() ? "open" : "refused: " + session.status.get();
+		if (session.isOpen.get())
+		{
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		}
+		return said;
+	};
+	/* the files the machine holds, as Export Save Data reads them */
+	auto saves = [&] {
+		std::map<std::string, std::string> out;
+		session.onMachineWait([&](ce_session *s) {
+			for (int32_t i = 0, n = s != nullptr ? ce_session_savedata_count(s) : 0; i < n; i++)
+			{
+				std::string bytes(static_cast<size_t>(ce_session_savedata_size(s, i)), '\0');
+				ce_session_savedata_read(s, i, 0, reinterpret_cast<uint8_t *>(bytes.data()), static_cast<int64_t>(bytes.size()));
+				out[ce_session_savedata_name(s, i)] = bytes;
+			}
+		});
+		return out;
+	};
+	/* the export taken back: the core is given its two files under their names, and its note is the one given */
+	CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("savedata"), exported.string()}, error).has_value());
+	CHECK(wizard.run("create", {(dir / "back.chimeraProject").string()}, error).has_value());
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	{
+		const auto held = saves();
+		std::printf("save data held after the zip was given: %zu files, notes.txt '%s'\n", held.size(),
+			held.count("notes.txt") ? held.at("notes.txt").c_str() : "(none)");
+		CHECK(held.count("notes.txt") == 1 && held.at("notes.txt") == note);
+	}
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the project records the zip itself: opened again, as on another computer, it gives the same */
+	session.run("openProject", {(dir / "back.chimeraProject").string()}, error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(saves()["notes.txt"] == note);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* Export Save Data, the miniBox kit's window: a zip always, one file too, suggested as "{game} {date}.zip"
+	 * for the window to fill in; the zip taken back */
+	{
+		CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+		CHECK(wizard.run("set", {std::string("saveFiles"), int64_t{1}}, error).has_value());
+		CHECK(wizard.run("create", {(dir / "one.chimeraProject").string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		auto window = session.openCoreWindow("kit.savedata", error);
+		CHECK(window != nullptr);
+		const fs::path one = dir / "one.zip";
+		if (window != nullptr)
+		{
+			auto prop = [&](const char *name) { return window->get(name).value_or(Value{}); };
+			CHECK(d.until([&] { const Value v = prop("count"); return std::get_if<int64_t>(&v) != nullptr && std::get<int64_t>(v) == 1; }, 10));
+			const Value suggested = prop("suggested");
+			CHECK(std::get_if<std::string>(&suggested) != nullptr && std::get<std::string>(suggested) == "{game} {date}.zip");
+			window->giveFile("export", CoreWindowViewModel::Write, one.string());
+			CHECK(d.until([&] { const Value v = prop("last"); return std::get_if<std::string>(&v) != nullptr && std::get<std::string>(v) == "one.zip"; }, 10));
+		}
+		session.closeCoreWindow("kit.savedata");
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		std::vector<std::string> names;
+		mz_zip_archive z{};
+		if (mz_zip_reader_init_file(&z, one.string().c_str(), 0))
+		{
+			for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&z); i++)
+			{
+				char name[256];
+				mz_zip_reader_get_filename(&z, i, name, sizeof name);
+				names.push_back(name);
+			}
+			mz_zip_reader_end(&z);
+		}
+		std::printf("one save file exported as a zip of: %zu file(s)\n", names.size());
+		CHECK((names == std::vector<std::string>{"card/slot1.sav"}));
+		CHECK(open("savedata", one, "one-back.chimeraProject") == "open");
+	}
+	/* a name the core does not take: refused by the core, as Opera refuses one */
+	const std::string renamedSaid = open("savedata", renamed, "renamed.chimeraProject");
+	std::printf("a zip of a file under another name: %s\n", renamedSaid.c_str());
+	CHECK(renamedSaid.find("refused") == 0 && renamedSaid.find("battery.sav") != std::string::npos);
+	/* a name that would leave the zip's place: refused by Chimera */
+	const std::string evilSaid = open("savedata", evil, "evil.chimeraProject");
+	std::printf("a zip of a name above itself: %s\n", evilSaid.c_str());
+	CHECK(evilSaid.find("refused") == 0 && evilSaid.find("../notes.txt") != std::string::npos);
+	/* a folder's entry is no file; the rest refused, each with why */
+	CHECK(open("savedata", folders, "folders.chimeraProject") == "open");
+	for (const auto &[zip, why] : std::vector<std::pair<fs::path, std::string>>{{twice, "two files in it are named \"notes.txt\""},
+			 {many, "the slot would hold 3 files, and it takes at most 2"}, {damaged, "it is not a zip"},
+			 {big, "its files come to more than 256 MB"}})
+	{
+		const std::string said = open("savedata", zip, (zip.stem().string() + ".chimeraProject").c_str());
+		std::printf("%s: %s\n", zip.filename().string().c_str(), said.c_str());
+		CHECK(said.find("refused") == 0 && said.find(why) != std::string::npos);
+	}
+	/* the same zip in a slot that takes zips is given as it is, never opened */
+	CHECK(open("savedgame", evil, "kept.chimeraProject") == "open");
+	/* a project of a plain file, as before */
+	CHECK(open("savedata", dir / "slot1.sav", "plain.chimeraProject") == "open");
+	/* the name a core's window suggests for a file, its placeholders filled in (owner, 2026-12-02): the game's file
+	 * name and the time; any other name as it is; a game's name made fit for a file name; a project with no file of
+	 * its own by its own name */
+	{
+		CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+		CHECK(wizard.run("create", {}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		auto filled = [&](const std::string &name) {
+			std::string out;
+			CHECK(fromValue(session.run("coreFileName", {name}, error).value_or(Value()), out));
+			return out;
+		};
+		const std::string zipName = filled("{game} {date}.zip");
+		std::printf("Export Save Data's file suggested as: %s\n", zipName.c_str());
+		const std::regex when(R"(20[0-9]{2}-[01][0-9]-[0-3][0-9] [0-2][0-9]\.[0-5][0-9]\.[0-5][0-9])");
+		CHECK(std::regex_match(zipName, std::regex("walker " + std::string(R"(20[0-9]{2}-[01][0-9]-[0-3][0-9] [0-2][0-9]\.[0-5][0-9]\.[0-5][0-9]\.zip)"))));
+		CHECK(zipName.find_first_of(":<>|?*\"\\/") == std::string::npos);
+		/* a name with no placeholder is the core's as it is; one Chimera does not know is left */
+		CHECK(filled("registers.txt") == "registers.txt" && filled("battery.sav") == "battery.sav");
+		CHECK(filled("{core} {game}.log") == "{core} walker.log" && filled("{game") == "{game" && filled("").empty());
+		CHECK(std::regex_match(filled("trace {date}"), std::regex("trace " + std::string(R"([0-9-]{10} [0-9]{2}\.[0-9]{2}\.[0-9]{2})"))));
+		CHECK(filled("{game}{game}") == "walkerwalker");
+		(void)when;
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* a game whose name no file name may hold as it is: made fit (Windows takes none of :?*"<>|) */
+	{
+		const fs::path odd = dir / "odd" / "Zelda: Link's \"Awakening\" <DX>? .testrom";
+		fs::create_directories(odd.parent_path());
+		std::error_code oddEc;
+		fs::copy_file(game, odd, oddEc);
+		if (!oddEc)
+		{
+			CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+			CHECK(wizard.run("addFile", {std::string("rom"), odd.string()}, error).has_value());
+			CHECK(wizard.run("create", {}, error).has_value());
+			CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+			std::string out;
+			CHECK(fromValue(session.run("coreFileName", {std::string("{game}.zip")}, error).value_or(Value()), out));
+			std::printf("a game of an awkward name, its file suggested as: %s\n", out.c_str());
+			CHECK(out == "Zelda - Link's Awakening DX .zip");
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		}
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
 bool wideButtons(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -15730,6 +15957,7 @@ int main(int argc, char **argv)
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
+		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
@@ -15861,6 +16089,7 @@ int main(int argc, char **argv)
 			if (argc >= 19) ranMachine = unpluggedControls(argv[18], argv[2]) && ranMachine;
 			if (argc >= 20) ranMachine = namelessProject(argv[19], argv[2]) && ranMachine;
 			if (argc >= 21) ranMachine = reportSaveData(argv[20], argv[2]) && ranMachine;
+			if (argc >= 21) ranMachine = saveZip(argv[20], argv[2]) && ranMachine;
 			ranMachine = coreWindows(argv[1], argv[2]) && ranMachine;
 			if (argc >= 9) ranMachine = coreManager(argv[1], argv[6], argv[8]) && ranMachine;
 			ranMachine = elsewherePackages(argv[1]) && ranMachine;

@@ -1,6 +1,8 @@
 {
 	"texts": {
 		"error.refused": "Syntetické jádro odmítá tuto hru o velikosti %1 bajtů.",
+		"error.save_name": "Syntetické jádro přijímá jen svá vlastní uložená data (notes.txt, card/slot1.sav nebo slot1.sav), ne %1.",
+		"error.save_unread": "Syntetické jádro nemohlo přečíst svá uložená data %1.",
 		"game_firmware.gamelogo": "Logo hry",
 		"game_setting.gamelogo": "Logo hry",
 		"game_setting.gamelogo.about": "Vlastní nastavení této hry: zobrazuje její logo z jejího vlastního souboru.",
