@@ -14,16 +14,20 @@
  * Plain asserts, run by `meson test -C build/meson-linux`.
  */
 
+#include "../source/file_io.hpp"
 #include "../source/sha1.hpp"
 
 #include "chimera/engine.h"
 
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifndef _WIN32
@@ -31,6 +35,7 @@
 #ifdef __APPLE__   /* BSD's names for the stat times */
 #define st_atim st_atimespec
 #define st_mtim st_mtimespec
+#define st_ctim st_ctimespec
 #endif
 #include <sys/stat.h>
 #endif
@@ -122,6 +127,9 @@ void testHashWithProgressAndStop()
 	const char *path = "test_sha1_watched.bin";
 	remove(path);
 	writeFill(path, 0x71);
+	/* written a moment ago: the cache's clock an hour on, so the hash is
+	 * remembered (testWrittenAMomentAgo is what happens without it) */
+	chimera::sha1ClockAheadForTests(3600);
 	char hex[41], again[41];
 	uint64_t len = 0;
 	assert(ce_sha1_file_known(path, hex, &len) == 0);
@@ -137,6 +145,7 @@ void testHashWithProgressAndStop()
 	Watch cached;
 	assert(ce_sha1_file_progress(path, again, &len, &onHashProgress, &cached) == 1 && cached.calls == 0);
 	assert(ce_sha1_file_progress("test_sha1_there_is_no_such_file.bin", again, &len, &onHashProgress, &cached) == 0);
+	chimera::sha1ClockAheadForTests(0);
 	remove(path);
 	printf("hash: progress after every megabyte, a stop honoured and not kept\n");
 }
@@ -146,7 +155,14 @@ void testHashWithProgressAndStop()
  * does not read the file; a file written since is read again; a line that is
  * not one costs only itself; a kept file of many more lines than files is
  * written again with the newest of each. "The next process" is this one with
- * its own hashes forgotten. */
+ * its own hashes forgotten.
+ *
+ * Every version of the file here is written a moment before it is read, which
+ * is not remembered (testWrittenAMomentAgo), so the cache's clock is moved an
+ * hour on; and each is given a modified time of its own, an hour or so ago,
+ * so that it is a new identity however coarse the clock the system stamps
+ * files with. On CI's Windows arm64 runner (2026-12-03) some of seventy
+ * versions written in a row had the same times, and the test failed. */
 void writeFill(const char *path, uint8_t fill)
 {
 	FILE *f = fopen(path, "wb");
@@ -154,6 +170,15 @@ void writeFill(const char *path, uint8_t fill)
 	std::vector<uint8_t> block(1 << 20, fill);
 	for (int i = 0; i < 9; i++) assert(fwrite(block.data(), 1, block.size(), f) == block.size());
 	fclose(f);
+}
+
+/* the file's modified time set to one no other version here has */
+void dateApart(const char *path)
+{
+	namespace fs = std::filesystem;
+	static const fs::file_time_type base = fs::file_time_type::clock::now() - std::chrono::hours(1);
+	static int next = 0;
+	fs::last_write_time(fs::path(path), base + std::chrono::seconds(next++));
 }
 
 int linesOf(const char *path)
@@ -173,7 +198,9 @@ void testKeptBetweenSessions()
 	const char *path = "test_sha1_kept.bin";
 	remove(kept);
 	remove(path);
+	chimera::sha1ClockAheadForTests(3600);
 	writeFill(path, 0x5A);
+	dateApart(path);
 	char hex[41];
 	uint64_t len = 0;
 	ce_progress_set(&onProgress, nullptr);
@@ -195,6 +222,7 @@ void testKeptBetweenSessions()
 
 	/* written since: read again */
 	writeFill(path, 0x5B);
+	dateApart(path);
 	chimera::sha1ForgetForTests();
 	assert(ce_sha1_keep_in(kept) == 1);
 	g_reports = 0;
@@ -219,6 +247,7 @@ void testKeptBetweenSessions()
 	for (int i = 0; i < 70; i++)
 	{
 		writeFill(path, static_cast<uint8_t>(i));
+		dateApart(path);
 		assert(ce_sha1_file(path, hex, &len) == 1);
 	}
 	const std::string last = hex;
@@ -231,9 +260,105 @@ void testKeptBetweenSessions()
 
 	assert(ce_sha1_keep_in(nullptr) == 0);
 	ce_progress_set(nullptr, nullptr);
+	chimera::sha1ClockAheadForTests(0);
 	remove(kept);
 	remove(path);
 	printf("kept: hashes come back in the next session, a changed file is hashed again\n");
+}
+
+std::string hashOfFill(uint8_t fill)
+{
+	std::vector<uint8_t> bytes(64 << 10, fill);
+	return chimera::sha1Hex(bytes.data(), bytes.size());
+}
+
+void writeSmall(const char *path, uint8_t fill)
+{
+	FILE *f = fopen(path, "wb");
+	assert(f != nullptr);
+	std::vector<uint8_t> bytes(64 << 10, fill);
+	assert(fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size());
+	fclose(f);
+}
+
+/* A FILE WRITTEN TWICE WITHIN ONE TICK of the clock its system stamps files
+ * with has the same size and the same times both times: nothing about it says
+ * it changed. On CI's Windows arm64 runner (2026-12-03) a file written seventy
+ * times in a row was answered the hash of the version before at least once.
+ * Here the times the cache sees are rounded to two seconds, as FAT keeps
+ * a modified time, so that two versions look the same on any system; a pair
+ * that falls either side of a two-second mark does not and is written again.
+ * Both ways a file is written over: as it is, written late in a two-second
+ * tick, where the rounded times say the file is up to two seconds older than
+ * it is (so a rule that waited less than the tick would take it for old);
+ * and with the old date put back (an unzip, cp -p), where only the change
+ * time moves. */
+void testRewrittenWithinOneTick()
+{
+	namespace fs = std::filesystem;
+	const char *path = "test_sha1_one_tick.bin";
+	const fs::file_time_type old = fs::file_time_type::clock::now() - std::chrono::hours(1);
+	const int64_t grain = 2 * chimera::fileTimeUnitsPerSecond();
+	chimera::sha1TimeGrainForTests(2);
+	for (int dated = 0; dated < 2; dated++)
+	{
+		int tries = 0;
+		for (bool alike = false; !alike;)
+		{
+			assert(++tries <= 5);
+			remove(path);
+			char first[41], second[41];
+			chimera::FileIdentity a, b;
+			if (!dated)
+				while (chimera::fileTimeNow() % grain < grain * 3 / 4)
+					std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			writeSmall(path, 0x11);
+			if (dated) fs::last_write_time(fs::path(path), old);
+			assert(chimera::fileIdentity(path, a));
+			assert(ce_sha1_file(path, first, nullptr) == 1 && hashOfFill(0x11) == first);
+			writeSmall(path, 0x22); /* over the same file: the same size, the same file index */
+			if (dated) fs::last_write_time(fs::path(path), old);
+			assert(chimera::fileIdentity(path, b));
+			assert(ce_sha1_file(path, second, nullptr) == 1);
+			alike = a.size == b.size && a.index == b.index && a.modified / grain == b.modified / grain
+				&& a.changed / grain == b.changed / grain;
+			if (!alike) continue;
+			if (hashOfFill(0x22) != second)
+				fprintf(stderr, "one tick%s: the second version was answered %s, the first's hash\n", dated ? ", date put back" : "", second);
+			assert(hashOfFill(0x22) == second);
+		}
+	}
+	chimera::sha1TimeGrainForTests(0);
+	remove(path);
+	printf("cache: a file written again within one tick of its times is hashed again\n");
+}
+
+/* The rule that answers it: a hash of a file whose times are within two
+ * seconds of the moment it was read is given, but not remembered - the next
+ * ask reads the file again, and nothing is added to the kept file. Read three
+ * seconds later, it is both. */
+void testWrittenAMomentAgo()
+{
+	const char *kept = "test_sha1_moment_kept.txt";
+	const char *path = "test_sha1_moment.bin";
+	remove(kept);
+	remove(path);
+	assert(ce_sha1_keep_in(kept) == 0);
+	writeSmall(path, 0x44);
+	char hex[41];
+	uint64_t len = 0;
+	assert(ce_sha1_file(path, hex, &len) == 1 && hashOfFill(0x44) == hex && len == 64u << 10);
+	assert(ce_sha1_file_known(path, hex, nullptr) == 0);
+	assert(linesOf(kept) < 1);
+	chimera::sha1ClockAheadForTests(3);
+	assert(ce_sha1_file(path, hex, &len) == 1 && hashOfFill(0x44) == hex);
+	assert(ce_sha1_file_known(path, hex, nullptr) == 1 && hashOfFill(0x44) == hex);
+	assert(linesOf(kept) == 1);
+	chimera::sha1ClockAheadForTests(0);
+	assert(ce_sha1_keep_in(nullptr) == 0);
+	remove(kept);
+	remove(path);
+	printf("cache: a file written a moment before it was read is read again, and not kept\n");
 }
 
 #ifndef _WIN32
@@ -257,7 +382,24 @@ void testSameSizeSameDateIsHashedAgain()
 	struct stat before;
 	assert(stat(path, &before) == 0);
 	char first[41], second[41];
+	/* remembered: as a file read an hour after it was written */
+	chimera::sha1ClockAheadForTests(3600);
 	assert(ce_sha1_file(path, first, nullptr) == 1);
+	assert(ce_sha1_file_known(path, nullptr, nullptr) == 1);
+	/* the file system's clock past the first version's change time (a tick at
+	 * most): one written within the same tick is testRewrittenWithinOneTick's */
+	for (struct stat probe;;)
+	{
+		FILE *t = fopen("test_sha1_same_date.tick", "wb");
+		assert(t != nullptr);
+		fputc('x', t);
+		fclose(t);
+		assert(stat("test_sha1_same_date.tick", &probe) == 0);
+		if (probe.st_ctim.tv_sec > before.st_ctim.tv_sec
+			|| (probe.st_ctim.tv_sec == before.st_ctim.tv_sec && probe.st_ctim.tv_nsec > before.st_ctim.tv_nsec))
+			break;
+	}
+	remove("test_sha1_same_date.tick");
 	writeAll(0x22); /* in place: the same file, the same size */
 	const struct timespec times[2] = { before.st_atim, before.st_mtim };
 	assert(utimensat(AT_FDCWD, path, times, 0) == 0);
@@ -269,6 +411,7 @@ void testSameSizeSameDateIsHashedAgain()
 	std::vector<uint8_t> expect(64 << 10, 0x22);
 	assert(std::string(second) == chimera::sha1Hex(expect.data(), expect.size()));
 	assert(std::string(second) != std::string(first));
+	chimera::sha1ClockAheadForTests(0);
 	remove(path);
 	printf("cache: a same-size file with the old date is hashed again\n");
 }
@@ -281,6 +424,8 @@ int main(void)
 	testProgressOfAFileHash();
 	testHashWithProgressAndStop();
 	testKeptBetweenSessions();
+	testRewrittenWithinOneTick();
+	testWrittenAMomentAgo();
 #ifndef _WIN32
 	testSameSizeSameDateIsHashedAgain();
 #endif
@@ -360,9 +505,14 @@ int main(void)
 		assert(std::string(hex) == chimera::sha1Hex(big.data(), big.size()));
 
 		// and again, which the cache answers - the same digest, not a stale one
+		// (written a moment ago: remembered with the cache's clock an hour on)
+		chimera::sha1ClockAheadForTests(3600);
+		assert(ce_sha1_file(path.c_str(), hex, &len) == 1);
 		char hex2[41] = { 0 };
+		assert(ce_sha1_file_known(path.c_str(), hex2, nullptr) == 1);
 		assert(ce_sha1_file(path.c_str(), hex2, nullptr) == 1);
 		assert(std::string(hex2) == std::string(hex));
+		chimera::sha1ClockAheadForTests(0);
 
 		std::remove(path.c_str());
 		// a file that is not there is not an identity: it says so rather than

@@ -99,6 +99,16 @@ struct FileIdentity
 };
 bool fileIdentity(const char *utf8Path, FileIdentity &out);
 
+/* The time now, in the units fileIdentity gives a file's times in and from the
+ * same start (nanoseconds since 1970 on Linux and macOS, units of 100
+ * nanoseconds since 1601 on Windows), read from the clock the system stamps
+ * files with. On Linux and Windows that clock moves in ticks of a few
+ * milliseconds; the precise clock would be up to a tick ahead of the time a
+ * file written at the same moment is given. */
+int64_t fileTimeNow();
+/* how many of those units make a second */
+int64_t fileTimeUnitsPerSecond();
+
 /* Whole-file write (projects, multifile descriptors); false on any failure.
  * Written beside the file and moved over it, so a save that fails part way
  * (a full disk, the process dying, the power going) leaves the last good copy. */

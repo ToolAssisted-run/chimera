@@ -276,7 +276,10 @@ CE_API void ce_sha1_hex(const uint8_t *data, uint64_t len, char *out41);
  * the length hashed into lenOut when it is given. Answers repeat calls from a
  * cache keyed by the path and the file's whole identity (size, modified and
  * changed times, volume, file index), so hashing the same file twice costs one
- * read. Returns 1 when the file was read, 0 when it was not. */
+ * read. A file written less than two seconds before it was read is not
+ * remembered, and is read again the next time: two versions written within
+ * one tick of the clock the system stamps files with can have the same
+ * identity. Returns 1 when the file was read, 0 when it was not. */
 CE_API int ce_sha1_file(const char *utf8Path, char *out41, uint64_t *lenOut);
 /* The same hash, for a frontend that reads a large file away from its window
  * and shows how far it is. fn is called on the calling thread after every
@@ -293,10 +296,11 @@ CE_API int ce_sha1_file_progress(const char *utf8Path, char *out41, uint64_t *le
 CE_API int ce_sha1_file_known(const char *utf8Path, char *out41, uint64_t *lenOut);
 /* Keeps that cache between sessions in the file named (UTF-8; NULL keeps it
  * for this process only, as before the first call): the hashes the file holds
- * are read back now, and every hash taken from now on of a file whose
- * identity the system gives in full is added to it. A file edited, replaced
- * or copied over has another identity and is hashed again. Returns how many
- * hashes were read back. */
+ * are read back now, and every hash remembered from now on of a file whose
+ * identity the system gives in full is added to it (not one of a file written
+ * a moment before it was read, which is not remembered). A file edited,
+ * replaced or copied over has another identity and is hashed again. Returns
+ * how many hashes were read back. */
 CE_API int32_t ce_sha1_keep_in(const char *utf8Path);
 
 /* ---- reproducible media ----

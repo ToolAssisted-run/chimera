@@ -58,6 +58,17 @@ int32_t sha1KeepIn(const char *utf8Path);
  * kept file brings back is then all there is */
 void sha1ForgetForTests();
 
+/* For the rule that a file written a moment before it was read is not
+ * remembered (sha1.cpp), which a test cannot wait on a clock for: the file
+ * times the cache sees rounded down to this many seconds, as a file system
+ * that keeps them coarsely gives them (two versions of a file written one
+ * after the other then have the same times, as they had on CI's Windows
+ * runner); and the cache's clock moved on by this many seconds, so a file
+ * just written counts as one written that long ago. 0, as at the start: the
+ * times and the clock as the system gives them. */
+void sha1TimeGrainForTests(int64_t seconds);
+void sha1ClockAheadForTests(int64_t seconds);
+
 } // namespace chimera
 
 #endif

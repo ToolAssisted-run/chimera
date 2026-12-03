@@ -19256,3 +19256,88 @@ change (which `machine changes` also finds). Every meson test passed
 locale here), and the Windows build compiles. Not run: Windows, macOS,
 aarch64, a real game core (Azahar's are its own commits), and the window
 seen by a person.
+
+## A file written a moment before it is read is not taken from the cache (2026-12-03)
+
+The rule is a bug fix chosen by the contributor. Its cost (below) was put to
+the owner, who chose to accept it.
+
+**What went wrong.** The engine remembers the SHA-1 of every file it reads,
+keyed by the file's path and its identity: size, modified and change times,
+volume and file index (see "File hashes are kept between sessions",
+2026-10-24). A system stamps those times from a clock that moves in ticks:
+about 16 milliseconds on Windows, a millisecond or a few on Linux, and FAT
+keeps a modified time to two seconds. Two versions of a file of the same size
+written within one tick have the same identity, and the cache gave the first
+version's hash for the second: the hash of other bytes, which could pin a
+project or a movie to the wrong file. CI's Windows arm64 runner showed it
+(run 47043010883, first attempt): test_sha1 writes a 9 MB file 70 times in a
+row and hashes each, and at least one version was answered from the cache
+(`linesOf(kept) > 70` failed; the whole test took 1.55 s there).
+
+**The rule.** A hash is remembered for the session, and written to the kept
+file (`file-hashes.txt`), only when the file's time is at least two seconds
+before the moment its reading started. The time looked at is the change
+time, which every write moves and nothing can set back; where the system
+gives none, the modified time. A hash of a newer file is still given back;
+the file is read again the next time it is asked for, and its hash is
+remembered once it is read two seconds or more after it was last written.
+Git has the same rule for the same reason (it calls it "racy git").
+
+**Why two seconds.** A later write can be stamped with the same time as the
+one remembered only while that time is within one tick of the moment the
+file was read: anything written later is stamped later. The coarsest any
+file system Chimera may meet keeps a time to is two seconds (FAT's modified
+time). "Now" is read from the clock the system stamps files with (Linux's
+coarse real-time clock, Windows' `GetSystemTimeAsFileTime`; `fileTimeNow` in
+file_io), so the two clocks are not a further tick apart. A shorter wait
+would not cover FAT; a longer one would only read more files twice.
+
+**What it costs (user-decided, 2026-12-03).** The owner, asked whether this
+cost is acceptable or New Project should change too: "Accept as is". A file
+hashed less than two seconds after it was written is read again when it is
+next asked for: a file Chimera writes and then hashes (the Media Maker's
+image), or one copied in and picked at once. New Project asks the engine
+whether a file's hash is known and reads the file while it is not, so a file
+picked less than two seconds after it was written is read over and over
+until the two seconds have passed. In the view models' test of
+large files, which makes its files just before it picks them, a 48 MB file
+was read 48 times, and the step took 7.3 s instead of 1.2 s. A file that
+takes longer than two seconds to read is read twice. Files that were not just
+written (games, firmware, disc images) are read once, as before.
+
+**Not covered.** A network folder whose server's clock is more than two
+seconds behind this computer's: its new files look old, so the rule does not
+see them. A kept file written before this change may already hold a hash
+taken within a tick of a write.
+
+**Tests.** In test_sha1, using two hooks that only tests call
+(`sha1TimeGrainForTests` rounds the file times the cache sees down to whole
+two seconds, as FAT keeps them; `sha1ClockAheadForTests` moves the cache's
+clock on):
+
+- `testRewrittenWithinOneTick` (new) is the fault itself: a 64 KB file
+  written twice in a row, once as it is, late in a two-second tick, and once
+  with the old date put back (an unzip, `cp -p`), where only the change time
+  moves. On e694c17c with only the hooks added, the second version was given
+  the first version's hash, and the test fails.
+- `testWrittenAMomentAgo` (new): a hash of a file just written is given back
+  but not known afterwards and adds no line to the kept file; three seconds
+  later by the cache's clock, it is both.
+- The kept-between-sessions part no longer depends on the clock's tick: each
+  version gets a modified time of its own, an hour or so ago, and the
+  cache's clock is an hour on, so each is a new identity and old enough to be
+  kept. The part that checks a same-size file with its old date put back now
+  remembers the first version and waits for the file system's clock to pass
+  its change time, so it checks the change time again.
+
+Each of six breaks of the fix made test_sha1 fail: no rule, the modified
+time looked at instead of the change time, no wait, a wait of one second, a
+wait of ten seconds, and a hash written to the kept file though it is not
+remembered. With the fix, test_sha1 passed 20 runs of 20 (2.0 s each), every
+meson test passed (94), the witness passed (130 passed, 0 failed, 1 known: no
+decimal-comma locale here), and the Windows build compiles. The original
+test could not fail on the development machine: its Linux kernel (7.0)
+gives a write made after the file's times were read a later time, and in 0
+of 1000 pairs of rewrites in a row there did both share their times. Not run: Windows itself
+(CI's runners), macOS, aarch64, and a real FAT volume.

@@ -11,6 +11,7 @@
 #include <io.h>
 #else
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -292,6 +293,33 @@ bool fileIdentity(const char *utf8Path, FileIdentity &out)
 #endif
 #endif
 	return true;
+}
+
+int64_t fileTimeNow()
+{
+#ifdef _WIN32
+	/* the system time NTFS stamps files with, not GetSystemTimePreciseAsFileTime */
+	FILETIME now;
+	GetSystemTimeAsFileTime(&now);
+	return static_cast<int64_t>((uint64_t(now.dwHighDateTime) << 32) | now.dwLowDateTime);
+#else
+	struct timespec now;
+#ifdef CLOCK_REALTIME_COARSE   /* Linux: the clock a file's times come from */
+	clock_gettime(CLOCK_REALTIME_COARSE, &now);
+#else
+	clock_gettime(CLOCK_REALTIME, &now);
+#endif
+	return static_cast<int64_t>(now.tv_sec) * 1000000000 + now.tv_nsec;
+#endif
+}
+
+int64_t fileTimeUnitsPerSecond()
+{
+#ifdef _WIN32
+	return 10000000;
+#else
+	return 1000000000;
+#endif
 }
 
 } // namespace chimera

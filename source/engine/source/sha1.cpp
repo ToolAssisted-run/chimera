@@ -276,7 +276,27 @@ struct Sha1
  *   <sha1> <length> <size> <modified> <changed> <volume> <index> <path>
  * A line that does not read as one is passed over, so a write cut short costs
  * that entry and nothing else. Only the newest line of a path is taken, and a
- * file holding many more lines than paths is written again with those alone. */
+ * file holding many more lines than paths is written again with those alone.
+ *
+ * A FILE WRITTEN A MOMENT BEFORE IT IS READ is not remembered (2026-12-03).
+ * A system stamps a file's times from a clock that moves in ticks: about 16
+ * milliseconds on Windows, a few on Linux, and FAT keeps a modified time to
+ * two seconds. Two versions of a file of one size written within one tick
+ * have the same identity, and a hash remembered of the first would be given
+ * for the second: on CI's Windows arm64 runner a file written 70 times in a
+ * row was given the version before's hash at least once. That can only
+ * happen while the file's time is within a tick of the moment it is read:
+ * anything written later is stamped later. So a hash is remembered, and
+ * kept, only when the file's time is at least two seconds before the moment
+ * the reading started; a newer one is given back, read again when asked
+ * again, and remembered once it is read that long after it was written. The
+ * time looked at is the change time, which every write moves and nothing can
+ * set back, or the modified time where the system gives no change time. Two
+ * seconds is the coarsest a file system keeps either (FAT's modified time),
+ * and "now" is read from the clock the system stamps files with, so the two
+ * clocks are not a tick apart (fileTimeNow). Git does the same for the same
+ * reason ("racy git"). Not covered: a network folder whose server's clock is
+ * more than two seconds behind this computer's, whose new files look old. */
 struct CacheKey
 {
 	std::string path;
@@ -295,6 +315,36 @@ static std::mutex g_keepLock; /* the file the hashes are kept in, and writes to 
 static std::string g_keepPath;
 
 static bool keepable(const FileIdentity &id) { return id.changed != 0 && id.index != 0; }
+
+/* what the tests ask of the clock and of a file's times (sha1.hpp) */
+static int64_t g_grainForTests = 0, g_aheadForTests = 0;
+
+/* fileIdentity, with the times rounded down as a test asks */
+static bool identityOf(const char *utf8Path, FileIdentity &id)
+{
+	if (!fileIdentity(utf8Path, id)) return false;
+	if (g_grainForTests > 0)
+	{
+		const int64_t grain = g_grainForTests * fileTimeUnitsPerSecond();
+		auto down = [grain](int64_t t) { return t - ((t % grain) + grain) % grain; };
+		id.modified = down(id.modified);
+		if (id.changed != 0) id.changed = down(id.changed);
+	}
+	return true;
+}
+
+/* the moment a file is looked at, in fileIdentity's units */
+static int64_t nowForCache() { return fileTimeNow() + g_aheadForTests * fileTimeUnitsPerSecond(); }
+
+/* whether a hash of the file, read from lookedAt on, may be remembered: its
+ * time is two seconds or more before then (see "A file written a moment
+ * before it is read" above). A time after it - a file written since, or a
+ * clock that is not this computer's - is not. */
+static bool oldEnough(const FileIdentity &id, int64_t lookedAt)
+{
+	const int64_t written = id.changed != 0 ? id.changed : id.modified;
+	return written <= lookedAt - 2 * fileTimeUnitsPerSecond();
+}
 
 static std::string keepLine(const CacheKey &key, const std::string &hex, uint64_t len)
 {
@@ -358,8 +408,9 @@ static void keepHash(const CacheKey &key, const std::string &hex, uint64_t len)
 Sha1FileResult sha1HexOfFileEx(const char *utf8Path, uint64_t *lenOut, std::string &out, const Sha1Tick &tick, bool cacheOnly)
 {
 	CacheKey key;
+	const int64_t lookedAt = nowForCache();
 	bool stamped = utf8Path != nullptr
-		&& fileIdentity(utf8Path, key.id);
+		&& identityOf(utf8Path, key.id);
 	if (stamped)
 	{
 		key.path = utf8Path;
@@ -421,9 +472,11 @@ Sha1FileResult sha1HexOfFileEx(const char *utf8Path, uint64_t *lenOut, std::stri
 	}
 	if (lenOut != nullptr) *lenOut = total;
 	/* kept only when the file is still the one that was read: one written to
-	 * while it was being hashed has a hash of neither version */
+	 * while it was being hashed has a hash of neither version; and when it was
+	 * not written a moment before, which a version written in the same tick
+	 * would not show */
 	FileIdentity after;
-	if (stamped && fileIdentity(utf8Path, after) && after == key.id)
+	if (stamped && oldEnough(key.id, lookedAt) && identityOf(utf8Path, after) && after == key.id)
 	{
 		{
 			std::lock_guard<std::mutex> lock(g_cacheLock);
@@ -483,6 +536,9 @@ void sha1ForgetForTests()
 	std::lock_guard<std::mutex> lock(g_cacheLock);
 	g_cache.clear();
 }
+
+void sha1TimeGrainForTests(int64_t seconds) { g_grainForTests = seconds; }
+void sha1ClockAheadForTests(int64_t seconds) { g_aheadForTests = seconds; }
 
 Sha1Stream::Sha1Stream() : impl(new Sha1()) {}
 Sha1Stream::~Sha1Stream() { delete static_cast<Sha1 *>(impl); }
