@@ -3,9 +3,12 @@
  * dialog opens, where a core's other files go (issue 722; before, it was
  * Config > Paths' Debug Logs folder); with no core open, in the Output folder
  * itself. Saved there, the log is kept in that file. The questions over the
- * view models the program uses, and Chimera's own file chooser; the session
- * is told its core as a session that opens one tells it.
+ * view models the program uses; the folder and the name are read from the
+ * file dialog the window gives them to, which is the system's on Windows and
+ * macOS, and on Linux also from Chimera's own chooser, which shows them. The
+ * session is told its core as a session that opens one tells it.
  *   test-core-log <work folder> */
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -64,8 +67,10 @@ ApplicationWindow {
 
 QString path(const fs::path &p) { return QString::fromStdString(p.lexically_normal().generic_string()); }
 
-/* Export Core Log asked for and its first question answered OK: the chooser
- * that opens, and the folder and name it shows ("" and nullptr when none opened) */
+/* Export Core Log asked for and its first question answered OK: the file dialog,
+ * once it is open (nullptr when it did not open), and the folder it starts in and
+ * the name it offers, as the window gave them to it. On Windows and macOS it shows
+ * the system's dialog; elsewhere Chimera's own chooser, which must show them too */
 QObject *askedWhere(QQuickWindow *window, QUrl &folder, QString &name)
 {
 	QObject *log = window->findChild<QObject *>(QStringLiteral("coreLog"));
@@ -76,15 +81,22 @@ QObject *askedWhere(QQuickWindow *window, QUrl &folder, QString &name)
 	QMetaObject::invokeMethod(log, "ask");
 	CHECK(QTest::qWaitFor([&] { return about->property("opened").toBool(); }, 3000));
 	QMetaObject::invokeMethod(about, "accept");
-	QObject *chooser = nullptr;
-	CHECK(QTest::qWaitFor([&] {
-		chooser = file->property("builtin").value<QObject *>();
-		return chooser != nullptr && chooser->property("opened").toBool();
-	}, 3000));
-	if (chooser == nullptr) return nullptr;
-	folder = chooser->property("folder").toUrl();
-	name = chooser->property("name").toString();
-	return chooser;
+	CHECK(QTest::qWaitFor([&] { return file->property("shown").toBool(); }, 3000));
+	if (!file->property("shown").toBool()) return nullptr;
+	folder = file->property("currentFolder").toUrl();
+	const QString offered = file->property("selectedFile").toUrl().toLocalFile();
+	name = QFileInfo(offered).fileName();
+	CHECK(path(QFileInfo(offered).absolutePath().toStdString()) == path(folder.toLocalFile().toStdString()));
+	if (!file->property("usesSystem").toBool())
+	{
+		QObject *chooser = nullptr;
+		CHECK(QTest::qWaitFor([&] {
+			chooser = file->property("builtin").value<QObject *>();
+			return chooser != nullptr && chooser->property("opened").toBool();
+		}, 3000));
+		CHECK(chooser != nullptr && chooser->property("folder").toUrl() == folder && chooser->property("name").toString() == name);
+	}
+	return file;
 }
 
 } // namespace
@@ -131,17 +143,17 @@ int main(int argc, char **argv)
 	const fs::path output = work / "output";
 	QUrl folder;
 	QString name;
-	QObject *chooser = askedWhere(window, folder, name);
-	CHECK(chooser != nullptr);
-	if (chooser == nullptr) return 1;
+	QObject *file = askedWhere(window, folder, name);
+	CHECK(file != nullptr);
+	if (file == nullptr) return 1;
+	std::printf("the file dialog: %s\n", file->property("usesSystem").toBool() ? "the system's" : "Chimera's own chooser");
 	std::printf("no core open: offered in %s as \"%s\"\n", qPrintable(folder.toLocalFile()), qPrintable(name));
 	CHECK(path(folder.toLocalFile().toStdString()) == path(output));
 	CHECK(fs::is_directory(output));
 	CHECK(name.startsWith(QStringLiteral("Chimera core log ")) && name.endsWith(QStringLiteral(".txt")));
 	/* closed with no answer: nothing is kept */
-	QObject *file = window->findChild<QObject *>(QStringLiteral("coreLogFileDialog"));
 	QMetaObject::invokeMethod(file, "close");
-	CHECK(QTest::qWaitFor([&] { return !file->property("shown").toBool() && !chooser->property("opened").toBool(); }, 3000));
+	CHECK(QTest::qWaitFor([&] { return !file->property("shown").toBool(); }, 3000));
 	CHECK(session.coreLogPath.get().empty());
 
 	/* a core open (its id "synth"): its own folder of Output, made as the dialog opens */
@@ -151,16 +163,23 @@ int main(int argc, char **argv)
 	session.coreId.set("synth");
 	session.isOpen.set(true);
 	CHECK(QTest::qWaitFor([&] { return sessionQml.value(QStringLiteral("isOpen")).toBool(); }, 3000));
-	chooser = askedWhere(window, folder, name);
-	CHECK(chooser != nullptr);
-	if (chooser == nullptr) return 1;
+	file = askedWhere(window, folder, name);
+	CHECK(file != nullptr);
+	if (file == nullptr) return 1;
 	std::printf("the synthetic core open: offered in %s as \"%s\"\n", qPrintable(folder.toLocalFile()), qPrintable(name));
 	CHECK(path(folder.toLocalFile().toStdString()) == path(own));
 	CHECK(fs::is_directory(own));
 	CHECK(name.startsWith(QStringLiteral("Synth core log ")) && name.endsWith(QStringLiteral(".txt")));
 
-	/* Save as it is offered: the log is kept in that file, in the core's folder */
-	QMetaObject::invokeMethod(chooser, "acceptPressed");
+	/* Save as it is offered: the log is kept in that file, in the core's folder. Chimera's chooser is
+	 * pressed; the system's dialog is answered as it answers, with the file it was given */
+	if (QObject *chooser = file->property("builtin").value<QObject *>(); chooser != nullptr && !file->property("usesSystem").toBool())
+		QMetaObject::invokeMethod(chooser, "acceptPressed");
+	else
+	{
+		QMetaObject::invokeMethod(file, "close");
+		QMetaObject::invokeMethod(file, "finishSystem", Q_ARG(QVariant, true));
+	}
 	CHECK(QTest::qWaitFor([&] { return !session.coreLogPath.get().empty(); }, 3000));
 	const fs::path kept = session.coreLogPath.get();
 	std::printf("the log is kept in %s\n", kept.string().c_str());
