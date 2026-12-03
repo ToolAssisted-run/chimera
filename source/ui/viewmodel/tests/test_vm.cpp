@@ -10066,6 +10066,11 @@ bool largeFileStep(const char *compilePackage, const char *hashedPackage)
 		const std::string block(1 << 20, 'q');
 		for (int i = 0; i < 48; i++) out << block;
 	}
+	/* as a file a person picks is: not written a moment ago. A file written
+	 * less than two seconds before it is read is not remembered and is read
+	 * again when asked again (2568b620), which here would start the count
+	 * over while the step watches it go up (failed on macOS CI) */
+	std::this_thread::sleep_for(std::chrono::milliseconds(2100));
 	/* 40 GB of nothing, a sparse file: long enough to be stopped half way */
 	const std::string huge = (dir / "huge.testrom").string();
 	CHECK(makeLargeFile(huge, 40ull << 30) && fs::file_size(huge, ec) == 40ull << 30);
