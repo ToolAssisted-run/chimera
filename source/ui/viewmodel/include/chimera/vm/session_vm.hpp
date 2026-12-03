@@ -1268,10 +1268,18 @@ private:
 	static int64_t partsAt(const std::string &now, const std::string &next);
 	/* a turbo seek's frame when it began, to know whether it moved */
 	int64_t turboStartAt_ = -1;
-	/* the frame a seek that plays (Turbo seek off) goes to (-1 none): its
-	 * frames are the movie's, as Chimera's TAStudio plays them with
-	 * recording off, and none of them takes what the person holds */
+	/* the frame a seek that plays (Turbo seek off) goes to (-1 none): the
+	 * frames the movie has are played as they are, recording or not, as
+	 * Chimera's TAStudio plays them with recording off */
 	int64_t playedSeekToM_ = -1;
+	/* the frames that seek reaches past the movie's end are added from what
+	 * is held, as playing adds them (issue 95; owner, 2026-12-01): false for
+	 * a way back after an edit and a branch's load of its own movie */
+	bool seekAuthorsM_ = false;
+	/* Turbo seek's frames past the end: as fast as they go, only the last drawn */
+	bool seekFastM_ = false;
+	/* the seek that plays, from here to target, for the frames past the end */
+	void extendOnMachine(int64_t target, bool fast);
 	bool playedSeekOnMachine() const { return runningM_ && pauseOnFrameM_ >= 0 && pauseOnFrameM_ == playedSeekToM_; }
 	/* The way back after an edit (issue 406), gone as a seek asked for goes
 	 * so the machine's thread answers the window on the way: the target, no
@@ -1297,7 +1305,7 @@ private:
 	 * (a replay does neither); `render` makes the picture. The lag result. */
 	/* runs one frame; grow false: a frame past the movie's end is not
 	 * played (the window took it out since the machine was sent there) */
-	int32_t stepOnMachine(bool live, bool render, bool grow = true);
+	int32_t stepOnMachine(bool live, bool render, bool grow = true, bool seekPlayed = false);
 	/* puts the machine on a frame; past the movie's end the movie grows to
 	 * it, unless grow is false (going back after an edit): then it stops at
 	 * the end. drawn false: it lands by a seek of the engine's alone, so a

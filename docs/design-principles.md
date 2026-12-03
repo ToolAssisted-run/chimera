@@ -3353,6 +3353,11 @@ built a window and died inside it on the project that was not there.
 `get_branch_index_by_id` now answer the way the rest of the library already
 did: false, nil, or nothing done.
 
+Later: from 2026-10-29 a seek's frames past the end were empty again (the
+entry "The way back after an edit goes as a seek does"); the rule above was
+put back on 2026-12-01, with Turbo seek too (the entry "A seek past the
+movie's end adds its new frames as playing does").
+
 ## A gate that has never failed has not been tested (2026-09-20)
 
 Seven distinct instances of a gate passing while the thing it vouched for was
@@ -11082,6 +11087,12 @@ The frames of a seek that plays are the movie's, as they were in the old
 TAStudio, which turned recording off while it seeked: here a seek that
 played in recording mode wrote what the person held (usually nothing) over
 every frame it passed.
+
+Later (2026-12-01): this also made the frames such a seek adds past the
+movie's end empty, whatever was held, which undid issue 95. The frames the
+movie has are still played as they are; the ones it does not have yet are
+added as playing adds them (the entry "A seek past the movie's end adds its
+new frames as playing does").
 
 Tested: view models fills 200,000 frames with the greenzone off and edits
 frame 3. With Turbo seek the way back took 4 seconds and a request the
@@ -19024,3 +19035,140 @@ out of its range was taken, as before); the settings it had needing a file
 that is no longer there, cancelled (the project closes, and the second reason
 says the project was not opened); Windows and macOS beyond compiling, and a
 real screen.
+
+## A seek past the movie's end adds its new frames as playing does (user-decided, 2026-12-01)
+
+The owner decided, for the frames a seek past the movie's end adds: "Use
+#95 in both modes: New frames follow #95 with Turbo seek on or off:
+recording uses what you're pressing, and read-only uses only autohold and
+autofire. Existing frames don't change. Turbo seek stays on for existing
+frames, but adds new ones one by one, so long seeks past the end will be
+slower. I'd measure how much." Asked about a branch's Jump To, and a load in
+the old control scheme, when the branch's frame is past the end, the owner
+decided they go as Go to Frame does (user-decided, 2026-12-02).
+
+**What it was.** Issue 95 (2026-09-19) made the frames a seek invents past
+the end take what is held. The way back after an edit was made a seek that
+plays on 2026-10-29 (issue 406), and its frames were made the movie's, "as
+the old TAStudio, which turned recording off while it seeked". That also
+made the frames a seek reaches past the end empty, whatever was held: a
+person holding a button, or a script pressing one, while a seek went past
+the end recorded nothing there. `T:box:luaInput` did not see it, because its
+script unpauses, which ends the seek. With Turbo seek on, the movie was
+grown to the frame asked for with empty frames at once.
+
+**What it does now.**
+
+- A frame the seek reaches that the movie has is played as it is,
+  recording or not. A frame the movie does not have when the seek reaches it
+  is added as playing adds one: recording, from everything held (keys,
+  gamepads, autohold, autofire, the Auto-hold columns, a script's
+  `joypad.set`); read only, from autohold, autofire and the Auto-hold
+  columns. The movie's length is read at each frame, so frames taken out or
+  given while the seek goes are judged when it reaches them.
+- What a script holds for a frame the seek plays from the movie goes with
+  that frame. It used to wait for the next frame that took input, and a
+  one-frame press made on a frame the movie had landed on the first new one.
+- Autofire and the Auto-hold columns move on only with the frames that take
+  input, so a seek past the end gives the pattern that going to the end and
+  playing on gives.
+- With Turbo seek, the frames the movie has go at once, as before (in
+  pieces when that is long), and the new ones are played one by one, as fast
+  as the machine goes, with only the last drawn and no sound. The window is
+  answered between frames, and Cancel Seek stops it there.
+- The way back after an edit never adds what is held. It never reaches a
+  frame the movie does not have either (an edit that makes the movie shorter
+  stops it at the new end), so this is a precaution no test can reach.
+  A branch's load of its own movie adds nothing from what is held. A
+  branch's Jump To, and a load in the old control scheme, are seeks like
+  Go to Frame.
+- An agent's `seek` with `extend` adds its empty frames first, as a step of
+  its own, so the seek reaches no frame the movie does not have, and adds
+  nothing from what is held. `advance_until` and rewinding never go past
+  the end.
+
+**What it costs.** Measured with nothing else running on the machine, with
+Turbo seek, from frame 0 of an empty movie, three runs each, read-only and
+recording alike:
+
+- the synthetic core, 100,000 frames: 4.28 to 4.30 seconds before (about
+  23,300 frames a second), 4.70 to 4.76 seconds after (about 21,100), about
+  10% slower;
+- Uzebox (`uzem`, a homebrew game, 3,000 frames): 8.71 to 9.06 seconds
+  before and 8.79 to 9.12 seconds after (about 335 frames a second), no
+  clear difference. The core's own frames are most of the cost.
+
+A seek through frames the movie has is unchanged. Without Turbo seek, the
+seek already played every frame at the machine's own speed.
+
+The frames a seek adds are played without sound, as the rest of a seek is.
+
+**The tests.** `seekPastEndRows` is new. It and `seekPastEndStart`, from
+the entry "A seek past the movie's end starts without adding a frame", are
+meson tests of their own, `seek past the end, new frames` and `seek past
+the end`: the same test program, each run alone (`CHIMERA_TEST_ONLY`). Each
+starts machines of its own, about 70 and 37 seconds on jaffanator01, and in
+the view models' test they took it from about 250 to 360 seconds, where the
+slowest runner was already at 390 of its 600. With a movie of five
+frames it seeks eight frames past the end and leaves the seek to finish,
+for each way of pressing (a key, SDL's virtual gamepad, autohold, autofire,
+an Auto-hold column, a script holding a button every frame, a script's
+one-frame press on a frame the movie has and on a new one), recording and
+read only, with Turbo seek off and on, and with every state kept (the seek
+starts at the end) and with the greenzone off (it plays the movie's five
+frames first, with the button held). It checks:
+
+- the movie's own five rows unchanged, every time;
+- each new row as the decision says, and autofire's pattern the same as
+  going to the end and playing on;
+- what each new frame's script turn was told the core had been handed;
+- with Turbo seek, one picture drawn for the whole seek;
+- the core's RAM against a machine started for the same rows, which runs
+  every frame from frame 0 with the greenzone off and no project cache,
+  so no stored state stands in for a frame.
+
+It also edits the movie while a seek plays, slowly, between two frames with
+the machine's thread held: rows cut before the machine reaches them are
+added again from what is held, and empty rows given past the machine are
+kept empty. It pauses a seek part way, and cancels a Turbo seek of 100,000
+frames after a few hundred. The window was answered within 2.8 ms while
+that ran, and the frames already added stayed. The way back after an edit leaves
+every row as it was. A branch's Jump To and a load in the old control
+scheme add the frames past the end from the key held, and a branch's load
+puts its own movie back.
+
+`T:box:luaInput` and `T:box:luaQuiet` gain four runs that leave the seek to
+finish, recording and read only, with Turbo seek off and on, with each of
+the three caches. The script says whether Turbo seek was on, which the test
+checks; the movie's own rows must be as they were; and the RAM must be the
+reference core's for the movie's rows, and differ from the run that held
+nothing.
+
+Broken on purpose, one part at a time, each seen to fail:
+
+- the seek writing the movie's own rows: `seekPastEndRows` and
+  `T:box:luaInput` (the five rows recorded over);
+- the new rows not taking what is held, as before: `seekPastEndRows` (every
+  way of pressing, the edits, a branch's Jump To and old-scheme load) and
+  `T:box:luaInput`;
+- read-only new rows taking what is held: `seekPastEndRows`,
+  `T:box:luaInput` and `T:box:luaQuiet`;
+- a script's one-frame press on a frame the movie has kept for the next new
+  one: `seekPastEndRows`;
+- Turbo seek as it was (only Turbo seek off following the rule):
+  `seekPastEndRows` and `T:box:luaInput`;
+- Turbo seek drawing every new frame: `seekPastEndRows`;
+- each new row written after the core had played the frame:
+  `seekPastEndRows` (the RAM) and `T:box:luaInput` (the reference core);
+- the first part of the seek adding a frame again, and issue 660's line as
+  it was: `seekPastEndStart`, and `greenzoneOffRewind` for the second.
+
+The way back after an edit made to add what is held failed nothing, as it
+cannot reach a frame the movie does not have. The breaks ran over ed26ac49,
+the branch one over 16627896.
+
+Not covered: real games beyond the timing above, a real screen or gamepad,
+a person's hands on the window, and Windows beyond compiling the engine,
+the view models and their tests. A branch's load that replays for long,
+in its dialog, was not tried past the end; it adds nothing from what is
+held, as the code is read.

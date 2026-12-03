@@ -2393,7 +2393,7 @@ void SessionViewModel::loop()
 				if (runningM_ && s_ != nullptr && !holdForScriptM_.load())
 				{
 					/* the vsync throttle: a frame each picture the window has shown since the last */
-					if (throttleM_.load() == 2 && !unthrottledM_ && !turboM_ && !fastM_ && !mcpFastM_)
+					if (throttleM_.load() == 2 && !unthrottledM_ && !turboM_ && !fastM_ && !mcpFastM_ && !(seekFastM_ && playedSeekOnMachine()))
 					{
 						if (vsyncTicks_.load() != vsyncSeen_) { vsyncSeen_ = vsyncTicks_.load(); advance = true; break; }
 						waitUntil(Clock::now() + std::chrono::milliseconds(catchingM_ ? 16 : 50));
@@ -2496,7 +2496,7 @@ void SessionViewModel::loop()
 			 * its own speed; else at the speed asked for */
 			const int64_t percent = fastM_ ? fastSpeedM_.load() : speedM_.load();
 			const int mode = throttleM_.load();
-			if (turboM_ || unthrottledM_ || mode == 3 || mcpFastM_)
+			if (turboM_ || unthrottledM_ || mode == 3 || mcpFastM_ || (seekFastM_ && playedSeekOnMachine()))
 				due_ += Clock::duration::zero();
 			else if (mode == 1 && soundM_ && soundM_->available() && soundOnM_ && !fastM_)
 			{
@@ -2784,11 +2784,7 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 			if (at == target) return;
 			if (at < target)
 			{
-				pauseOnFrameM_ = playedSeekToM_ = target;
-				runningM_ = true;
-				due_ = fpsSince_ = Clock::now();
-				fpsFrames_ = 0;
-				later([this, at, target] { seekFrom.set(at); seekingTo.set(target); running.set(true); });
+				extendOnMachine(target, false);
 				return;
 			}
 		}
@@ -2796,12 +2792,22 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 	/* Turbo seek on: a long way to go is gone in pieces, between which the
 	 * machine's thread does what it is asked - Cancel Seek stops it where it
 	 * is, as Chimera's turbo seek can be stopped part way */
-	if (turboSeekM_.load() && s_ != nullptr && target > 0 && target <= ce_session_movie_length(s_))
+	if (turboSeekM_.load() && s_ != nullptr && target > 0)
 	{
-		const int64_t from = ce_session_frame(s_);
-		const int64_t stored = ce_session_greenzone_nearest(s_, target - 1);
-		const int64_t start = stored >= 0 && (stored > from || from > target - 1) ? stored : from;
-		if (target - 1 - start > kTurboPieceFrames)
+		const int64_t from = ce_session_frame(s_), length = ce_session_movie_length(s_);
+		/* Past the end, the frames the movie has go as Turbo seek goes, to its end without
+		 * drawing; the frames added after it are played one by one, each as playing would add
+		 * it, and only the last drawn (owner, 2026-12-01) */
+		const int64_t end = std::min(target, length);
+		const int64_t stored = ce_session_greenzone_nearest(s_, end - 1);
+		const int64_t start = stored >= 0 && (stored > from || from > end - 1) ? stored : from;
+		if (target > length && end - 1 - start <= kTurboPieceFrames)
+		{
+			if (from != length) seekOnMachine(length, false, false);
+			if (ce_session_frame(s_) == length) extendOnMachine(target, true);
+			return;
+		}
+		if (end - 1 - start > kTurboPieceFrames)
 		{
 			turboSeekToM_ = target;
 			turboPiece_ = kTurboPieceFrames;
@@ -2815,6 +2821,19 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 		}
 	}
 	seekOnMachine(target);
+}
+
+void SessionViewModel::extendOnMachine(int64_t target, bool fast)
+{
+	const int64_t at = ce_session_frame(s_);
+	if (at >= target) return;
+	pauseOnFrameM_ = playedSeekToM_ = target;
+	seekAuthorsM_ = true;
+	seekFastM_ = fast;
+	runningM_ = true;
+	due_ = fpsSince_ = Clock::now();
+	fpsFrames_ = 0;
+	later([this, at, target] { seekFrom.set(at); seekingTo.set(target); running.set(true); });
 }
 
 void SessionViewModel::restoreOnMachine(int64_t target)
@@ -2847,6 +2866,7 @@ void SessionViewModel::restoreOnMachine(int64_t target)
 		{
 			/* Turbo seek off: played at the machine's own speed, every frame drawn */
 			restoreToM_ = pauseOnFrameM_ = playedSeekToM_ = target;
+			seekAuthorsM_ = seekFastM_ = false;   /* back to frames the machine was on: none is added from what is held */
 			runningM_ = true;
 			due_ = fpsSince_ = Clock::now();
 			fpsFrames_ = 0;
@@ -2894,15 +2914,34 @@ void SessionViewModel::turboSeekPieceOnMachine()
 	 * whole way in one call, which kept the machine's thread, and every save
 	 * and the window's progress with it, for as long as the replay took
 	 * (issue 595). */
-	const int64_t base = at >= turboFrom_ && at < target ? at : turboFrom_;
-	const int64_t next = std::min(target - 1, std::max<int64_t>(base, 0) + turboPiece_);
-	if (next <= base || base >= target - 1)
+	/* Past the movie's end the pieces go to the end, and the frames after it are added one by
+	 * one, as playing adds them (owner, 2026-12-01). Not by a way back after an edit, nor by
+	 * a branch's load that put its own movie in place: those add none of what is held. */
+	const bool restoring = restoringOnMachine();
+	const int64_t length = ce_session_movie_length(s_);
+	const bool extends = !restoring && !(longSeekM_ && longSeekM_->movie) && target > length;
+	const int64_t end = extends ? length : target;
+	const int64_t base = at >= turboFrom_ && at < end ? at : turboFrom_;
+	const int64_t next = std::min(end - 1, std::max<int64_t>(base, 0) + turboPiece_);
+	if (next <= base || base >= end - 1)
 	{
 		/* there: the last frame run with its picture, the scripts' turn, as any seek lands;
 		 * what it ran and how long it took, the whole seek's. A way back after
 		 * an edit adds no frames to the movie */
-		const bool restoring = restoringOnMachine();
 		turboSeekToM_ = -1;
+		if (extends)
+		{
+			seekOnMachine(length, false, false);
+			const int64_t ran = length - turboFrom_;
+			const double ms = std::chrono::duration<double, std::milli>(Clock::now() - turboBegan_).count();
+			later([this, ran, ms] {
+				lastSeekFrames.set(ran);
+				lastSeekMs.set(ms);
+			});
+			if (ce_session_frame(s_) == length) extendOnMachine(target, true);
+			else later([this] { seekingTo.set(-1); });
+			return;
+		}
 		seekOnMachine(target, !restoring);
 		if (restoring) restoredOnMachine();
 		const int64_t ran = target - turboFrom_;
@@ -2920,7 +2959,6 @@ void SessionViewModel::turboSeekPieceOnMachine()
 	{
 		/* stopped (rewind let go, the window closing): where it reached, with
 		 * one frame more for its picture, as any replay stopped (issue 559) */
-		const bool restoring = restoringOnMachine();
 		turboSeekToM_ = -1;
 		landHereOnMachine();
 		if (restoring) restoredOnMachine();
@@ -2931,7 +2969,6 @@ void SessionViewModel::turboSeekPieceOnMachine()
 	{
 		/* the window edited the movie under it, or it cannot go on: it lands where it is
 		 * (a way back after an edit as if there, so the edit's turn goes on to its frame) */
-		const bool restoring = restoringOnMachine();
 		turboSeekToM_ = -1;
 		seekOnMachine(std::min<int64_t>(target, ce_session_frame(s_)), !restoring);
 		if (restoring) restoredOnMachine();
@@ -3207,8 +3244,11 @@ void SessionViewModel::beginLongSeekOnMachine(LongSeek ls, const SeekPlan &plan)
 	}
 	else
 	{
-		/* played at the machine's own speed, every frame drawn, as Turbo seek off plays */
+		/* played at the machine's own speed, every frame drawn, as Turbo seek off plays. One
+		 * that loads a branch's movie adds nothing from what is held; another, as any seek */
 		pauseOnFrameM_ = playedSeekToM_ = target;
+		seekAuthorsM_ = !longSeekM_->movie;
+		seekFastM_ = false;
 		runningM_ = true;
 		due_ = fpsSince_ = Clock::now();
 		fpsFrames_ = 0;
@@ -7658,9 +7698,12 @@ int32_t SessionViewModel::advanceOnMachine()
 	else
 		fastUndrawn_ = 0;
 	/* a frame played, not one a seek replays, is one the core may hold (issue 610) */
-	playingM_ = !playedSeekOnMachine();
+	const bool seeking = playedSeekOnMachine();
+	/* Turbo seek's frames past the end: only the last drawn */
+	if (seeking && seekFastM_) draw = !displayNothingM_.load() && f + 1 >= pauseOnFrameM_;
+	playingM_ = !seeking;
 	endHoldM_ = false;
-	const int32_t lag = stepOnMachine(!playedSeekOnMachine(), recordingM_.load() || draw);
+	const int32_t lag = stepOnMachine(!seeking, recordingM_.load() || draw, true, seeking);
 	playingM_ = false;
 	if (heldShownM_)
 	{
@@ -7721,14 +7764,24 @@ int32_t SessionViewModel::advanceOnMachine()
 	return lag;
 }
 
-int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
+int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool seekPlayed)
 {
 	movesM_++;
 	const int64_t f = ce_session_frame(s_);
+	const size_t axisCount = static_cast<size_t>(ce_session_axis_count(s_));
+	axesBuf_.resize(axisCount);
+	statesBuf_.resize(static_cast<size_t>(ce_session_button_count(s_)));
+	const int32_t had = ce_session_movie_get(s_, f, statesBuf_.data(), axisCount ? axesBuf_.data() : nullptr);
+	/* A seek that plays plays the movie's frames as they are, recording or not. A frame it
+	 * reaches past the movie's end, which the movie does not have yet, is added from what is
+	 * held as playing would add it: recording, all of it; not recording, autohold, autofire
+	 * and the Auto-hold columns (issue 95; owner, 2026-12-01). A way back after an edit adds
+	 * none of it (seekAuthorsM_). */
+	const bool gather = live || (seekPlayed && seekAuthorsM_ && had == 1);
 	/* held: all the person's input this frame; sticky: the part of it autohold, autofire and the
 	 * Auto-hold columns give, which alone extends the movie when not recording */
 	Buttons held, sticky;
-	if (live)
+	if (gather)
 	{
 		Buttons padHeld;
 		if (padsM_)
@@ -7817,23 +7870,19 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 	 * frame changed is an edit (the engine drops the states after it). The
 	 * engine plays the movie; the window never hands the machine input of
 	 * its own. */
-	const bool recording = live && projectM_ != nullptr && recordingModeM_.load();
+	const bool recording = gather && projectM_ != nullptr && recordingModeM_.load();
 	bool changed = false;
-	const size_t axisCount = static_cast<size_t>(ce_session_axis_count(s_));
-	axesBuf_.resize(axisCount);
-	statesBuf_.resize(static_cast<size_t>(ce_session_button_count(s_)));
-	const int32_t had = ce_session_movie_get(s_, f, statesBuf_.data(), axisCount ? axesBuf_.data() : nullptr);
 	const Buttons logged = Buttons::fromStates(statesBuf_.data(), statesBuf_.size());
 	if (had == 1 && !grow) return 0;
 	loggedAxes_ = axesBuf_;
-	if (live && !recording) held = sticky;
+	if (gather && !recording) held = sticky;
 	auto axisShown = [this](size_t i) { return recordAxesM_.empty() || (i < recordAxesM_.size() && recordAxesM_[i]); };
 	if (recording)
 		for (size_t i = 0; i < axisCount && i < axesM_.size(); i++)
 			if (axisShown(i)) axesBuf_[i] = axesM_[i].neutral;
 	/* how far the pointer moved since the last frame played with the person's input: read once
 	 * such a frame, as Chimera's are; a frame replayed leaves it */
-	const int movedX = live ? movedXM_.exchange(0) : 0, movedY = live ? movedYM_.exchange(0) : 0;
+	const int movedX = gather ? movedXM_.exchange(0) : 0, movedY = gather ? movedYM_.exchange(0) : 0;
 	/* as an axis, as Chimera's: scaled by the sensitivity, 120 pixels all the
 	 * way and no further, the host's -10000..10000 */
 	auto relative = [this](int moved) {
@@ -7863,7 +7912,7 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 			if (active) axesBuf_[i] = v;
 		}
 	/* an Auto-hold analog column: its value goes in as a held button does, recording or past the end */
-	if (recording || (live && had == 1))
+	if (recording || (gather && had == 1))
 		for (size_t i = 0; i < columnPatternsM_.size(); i++)
 		{
 			const ColumnPattern &cp = columnPatternsM_[i];
@@ -7871,13 +7920,21 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 			if (axisShown(static_cast<size_t>(cp.index))) axesBuf_[static_cast<size_t>(cp.index)] = cp.values[columnAtM_[i] % cp.values.size()];
 		}
 	/* a script's analog values go in as its buttons do, when recording: held, then this frame's own */
-	if (live)
+	if (gather)
 	{
 		std::lock_guard<std::mutex> lock(scriptAxesM_);
 		if (recording)
 			for (const std::map<size_t, int32_t> *values : {&scriptAxesHeld_, &scriptAxesOnce_})
 				for (const auto &[axis, v] : *values)
 					if (axis < axisCount && axisShown(axis)) axesBuf_[axis] = v;
+		scriptAxesOnce_.clear();
+	}
+	else if (seekPlayed)
+	{
+		/* a frame the seek played as the movie has it: what a script held for this frame
+		 * (its turn came before it) was for this frame, and goes with it */
+		scriptHeld_.exchange({});
+		std::lock_guard<std::mutex> lock(scriptAxesM_);
 		scriptAxesOnce_.clear();
 	}
 	/* recording changes only the buttons recording may change (the columns shown) */
@@ -7897,7 +7954,7 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 		changed = true;
 	}
 	/* a frame the person's input wrote: a step of the undo history, as Chimera's Record Frame */
-	if (live && projectM_ != nullptr && (had == 1 || changed))
+	if (gather && projectM_ != nullptr && (had == 1 || changed))
 	{
 		std::lock_guard<std::mutex> lock(pendingM_);
 		recordedM_.push_back({f, ce_session_movie_length(s_), had == 1, runningM_, logged, buttons, loggedAxes_, axesBuf_});
@@ -7907,13 +7964,13 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow)
 	playedM_.set(buttons);
 	const int32_t lag = ce_session_movie_advance(s_, 0, nullptr, render ? 1 : 0);
 	/* autofire's patterns move on a frame, a lag frame not counted unless asked */
-	if (live && lag >= 0 && (lag == 0 || !fireSkipsLagM_.load()))
+	if (gather && lag >= 0 && (lag == 0 || !fireSkipsLagM_.load()))
 		autofireMask_.get().each([this](size_t b) {
 			if (fireAtM_.size() <= b) fireAtM_.resize(b + 1, 0);
 			fireAtM_[b]++;
 		});
 	/* and the Auto-hold columns' patterns, each by its own rule for lag frames */
-	if (live && lag >= 0)
+	if (gather && lag >= 0)
 		for (size_t i = 0; i < columnPatternsM_.size(); i++)
 		{
 			const ColumnPattern &cp = columnPatternsM_[i];

@@ -27,6 +27,9 @@
 --   button=<button to hold while they are added>
 --   press=1     hold that button from the script every frame (0: press nothing)
 --   record=1    ask TAStudio for recording mode first (0: leave it read-only)
+--   unpause=1   unpause after asking for the seek, and on every turn, which
+--               ends the seek: from there the machine plays (0: the seek is
+--               left to go to its frame by itself)
 
 local function writeAll(path, data)
 	local f = assert(io.open(path, "wb"))
@@ -46,6 +49,7 @@ local function finish(status, detail)
 		"recording=" .. tostring(meta.recording),
 		"first=" .. (meta.first or -1),
 		"before=" .. (meta.before or ""),
+		"turbo=" .. tostring(meta.turbo),
 	}
 	if meta.metaPath then
 		writeAll(meta.metaPath, table.concat(lines, "\n") .. "\n")
@@ -66,6 +70,9 @@ local extend = tonumber(job.extend or "") or 20
 local button = job.button or "P1 Down"
 local press = job.press == "1"
 local record = job.record == "1"
+local unpause = job.unpause ~= "0"
+-- Turbo seek, as the settings the run was given have it
+meta.turbo = client.getconfig().TurboSeek == true
 
 if not movie.isloaded() then
 	finish("ERROR", "no movie is loaded - did --project fail?")
@@ -94,7 +101,7 @@ end
 -- past the end: every frame from `length` on has to be invented as it is reached
 local target = length + extend
 pcall(function() tastudio.setplayback(target) end)
-pcall(function() client.unpause() end)
+if unpause then pcall(function() client.unpause() end) end
 
 -- joypad.getwithmovie() is the controller the core is handed, read just after
 -- the frame that was handed it: the machine's own pad readout, and the half of
@@ -104,7 +111,7 @@ local seen = 0
 local was = emu.framecount()
 while emu.framecount() < target and spins < 20 * extend + 200 do
 	if press then joypad.set({ [button] = true }) end
-	client.unpause()
+	if unpause then client.unpause() end
 	emu.yield()
 	local now = emu.framecount()
 	if now > was then

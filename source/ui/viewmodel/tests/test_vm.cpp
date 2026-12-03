@@ -12944,6 +12944,11 @@ bool greenzoneOffRewind(const char *package, const char *rom)
  * holds one machine, so the machine compared with it is closed first. */
 std::vector<uint8_t> ramOfRows(const char *package, const char *rom, const std::vector<Buttons> &rows)
 {
+	/* the same rows give the same machine: each is started once */
+	static std::map<std::string, std::vector<uint8_t>> known;
+	std::string key = std::string(package) + "\n" + rom + "\n";
+	for (const Buttons &b : rows) key += std::to_string(b.low()) + ",";
+	if (const auto it = known.find(key); it != known.end()) return it->second;
 	ManualDispatcher d;
 	InputLog inputs;
 	SessionViewModel session(d, inputs);
@@ -12957,7 +12962,7 @@ std::vector<uint8_t> ramOfRows(const char *package, const char *rom, const std::
 	for (size_t f = 0; f < rows.size(); f++) session.run("frameAdvance", {}, error);
 	CHECK(d.until([&] { return session.frame.get() == static_cast<int64_t>(rows.size()); }, 60));
 	CHECK(inputs.size() == static_cast<int64_t>(rows.size()));
-	return session.readDomain("RAM");
+	return known[key] = session.readDomain("RAM");
 }
 
 /* With Turbo seek off, a seek past the movie's end first goes to the nearest
@@ -13273,6 +13278,431 @@ event.onframeend(function() turns[#turns + 1] = emu.framecount() .. (joypad.getw
 		CHECK(same);
 	}
 	std::printf("past the end: %zu machines compared with fresh ones\n", kept.size());
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
+/* A seek left to go past the movie's end adds the frames the movie does not
+ * have from what is held, as playing does (issue 95; owner, 2026-12-01):
+ * recording, everything held; not recording, autohold, autofire and the
+ * Auto-hold columns. The frames the movie has are never changed, recording or
+ * not. With Turbo seek the movie's frames go at once and the new ones one by
+ * one, only the last drawn. A way back after an edit and a branch's load of
+ * its own movie add nothing from what is held; a branch's Jump To, and a load
+ * in the old control scheme, are seeks like any other (user-decided,
+ * 2026-12-02). */
+bool seekPastEndRows(const char *package, const char *rom)
+{
+	const int before = failures;
+	const auto began = std::chrono::steady_clock::now();
+	namespace fs = std::filesystem;
+	constexpr int64_t L = 5, To = L + 8;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-past-end-rows-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	struct Played { std::string what; std::vector<Buttons> rows; std::vector<uint8_t> ram; };
+	std::vector<Played> kept;
+	size_t downAt = 0;
+	{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	LuaBridge lua;
+	lua.add(session);
+	std::vector<std::string> said;
+	lua.onLog = [&](const std::string &l) { said.push_back(l); };
+	lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
+	lua.toWindow = [&session](const std::function<void()> &job) { return session.onWindowWait(job); };
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error, dir / "walker.chimeraProject");
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+	const auto button = [&](const char *name) {
+		return static_cast<size_t>(std::find(session.buttonNames().begin(), session.buttonNames().end(), name) - session.buttonNames().begin());
+	};
+	const size_t down = button("P1 Down"), a = button("P1 A");
+	downAt = down;
+	CHECK(down < session.buttonNames().size() && a < session.buttonNames().size());
+	Buttons both, only, pressed;
+	both.set(down);
+	both.set(a);
+	only.set(a);
+	pressed.set(down);
+	const std::vector<Buttons> movie{only, both, only, both, both};
+	roll.markersKeepStates.set(false);
+	session.markerFramesInGreenzone.set(false);
+	session.autofireSkipsLag.set(false);
+	/* a gamepad: SDL's virtual joystick, its first button bound to P1 Down as well as the key */
+	std::string padButton;
+	void *joy = nullptr;
+#ifndef _WIN32
+	VirtualPads pads;
+	if (Gamepads probe; probe.available() && pads.find())
+	{
+		std::vector<std::string> held;
+		probe.poll(held);
+		const uint32_t id = pads.add("Chimera Past End Stick", 0, 4, 0);
+		joy = id != 0 ? pads.open(id) : nullptr;
+		probe.poll(held);
+		const std::string prefix = padPrefix(probe, "Chimera Past End Stick");
+		if (joy != nullptr && !prefix.empty()) padButton = prefix + "B1";
+	}
+#endif
+	if (padButton.empty()) std::printf("SKIP the gamepad's part of seekPastEndRows: no SDL3 with virtual joysticks\n");
+	{
+		std::vector<std::string> texts = session.bindingTexts();
+		texts.resize(session.buttonNames().size());
+		texts[down] = "Down" + (padButton.empty() ? std::string() : "," + padButton);
+		session.setBindingTexts(texts);
+	}
+	auto pad = [&](bool on) {
+#ifndef _WIN32
+		if (joy != nullptr) pads.setButton(joy, 0, on);
+#else
+		(void)on;
+#endif
+	};
+	static std::atomic<int64_t> ran{0};
+	session.onMachineWait([&](ce_session *s) {
+		if (s != nullptr) ce_session_add_frame_watch(s, [](void *, ce_session *) { ran.fetch_add(1); }, nullptr);
+	});
+	auto settle = [&](double seconds = 0.15) { d.until([] { return false; }, seconds); };
+	auto rowsNow = [&] {
+		std::vector<Buttons> rows(static_cast<size_t>(inputs.size()));
+		for (size_t f = 0; f < rows.size(); f++) rows[f] = inputs.at(static_cast<int64_t>(f));
+		return rows;
+	};
+	auto text = [&](const std::vector<Buttons> &rows) {
+		std::string t;
+		for (const Buttons &b : rows) t += b.test(down) && b.test(a) ? 'B' : b.test(down) ? 'D' : b.test(a) ? 'A' : '.';
+		return t;
+	};
+	auto keep = [&](const std::string &what) { kept.push_back({what, rowsNow(), session.readDomain("RAM")}); };
+	auto gated = [&](const std::function<void()> &meanwhile) {
+		std::promise<void> go;
+		std::shared_future<void> gate = go.get_future().share();
+		std::atomic<bool> holding{false};
+		session.onMachine([gate, &holding](ce_session *) {
+			holding = true;
+			gate.wait();
+		});
+		/* the window answered while it waits: a script's turn on the machine's thread may be waiting for it */
+		CHECK(d.until([&] { return holding.load(); }, 30));
+		meanwhile();
+		go.set_value();
+	};
+	/* the movie of five rows again, its states kept (or frame 0's alone, greenzone off), the machine on frame 0 */
+	auto begin = [&](bool greenzone) {
+		session.recordingMode.set(false);
+		session.turboSeek.set(false);
+		session.speedPercent.set(100);
+		session.unthrottled.set(false);
+		session.autoRestore.set(false);
+		session.key("Down", false);
+		pad(false);
+		session.run("clearAutohold", {}, error);
+		session.greenzonePeriod.set(greenzone ? 1 : 0);
+		settle(0.05);
+		session.run("seek", {int64_t{0}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 0 && session.seekingTo.get() == -1 && !session.running.get(); }, 30));
+		inputs.resize(L);
+		for (int64_t f = 0; f < L; f++) inputs.set(f, movie[static_cast<size_t>(f)]);
+		session.edited(0);
+		session.run("clearGreenzone", {}, error);
+		for (int64_t f = 0; f < L; f++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == L; }, 20));
+		session.run("seek", {int64_t{0}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 0 && session.seekingTo.get() == -1 && !session.running.get(); }, 30));
+		CHECK(lua.run("TAP, HOLD, turns = -1, false, {}", "reset", error));
+		settle();
+		CHECK(rowsNow() == movie);
+	};
+	CHECK(lua.run(R"(TAP, HOLD, turns = -1, false, {}
+event.onframestart(function() if HOLD or emu.framecount() == TAP then joypad.set({["P1 Down"] = true}) end end)
+event.onframeend(function() turns[#turns + 1] = (emu.framecount() - 1) .. "=" .. (joypad.getwithmovie()["P1 Down"] and "D" or ".") end))", "turns", error));
+	/* the frames each frame's end was told the core had been handed Down, from the end of the movie */
+	auto handed = [&] {
+		said.clear();
+		CHECK(lua.run("print(table.concat(turns, ' '))", "said", error));
+		std::map<int64_t, char> out;
+		std::istringstream in(said.empty() ? std::string() : said.back());
+		for (std::string w; in >> w;)
+			if (const size_t eq = w.find('='); eq != std::string::npos) out[std::stoll(w.substr(0, eq))] = w[eq + 1];
+		return out;
+	};
+	auto press = [&](const std::string &how, bool on) {
+		if (how == "key") session.key("Down", on);
+		else if (how == "pad") pad(on);
+		else if (how == "autohold" && on) CHECK(session.run("toggleAutohold", {std::string("P1 Down")}, error).has_value());
+		else if (how == "autofire" && on) CHECK(session.run("toggleAutofire", {std::string("P1 Down")}, error).has_value());
+		else if (how == "column" && on) CHECK(roll.run("toggleAutoHold", {std::string("P1 Down")}, error) == Value(true));
+		else if (how == "script" && on) CHECK(lua.run("HOLD = true", "hold", error));
+		else if (how == "tap old" && on) CHECK(lua.run("TAP = 2", "tap", error));
+		else if (how == "tap new" && on) CHECK(lua.run("TAP = " + std::to_string(L + 2), "tap", error));
+		if (!on)
+		{
+			session.run("clearAutohold", {}, error);
+			if (how == "column") CHECK(roll.run("toggleAutoHold", {std::string("P1 Down")}, error) == Value(false));
+			lua.run("TAP, HOLD = -1, false", "release", error);
+		}
+		settle(0.1);
+	};
+	auto serial = [&] {
+		Picture::Frame shown;
+		session.screen.takeIfNewer(0, shown);
+		return shown.serial;
+	};
+
+	/* each way of pressing, recording and not, with Turbo seek and without, from a greenzone that has
+	 * every frame (the seek starts on the end) and from one with frame 0's alone (it plays the movie's
+	 * own five frames first, holding the button all the while) */
+	for (const bool turbo : {false, true})
+		for (const bool greenzone : {true, false})
+			for (const bool record : {true, false})
+			{
+				std::map<std::string, std::string> got;
+				for (const std::string how : {"key", "pad", "autohold", "autofire", "column", "script", "tap old", "tap new", "autofire, played"})
+				{
+					if (how == "pad" && padButton.empty()) continue;
+					const std::string name = std::string(turbo ? "turbo, " : "") + (greenzone ? "" : "greenzone off, ") +
+						(record ? "recording, " : "read-only, ") + how;
+					begin(greenzone);
+					session.recordingMode.set(record);
+					session.turboSeek.set(turbo);
+					const bool played = how == "autofire, played";
+					press(played ? std::string("autofire") : how, true);
+					const uint64_t was = serial();
+					ran = 0;
+					if (played)
+					{
+						/* the way it is compared with: to the end, then playing */
+						session.run("seek", {L}, error);
+						CHECK(d.until([&] { return session.frame.get() == L && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+						settle();
+						session.run("play", {}, error);
+						CHECK(d.until([&] { return session.frame.get() >= To; }, 30));
+						session.run("pause", {}, error);
+						CHECK(d.until([&] { return !session.running.get(); }, 20));
+						settle();
+						while (inputs.size() > To) inputs.resize(To);
+					}
+					else
+					{
+						session.run("seek", {To}, error);
+						CHECK(d.until([&] { return session.frame.get() == To && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+						settle();
+					}
+					const std::vector<Buttons> rows = rowsNow();
+					const std::map<int64_t, char> told = handed();
+					const uint64_t drawn = serial() - was;
+					press(played ? std::string("autofire") : how, false);
+					const std::string t = text(rows);
+					got[how] = t.size() >= static_cast<size_t>(L) ? t.substr(L) : t;
+					/* the movie's own rows as they were, whatever was held */
+					bool same = rows.size() == static_cast<size_t>(To);
+					for (size_t f = 0; same && f < static_cast<size_t>(L); f++) same = rows[f] == movie[f];
+					/* and what the core was handed on each new frame, its row */
+					bool handedRows = true;
+					for (int64_t f = L; f < To && f < static_cast<int64_t>(rows.size()); f++)
+						if (const auto it = told.find(f); it == told.end() || (it->second == 'D') != rows[static_cast<size_t>(f)].test(down)) handedRows = false;
+					std::printf("  past the end, %s: %s, %lld frames run, %llu pictures\n", name.c_str(), t.c_str(), static_cast<long long>(ran.load()),
+						static_cast<unsigned long long>(drawn));
+					CHECK(same);
+					CHECK(handedRows);
+					if (turbo && !played) CHECK(drawn == 1);   /* only the last frame drawn, as Turbo seek draws */
+					keep(name);
+				}
+				const std::string all(To - L, 'D'), none(To - L, '.');
+				std::string tap = none;
+				tap[2] = 'D';
+				CHECK(got["key"] == (record ? all : none));
+				if (!padButton.empty()) CHECK(got["pad"] == (record ? all : none));
+				CHECK(got["script"] == (record ? all : none));
+				CHECK(got["autohold"] == all);
+				CHECK(got["column"] == all);
+				CHECK(got["autofire"] == got["autofire, played"] && got["autofire"] == "D.D.D.D.");
+				CHECK(got["tap old"] == none);
+				CHECK(got["tap new"] == (record ? tap : none));
+			}
+
+	/* The movie edited while the seek plays (greenzone off, so it plays the movie's own frames, slowly):
+	 * a frame it reaches is the movie's if the movie has it then, and is added if not. The edits
+	 * are made between two frames, with the machine's thread held. */
+	auto slowSeek = [&](bool record) {
+		begin(false);
+		session.recordingMode.set(record);
+		press("key", true);
+		session.speedPercent.set(10);
+		CHECK(session.run("seek", {To}, error).has_value());
+	};
+	auto finish = [&] {
+		CHECK(d.until([&] { return session.frame.get() == To && !session.running.get() && session.seekingTo.get() == -1; }, 60));
+		settle();
+		press("key", false);
+		session.speedPercent.set(100);
+		return text(rowsNow());
+	};
+	{
+		/* made shorter before the machine reaches its end: the frames taken out are added again from what is held */
+		slowSeek(true);
+		CHECK(d.until([&] { return session.frame.get() >= 1; }, 30));
+		int64_t at = -1;
+		gated([&] {
+			at = session.frame.get();
+			inputs.resize(3);
+			session.edited(3);
+		});
+		const std::string t = finish();
+		std::printf("  past the end: the movie cut to 3 rows on frame %lld: %s\n", static_cast<long long>(at), t.c_str());
+		CHECK(at < 3 && t == "AB" + std::string("A") + std::string(To - 3, 'D'));
+		keep("cut while the seek played");
+	}
+	{
+		/* made longer past where the machine is: the empty frames given are the movie's, and are not changed */
+		slowSeek(true);
+		CHECK(d.until([&] { return session.frame.get() >= L + 1; }, 30));
+		int64_t had = -1;
+		gated([&] {
+			had = inputs.size();
+			inputs.resize(had + 3);
+			session.edited(had);
+		});
+		const std::string t = finish();
+		std::printf("  past the end: three empty rows given after row %lld: %s\n", static_cast<long long>(had), t.c_str());
+		CHECK(had > L && had + 3 < To);
+		CHECK(t == "ABABB" + std::string(static_cast<size_t>(had - L), 'D') + "..." + std::string(static_cast<size_t>(To - had - 3), 'D'));
+		keep("made longer while the seek played");
+	}
+	{
+		/* paused on the way (Cancel Seek): the frames added so far stay, and no more come */
+		slowSeek(true);
+		CHECK(d.until([&] { return session.frame.get() >= L + 2; }, 30));
+		int64_t at = -1;
+		gated([&] {
+			at = session.frame.get();
+			session.run("pause", {}, error);
+		});
+		CHECK(d.until([&] { return !session.running.get(); }, 20));
+		settle(0.4);
+		press("key", false);
+		session.speedPercent.set(100);
+		const std::string t = text(rowsNow());
+		std::printf("  past the end: paused on frame %lld: %s\n", static_cast<long long>(at), t.c_str());
+		CHECK(session.frame.get() == at && inputs.size() == at && t == "ABABB" + std::string(static_cast<size_t>(at - L), 'D'));
+		keep("paused on the way");
+	}
+	{
+		/* Turbo seek far past the end: the window is answered between frames, and Cancel Seek stops it */
+		begin(true);
+		session.recordingMode.set(true);
+		session.turboSeek.set(true);
+		press("key", true);
+		const uint64_t was = serial();
+		CHECK(session.run("seek", {L + 100000}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() > L + 200; }, 60));
+		double longest = 0;
+		for (int i = 0; i < 50; i++)
+		{
+			const auto t0 = std::chrono::steady_clock::now();
+			session.onMachineWait([](ce_session *) {});
+			longest = std::max(longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get() && session.seekingTo.get() == -1; }, 20));
+		settle(0.3);
+		const int64_t at = session.frame.get();
+		press("key", false);
+		const std::vector<Buttons> rows = rowsNow();
+		bool all = rows.size() == static_cast<size_t>(at) && at < L + 100000;
+		for (size_t f = L; all && f < rows.size(); f++) all = rows[f] == pressed;
+		std::printf("  past the end: Turbo seek to %lld cancelled on %lld; the window waited at most %.1f ms for the machine; %llu pictures\n",
+			static_cast<long long>(L + 100000), static_cast<long long>(at), longest, static_cast<unsigned long long>(serial() - was));
+		CHECK(all);
+		CHECK(longest < 1000);
+		CHECK(serial() - was <= 1);
+	}
+	{
+		/* the way back after an edit, recording with the key held: it adds nothing, and changes nothing */
+		begin(true);
+		session.recordingMode.set(true);
+		CHECK(session.run("seek", {To}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == To && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+		settle();
+		session.autoRestore.set(true);
+		press("key", true);
+		const std::vector<Buttons> was = rowsNow();
+		inputs.set(1, only);
+		session.edited(1);
+		CHECK(d.until([&] { return session.frame.get() < To; }, 30));
+		CHECK(d.until([&] { return session.frame.get() == To && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+		settle(0.3);
+		press("key", false);
+		std::vector<Buttons> want = was;
+		want[1] = only;
+		std::printf("  past the end: the way back after an edit: %s\n", text(rowsNow()).c_str());
+		CHECK(rowsNow() == want);
+		keep("the way back after an edit");
+	}
+	{
+		/* A branch of eight frames, the movie cut to five: Jump To, and a load in the old control
+		 * scheme, add the frames past the end from what is held; a load puts the branch's own back */
+		for (const std::string how : {"jump", "old load", "load"})
+		{
+			begin(true);
+			session.run("seek", {L}, error);
+			CHECK(d.until([&] { return session.frame.get() == L && !session.running.get() && session.seekingTo.get() == -1; }, 20));
+			/* the branch's three frames given first, then played to, so no edit sends the machine back */
+			inputs.resize(L + 3);
+			for (int64_t f = L; f < L + 3; f++) inputs.set(f, only);
+			session.edited(L);
+			settle();
+			for (int64_t f = L; f < L + 3; f++) session.run("frameAdvance", {}, error);
+			CHECK(d.until([&] { return session.frame.get() == L + 3 && inputs.size() == L + 3; }, 20));
+			settle();
+			const int64_t made = branches.made.get();
+			CHECK(branches.run("create", {std::string(how)}, error).has_value());
+			CHECK(d.until([&] { return branches.made.get() > made; }, 30));
+			settle(0.3);
+			session.run("seek", {L}, error);
+			CHECK(d.until([&] { return session.frame.get() == L && !session.running.get(); }, 20));
+			inputs.resize(L);
+			session.edited(L);
+			settle();
+			const int64_t index = branches.count.get() - 1;
+			branches.oldControlScheme.set(how == "old load");
+			session.recordingMode.set(true);
+			press("key", true);
+			if (how == "jump") CHECK(branches.run("jumpTo", {index}, error).has_value());
+			else CHECK(branches.run("load", {index}, error).has_value());
+			CHECK(d.until([&] { return session.frame.get() == L + 3 && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+			settle(0.3);
+			press("key", false);
+			branches.oldControlScheme.set(false);
+			const std::string t = text(rowsNow());
+			std::printf("  past the end: a branch's %s: %s\n", how.c_str(), t.c_str());
+			CHECK(t == (how == "load" ? "ABABBAAA" : "ABABBDDD"));
+			keep("a branch's " + how);
+		}
+	}
+	session.setScriptTurns({}, {});
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* what the core did: each run's RAM is the RAM of a machine started for its rows */
+	for (const Played &p : kept)
+	{
+		const bool same = p.ram == ramOfRows(package, rom, p.rows);
+		if (!same) std::printf("  past the end: not the fresh machine's RAM: %s\n", p.what.c_str());
+		CHECK(same);
+	}
+	std::printf("past the end rows: %zu machines compared with fresh ones, in %.0f s\n", kept.size(),
+		std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+	(void)downAt;
 	std::error_code ec;
 	fs::remove_all(dir, ec);
 	return failures == before;
@@ -16211,6 +16641,7 @@ int main(int argc, char **argv)
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
+		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
@@ -16354,7 +16785,7 @@ int main(int argc, char **argv)
 			if (argc >= 17) ranMachine = shownColumns(argv[16], argv[1], argv[2]) && ranMachine;
 			ranMachine = markerFrames(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneOffRewind(argv[1], argv[2]) && ranMachine;
-			ranMachine = seekPastEndStart(argv[1], argv[2]) && ranMachine;
+			/* seekPastEndStart and seekPastEndRows are tests of their own (source/ui/meson.build) */
 			ranMachine = dragGoesBackOnce(argv[1], argv[2]) && ranMachine;
 			ranMachine = listsWhilePlaying(argv[1], argv[2]) && ranMachine;
 			ranMachine = longMovie(argv[1], argv[2]) && ranMachine;

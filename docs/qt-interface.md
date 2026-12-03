@@ -55,7 +55,16 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   frame recorded is a "Record Frame" step of the undo history; the frames
   recorded while the machine runs are one step. An edit by hand, or an
   undo or redo, ends recording, as Chimera's TAStudio does; a script's
-  edits (tastudio.applyinputchanges) leave it on.
+  edits (tastudio.applyinputchanges) leave it on. A seek (a row clicked,
+  Go to Frame, a marker, the seek hotkeys, a branch's Jump To, a script's
+  tastudio.setplayback) plays the movie's own frames as they are, recording
+  or not; the frames it reaches past the movie's end are added as playing
+  adds them: recording, from what is held, read only, from autohold,
+  autofire and the Auto-hold columns (issue 95; user-decided, 2026-12-01).
+  With Turbo seek the movie's frames go at once and the new ones one by one,
+  only the last drawn. A branch's Jump To, and a load in the old control
+  scheme, are seeks like these (user-decided, 2026-12-02); the way back after
+  an edit and a branch's load of its own movie add nothing from what is held.
 - **Frozen addresses are for this session only** (owner, 2026-10-24:
   "Frozen values should be only used for investigation, not movie
   production. So they should only survive the session."). The engine

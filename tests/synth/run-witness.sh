@@ -2026,11 +2026,18 @@ HISTPY
 	# "first" says which frame the seek took the machine to first, so none and
 	# end are known to have started where they should.
 	#
-	# The script unpauses after asking for the seek, which ends the seek: from
-	# there on this is the machine playing in recording mode, where each frame
-	# played becomes what is held. With no stored state that is from frame 0,
-	# so the movie's five rows are recorded over too. From the state at the end
-	# they are not played, and stay as they were.
+	# The first three runs unpause after asking for the seek, which ends the
+	# seek: from there on this is the machine playing in recording mode, where
+	# each frame played becomes what is held. With no stored state that is from
+	# frame 0, so the movie's five rows are recorded over too. From the state
+	# at the end they are not played, and stay as they were.
+	#
+	# The other four leave the seek to go to its frame by itself, with Turbo
+	# seek off and on. The movie's own five rows are played as they are, and
+	# the frames past the end are added as playing adds them: recording, with
+	# what the script holds; read-only, with the autoholds alone (issue 95;
+	# owner, 2026-12-01). With Turbo seek the five rows go at once, so the
+	# seek's first frame is the movie's end.
 	if [ "$record" -eq 0 ]; then
 		tname=gridWalker.win
 		trom="$here/roms/${tname%%.*}.testrom"
@@ -2051,7 +2058,7 @@ project_file.write(sys.argv[3], {
 })
 TASPY
 		textend=8
-		# tastudio_run <name> <record> <press> <cache folder>
+		# tastudio_run <name> <record> <press> <cache folder> <unpause> <turbo>
 		tastudio_run() {
 			tjob="$work/job.tastudio-$1.txt"
 			{
@@ -2062,9 +2069,11 @@ TASPY
 				echo "button=P1 Down"
 				echo "press=$3"
 				echo "record=$2"
+				echo "unpause=${5:-1}"
 			} > "$tjob"
 			rm -f "$tdir/$1.meta.txt" "$tdir/$1.ram.bin" "$tdir/$1.movie.txt"
-			cp "$config" "$work/settings.tastudio-$1.json"
+			if [ "${6:-0}" = 1 ]; then printf '{"session.turboSeek": true}\n' > "$work/settings.tastudio-$1.json"
+			else cp "$config" "$work/settings.tastudio-$1.json"; fi
 			( cd "$repo_root" && CHIMERA_QT_CACHE="$4" CHIMERA_JOB="$tjob" timeout 300 "$chimera_exe" --headless \
 				"--config=$work/settings.tastudio-$1.json" "--core=$repo_root/build/Cores/synth-box.chimeraCore" \
 				"--project=$tdir/$tname.chimeraProject" "--lua=$here/synth-tastudio-input.lua" ) > "$tdir/$1.log" 2>&1
@@ -2075,32 +2084,37 @@ TASPY
 		tinput=""
 		tquiet=""
 		for tcache in shared none end; do
-			for case in "held:1:1" "empty:1:0" "readonly:0:1"; do
-				cname="${case%%:*}"; trest="${case#*:}"
-				trecord="${trest%%:*}"; tpress="${trest#*:}"
+			for case in "held:1:1:1:0" "empty:1:0:1:0" "readonly:0:1:1:0" "heldseek:1:1:0:0" "readonlyseek:0:1:0:0" \
+				"heldturbo:1:1:0:1" "readonlyturbo:0:1:0:1"; do
+				IFS=: read -r cname trecord tpress tunpause tturbo <<EOF
+$case
+EOF
 				tfolder="$CHIMERA_QT_CACHE"
 				[ "$tcache" = shared ] || tfolder="$tdir/cache-$tcache-$cname"
 				trun="$cname-$tcache"
-				if [ "$tcache" = end ] && ! tastudio_run "before-$cname" 0 0 "$tfolder"; then
+				if [ "$tcache" = end ] && ! tastudio_run "before-$cname" 0 0 "$tfolder" 1 0; then
 					report "T:box:$trun" FAIL "the read-only run before it failed (see $tdir/before-$cname.log)"
 					tfailed=1
 					continue
 				fi
-				if ! tastudio_run "$trun" "$trecord" "$tpress" "$tfolder"; then
+				if ! tastudio_run "$trun" "$trecord" "$tpress" "$tfolder" "$tunpause" "$tturbo"; then
 					report "T:box:$trun" FAIL "$(sed -n 's/^detail=//p' "$tdir/$trun.meta.txt" 2>/dev/null || echo "run failed") (see $tdir/$trun.log)"
 					tfailed=1
 					continue
 				fi
 				# where it started, and what that makes of the five rows (the first holds nothing, the rest Down)
 				twant=01111
-				case "$tcache" in
-					none)
-						[ "$(tvalue "$trun" first)" = 1 ] || tinput="$trun: with no stored state the seek first went to frame $(tvalue "$trun" first), not 1"
-						[ "$cname" != held ] || twant=11111
-						[ "$cname" != empty ] || twant=00000 ;;
-					end)
-						[ "$(tvalue "$trun" first)" = 5 ] || tinput="$trun: with a state at the movie's end the seek first went to frame $(tvalue "$trun" first), not 5" ;;
-				esac
+				tfirst=5
+				[ "$tcache" = none ] && [ "$tturbo" = 0 ] && tfirst=1
+				[ "$(tvalue "$trun" turbo)" = "$([ "$tturbo" = 1 ] && echo true || echo false)" ] ||
+					tinput="$trun: Turbo seek was $(tvalue "$trun" turbo), not as asked"
+				if [ "$tcache" != shared ] && [ "$(tvalue "$trun" first)" != "$tfirst" ]; then
+					tinput="$trun: with $tcache stored the seek first went to frame $(tvalue "$trun" first), not $tfirst"
+				fi
+				if [ "$tcache" = none ] && [ "$tunpause" = 1 ]; then
+					[ "$cname" != held ] || twant=11111
+					[ "$cname" != empty ] || twant=00000
+				fi
 				if [ "$tcache" != shared ] && [ "$(tvalue "$trun" before)" != "$twant" ]; then
 					tinput="$trun: the movie's own rows are $(tvalue "$trun" before), not $twant"
 				fi
@@ -2111,18 +2125,22 @@ TASPY
 				fi
 				tgot="$(tvalue "$trun" recorded)"
 				case "$cname" in
-					held)
+					held*)
 						if [ "$tgot" != "$textend" ]; then
 							tinput="$trun: the held button reached $tgot of $textend extended frames in the log"
 						elif [ "$(tvalue "$trun" machine)" != "$textend" ]; then
 							tinput="$trun: the log holds every press but the core was handed $(tvalue "$trun" machine) of $textend"
 						fi ;;
 					empty) [ "$tgot" = 0 ] || tquiet="$trun: nothing was pressed, yet $tgot extended frames hold the button" ;;
-					readonly) [ "$tgot" = 0 ] || tquiet="$trun: read-only play past the end wrote $tgot pressed frames; only the autoholds may reach it" ;;
+					readonly*) [ "$tgot" = 0 ] || tquiet="$trun: read-only play past the end wrote $tgot pressed frames; only the autoholds may reach it" ;;
 				esac
 			done
-			if [ "$tfailed" -eq 0 ] && cmp -s "$tdir/held-$tcache.ram.bin" "$tdir/empty-$tcache.ram.bin"; then
-				tinput="$tcache: RAM identical to the run that held nothing - the press never moved the machine"
+			if [ "$tfailed" -eq 0 ]; then
+				for tpair in held:empty heldseek:readonlyseek heldturbo:readonlyturbo; do
+					if cmp -s "$tdir/${tpair%%:*}-$tcache.ram.bin" "$tdir/${tpair#*:}-$tcache.ram.bin"; then
+						tinput="${tpair%%:*}-$tcache: RAM identical to the run that held nothing - the press never moved the machine"
+					fi
+				done
 			fi
 		done
 		if [ "$tfailed" -eq 0 ]; then

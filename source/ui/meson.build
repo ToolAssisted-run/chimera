@@ -340,6 +340,18 @@ test(
   # on the development machine). 600 leaves room (user-decided, 2026-11-30)
   timeout: 600,
 )
+# The seeks past the movie's end, as tests of their own beside it: each case
+# starts machines of its own, and the view models' test was already most of
+# its time limit on the slowest runners (2026-12-02)
+foreach seek_case : [['seek past the end', 'seekPastEndStart'], ['seek past the end, new frames', 'seekPastEndRows']]
+  test(
+    seek_case[0],
+    test_vm,
+    args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+    env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=' + seek_case[1]],
+    timeout: 300,
+  )
+endforeach
 
 # new settings with which the core never comes back: the start given up after
 # eight seconds (two minutes by default), then the ones it had
