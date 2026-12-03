@@ -11,6 +11,8 @@
 #include <filesystem>
 #ifdef _WIN32
 #include <process.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #else
 #include <fcntl.h>
 #include <unistd.h>
@@ -22,6 +24,68 @@
 
 namespace chimera
 {
+
+#ifdef _WIN32
+/* Measured in a Windows 11 Home virtual machine, Mesen, every frame kept and a
+ * 4 GB budget, 200,000 frames: with a delta's half megabyte from the C heap,
+ * storing it took 0.15 ms (the middle value) in the first 20,000 frames and
+ * 4.9 ms in the last, more the more the history held, and packing a stretch
+ * 3.4 ms a megabyte at first and 10 at the end. With every block of 64 KB or
+ * more a region of its own: 0.30 to 0.33 ms and 3.7 to 3.9 ms a megabyte
+ * throughout, on a busier machine. Linux's heap took 0.08 ms throughout. The
+ * 64 KB is Windows' granularity for a region. */
+namespace { constexpr size_t kBigBlock = 64 * 1024; }
+
+/* A region the system will not give is the heap's failure exactly: the same
+ * std::bad_alloc from the same call, which every place that takes a body
+ * already answers (a capture fits the budget and tries again, a merge or a
+ * pack leaves the bodies as they were).
+ *
+ * What the budget counts is the bytes a body holds, and a region commits
+ * whole pages: up to 4 KB more for each body of 64 KB or more, so at most
+ * 1/16 of what such bodies hold and about half that on average. The heap
+ * the budget counted before was not exact either (its headers, and what it
+ * held free between blocks), and over the same 200,000 frames the program's
+ * memory peaked at 4,361 MB with regions against 4,497 MB with the heap,
+ * the history counting 4.06 GB in both. */
+void *bigBlockNew(size_t bytes)
+{
+	if (bytes < kBigBlock) return ::operator new(bytes);
+	void *p = VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	if (p == nullptr) throw std::bad_alloc();
+	return p;
+}
+
+/* A region the system would not take back is a bug of this file (a pointer
+ * that is not a region's start): said once, and left, since ending the
+ * program over memory it keeps would lose the person's work. */
+void bigBlockDelete(void *p, size_t bytes) noexcept
+{
+	if (p == nullptr) return;
+	if (bytes < kBigBlock)
+	{
+		::operator delete(p);
+		return;
+	}
+	if (VirtualFree(p, 0, MEM_RELEASE)) return;
+	static std::atomic<bool> said{ false };
+	if (said.exchange(true)) return;
+	fprintf(stderr, "[history] a region of %zu bytes at %p was not given back (error %lu)\n",
+		bytes, p, static_cast<unsigned long>(GetLastError()));
+	fflush(stderr);
+}
+
+bool bigBlockIsRegion(const void *p, size_t bytes)
+{
+	MEMORY_BASIC_INFORMATION mbi{};
+	if (bytes < kBigBlock || VirtualQuery(p, &mbi, sizeof mbi) == 0) return false;
+	return mbi.AllocationBase == p && mbi.BaseAddress == p && mbi.RegionSize >= bytes && mbi.Type == MEM_PRIVATE;
+}
+#else
+void *bigBlockNew(size_t bytes) { return ::operator new(bytes); }
+void bigBlockDelete(void *p, size_t) noexcept { ::operator delete(p); }
+bool bigBlockIsRegion(const void *, size_t) { return false; }
+#endif
 
 namespace
 {
@@ -245,6 +309,43 @@ bool packRefused()
 	return off != 0;
 }
 
+/* What one thread reuses from one body to the next: the zstd streams, the
+ * two links a merge decodes, their union, and the frame a body is packed into
+ * (issue 718). Each merge used to take about ten blocks of a few hundred KB
+ * to two megabytes from the heap and give them back (two decoding streams
+ * and their buffers, the two links decoded, the union, a packing stream and
+ * its frame), and each pack a stream and a frame bigger than the body it
+ * made; in a Windows 11 virtual machine a merge then took 11 ms, against 3.5
+ * to 5 on Linux. Now a merge or a pack takes one block, the size of what it
+ * keeps.
+ *
+ * A buffer bigger than kKeepScratch is let go after its use: a heavy core's
+ * merge can be tens of megabytes, and what a thread keeps is memory the
+ * budget does not see. */
+struct Scratch
+{
+	void *cs = nullptr;
+	void *ds = nullptr;
+	StateHistory::Bytes a, b, merged, frame;
+	~Scratch()
+	{
+		const ZstdApi *z = cs != nullptr || ds != nullptr ? zstdApi(nullptr) : nullptr;
+		if (z == nullptr) return;
+		if (cs != nullptr) z->freeCStream(cs);
+		if (ds != nullptr) z->freeDStream(ds);
+	}
+};
+Scratch &scratch()
+{
+	thread_local Scratch s;
+	return s;
+}
+constexpr size_t kKeepScratch = 16u << 20;
+void keepOrLetGo(StateHistory::Bytes &v)
+{
+	if (v.capacity() > kKeepScratch) StateHistory::Bytes().swap(v);
+}
+
 /* The raw bytes of a body, in order, whether it is held raw or as a zstd
  * frame - what a restore streams into the sandbox and a save copies out. It
  * never holds a packed body decoded whole: a gigabyte anchor comes out a
@@ -381,7 +482,8 @@ intptr_t bodyRead(uintptr_t ud, void *out, uintptr_t len)
 }
 
 /* A packed body decoded whole - for a merge, which reads both of its inputs
- * at random and is capped at megabytes anyway. */
+ * at random and is capped at megabytes anyway. Straight into `out`, with the
+ * thread's own stream (Scratch); the frame has to end where the body does. */
 bool unpackBody(const StateHistory::Body &b, StateHistory::Bytes &out)
 {
 	out.resize(b.size());
@@ -391,8 +493,22 @@ bool unpackBody(const StateHistory::Body &b, StateHistory::Bytes &out)
 		std::memcpy(out.data(), b.data(), b.size());
 		return true;
 	}
-	MemBodyReader r(b);
-	return r.read(out.data(), out.size());
+	const ZstdApi *z = zstdApi(nullptr);
+	if (z == nullptr) return false;
+	Scratch &s = scratch();
+	if (s.ds == nullptr) s.ds = z->createDStream();
+	if (s.ds == nullptr || z->isError(z->initDStream(s.ds))) return false;
+	const StateHistory::Bytes &frame = *b.p;
+	ZstdApi::Buffer in{ frame.data(), frame.size(), 0 };
+	ZstdApi::OutBuffer o{ out.data(), out.size(), 0 };
+	for (;;)
+	{
+		const size_t was = in.pos + o.pos;
+		const size_t rc = z->decompressStream(s.ds, &o, &in);
+		if (z->isError(rc)) return false;
+		if (rc == 0) return o.pos == o.size;      /* the frame's end, its checksum checked */
+		if (in.pos + o.pos == was) return false;  /* cut short, or more in it than the body is */
+	}
 }
 
 } // namespace
@@ -502,43 +618,55 @@ struct ZstdBodySink
 
 /* One body as a zstd frame, level 1 - the level the writer uses, for the
  * same reason: it is the fastest and a machine state gives it nearly all it
- * gives any level. Streamed into the frame a megabyte at a time, so the
- * frame is the only new allocation. A body that will not pack - no libzstd,
- * a failure, or one that did not shrink - stays as it is. */
+ * gives any level (packBytes). A body that will not pack - no libzstd, a
+ * failure, or one that did not shrink - stays as it is. */
 StateHistory::Body StateHistory::packBody(const Body &b)
 {
 	if (b.packed || b.empty() || packRefused()) return b;
+	Body packed = packBytes(b.data(), b.size());
+	return packed.p ? packed : b;
+}
+
+/* The thread's stream and frame do the work (Scratch), and the body packed is
+ * the one block taken from the heap, the size it is. An empty Body when it
+ * will not pack: no libzstd, a failure, or a frame no smaller. */
+StateHistory::Body StateHistory::packBytes(const uint8_t *data, size_t size)
+{
+	if (data == nullptr || size == 0 || packRefused()) return {};
 	const ZstdApi *z = zstdApi(nullptr);
 	if (z == nullptr || z->createCStream == nullptr || z->initCStream == nullptr
 		|| z->freeCStream == nullptr || z->compressStream2 == nullptr)
 	{
-		return b;
+		return {};
 	}
-	void *cs = z->createCStream();
-	if (cs == nullptr) return b;
-	if (z->isError(z->initCStream(cs, 1))) { z->freeCStream(cs); return b; }
-	zstdChecksum(z, cs);
-	Bytes frame;
-	/* a state packs at least seven times; asked for up front so the frame is
-	 * one allocation on the common path, and grown when it is not */
-	frame.resize(static_cast<size_t>(b.size() / 4) + (1u << 16));
+	Scratch &s = scratch();
+	if (s.cs == nullptr) s.cs = z->createCStream();
+	if (s.cs == nullptr || z->isError(z->initCStream(s.cs, 1))) return {};
+	zstdChecksum(z, s.cs);
+	Bytes &frame = s.frame;
+	/* a state packs at least seven times; room for that up front, kept for the
+	 * next body, and grown when it is not enough */
+	if (frame.size() < size / 4 + (1u << 16)) frame.resize(size / 4 + (1u << 16));
 	size_t at = 0;
-	ZstdApi::Buffer in{ b.data(), b.size(), 0 };
+	ZstdApi::Buffer in{ data, size, 0 };
 	bool ok = true;
 	for (;;)
 	{
 		if (frame.size() - at < (1u << 16)) frame.resize(frame.size() + frame.size() / 2 + (1u << 16));
 		ZstdApi::OutBuffer o{ frame.data() + at, frame.size() - at, 0 };
-		const size_t rc = z->compressStream2(cs, &o, &in, 2);
+		const size_t rc = z->compressStream2(s.cs, &o, &in, 2);
 		if (z->isError(rc)) { ok = false; break; }
 		at += o.pos;
 		if (rc == 0) break;
 	}
-	z->freeCStream(cs);
-	if (!ok || at >= b.size()) return b;
-	frame.resize(at);
-	frame.shrink_to_fit();
-	return Body::makePacked(std::move(frame), b.size());
+	if (!ok || at >= size)
+	{
+		keepOrLetGo(frame);
+		return {};
+	}
+	Bytes kept(frame.begin(), frame.begin() + static_cast<std::ptrdiff_t>(at));
+	keepOrLetGo(frame);
+	return Body::makePacked(std::move(kept), size);
 }
 
 bool StateHistory::packingAvailable() const
@@ -2460,7 +2588,7 @@ void StateHistory::coarsen(int64_t newestFrame)
 	settleSpilled(newestFrame - m_nearFrames - m_midFrames);
 }
 
-bool StateHistory::composePair(const Link &a, const Link &b, uint64_t anchorLen, Bytes &merged, bool capped)
+bool StateHistory::mergeAllowed(const Link &a, const Link &b, uint64_t anchorLen, bool capped) const
 {
 	/* A merge reads both links and writes their union, so it costs their
 	 * combined size - and coarsening merges into a neighbour that KEEPS the
@@ -2493,16 +2621,22 @@ bool StateHistory::composePair(const Link &a, const Link &b, uint64_t anchorLen,
 	 * spend per call instead. */
 	if (capped && together > kMergeCap) return false;
 	if (capped && anchorLen != 0 && together > anchorLen) return false;
+	return true;
+}
 
-	return composeBodies(m_host, a.bytes, b.bytes, merged);
+bool StateHistory::composePair(const Link &a, const Link &b, uint64_t anchorLen, Bytes &merged, bool capped)
+{
+	return mergeAllowed(a, b, anchorLen, capped) && composeBodies(m_host, a.bytes, b.bytes, merged);
 }
 
 bool StateHistory::composeBodies(const HostApi *host, const Body &a, const Body &b, Bytes &merged)
 {
 	merged.clear();
 	/* a packed input is decoded whole for the merge: it is at most megabytes,
-	 * and a merge reads its inputs at random */
-	Bytes ua, ub;
+	 * and a merge reads its inputs at random. Into the thread's buffers, kept
+	 * for the next merge (Scratch). */
+	Scratch &s = scratch();
+	Bytes &ua = s.a, &ub = s.b;
 	const uint8_t *pa = a.data(), *pb = b.data();
 	if (a.packed)
 	{
@@ -2536,7 +2670,27 @@ bool StateHistory::composeBodies(const HostApi *host, const Body &a, const Body 
 			sinkWrite, reinterpret_cast<uintptr_t>(&sink), &r);
 	}
 	raiseIfOut(sink);
+	keepOrLetGo(ua);
+	keepOrLetGo(ub);
 	return r.ok();   /* a merge that will not happen costs memory, nothing else */
+}
+
+/* The union of two links as the body the link after them keeps: packed when
+ * either was (a merge in a packed stretch stays packed: the result is small,
+ * since a merge gives memory back and thinning bounds what it spends), and
+ * one block from the heap, the size it is. The union itself is written into
+ * the thread's buffer (Scratch). */
+bool StateHistory::composeToBody(const HostApi *host, const Body &a, const Body &b, Body &result)
+{
+	Bytes &merged = scratch().merged;
+	const bool ok = composeBodies(host, a, b, merged);
+	if (ok)
+	{
+		if (a.packed || b.packed) result = packBytes(merged.data(), merged.size());
+		if (!result.p) result = Body::make(Bytes(merged.begin(), merged.end()));
+	}
+	keepOrLetGo(merged);
+	return ok;
 }
 
 bool StateHistory::composeInto(Segment &seg, size_t i, bool capped)
@@ -2547,16 +2701,11 @@ bool StateHistory::composeInto(Segment &seg, size_t i, bool capped)
 	if (i + 1 >= seg.links.size()) return false;   /* the last link has nothing to merge into */
 	Link &a = seg.links[i];
 	Link &b = seg.links[i + 1];
-	Bytes merged;
-	if (!composePair(a, b, seg.anchor.size(), merged, capped)) return false;
+	Body result;
+	if (!mergeAllowed(a, b, seg.anchor.size(), capped) || !composeToBody(m_host, a.bytes, b.bytes, result)) return false;
 
 	const uint64_t was = a.bytes.held() + b.bytes.held();
 	const uint64_t wasRaw = a.bytes.size() + b.bytes.size();
-	/* a merge in a packed stretch stays packed: the result is small (a merge
-	 * gives memory back, and thinning bounds what it spends), so packing it
-	 * here costs a few milliseconds and keeps the stretch's cost what it was */
-	Body result = Body::make(std::move(merged));
-	if (a.bytes.packed || b.bytes.packed) result = packBody(result);
 	seg.bytes -= was;
 	releaseBytes(was, "tidy");
 	seg.bytes += result.held();
@@ -2590,12 +2739,9 @@ bool StateHistory::postMerge(const Segment &seg, size_t i)
 		const double t0 = nowSeconds();
 		try
 		{
-			Bytes merged;
-			if (composeBodies(host, j->a, j->b, merged))
+			Body result;
+			if (composeToBody(host, j->a, j->b, result))
 			{
-				/* a merge in a packed stretch stays packed, as composeInto has it */
-				Body result = Body::make(std::move(merged));
-				if (j->a.packed || j->b.packed) result = packBody(result);
 				j->result = std::move(result);
 				j->ok = true;
 			}

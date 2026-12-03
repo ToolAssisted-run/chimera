@@ -100,6 +100,20 @@ private:
 	bool m_frameDone = false;
 };
 
+/* Where the history's bodies come from (issue 718). On Windows a block of 64
+ * KB or more is a region of its own from the system (VirtualAlloc), and a
+ * smaller one comes from the C heap; elsewhere every block comes from the C
+ * heap. Windows' heap took longer to give out a delta's half megabyte the more
+ * the history held (state_history.cpp has the numbers), and a full greenzone
+ * holds a hundred thousand bodies. The size freed is the size asked for, as a
+ * vector's allocator is given it. */
+void *bigBlockNew(size_t bytes);
+void bigBlockDelete(void *p, size_t bytes) noexcept;
+/* Whether `p`, as bigBlockNew gave it for `bytes`, is a region of its own
+ * rather than a block of the C heap: what a test asks (always false off
+ * Windows) */
+bool bigBlockIsRegion(const void *p, size_t bytes);
+
 class StateHistory
 {
 public:
@@ -442,15 +456,18 @@ private:
 	 * planned anchor cost, and it is the reason this allocator exists.
 	 *
 	 * Whoever fills the bytes pays for touching them, which for a planned anchor
-	 * is the drainer rather than the emulation thread. */
+	 * is the drainer rather than the emulation thread.
+	 *
+	 * And a body of 64 KB or more is not taken from the C heap on Windows
+	 * (bigBlockNew, issue 718). */
 	template <class T>
 	struct NoInit
 	{
 		using value_type = T;
 		NoInit() = default;
 		template <class U> NoInit(const NoInit<U> &) noexcept {}
-		T *allocate(size_t n) { return static_cast<T *>(::operator new(n * sizeof(T))); }
-		void deallocate(T *p, size_t) noexcept { ::operator delete(p); }
+		T *allocate(size_t n) { return static_cast<T *>(bigBlockNew(n * sizeof(T))); }
+		void deallocate(T *p, size_t n) noexcept { bigBlockDelete(p, n * sizeof(T)); }
 		template <class U> void construct(U *) noexcept { /* deliberately nothing */ }
 		template <class U, class... Args> void construct(U *p, Args &&...args)
 		{
@@ -759,10 +776,14 @@ private:
 	/* The union of two links, if the caps allow: together they must fit the
 	 * merge cap and the anchor they walk from. True when `merged` holds it. */
 	bool composePair(const Link &a, const Link &b, uint64_t anchorLen, Bytes &merged, bool capped = true);
+	/* composePair's caps alone: whether the two may be merged at all */
+	bool mergeAllowed(const Link &a, const Link &b, uint64_t anchorLen, bool capped) const;
 	/* The union of two bodies, uncapped: what composePair does once the caps
 	 * allow, and what a merge on the merger thread does. Touches nothing of the
 	 * history's, so it may run on any thread. */
 	static bool composeBodies(const HostApi *host, const Body &a, const Body &b, Bytes &merged);
+	/* composeBodies as the body a link keeps, packed as its inputs were */
+	static bool composeToBody(const HostApi *host, const Body &a, const Body &b, Body &result);
 
 	/* Composes the link at `i` into the one after it, if the caps allow. True
 	 * when it did. */
@@ -998,6 +1019,8 @@ private:
 	/* one body, here and now: what the packer does per body, and what a merge
 	 * and a load do in line */
 	static Body packBody(const Body &b);
+	/* raw bytes packed, or an empty Body when they will not pack */
+	static Body packBytes(const uint8_t *data, size_t size);
 	void packSegmentNow(Segment &seg);
 
 	WorkThread m_writer{ "history writer" };

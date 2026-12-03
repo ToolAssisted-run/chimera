@@ -32,6 +32,22 @@
 #include <vector>
 #include <thread>
 #include <chrono>
+#include <atomic>
+#include <cstdlib>
+
+/* What the engine takes from the heap, counted while a test asks (issue 718):
+ * every operator new, on any thread. The history's bodies are vectors of
+ * bytes, so this sees each one it allocates. */
+std::atomic<bool> g_countHeap{ false };
+std::atomic<uint64_t> g_heapTaken{ 0 };
+void *operator new(std::size_t n)
+{
+	if (g_countHeap.load(std::memory_order_relaxed)) g_heapTaken.fetch_add(n, std::memory_order_relaxed);
+	if (void *p = std::malloc(n != 0 ? n : 1)) return p;
+	throw std::bad_alloc();
+}
+void operator delete(void *p) noexcept { std::free(p); }
+void operator delete(void *p, std::size_t) noexcept { std::free(p); }
 
 namespace
 {
@@ -120,16 +136,20 @@ using Cells = std::vector<std::pair<uint8_t, uint8_t>>;   /* index -> value, asc
  * all, so a test of packed bodies pads them out to something zstd can bite. */
 size_t g_pad = 0;
 
+/* Kept from call to call, a thread's own: what this fake sandbox takes from
+ * the heap is not the history's, and a test counts the history's. */
 void readPad(chimera::WbxReadCb cb, uintptr_t ud)
 {
-	std::vector<uint8_t> pad(g_pad);
-	if (g_pad != 0) cb(ud, pad.data(), pad.size());
+	thread_local std::vector<uint8_t> pad;
+	if (pad.size() < g_pad) pad.resize(g_pad);
+	if (g_pad != 0) cb(ud, pad.data(), g_pad);
 }
 
 void writePad(chimera::WbxWriteCb cb, uintptr_t ud)
 {
-	std::vector<uint8_t> pad(g_pad, 0);
-	if (g_pad != 0) cb(ud, pad.data(), pad.size());
+	thread_local std::vector<uint8_t> pad;
+	if (pad.size() < g_pad) pad.resize(g_pad, 0);
+	if (g_pad != 0) cb(ud, pad.data(), g_pad);
 }
 
 Cells readCells(chimera::WbxReadCb cb, uintptr_t ud)
@@ -951,6 +971,76 @@ int main(void)
 			(unsigned long long)repinned, (unsigned long long)h.costs().thinChecked, (unsigned long long)h.costs().thinDiffered);
 		assert(repinned > 0 && repinned < 3000);
 		assert(h.costs().thinChecked > 100 && h.costs().thinDiffered == 0);
+	}
+
+	{ // What a frame takes from the C heap once a full history thins (issue 718).
+	  //
+	  // On Windows the heap took longer to give out a delta the more the
+	  // history held: in a virtual machine, storing a frame's delta went from
+	  // 0.15 ms to 4.9 ms over 200,000 frames of Mesen, and each merge took 11
+	  // ms. Two things changed.
+	  // A merge decoded its two links, wrote their union and packed it, each
+	  // into a block taken from the heap and given back, and a pack took a
+	  // frame bigger than the body it made: now each thread keeps those
+	  // buffers, and a merge or a pack takes one block, the size of what it
+	  // keeps. And on Windows a block of 64 KB or more is a region of its own
+	  // (bigBlockNew), not taken from the heap at all.
+	  //
+	  // Counted in bytes, not timed, threaded and in line, with bodies padded
+	  // to 128 KB: a frame takes less than three times its own delta from the C
+	  // heap, and on Windows less than 16 KB.
+		chimera::HostApi api = fakeHost();
+		/* the pages a delta will hold, as miniBox says them: the delta's room
+		 * is then asked for once */
+		api.wbx_get_epoch_page_count = [](void *, chimera::WbxReturn *r) {
+			*r = {};
+			r->data = static_cast<uintptr_t>((g_pad + 2 * Machine::kCells + 4) / 4096 + 1);
+		};
+		g_pad = 128 * 1024;
+		const bool packing = !(getenv("CHIMERA_HISTORY_PACK") != nullptr && getenv("CHIMERA_HISTORY_PACK")[0] == '0');
+		for (int pass = 0; pass < 2 && packing; pass++)
+		{
+			const bool threaded = pass == 0;
+			const int64_t kFrames = 4000, kMeasured = 500;
+			g_machine = Machine{};
+			History h;
+			h.configure(&api, nullptr, 4u << 20);
+			h.helpers(threaded);
+			h.anchorWalkFloor(1);
+			h.bands(1000, 1000, 1, 1, 20);   /* a stretch every 20 frames */
+			h.capture(0);
+			uint64_t merges = 0;
+			for (int64_t f = 1; f <= kFrames; f++)
+			{
+				if (f == kFrames - kMeasured + 1)
+				{
+					merges = h.costs().mergesOnMerger + h.costs().mergesHere;
+					g_heapTaken = 0;
+					g_countHeap = true;
+				}
+				h.beforeAdvance();
+				advance(f);
+				h.capture(f);
+			}
+			g_countHeap = false;
+			merges = h.costs().mergesOnMerger + h.costs().mergesHere - merges;
+			const uint64_t each = g_heapTaken.load() / kMeasured;
+			std::fprintf(stderr, "%s: a full history's frame took %llu bytes from the C heap (its delta %zu), %llu merges in %lld frames\n",
+				threaded ? "threaded" : "in line", (unsigned long long)each, g_pad, (unsigned long long)merges, (long long)kMeasured);
+			assert(merges > static_cast<uint64_t>(kMeasured) / 2);   /* it thinned by merging all along */
+#ifdef _WIN32
+			assert(each < 16 * 1024);
+#else
+			assert(each < 3 * g_pad);
+#endif
+		}
+		g_pad = 0;
+#ifdef _WIN32
+		/* a body of 64 KB or more is a region of the system's; a smaller one is not */
+		chimera::StateHistory::Bytes big(1u << 20), small(4096);
+		assert(chimera::bigBlockIsRegion(big.data(), big.capacity()));
+		assert(!chimera::bigBlockIsRegion(small.data(), small.capacity()));
+#endif
 	}
 
 	{ // A budget too small for even one snapshot in every band is MISSED rather

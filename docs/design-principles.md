@@ -19419,3 +19419,108 @@ witness passed (130 passed, 0 failed, 1 known: no decimal-comma locale
 here), and the Windows build compiles (it builds no window, so this change
 is not in it). Not tested: Windows and macOS themselves, and a person's
 mouse.
+
+## A long greenzone no longer slows Windows down (2026-12-03, issue 718)
+
+The reporter played Zelda in Mesen on Windows, recording, with every frame
+kept and TAStudio hidden, on the nightly that has both fixes of issue 696.
+The game got slower the longer they played, the music broke up as frames
+came late, and Clear Greenzone ended it at once. The owner's decision:
+"Investigate and fix." (user-decided, 2026-12-03). How it is fixed was
+chosen while building it, not by the owner.
+
+**On Linux it did not happen.** In Chimera's window, Mesen and Castlevania
+(there is no Zelda on the test machine), recording with input that changed
+every 8 frames, every frame kept, a 4 GB budget, as fast as it would go, for
+260,000 frames: the budget was full from about frame 77,000; a frame took
+7.8 to 8.4 ms up to frame 120,000, 8.8 to 9.5 ms from there, and 8.3 ms after
+Clear Greenzone at frame 230,000. The history's own work stayed flat: storing
+a frame's delta 0.07 to 0.11 ms, packing a stretch about 200 ms, a merge 3.5
+to 5.3 ms on its own thread. No run was held to 60 frames a second on Linux.
+
+**On Windows the history's own work grew with what it held.** In a Windows
+11 Home virtual machine (KVM, 8 processors, on the Linux test machine), the
+same game in Mesen, chimera-run with every frame kept and a 4 GB budget,
+200,000 frames:
+
+| | before: first 20,000 frames | last 20,000 | after: first 20,000 | last 20,000 |
+|---|---|---|---|---|
+| storing a frame's delta (middle value) | 0.15 ms | 4.94 ms | 0.31 ms | 0.33 ms |
+| frames stored | 19,909 | 4,992 | 19,909 | 19,880 |
+| packing, a megabyte (first and last 40,000 frames) | 3.4 ms | 10.0 ms | 3.8 ms | 3.9 ms |
+| a merge, on its own thread (middle value) | none yet | 11.3 ms | none yet | 3.1 ms |
+| the machine's thread waiting for merges | none | 31.5 s | none | 1.7 s |
+| frames a second | 314 | 153 | 144 | 124 |
+
+The growth began at frame 20,000, long before the budget was full, so it is
+not the thinning. A delta is about half a megabyte taken from the C heap at
+every frame stored and given back when its stretch is packed, between packed
+bodies of a few dozen KB that stay. Windows' heap took longer to give out
+the next one the more the history held, and Linux's did not; Clear Greenzone
+gives it all back. Once the budget was full each merge took 11 ms where it
+takes 3.5 to 5 on Linux: it took about ten blocks of a few hundred KB to two
+megabytes from the heap and gave them back, and the frame after waited for
+it. As storing cost more, the near band's stride went to one frame in four,
+which is what it is for, and the run fell from about 300 frames a second to
+150. At 60 frames a second, merges of 11 ms, two a frame, are more than a
+frame's time; that the reporter's late frames are this is likely, not shown.
+
+**The fix**, in the engine (docs/state-manager.md, "Where the bytes come
+from"):
+
+- On Windows a body of 64 KB or more is a region of its own from the system
+  (VirtualAlloc), not a block of the C heap, and costs the same whatever
+  else is held. A smaller one, and every body off Windows, comes from the C
+  heap as before.
+- Each thread keeps what it packs, unpacks and merges with: the zstd
+  streams, the two links a merge decodes, their union and the frame a body
+  is packed into. A merge or a pack takes one block from the heap, the size
+  of what it keeps. A buffer over 16 MB is let go after its use: a heavy
+  core's merge can be tens of megabytes, and what a thread keeps is memory
+  the budget does not see.
+
+Which frames are stored, kept and given up is decided as before.
+
+**What the budget counts.** It counts the bytes a body holds, and a region
+commits whole pages: up to 4 KB more for each body of 64 KB or more, at most
+1/16 of what such bodies hold and about half that on average. That is left
+uncounted, as the heap's own overhead was before (its headers, and what it
+held free between blocks). Measured over the same 200,000 frames, the
+program's memory peaked at 4,361 MB with regions and 4,497 MB with the heap,
+the history counting 4.06 GB in both. A region the system will not give is
+the heap's failure exactly, the same std::bad_alloc from the same call, so a
+capture still fits the budget and tries again; a region the system will not
+take back is said once on the error output and left, since Chimera's builds
+keep their checks on and ending the program would lose the person's work.
+
+**The runs compared.** "Before" ran with the test machine otherwise idle;
+"after" ran with the owner's search using every processor, so frames a
+second do not compare between them. The history's own costs were measured
+in the same runs, and the busier machine could only have made them higher.
+Two more runs, both on the busy machine, took the parts apart. With only
+the kept buffers, a merge took 3.7 ms, but storing a delta still went from
+0.25 to 4.2 ms and the stride went to one in four. With Windows' newer heap
+(the "segment heap", asked for in the program's manifest) and no change to
+the code, the history's costs stayed flat (a delta 0.1 to 0.2 ms, a merge 2.4
+to 3.2 ms), but the run as a whole was about 10% slower than the other two
+on the busy machine, for reasons not looked into, and it would change how all
+of Chimera's memory is kept on Windows. It was not taken.
+
+**Tested.** test_state_history counts what a full history's frame takes from
+the C heap (every operator new, on any thread), with bodies padded to 128 KB,
+threaded and in line. On Linux the limit is three times the delta: 239,739
+bytes a frame with the fix. With every kept buffer let go after its use
+(497,581 bytes), and with origin/main's history code, the test fails. On
+Windows the limit is 16 KB, and a block of 1 MB must be a region of its own:
+in the virtual machine, 588 bytes a frame with the fix, and 239,739 with big
+blocks taken from the heap (it fails). The kept buffers are not seen by the
+Windows limit, since their blocks are regions there. The rest of
+test_state_history was not run to its end in the virtual machine: it stopped
+at a later check that reads a text from the language tables, which were not
+copied there.
+
+**Not proved.** The window on Windows, playing at 60 frames a second with
+input; real Windows hardware (the reporter's has 28 threads); Zelda; the
+sound. Before and after on an equally busy machine. Linux held to 60 frames
+a second. Whether this is all of the reporter's slowdown. macOS's allocator
+was not looked at.

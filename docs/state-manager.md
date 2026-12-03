@@ -2419,13 +2419,41 @@ Windows' heap took 9 to 12 ms to free them, once every anchor (about 216
 frames) on the machine's thread, a frame late at 60 a second. Freed on the
 packer, an anchor costs the machine's thread 0.45 ms on average there.
 
+**Where the bytes come from** (issue 718). A full greenzone holds a hundred
+thousand packed bodies of a few dozen KB, and every frame stored takes a
+delta of half a megabyte and gives it back when its stretch is packed.
+Windows' C heap took longer to do that the more the history held: in a
+Windows 11 Home virtual machine, Mesen with every frame kept and a 4 GB
+budget, storing a frame's delta went from 0.15 ms in the first 20,000 frames
+to 4.9 ms in the last 20,000 of 200,000, packing from 3.4 to 10 ms a megabyte,
+and a merge took 11 ms (Linux: 0.08 ms, about 3 ms a megabyte and 3.5 to 5
+ms, throughout). So:
+
+- on Windows a body of 64 KB or more is a region of its own from the system
+  (`bigBlockNew`: VirtualAlloc), and costs the same whatever else is held;
+  a smaller one, and everything off Windows, comes from the C heap as before.
+  The budget counts what a body holds, not the up to 4 KB a region commits
+  beyond it (at most 1/16 of such a body; the heap's own overhead was not
+  counted either), and a region that cannot be had fails as the heap does,
+  with std::bad_alloc;
+- each thread keeps what it packs, unpacks and merges with (the zstd
+  streams, the two decoded links, their union, the frame a body is packed
+  into), and a merge or a pack takes one block from the heap, the size of
+  what it keeps. A buffer over 16 MB is let go after its use, since what a
+  thread keeps is memory the budget does not see.
+
+Measured the same way afterwards, on a busier machine: storing a delta 0.30
+to 0.33 ms, packing 3.7 to 3.9 ms a megabyte and a merge 2.3 to 3.1 ms, from
+the first frame to the last, and every frame stored (before, the near band's
+stride had gone up to one frame in four from about frame 60,000).
+
 **What reads a packed body.** A restore streams it into the sandbox through a
 `MemBodyReader` - the in-memory twin of `SpillBodyReader`, a megabyte at a
 time, never the body decoded whole. A save writes it as it is (see "A saved
 history carries its bodies as they are held", below; the first version decoded
 and re-encoded it into the file's stream). A merge decodes its two inputs
-whole - they are capped at megabytes - and packs the result again in line, so
-a packed stretch stays packed as it thins. A load packs every stretch but the
+whole - they are capped at megabytes - into its thread's own buffers, and
+packs the result again in line, so a packed stretch stays packed as it thins. A load packs every stretch but the
 newest IN LINE, before the budget looks at it: a history saved from twenty
 packed PS3 stretches would otherwise be thinned to three the moment it came
 back.
