@@ -2,8 +2,9 @@
  * spans its row with no column lines through its text, and Edit Separator
  * starts from the separator's text (issue 690); Edit > Undo and Redo take a
  * change to the list back and do it again, on Ctrl+Z, Ctrl+Y and
- * Ctrl+Shift+Z, and the history goes with the window (issue 682). The keys
- * are real ones, through Qt's test module.
+ * Ctrl+Shift+Z, and the history goes with the window (issue 682). The rows,
+ * a watch picked among them, end where the scroll bar begins (issue 724).
+ * The keys are real ones, through Qt's test module.
  *   test-ram-watch-window */
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -21,6 +22,7 @@
 #include "chimera/vm/ram_watch_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "../qml_view_model.hpp"
+#include "rows_and_bar.hpp"
 
 using namespace chimera;
 
@@ -112,6 +114,10 @@ int main(int argc, char **argv)
 	std::printf("column lines: %d over a watch's row, %d over a separator's\n", watchLines, separatorLines);
 	CHECK(watchLines > 0);
 	CHECK(separatorLines == 0);
+
+	/* the rows, a watch picked among them, end where the scroll bar down the side begins (issue 724) */
+	CHECK(watches.run("select", {int64_t{0}, std::string("only")}, error).has_value());
+	CHECK(rows_and_bar::rowsUnderBar(qobject_cast<QQuickItem *>(list), "RAM Watch's list") == 0);
 
 	/* Edit Separator (Ctrl+E on a separator) starts from its text */
 	QObject *prompt = window->findChild<QObject *>(QStringLiteral("separatorPrompt"));

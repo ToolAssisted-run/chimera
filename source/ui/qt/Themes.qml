@@ -105,14 +105,16 @@ ApplicationWindow {
                         clip: true
                         model: win.vm.rows("themes")
                         currentIndex: win.picked
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: themeBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (themeBar.visible ? themeBar.width : 0)
                         delegate: Rectangle {
                             id: theme
                             required property int index
                             required property string name
                             required property bool dark
                             required property string full
-                            width: list.width
+                            width: list.rowWidth
                             height: 20
                             color: theme.index === win.picked ? palette.highlight : "transparent"
                             Row {

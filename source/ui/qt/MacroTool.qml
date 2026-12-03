@@ -304,7 +304,9 @@ ApplicationWindow {
                         clip: true
                         model: win.zoneList
                         currentIndex: win.vm.picked
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: zoneBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (zoneBar.visible ? zoneBar.width : 0)
                         delegate: ItemDelegate {
                             id: z
                             required property int index
@@ -314,7 +316,7 @@ ApplicationWindow {
                             required property bool replace
                             required property string columns
                             required property bool saved
-                            width: zones.width
+                            width: zones.rowWidth
                             padding: 2
                             highlighted: ListView.isCurrentItem
                             // the entire movie's zone, as Chimera says, does not change

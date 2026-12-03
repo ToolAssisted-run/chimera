@@ -2,8 +2,10 @@
  * Open Script opens one, a session as Open Session does, and any other file
  * is left alone. And the script list's Script column widened and narrowed by
  * dragging its heading's right edge, its width kept in the view model, which
- * the settings keep (issue 586). The window over the view model the program
- * uses; the drop and the drag are real ones, through Qt's test module.
+ * the settings keep (issue 586). The rows of the script list and of the
+ * output end where the scroll bar begins (issue 724). The window over the
+ * view model the program uses; the drop and the drag are real ones, through
+ * Qt's test module.
  *   test-lua-console-drop <work folder> */
 #include <QGuiApplication>
 #include <QMimeData>
@@ -24,6 +26,7 @@
 #include "chimera/vm/lua_bridge.hpp"
 #include "chimera/vm/lua_console_vm.hpp"
 #include "../qml_view_model.hpp"
+#include "rows_and_bar.hpp"
 
 namespace fs = std::filesystem;
 using namespace chimera;
@@ -173,6 +176,20 @@ int main(int argc, char **argv)
 		drag(window, widerEdge, -400);
 		CHECK(QTest::qWaitFor([&] { return console.scriptColumnWidth.get() == 40; }, 2000));
 		CHECK(QTest::qWaitFor([&] { return qRound(heading->width()) == 40; }, 2000));   /* (the heading row lays itself out at the next frame) */
+	}
+
+	/* the scripts' rows and the lines they printed end where the scroll bar down the side begins (issue 724) */
+	QQuickItem *scripts = itemNamed(window->contentItem(), QStringLiteral("luaScriptList"));
+	QQuickItem *output = itemNamed(window->contentItem(), QStringLiteral("luaOutput"));
+	CHECK(scripts != nullptr && output != nullptr);
+	if (scripts != nullptr) CHECK(rows_and_bar::rowsUnderBar(scripts, "the Lua Console's scripts") == 0);
+	/* a line in the output: a line of Lua typed into the console, which prints it */
+	std::string error;
+	console.run("execute", {std::string("print('a line in the output')")}, error);
+	if (output != nullptr)
+	{
+		CHECK(QTest::qWaitFor([&] { return output->property("count").toInt() > 0; }, 3000));
+		CHECK(rows_and_bar::rowsUnderBar(output, "the Lua Console's output") == 0);
 	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);

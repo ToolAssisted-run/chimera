@@ -450,7 +450,9 @@ ApplicationWindow {
                 clip: true
                 focus: true
                 model: win.vm.rows("results")
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: resultBar }
+                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                readonly property real rowWidth: width - (resultBar.visible ? resultBar.width : 0)
                 Keys.onPressed: (event) => {
                     if (event.key === Qt.Key_Delete) { win.vm.run("removeSelected"); event.accepted = true }
                     else if (event.matches(StandardKey.Copy)) { win.copyRows(); event.accepted = true }
@@ -459,7 +461,7 @@ ApplicationWindow {
                     id: row
                     required property int index
                     required property var model
-                    width: list.width
+                    width: list.rowWidth
                     height: 22
                     color: row.model.selected ? palette.highlight
                          : row.model.invalid ? win.themeColor("RowInvalid", "#FFDAB9")
@@ -479,7 +481,7 @@ ApplicationWindow {
                             delegate: Label {
                                 required property var modelData
                                 required property int index
-                                width: index === win.visibleColumns.length - 1 ? Math.max(modelData.width, list.width - x) : modelData.width
+                                width: index === win.visibleColumns.length - 1 ? Math.max(modelData.width, list.rowWidth - x) : modelData.width
                                 height: row.height
                                 leftPadding: 3
                                 verticalAlignment: Text.AlignVCenter

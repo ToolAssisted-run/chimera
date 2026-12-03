@@ -204,7 +204,9 @@ Dialog {
                     anchors.fill: parent
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: placeBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (placeBar.visible ? placeBar.width : 0)
                     model: ListModel { id: placeList }
                     section.property: "group"
                     section.delegate: Label {
@@ -224,7 +226,7 @@ Dialog {
                         // as a row's label keeps the desktop's colour when it
                         // only inherits the theme (#389)
                         palette.text: chooser.palette.windowText
-                        width: ListView.view.width
+                        width: places.rowWidth
                         text: kind === "root" ? qsTrId("file_chooser.root") : kind === "home" ? qsTrId("file_chooser.home") : name
                         icon.source: chooser.iconRoot + "folder-icon-round.png"
                         icon.width: 16
@@ -252,7 +254,9 @@ Dialog {
                     focus: true
                     boundsBehavior: Flickable.StopAtBounds
                     keyNavigationEnabled: true
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: fileBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (fileBar.visible ? fileBar.width : 0)
                     model: FolderListModel {
                         id: entries
                         folder: chooser.folder
@@ -278,7 +282,7 @@ Dialog {
                         required property string fileName
                         required property bool fileIsDir
                         palette.text: chooser.palette.text
-                        width: ListView.view.width
+                        width: files.rowWidth
                         text: fileName
                         icon.source: chooser.iconRoot + (fileIsDir ? "folder" : "file") + "-icon-round.png"
                         icon.width: 16

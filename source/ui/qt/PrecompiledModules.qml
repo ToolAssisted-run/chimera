@@ -81,7 +81,9 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     clip: true
                     model: win.vm.rows("games")
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: gameBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (gameBar.visible ? gameBar.width : 0)
                     delegate: Rectangle {
                         id: row
                         required property int index
@@ -93,7 +95,7 @@ ApplicationWindow {
                         required property string folder
                         required property string note
                         required property string look
-                        width: list.width
+                        width: list.rowWidth
                         height: 22
                         readonly property bool isPicked: row.folder === win.picked
                         color: isPicked ? palette.highlight : "transparent"

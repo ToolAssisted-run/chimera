@@ -326,15 +326,18 @@ ApplicationWindow {
                                             ListView {
                                                 boundsBehavior: Flickable.StopAtBounds
                                                 id: fileList
+                                                objectName: "slotFiles"
                                                 anchors.fill: parent
                                                 anchors.margins: 1
                                                 clip: true
                                                 model: slot.files === "" ? [] : slot.files.split("\n")
-                                                ScrollBar.vertical: ScrollBar {}
+                                                ScrollBar.vertical: ScrollBar { id: fileBar }
+                                                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                                                readonly property real rowWidth: width - (fileBar.visible ? fileBar.width : 0)
                                                 delegate: Rectangle {
                                                     required property string modelData
                                                     required property int index
-                                                    width: fileList.width
+                                                    width: fileList.rowWidth
                                                     height: fileName.implicitHeight + 4
                                                     color: index === slot.picked ? palette.highlight : "transparent"
                                                     Label {
@@ -503,7 +506,9 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             clip: true
                             model: win.vm.rows("firmware")
-                            ScrollBar.vertical: ScrollBar {}
+                            ScrollBar.vertical: ScrollBar { id: firmwareBar }
+                            // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                            readonly property real rowWidth: width - (firmwareBar.visible ? firmwareBar.width : 0)
                             delegate: Rectangle {
                                 id: need
                                 required property int index
@@ -517,7 +522,7 @@ ApplicationWindow {
                                 required property string description
                                 required property string file
                                 readonly property bool isPicked: need.index === win.firmwarePicked
-                                width: firmwareList.width
+                                width: firmwareList.rowWidth
                                 height: 22
                                 color: isPicked ? palette.highlight : "transparent"
                                 // green against red says found or not, in line
@@ -532,7 +537,7 @@ ApplicationWindow {
                                             required property string modelData
                                             text: modelData
                                             color: need.ink
-                                            width: firmwareTable.shownWidth(index, firmwareList.width)
+                                            width: firmwareTable.shownWidth(index, firmwareList.rowWidth)
                                             leftPadding: 4
                                             elide: Text.ElideRight
                                         }
@@ -543,7 +548,7 @@ ApplicationWindow {
                                     if (!needHover.hovered) return -1
                                     let right = 0
                                     for (let i = 0; i < firmwareTable.widths.length; i++) {
-                                        right += firmwareTable.shownWidth(i, firmwareList.width)
+                                        right += firmwareTable.shownWidth(i, firmwareList.rowWidth)
                                         if (needHover.point.position.x < right) return i
                                     }
                                     return -1

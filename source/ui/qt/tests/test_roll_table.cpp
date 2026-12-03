@@ -2,7 +2,9 @@
  * Ctrl+click picks one more or lets one go, Shift+click picks every row from
  * the row clicked before, as a Windows list does, so many branches or
  * markers can be removed at once (issue 494). The window is told the row
- * clicked, and a row the window picks is the only one picked. */
+ * clicked, and a row the window picks is the only one picked. The rows, the
+ * picked ones among them, end where the scroll bar down the side begins
+ * (issue 724). */
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -12,6 +14,8 @@
 #include <QTest>
 
 #include <cstdio>
+
+#include "rows_and_bar.hpp"
 
 namespace {
 
@@ -106,6 +110,12 @@ int main(int argc, char **argv)
 	CHECK(picked(table) == QStringLiteral("6,4"));
 	table->setProperty("current", 0);
 	CHECK(picked(table) == QStringLiteral("0"));
+	/* the rows, the one picked among them, stop at the scroll bar down the side, cells and all (issue 724) */
+	QQuickItem *list = nullptr;
+	for (QQuickItem *child : table->childItems())
+		if (child->inherits("QQuickListView")) list = child;
+	CHECK(list != nullptr);
+	if (list != nullptr) CHECK(rows_and_bar::rowsUnderBar(list, "a branch list", true) == 0);
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;

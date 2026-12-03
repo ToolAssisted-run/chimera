@@ -93,7 +93,9 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     clip: true
                     model: win.session.rows("projectFiles")
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: filesBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (filesBar.visible ? filesBar.width : 0)
                     onCountChanged: Qt.callLater(win.recount)
                     delegate: Rectangle {
                         id: row
@@ -104,7 +106,7 @@ ApplicationWindow {
                         required property string statusText
                         required property string sha1
                         required property string actualSha1
-                        width: files.width
+                        width: files.rowWidth
                         height: 20
                         readonly property bool isPicked: row.index === win.picked
                         color: row.isPicked ? palette.highlight : "transparent"

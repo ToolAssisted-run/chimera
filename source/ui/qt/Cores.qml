@@ -136,7 +136,9 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         clip: true
                         model: win.vm.rows("manager")
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: coreBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (coreBar.visible ? coreBar.width : 0)
                         onCountChanged: Qt.callLater(win.pickFirst)
                         delegate: Rectangle {
                             id: row
@@ -146,7 +148,7 @@ ApplicationWindow {
                             required property string systems
                             required property string version
                             required property string size
-                            width: list.width
+                            width: list.rowWidth
                             height: 22
                             readonly property bool isPicked: row.core === win.picked
                             color: isPicked ? palette.highlight : "transparent"

@@ -92,13 +92,15 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     clip: true
                     model: win.vm.rows("history")
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: stepBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (stepBar.visible ? stepBar.width : 0)
                     delegate: Rectangle {
                         id: step
                         required property int index
                         required property string name
                         required property bool done
-                        width: steps.width
+                        width: steps.rowWidth
                         height: 20
                         readonly property bool isPicked: step.index === win.picked
                         // as Chimera colours them: the last done green, those taken back red

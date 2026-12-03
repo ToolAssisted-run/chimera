@@ -147,7 +147,9 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         clip: true
                         model: win.vm.rows("caches")
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: cacheBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (cacheBar.visible ? cacheBar.width : 0)
                         delegate: Rectangle {
                             id: row
                             required property int index
@@ -164,7 +166,7 @@ ApplicationWindow {
                             required property string projectFile
                             required property string modified
                             required property string lockTip
-                            width: list.width
+                            width: list.rowWidth
                             height: 22
                             readonly property bool isPicked: row.folder === win.picked
                             color: isPicked ? palette.highlight : "transparent"

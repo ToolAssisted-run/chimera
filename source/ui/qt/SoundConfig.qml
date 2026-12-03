@@ -125,11 +125,13 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 clip: true
                 model: [qsTrId("sound_config.default")].concat(win.devices)
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: deviceBar }
+                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                readonly property real rowWidth: width - (deviceBar.visible ? deviceBar.width : 0)
                 delegate: ItemDelegate {
                     required property int index
                     required property string modelData
-                    width: deviceList.width
+                    width: deviceList.rowWidth
                     padding: 2
                     text: modelData
                     highlighted: index === 0 ? (win.picked.soundDevice || "") === "" : win.picked.soundDevice === modelData

@@ -6,7 +6,8 @@
  * needs a firmware file, its page too: a column's heading dragged makes it
  * narrower, and a name cut short is shown whole under the pointer (issue 706);
  * the headings end where the table does, whatever the columns' widths and with
- * its scroll bar shown (issue 723).
+ * its scroll bar shown (issue 723). The rows of both lists end where their
+ * scroll bar begins (issue 724).
  *   test-new-project-drop <package> <game> <work folder> [<package with firmware>] */
 #include <QGuiApplication>
 #include <QMimeData>
@@ -34,6 +35,7 @@
 #include "../file_places.hpp"
 #include "../portal_file_chooser.hpp"
 #include "../qml_view_model.hpp"
+#include "rows_and_bar.hpp"
 
 namespace fs = std::filesystem;
 using namespace chimera;
@@ -185,6 +187,10 @@ int main(int argc, char **argv)
 			if (slotList->columnName(c) == "files") files = std::get<std::string>(slotList->cell(0, c));
 	CHECK(files == "one.testrom\nthree.testrom\ntwo.testrom");
 	if (files != "one.testrom\nthree.testrom\ntwo.testrom") std::fprintf(stderr, "  files: [%s]\n", files.c_str());
+	/* the slot's files, the one picked among them, end where the list's scroll bar begins (issue 724) */
+	QQuickItem *slotFiles = findNamed(window->contentItem(), QStringLiteral("slotFiles"));
+	CHECK(slotFiles != nullptr);
+	if (slotFiles != nullptr) CHECK(rows_and_bar::rowsUnderBar(slotFiles, "the slot's files") == 0);
 
 	/* the line at the bottom: a file of another kind than the slot takes is refused
 	 * (issue 664), and a file that cannot be read is refused; both in the error colour
@@ -299,6 +305,9 @@ int main(int argc, char **argv)
 		std::printf("the first column: %.0f wide\n", firstHeading->width());
 		CHECK(firstHeading->width() < 100);
 		CHECK(sameEdge("the first column narrowed, the scroll bar shown"));
+		/* the rows, the one picked among them, end where the scroll bar begins, cells and all (issue 724) */
+		window->setProperty("firmwarePicked", 0);
+		CHECK(rows_and_bar::rowsUnderBar(list, "the firmware list", true) == 0);
 	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);

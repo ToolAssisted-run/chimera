@@ -383,7 +383,9 @@ ApplicationWindow {
                 clip: true
                 focus: true
                 model: win.vm.rows("scripts")
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: scriptBar }
+                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                readonly property real rowWidth: width - (scriptBar.visible ? scriptBar.width : 0)
                 Keys.onPressed: (event) => {
                     if (event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) { win.vm.run("selectAll"); event.accepted = true }
                 }
@@ -392,7 +394,7 @@ ApplicationWindow {
                     required property int index
                     required property var model
                     readonly property color ink: row.model.selected ? palette.highlightedText : palette.text
-                    width: scriptList.width
+                    width: scriptList.rowWidth
                     height: 22
                     color: row.model.selected ? palette.highlight
                          : row.model.separator ? palette.window
@@ -471,13 +473,15 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     clip: true
                     model: win.vm.rows("output")
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: outputBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (outputBar.visible ? outputBar.width : 0)
                     onCountChanged: positionViewAtEnd()
                     delegate: Rectangle {
                         id: outLine
                         required property int index
                         required property var model
-                        width: output.width
+                        width: output.rowWidth
                         height: lineText.implicitHeight
                         color: outLine.model.selected ? palette.highlight : "transparent"
                         Label {
@@ -573,7 +577,9 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 clip: true
                 model: win.vm.rows("functions")
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: functionBar }
+                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                readonly property real rowWidth: width - (functionBar.visible ? functionBar.width : 0)
                 focus: true
                 onCountChanged: functionsWindow.pick(-1, "")
                 Keys.onPressed: (event) => {
@@ -586,7 +592,7 @@ ApplicationWindow {
                     required property int index
                     required property var model
                     readonly property bool picked: fn.index === functionsWindow.current
-                    width: functionList.width
+                    width: functionList.rowWidth
                     height: 22
                     color: fn.picked ? palette.highlight : "transparent"
                     RowLayout {
@@ -711,13 +717,15 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: docBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (docBar.visible ? docBar.width : 0)
                         model: functionsListWindow.shown
                         delegate: Rectangle {
                             id: doc
                             required property var modelData
                             required property int index
-                            width: docList.width
+                            width: docList.rowWidth
                             height: 20
                             readonly property bool isPicked: doc.index === functionsListWindow.picked
                             color: doc.isPicked ? palette.highlight : "transparent"

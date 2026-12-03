@@ -308,7 +308,9 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 anchors.margins: 1
                                 clip: true
-                                ScrollBar.vertical: ScrollBar {}
+                                ScrollBar.vertical: ScrollBar { id: runBar }
+                                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                                readonly property real rowWidth: width - (runBar.visible ? runBar.width : 0)
                                 // "0: On  (x2)" a run, from the frame it starts on; "Loop to: n" last
                                 model: {
                                     const p = patternEditor.pattern
@@ -325,7 +327,7 @@ ApplicationWindow {
                                 delegate: Rectangle {
                                     required property string modelData
                                     required property int index
-                                    width: runList.width
+                                    width: runList.rowWidth
                                     height: runText.implicitHeight + 2
                                     color: index === patternEditor.line ? palette.highlight : "transparent"
                                     Label {

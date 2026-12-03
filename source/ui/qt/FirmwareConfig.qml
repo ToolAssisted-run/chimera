@@ -147,7 +147,9 @@ ApplicationWindow {
                         if (event.key === Qt.Key_Plus) { win.vm.run("expand", [win.vm.picked]); event.accepted = true }
                         else if (event.key === Qt.Key_Minus) { win.vm.run("collapse", [win.vm.picked]); event.accepted = true }
                     }
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: ScrollBar { id: lineBar }
+                    // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                    readonly property real rowWidth: width - (lineBar.visible ? lineBar.width : 0)
                     // a group a core: its name and its line
                     section.property: "heading"
                     section.delegate: Label {
@@ -173,7 +175,7 @@ ApplicationWindow {
                         required property string where
                         required property string status
                         required property int state
-                        width: list.width
+                        width: list.rowWidth
                         height: 20
                         readonly property bool isPicked: line.index === win.vm.picked
                         color: isPicked ? palette.highlight : "transparent"

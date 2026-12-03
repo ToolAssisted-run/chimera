@@ -107,11 +107,13 @@ ApplicationWindow {
                         anchors.margins: 1
                         clip: true
                         model: input.names
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: ScrollBar { id: inputBar }
+                        // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                        readonly property real rowWidth: width - (inputBar.visible ? inputBar.width : 0)
                         delegate: Rectangle {
                             required property string modelData
                             required property int index
-                            width: inputList.width
+                            width: inputList.rowWidth
                             height: inputName.implicitHeight + 4
                             color: index === input.picked ? palette.highlight : "transparent"
                             Label {

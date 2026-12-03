@@ -71,7 +71,9 @@ ApplicationWindow {
             clip: true
             focus: true
             model: win.log
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: ScrollBar { id: lineBar }
+            // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+            readonly property real rowWidth: width - (lineBar.visible ? lineBar.width : 0)
             onCountChanged: positionViewAtEnd()
             Keys.onPressed: (event) => { if (event.matches(StandardKey.Copy)) { win.copyPicked(); event.accepted = true } }
             delegate: Rectangle {
@@ -80,7 +82,7 @@ ApplicationWindow {
                 required property string time
                 required property string message
                 readonly property bool isPicked: win.picked[line.index] === true
-                width: list.width - 16
+                width: list.rowWidth
                 height: lineLabel.implicitHeight + 4
                 color: line.isPicked ? palette.highlight : "transparent"
                 Label {

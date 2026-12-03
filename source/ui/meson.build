@@ -753,6 +753,8 @@ endif
     # TAStudio's Branches and Markers panels each have a Delete button for
     # the rows picked in their list (issue 692)
     test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])
+    # every list's rows end where its scroll bar begins, read from the QML (issue 724)
+    test('list rows qml', find_program('python3'), args: [files('qt/tests/list-rows.py'), meson.current_source_dir() / 'qt'])
     # a button clicked ends the editing of a box: a number typed is its value
     # when OK reads it, on a Mac too (issue 540)
     test_button_focus = executable(
@@ -989,6 +991,21 @@ endif
     test('new project drop', test_new_project_drop,
       args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
         meson.current_build_dir() / 'new-project-drop-test', synth_hashed],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
+      timeout: 60)
+    # the Core Manager's and the Firmware window's rows end where their scroll bar begins (issue 724)
+    test_list_rows = executable(
+      'test-list-rows',
+      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
+          dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('list rows', test_list_rows,
+      args: [repo_root / 'build/Cores/synth-box.chimeraCore', synth_hashed, meson.current_build_dir() / 'list-rows-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
       timeout: 60)
     # Export Core Log's file offered in the open core's own folder of Output (issue 722)

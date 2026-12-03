@@ -85,8 +85,8 @@ Rectangle {
         return out
     }
     readonly property int columnsWidth: lefts[columns.length]
-    // the last column takes what is left of the width
-    function widthOf(c) { return c === columns.length - 1 ? Math.max(columns[c].width, list.width - lefts[c]) : columns[c].width }
+    // the last column takes what is left of the width, up to the scroll bar (issue 724)
+    function widthOf(c) { return c === columns.length - 1 ? Math.max(columns[c].width, list.rowWidth - lefts[c]) : columns[c].width }
     function columnAt(x) {
         for (let c = columns.length - 1; c >= 0; c--) if (x >= lefts[c]) return c
         return 0
@@ -105,14 +105,18 @@ Rectangle {
         anchors.margins: 1
         clip: true
         model: table.model
-        contentWidth: Math.max(table.columnsWidth, width)
+        contentWidth: Math.max(table.columnsWidth, rowWidth)
         flickableDirection: Flickable.AutoFlickIfNeeded
         boundsBehavior: Flickable.StopAtBounds
         headerPositioning: ListView.OverlayHeader
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AlwaysOn }
-        ScrollBar.horizontal: ScrollBar { id: across; policy: table.columnsWidth > list.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+        ScrollBar.vertical: ScrollBar { id: down; policy: ScrollBar.AlwaysOn }
+        // the rows end where the scroll bar begins, not under it (issue 724)
+        readonly property real rowWidth: width - (down.visible ? down.width : 0)
+        ScrollBar.horizontal: ScrollBar { id: across; policy: table.columnsWidth > list.rowWidth ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
         // the bar across lies over the rows: the last can be scrolled above it
         bottomMargin: across.policy === ScrollBar.AlwaysOn ? across.height : 0
+        // and the last column, scrolled to, out from under the bar down the side
+        rightMargin: down.visible ? down.width : 0
         // the column titles, which stay put while the rows scroll
         header: Rectangle {
             z: 2

@@ -102,11 +102,13 @@ ApplicationWindow {
                 anchors.margins: 1
                 clip: true
                 model: win.rows
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: filesBar }
+                // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
+                readonly property real rowWidth: width - (filesBar.visible ? filesBar.width : 0)
                 delegate: CheckBox {
                     required property string modelData
                     text: modelData
-                    width: ListView.view.width
+                    width: files.rowWidth
                     padding: 1
                     checked: !win.unticked[modelData]
                     onClicked: { const now = Object.assign({}, win.unticked); if (checked) delete now[modelData]; else now[modelData] = true; win.unticked = now }

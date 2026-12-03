@@ -19524,3 +19524,61 @@ input; real Windows hardware (the reporter's has 28 threads); Zelda; the
 sound. Before and after on an equally busy machine. Linux held to 60 frames
 a second. Whether this is all of the reporter's slowdown. macOS's allocator
 was not looked at.
+
+## A list's rows end where its scroll bar begins (user-decided, 2026-12-03, issue 724)
+
+A list's scroll bar is drawn over the right edge of the list (Qt's way for
+a scroll bar attached to a list), and the rows were as wide as the list, so
+the row picked, and the rows with a colour of their own (RAM Search's and
+RAM Watch's), went on under the bar. The reporter saw it in the Core
+Manager. Decided by the owner (2026-12-03): "Fix", with the other lists
+checked for the same thing.
+
+Every list whose rows are given a width now has a row width that leaves the
+bar's room while the bar is shown, and its rows are that wide. 24 lists had
+it: the Core Manager, Cache Manager, a core's tool window (its input list),
+Firmware, the log window, the Lua Console's scripts, output, registered
+functions and functions list, the Macro tool's zones, New Project's file
+lists and firmware table, Pre-Compiled Modules, Project Files, RAM Search,
+RAM Watch, Report an Issue's files, TAStudio's Branches and Markers lists,
+the Sound window's devices, TAStudio settings' pattern lines, Themes, Undo
+History, and the two lists of Chimera's own file chooser (its places and its
+files). The log window's rows had left 16 pixels for the bar all the time;
+they now leave the bar's width while it is shown, as the others do.
+TAStudio's Branches and Markers lists also scroll sideways far enough that
+their last column comes out from under the bar when the columns are wider
+than the list.
+
+Not affected: the settings grids (SettingsList.qml) already left the bar's
+room; the piano roll stops at its own bar; the rows of Supported Systems,
+New Project's compiled modules and RAM Watch's property picker are only as
+wide as what they hold. Headings above a list still reach the frame's right
+edge, over the bar, as Supported Systems' do.
+
+Tested: a helper the window tests share (rows_and_bar.hpp) shows a list's
+scroll bar, as it is when there are more rows than room, and measures every
+row drawn against the bar's left edge. It runs in a new window test of the
+Core Manager and the Firmware window over the view models the program uses
+("list rows"), and in the tests that already open RAM Watch, the Lua Console
+(its scripts and its output), New Project (a slot's files and the firmware
+table) and TAStudio's branch list. A new test ("list rows qml") reads every
+window's QML for the lists no window test opens: a list with a scroll bar
+down its side and rows given a width must have the bar's room taken out. On
+the windows before this change all six tests failed: the Core Manager's 2
+rows and the Firmware window's 2 rows ended 10 pixels under the bar, as did
+the branch list's 8, the Lua Console's script and output rows, RAM Watch's
+and New Project's, and the QML check found 24 lists whose rows were not
+given the bar's room (48 failed checks; 23 of them drew under the bar, and
+the log window's left 16 pixels all the time); the settings grids were the
+one list that passed. With the change all six pass. With the Core Manager's
+rows and the branch list put back under the bar, three failed: "list rows",
+"roll table" and the QML check (2 failed checks). Every meson test passed
+(97), the witness passed (130 passed, 0 failed, 1 known: no decimal-comma
+locale here), and the Windows build compiles (it builds no window, so this
+change is not in it). Main moved while this was tested (#718, a change to
+the engine); on the newest main the round was run again and all of it passed
+again. Not tested: Windows and macOS themselves; the lists no window test
+opens (RAM Search, Cache Manager, the core tool window, the Macro tool,
+Pre-Compiled Modules, Project Files, Report an Issue, Sound, TAStudio
+settings, Themes, Undo History, the log window, the Lua functions windows
+and Chimera's own file chooser) were checked by reading their QML only.
