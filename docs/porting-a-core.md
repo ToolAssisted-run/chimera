@@ -667,6 +667,92 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
     code in `synth_wbx.c`) shows the registers, the instruction running and
     the first bytes of RAM, and holds the frame at an instruction until Step
     or Continue.
+- **A core's own Lua functions** (issue 711, user-decided 2026-12-02) - a
+  core may give Lua scripts functions of its own, for what Chimera's
+  libraries cannot know: Azahar reads memory the way the game sees it, at its
+  virtual addresses. Scripts call them as `core.<name>(...)`. Chimera knows
+  nothing of what any of them does; it checks each call and each answer
+  against the declaration and passes values back and forth.
+  - **The declaration**, in `waterbox.config`:
+
+    ```json
+    "luaFunctions": [{
+      "name": "read_virtual", "help": "fn.read_virtual",
+      "args": [{"name": "address", "type": "int", "help": "fn.read_virtual.address"},
+               {"name": "length", "type": "int", "help": "fn.read_virtual.length"}],
+      "returns": [{"name": "bytes", "type": "bytes", "help": "fn.read_virtual.bytes", "optional": true}],
+      "writes": false, "example": [1048576, 16]
+    }]
+    ```
+
+    A name is one a script can call: letters, digits and `_`, not starting
+    with a digit or `__`, not a Lua keyword, at most 64 characters, once in
+    the package. The types are `int` (a 64-bit whole number), `number` (a
+    double), `bool`, `text` (UTF-8) and `bytes` (any bytes; a Lua string).
+    There are no tables (user-decided, 2026-12-02). At most 16 arguments and
+    16 values returned. An argument marked `optional` may be left out, and
+    only the last ones may be; a value returned marked `optional` may be nil.
+    Every `help` is a key of the package's tables, so it is in all 26
+    languages: the Lua Functions List and the MCP server's `lua_functions`
+    show it under the library `core`. `writes` says the function changes the
+    machine (see below). `example` is arguments a checker may call it with,
+    bytes written as hex pairs (`"00ff"`). The package tests refuse a
+    declaration with any of this wrong, and Chimera leaves such a function
+    out and says why on standard error.
+  - **The core's side**: two exports, both or neither.
+    `uintptr_t FunctionRequestBuffer(int32_t size)` gives where to write a
+    request of `size` bytes (0 when it has no room that big), and
+    `uintptr_t FunctionRequest(int32_t length)` reads the request written
+    there and returns the address of its answer, kept until the next call.
+    miniBox's guest kit has both, in `waterbox_functions.h`; in one C or C++
+    file of the core:
+
+    ```c
+    #define WBX_FUNCTIONS_IMPLEMENTATION
+    #include <waterbox_functions.h>
+
+    static int read_virtual(wbx_fn_call *c)
+    {
+        const int64_t at = wbx_fn_int(c, 0), n = wbx_fn_int(c, 1);
+        uint8_t *out = wbx_fn_put_space(c, (uint32_t)n);   /* the bytes, filled in place */
+        if (!out) return 0;                                /* too big: Chimera says so */
+        if (!copy_from_game(at, out, n)) return wbx_fn_refuse(c, "fn.read_virtual.unmapped");
+        return 0;
+    }
+    /* in Init */
+    wbx_functions_add("read_virtual", read_virtual);
+    ```
+
+    The values returned are written in the declared order; a refusal is a
+    key of the package's tables, its arguments after 0x1F bytes, which
+    Chimera raises in the script in the language in use. The kit's buffers
+    take a request of 64 KiB and an answer of 1 MiB; define
+    `WBX_FUNCTIONS_IN` or `WBX_FUNCTIONS_OUT` before the include for more
+    (Chimera takes a request of 1 MiB and an answer of 16 MiB at most). The
+    format itself is in the header's comment.
+  - **A function that only reads** (`writes` false, the default) must leave
+    the machine exactly as it was: a state saved before the call and one
+    saved after are the same, byte for byte. Keep everything it uses in
+    invisible memory (the kit does), allocate nothing on the core's heap, and
+    flush no cache into the machine's memory. Its answer must depend on the
+    machine and its arguments alone: a cache it keeps in invisible memory is
+    dropped in `StateLoaded`. Check it with
+    `chimera-run --project <p> <package> --check-functions`, which calls
+    every function with its `example` where the run ends and compares the
+    states.
+  - **A function that changes the machine** (`writes` true) is a change
+    outside the movie, as a memory write from a script is: the states stored
+    after the frame it is called on are dropped, and the movie does not
+    replay it.
+  - **When it is called**: between frames only, on the machine's thread.
+    Part way through a frame - a script's memory or input event, or a frame
+    the core holds - a call is refused (user-decided, 2026-12-02). A call is
+    watched as a frame is: one that does not come back within the frame's
+    time limit (20 s, `CHIMERA_FRAME_TIMEOUT_MS`) is stopped, and the core is
+    stopped with it, as after a frame that never ends.
+  - The synthetic core is the example (`tests/synth/package-box/synth_wbx.c`
+    and its `waterbox.config`): a read, a write, one value of each type, a
+    refusal, and functions that misbehave for the tests.
 - **Registers** - `int32_t GetRegisterCount(void)`, `const char
   *GetRegisterName(int32_t)` and `int64_t GetRegisterValue(int32_t)`, with
   `GetRegisterBits` and `SetRegisterValue` optional: the core's CPU

@@ -523,7 +523,7 @@ LuaConsoleViewModel::LuaConsoleViewModel(Dispatcher &dispatcher, LuaBridge &lua,
 		"when this window has no such function, and its own besides, as [{\"returns\", \"library\", "
 		"\"name\", \"params\", \"description\", \"example\", \"deprecated\", \"unavailable\"}]",
 		{}, [this](const Args &, std::string &) -> Value {
-			return functionsList(lua_.ask("__chimera_functions_list"));
+			return functionsList(lua_.ask("__chimera_functions_list"), lua_.ask("__chimera_core_functions"));
 		});
 
 	command("functionNames", "every Lua function's name, a line each, as Chimera's client.getluafunctionslist gives them: "
@@ -576,7 +576,7 @@ LuaConsoleViewModel::LuaConsoleViewModel(Dispatcher &dispatcher, LuaBridge &lua,
 	});
 }
 
-std::string LuaConsoleViewModel::functionsList(const std::string &windowList)
+std::string LuaConsoleViewModel::functionsList(const std::string &windowList, const std::string &coreList)
 {
 	json::Json docs, ours;
 	std::string why;
@@ -618,6 +618,34 @@ std::string LuaConsoleViewModel::functionsList(const std::string &windowList)
 		entry(text(d, "returns"), text(d, "library"), text(d, "name"), text(d, "params"), text(d, "description"), text(d, "example"),
 			flag(d, "deprecated"), flag(d, "unavailable") || !here);
 	}
+	/* the open core's own (issue 711), in its package's words: its arguments
+	 * as "(int address, [int process])", one that may be left out in
+	 * brackets, and the types it returns */
+	json::Json core;
+	if (json::parse(coreList, core, why) && core.kind == json::Json::Kind::Array)
+		for (const json::Json &f : core.items)
+		{
+			auto typed = [&](const char *part, bool brackets) {
+				std::string out;
+				if (const json::Json *items = f.find(part))
+					for (const json::Json &p : items->items)
+					{
+						const std::string one = text(p, "type") + (brackets && !text(p, "name").empty() ? " " + text(p, "name") : "");
+						out += (out.empty() ? "" : ", ") + (brackets && flag(p, "optional") ? "[" + one + "]" : one);
+					}
+				return out;
+			};
+			const std::string returns = typed("returns", false);
+			documented.push_back("core." + text(f, "name"));
+			/* its example, as a call: core.read_virtual(4096, 16) */
+			std::string example;
+			if (const json::Json *given = f.find("example"))
+			{
+				for (const json::Json &v : given->items) example += (example.empty() ? "" : ", ") + json::write(v);
+				example = "core." + text(f, "name") + "(" + example + ")";
+			}
+			entry(returns.empty() ? "void" : returns, "core", text(f, "name"), "(" + typed("args", true) + ")", text(f, "help"), example, false, false);
+		}
 	/* the window's functions with no documentation */
 	for (const json::Json &f : ours.items)
 	{

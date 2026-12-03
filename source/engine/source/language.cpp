@@ -410,6 +410,8 @@ const char *const kTextFields[] = {
 	"waterbox.config:tools[].options[].display", "waterbox.config:tools[].options[].description",
 	"waterbox.config:tools[].options[].optionLabels.*",
 	"waterbox.config:windows[].menu",
+	"waterbox.config:luaFunctions[].help", "waterbox.config:luaFunctions[].args[].help",
+	"waterbox.config:luaFunctions[].returns[].help",
 	"file_slots.json:slots[].title", "file_slots.json:slots[].help", "file_slots.json:slots[].nameHelp",
 };
 

@@ -17,6 +17,8 @@ ce_session_load_state
 ce_session_state_load_file
 ce_session_window_request
 ce_session_window_file
+# a core's own Lua function its package says changes the machine (issue 711)
+ce_session_call_function
 
 [loads a state of the movie]
 # the machine put back where it was, a branch's own state: no change, unless
@@ -112,6 +114,8 @@ ce_session_freeze_property
 ce_session_unfreeze
 ce_session_unfreeze_all
 ce_session_freeze_enable
+# the list of a core's own Lua functions (issue 711)
+ce_session_functions
 
 [through the functions above]
 # the MCP server's: its tools change the machine through the session's own functions

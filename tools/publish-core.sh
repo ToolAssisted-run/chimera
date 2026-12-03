@@ -83,9 +83,29 @@ for i in "${!packages[@]}"; do
 	done
 	# the version it stamps, when that commit was made (versionDate, UTC), the
 	# CPU its core.wbx is built for (ELF machine at 18: 62 x86-64, 183
-	# aarch64), if it carries one, and the systems it says it runs on
-	read -r v vdate machine runs_on < <(python3 - "$package" <<'PY'
+	# aarch64), if it carries one, the systems it says it runs on, and
+	# whether the Lua functions it declares (issue 711) have the two exports
+	# that answer them in its core.wbx: "-" when it declares none
+	read -r v vdate machine runs_on functions_answered < <(python3 - "$package" <<'PY'
 import json, struct, sys, zipfile
+def exported(data):
+    """the names an ELF64 file defines globally (its symbol table), as miniBox's add-windows.py reads them"""
+    if data[:4] != b"\x7fELF" or data[4] != 2:
+        return set()
+    end = "<" if data[5] == 1 else ">"
+    shoff, = struct.unpack_from(end + "Q", data, 0x28)
+    shentsize, shnum = struct.unpack_from(end + "HH", data, 0x3A)
+    sections = [struct.unpack_from(end + "IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)]
+    names = set()
+    for s in sections:
+        if s[1] != 2:
+            continue
+        strtab = sections[s[6]]
+        for at in range(s[4], s[4] + s[5], 24):
+            name, info, _other, shndx = struct.unpack_from(end + "IBBH", data, at)
+            if shndx != 0 and info >> 4 in (1, 2):
+                names.add(data[strtab[4] + name:data.index(b"\0", strtab[4] + name)].decode())
+    return names
 with zipfile.ZipFile(sys.argv[1]) as z:
     config = json.loads(z.read("waterbox.config").decode("utf-8"))
     v = config.get("version", "")
@@ -97,7 +117,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
             machine = {62: "x86_64", 183: "aarch64"}.get(struct.unpack_from("<H", head, 18)[0], "other")
     runs_on = config.get("runsOn")
     runs_on = ",".join(r for r in runs_on if isinstance(r, str)) if isinstance(runs_on, list) else ""
-    print(v or "-", vdate.replace(" ", "T") or "-", machine, runs_on or "-")
+    answered = "-"
+    if config.get("luaFunctions"):
+        names = exported(z.read("core.wbx")) if "core.wbx" in z.namelist() else set()
+        answered = "yes" if {"FunctionRequestBuffer", "FunctionRequest"} <= names else "no"
+    print(v or "-", vdate.replace(" ", "T") or "-", machine, runs_on or "-", answered)
 PY
 )
 	[ "$v" != - ] || { echo "$package stamps no version; the build must set CORE_VERSION" >&2; exit 1; }
@@ -119,6 +143,9 @@ PY
 		*-"$arch",*) ;;
 		*) echo "$package lists no system of its CPU, $arch, in runsOn (it lists: $runs_on)" >&2; exit 1 ;;
 	esac
+	# Lua functions declared that nothing answers would be offered to nobody
+	[ "$functions_answered" != no ] || {
+		echo "$package declares Lua functions (luaFunctions), and its core.wbx does not export FunctionRequestBuffer and FunctionRequest (miniBox's waterbox_functions.h)" >&2; exit 1; }
 	asset="$core_id-$version-$arch.chimeraCore"
 	cp "$package" "$staging/$asset"
 	assets+=("$asset")

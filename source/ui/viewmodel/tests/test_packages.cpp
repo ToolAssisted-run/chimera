@@ -95,7 +95,27 @@ struct Package
 	bool hasKeybinds = false;
 	std::map<std::string, std::string> entries; /* what was asked of it, by name */
 	std::string languageProblems;               /* ce_package_language_problems: "" when none */
+	std::string functionProblems;               /* ce_function_declaration_problems: "" when none */
 };
+
+/* a text's lines, each without its line end */
+std::vector<std::string> lines(const std::string &text)
+{
+	std::vector<std::string> out;
+	std::string line;
+	for (const char c : text)
+	{
+		if (c != '\n')
+		{
+			line += c;
+			continue;
+		}
+		out.push_back(line);
+		line.clear();
+	}
+	if (!line.empty()) out.push_back(line);
+	return out;
+}
 
 std::string entryText(ce_package *p, const char *name)
 {
@@ -120,8 +140,10 @@ Package readPackage(const std::string &path)
 	k.languageProblems = ce_package_language_problems(p);
 	if (!k.waterbox) k.error = "no core.wbx and waterbox.config at its top level";
 	std::string jerr;
-	if (k.waterbox && !chimera::vm::json::parse(entryText(p, "waterbox.config"), k.cfg, jerr))
+	const std::string config = entryText(p, "waterbox.config");
+	if (k.waterbox && !chimera::vm::json::parse(config, k.cfg, jerr))
 		k.error = "waterbox.config does not read: " + jerr;
+	k.functionProblems = ce_function_declaration_problems(config.data(), config.size());
 	const std::string binds = entryText(p, "default_keybinds.json");
 	if (!binds.empty())
 	{
@@ -534,6 +556,15 @@ void checkPackages(const std::vector<Package> &all)
 			for (const std::string &w : windowProblems(k->cfg, [k](const std::string &f) { return k->entries.count(f) > 0; }))
 				wrong.push_back(k->name + ": " + w);
 		report("every window a core declares has an id of its own and its .qml under windows/", wrong);
+	}
+	{
+		/* a core's own Lua functions (issue 711): each a name a script can
+		 * call, of its own, a help, arguments and values of the five types,
+		 * only the last arguments optional, an example of its arguments */
+		std::vector<std::string> wrong;
+		for (const Package *k : readable)
+			for (const std::string &w : lines(k->functionProblems)) wrong.push_back(k->name + ": " + w);
+		report("every Lua function a core declares can be offered", wrong);
 	}
 	{
 		std::vector<std::string> wrong;
@@ -1010,6 +1041,44 @@ void selfChecks()
 			"a core's windows declared twice, missing their file, outside windows/ or with no menu item are found");
 		expect(windowProblems(parsed(R"({"windows": [{"id": "monitor", "menu": "window.monitor", "qml": "windows/Monitor.qml"}]})"), there).empty(),
 			"a window declared once, its .qml under windows/, passes");
+	}
+	{
+		/* a core's own Lua functions (issue 711): what keeps each out */
+		auto problems = [](const std::string &json) { return lines(ce_function_declaration_problems(json.data(), json.size())); };
+		expect(problems(R"({"luaFunctions": [{"name": "read_virtual", "help": "fn.read", "writes": false,
+			"args": [{"name": "address", "type": "int", "help": "fn.a"}, {"name": "length", "type": "int", "help": "fn.n", "optional": true}],
+			"returns": [{"type": "bytes", "help": "fn.r", "optional": true}], "example": [4096, 16]},
+			{"name": "poke", "help": "fn.p", "writes": true, "args": [{"name": "bytes", "type": "bytes", "help": "fn.b"}], "example": ["00ff"]},
+			{"name": "now", "help": "fn.now"}]})").empty() && problems("{}").empty(),
+			"functions declared with every part right, and a package with none, pass");
+		expect(problems(R"({"luaFunctions": {}})") == std::vector<std::string>{"luaFunctions: is not a list"},
+			"a declaration that is not a list is found");
+		expect(problems(R"({"luaFunctions": [{"name": "end", "help": "h"}, {"name": "__x", "help": "h"}, {"name": "2x", "help": "h"},
+			{"name": "a.b", "help": "h"}, {"name": "ok", "help": "h"}, {"name": "ok", "help": "h"}, {"name": "nohelp"}]})")
+				== std::vector<std::string>{
+					"end: has no name a script can call (letters, digits and _, not first a digit or __, no Lua keyword, at most 64)",
+					"__x: has no name a script can call (letters, digits and _, not first a digit or __, no Lua keyword, at most 64)",
+					"2x: has no name a script can call (letters, digits and _, not first a digit or __, no Lua keyword, at most 64)",
+					"a.b: has no name a script can call (letters, digits and _, not first a digit or __, no Lua keyword, at most 64)",
+					"ok: is declared twice", "nohelp: has no help (a key of the package's tables)"},
+			"a keyword, a name starting with __ or a digit, a dot, a name twice and no help are found");
+		expect(problems(R"({"luaFunctions": [{"name": "f", "help": "h", "writes": 1,
+			"args": [{"name": "a", "type": "table", "help": "h"}, {"type": "int", "help": "h", "optional": true}, {"name": "c", "type": "int"}],
+			"returns": [{"type": "int", "help": "h", "optional": "yes"}], "example": [1]}]})")
+				== std::vector<std::string>{"f.writes: is neither true nor false",
+					"f.args[0]: is of no type Chimera knows (int, number, bool, text or bytes)", "f.args[1]: has no name",
+					"f.args[2]: has no help (a key of the package's tables)",
+					"f.args[2]: is needed after one that may be left out: only the last ones may be", "f.returns[0].optional: is neither true nor false",
+					"f.example: is not a list of its arguments"},
+			"a type Chimera does not know, an argument with no name or no help, a needed one after an optional one, a flag that is "
+			"no boolean and an example of too few arguments are found");
+		expect(problems(R"({"luaFunctions": [{"name": "g", "help": "h", "args": [{"name": "n", "type": "int", "help": "h"},
+			{"name": "b", "type": "bytes", "help": "h"}], "example": [1.5, "0g"]}]})")
+				== std::vector<std::string>{"g.example[0]: is not of type int", "g.example[1]: is not of type bytes (bytes are written as hex pairs)"},
+			"an example's arguments not of their types are found");
+		std::string many = R"({"luaFunctions": [{"name": "m", "help": "h", "args": [)";
+		for (int i = 0; i < 17; i++) many += std::string(i ? ", " : "") + R"({"name": "a", "type": "int", "help": "h"})";
+		expect(problems(many + "]}]}") == std::vector<std::string>{"m.args: has more than 16"}, "more than 16 arguments are found");
 	}
 	{
 		expect(CoresViewModel::abiRefusal(parsed(R"({"abi": 1})")).empty() && CoresViewModel::abiRefusal(parsed("{}")).empty(),

@@ -11,6 +11,7 @@
 #include "file_io.hpp"
 #include "sha1.hpp"
 #include "thread_string.hpp"
+#include "core_functions.hpp"
 
 #include "../../extern/miniz/miniz.h"
 #include "../../extern/cjson/cJSON.h"
@@ -328,6 +329,16 @@ const char *ce_package_language_problems(ce_package *p)
 	for (const std::string &line : chimera::lang::packageProblems(
 			 [p](const std::string &name, std::string &bytes) { return entryCopy(p, name, bytes); }))
 		out += line + "\n";
+	*g_problems = out;
+	return g_problems->c_str();
+}
+
+const char *ce_function_declaration_problems(const char *config_json, uint64_t len)
+{
+	std::string out;
+	std::vector<std::string> problems;
+	if (config_json != nullptr) chimera::fn::declared(config_json, static_cast<size_t>(len), problems);
+	for (const std::string &line : problems) out += line + "\n";
 	*g_problems = out;
 	return g_problems->c_str();
 }

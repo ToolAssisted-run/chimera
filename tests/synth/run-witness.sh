@@ -1017,6 +1017,29 @@ TOOLPROJPY
 			report "E:bus-ranges" FAIL "$(grep -m1 -E 'live|ranges|word' "$work/ranges.log" "$work/ranges-none.log" | tail -1)"
 		fi
 
+		# a core's own Lua functions (issue 711): chimera-run calls one with
+		# its arguments where the run ended and prints what it returned, and
+		# --check-functions calls each one the package gives an example for.
+		# read_stirred and mixed only read, and leave a state saved after them
+		# the same as one saved before, byte for byte; dirty_read says it only
+		# reads but counts its calls in RAM, so the check finds it, and the
+		# run ends in an error naming it and nothing else.
+		crun_game "$epkg" "$here/roms/gridWalker.testrom" "$here/movies/gridWalker.win.txt" \
+			--call-function mixed '[3, "n="]' --check-functions > "$work/functions.log" 2>&1
+		fstatus=$?
+		if [ "$fstatus" -ne 0 ] \
+			&& grep -q "^function mixed int 6$" "$work/functions.log" && grep -q "^function mixed number 1.5$" "$work/functions.log" \
+			&& grep -q "^function mixed bool true$" "$work/functions.log" && grep -q "^function mixed text 6e3d33$" "$work/functions.log" \
+			&& grep -q "^function mixed bytes 030000ff$" "$work/functions.log" \
+			&& grep -q "^check-function read_stirred ok: the machine is as it was$" "$work/functions.log" \
+			&& grep -q "^check-function mixed ok: the machine is as it was$" "$work/functions.log" \
+			&& grep -q "^check-function dirty_read changed" "$work/functions.log" \
+			&& grep -q "core functions: dirty_read changed the machine$" "$work/functions.log"; then
+			report "E:core-functions" PASS "a core's own function called with its arguments gives back one value of each type; the check finds reads that leave the state byte for byte as it was, and the one that changes RAM while saying it only reads"
+		else
+			report "E:core-functions" FAIL "exit $fstatus: $(grep -m4 -E '^check-function|^function|core functions' "$work/functions.log" | tr '\n' '|')"
+		fi
+
 		# a bus can be dumped (chimera-run --dump): a bus is an address space
 		# and may be 4 GiB, so what is written is a fingerprint of every
 		# 64 KiB of it, eight bytes each - enough to say whether two runs of
@@ -2284,6 +2307,43 @@ GZPY
 			report "T:box:memoryCalls" PASS "event.on_bus_exec, on_bus_read and on_bus_write are called at the accesses watched, with the values memory holds and their flags, refused where the core cannot watch, and stop when removed (one registered again on the same address at once still called); a number given back changes a read and a write, the last one given used; Chimera closes cleanly with one still registered"
 		else
 			report "T:box:memoryCalls" FAIL "$(sed -n 's/^detail=//p' "$mdir/meta.txt" 2>/dev/null || echo "run failed") (see $mdir/run.log)"
+		fi
+	fi
+
+	# --- a core's own Lua functions (issue 711) ---
+	# A script calls the synthetic core's functions from Lua's core table in
+	# the window: their names, values of every type, what a read gives
+	# against the domain, a refusal in the package's words, a call part way
+	# through a frame refused (user-decided, 2026-12-02), a write seen in
+	# memory. A second run calls one that never comes back, with the time
+	# limit at 3 s: it is stopped, the script told, and the run ends with the
+	# core stopped, as a frame that does not come back does.
+	if [ "$record" -eq 0 ]; then
+		for fmode in calls hang; do
+			fdir="$work/core-functions-$fmode-leg"
+			rm -rf "$fdir" && mkdir -p "$fdir"
+			cp "$tdir/gridWalker.testrom" "$fdir/gridWalker.testrom"
+			cp "$tdir/$tname.chimeraProject" "$fdir/p.chimeraProject"
+			fjob="$work/job.core-functions-$fmode.txt"
+			printf 'meta=%s\nmode=%s\n' "$fdir/meta.txt" "$fmode" > "$fjob"
+			cp "$config" "$work/settings.core-functions-$fmode.json"
+			( cd "$repo_root" && CHIMERA_JOB="$fjob" CHIMERA_FRAME_TIMEOUT_MS=3000 timeout 300 "$chimera_exe" --headless \
+				"--config=$work/settings.core-functions-$fmode.json" "--core=$repo_root/build/Cores/synth-box.chimeraCore" \
+				"--project=$fdir/p.chimeraProject" "--lua=$here/synth-core-functions.lua" ) > "$fdir/run.log" 2>&1
+		done
+		fdir="$work/core-functions-calls-leg"
+		if grep -q "^status=OK" "$fdir/meta.txt" 2>/dev/null && grep -qi "fatal" "$fdir/run.log"; then
+			report "T:box:coreFunctions" FAIL "Chimera stopped with an error as it closed: $(grep -i -m1 "fatal" "$fdir/run.log") (see $fdir/run.log)"
+		elif grep -q "^status=OK" "$fdir/meta.txt" 2>/dev/null; then
+			report "T:box:coreFunctions" PASS "core.<name> calls the core's own functions: every type given and returned, a read the same as the domain, a refusal in the package's words, a call part way through a frame refused, a write seen in memory"
+		else
+			report "T:box:coreFunctions" FAIL "$(sed -n 's/^detail=//p' "$fdir/meta.txt" 2>/dev/null || echo "run failed") (see $fdir/run.log)"
+		fi
+		fdir="$work/core-functions-hang-leg"
+		if grep -q "^status=OK" "$fdir/meta.txt" 2>/dev/null && grep -q "^\[headless\] The core stopped: .*hang" "$fdir/run.log"; then
+			report "T:box:coreFunctionHang" PASS "a core function that never comes back is stopped after the time limit, the script is told why, and the run ends with the core stopped"
+		else
+			report "T:box:coreFunctionHang" FAIL "$(sed -n 's/^detail=//p' "$fdir/meta.txt" 2>/dev/null) $(grep -m1 "headless\] The core stopped" "$fdir/run.log") (see $fdir/run.log)"
 		fi
 	fi
 

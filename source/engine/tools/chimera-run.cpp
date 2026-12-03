@@ -153,6 +153,18 @@
  * fingerprint of every 64 KiB of the bus instead, eight bytes each: enough to
  * say whether two runs left the same machine, and where they did not.
  * <bus>@<hex address>+<hex length> as the name writes that span's bytes.
+ * --call-function <name> <arguments> calls one of the core's own Lua
+ * functions (issue 711) where the run ended, its arguments a JSON list
+ * ('[4096, 16]', bytes as hex pairs), and prints what it returned, a line
+ * each: "function <name> <type> <value>", bytes and text as hex pairs. A
+ * refusal ends the run with it. Repeatable, called in order.
+ * --check-functions calls every function the package gives an example for,
+ * with the example, where the run ended: one declared not to change the
+ * machine must leave it exactly as it was - a state saved before the call and
+ * one saved after are the same, byte for byte - and a call must not fail.
+ * A line each, "check-function <name> ok|changed|failed ...", and the run
+ * ends in an error naming every one that did not pass. For a core's own
+ * test script.
  */
 
 #include "chimera/engine.h"
@@ -258,6 +270,79 @@ int fail(const std::string &metaPath, const std::string &detail)
 	}
 	std::fprintf(stderr, "chimera-run: %s\n", detail.c_str());
 	return 2;
+}
+
+/* A core's own Lua function (issue 711) called with a JSON list of
+ * arguments, each made the type its declaration says (`declared`: the entry
+ * of ce_session_functions' list), bytes from hex pairs. What it returned, a
+ * line each, into `printed`; false with `why`. */
+bool callCoreFunction(ce_session *s, const cJSON *declared, const cJSON *args, std::string &printed, std::string &why)
+{
+	const cJSON *name = cJSON_GetObjectItemCaseSensitive(declared, "name");
+	const cJSON *params = cJSON_GetObjectItemCaseSensitive(declared, "args");
+	std::vector<std::string> keep;
+	keep.reserve(static_cast<size_t>(cJSON_GetArraySize(args)) + 1);
+	std::vector<ce_property_value> in;
+	int k = 0;
+	const cJSON *a = nullptr;
+	cJSON_ArrayForEach(a, args)
+	{
+		const cJSON *p = cJSON_GetArrayItem(params, k++);
+		const cJSON *type = p != nullptr ? cJSON_GetObjectItemCaseSensitive(p, "type") : nullptr;
+		const std::string t = cJSON_IsString(type) ? type->valuestring : "";
+		ce_property_value v{};
+		v.kind = CE_PROPERTY_NIL;
+		if (cJSON_IsBool(a)) { v.kind = CE_PROPERTY_BOOL; v.i = cJSON_IsTrue(a) ? 1 : 0; }
+		else if (cJSON_IsNumber(a) && t == "int") { v.kind = CE_PROPERTY_INT; v.i = static_cast<int64_t>(a->valuedouble); }
+		else if (cJSON_IsNumber(a)) { v.kind = CE_PROPERTY_FLOAT; v.f = a->valuedouble; }
+		else if (cJSON_IsString(a))
+		{
+			std::string bytes = a->valuestring;
+			if (t == "bytes")
+			{
+				bytes.clear();
+				for (const char *h = a->valuestring; h[0] != '\0' && h[1] != '\0'; h += 2)
+					bytes += static_cast<char>(std::strtol(std::string(h, 2).c_str(), nullptr, 16));
+			}
+			keep.push_back(std::move(bytes));
+			v.kind = t == "bytes" ? CE_PROPERTY_BYTES : CE_PROPERTY_TEXT;
+			v.data = keep.back().data();
+			v.len = static_cast<int64_t>(keep.back().size());
+		}
+		in.push_back(v);
+	}
+	ce_property_value out[16];
+	int32_t n = 0, changed = 0;
+	if (ce_session_call_function(s, cJSON_IsString(name) ? name->valuestring : "", in.data(), static_cast<int32_t>(in.size()), out, 16, &n, &changed) != 0)
+	{
+		why = ce_session_last_error(s);
+		return false;
+	}
+	static const char digits[] = "0123456789abcdef";
+	for (int32_t i = 0; i < n; i++)
+	{
+		const ce_property_value &v = out[i];
+		std::string line = std::string("function ") + (cJSON_IsString(name) ? name->valuestring : "") + " ";
+		char number[64];
+		switch (v.kind)
+		{
+		case CE_PROPERTY_INT: std::snprintf(number, sizeof number, "int %lld", static_cast<long long>(v.i)); line += number; break;
+		case CE_PROPERTY_FLOAT: std::snprintf(number, sizeof number, "number %.17g", v.f); line += number; break;
+		case CE_PROPERTY_BOOL: line += v.i != 0 ? "bool true" : "bool false"; break;
+		case CE_PROPERTY_TEXT:
+		case CE_PROPERTY_BYTES:
+			line += v.kind == CE_PROPERTY_TEXT ? "text " : "bytes ";
+			for (int64_t b = 0; b < v.len; b++)
+			{
+				line += digits[static_cast<uint8_t>(v.data[b]) >> 4];
+				line += digits[static_cast<uint8_t>(v.data[b]) & 15];
+			}
+			break;
+		default: line += "nil"; break;
+		}
+		printed += line + "\n";
+	}
+	return true;
 }
 
 #if defined(_WIN32)
@@ -770,6 +855,9 @@ int main(int argc, char **argv)
 	int64_t playFrames = -1;
 	std::string editFrom, finalStatePath, finalShot, finalBuses;
 	std::vector<std::pair<std::string, std::string>> finalBusDumps;
+	/* --call-function <name> <arguments>, --check-functions (issue 711) */
+	std::vector<std::pair<std::string, std::string>> functionCalls;
+	bool checkFunctions = false;
 	std::vector<std::string> fileDirs;
 	bool allowCoreMismatch = false;
 	bool wantGpu = false;
@@ -846,6 +934,12 @@ int main(int argc, char **argv)
 		else if (arg == "--final-state" && i + 1 < argc) finalStatePath = argv[++i];
 		else if (arg == "--final-screenshot" && i + 1 < argc) finalShot = argv[++i];
 		else if (arg == "--final-buses" && i + 1 < argc) finalBuses = argv[++i];
+		else if (arg == "--call-function" && i + 2 < argc)
+		{
+			functionCalls.emplace_back(argv[i + 1], argv[i + 2]);
+			i += 2;
+		}
+		else if (arg == "--check-functions") checkFunctions = true;
 		else if (arg == "--final-bus" && i + 1 < argc)
 		{
 			std::string spec = argv[++i];
@@ -2147,6 +2241,85 @@ int main(int argc, char **argv)
 			if (!ok) return fail(metaPath, "could not write " + path);
 		}
 		std::printf("savedata=%d\n", files);
+	}
+
+	/* the core's own Lua functions (issue 711), where the run ended */
+	if (!functionCalls.empty() || checkFunctions)
+	{
+		cJSON *list = cJSON_Parse(ce_session_functions(session));
+		auto declaredAs = [&](const std::string &name) -> const cJSON * {
+			const cJSON *f = nullptr;
+			cJSON_ArrayForEach(f, list)
+			{
+				const cJSON *n = cJSON_GetObjectItemCaseSensitive(f, "name");
+				if (cJSON_IsString(n) && name == n->valuestring) return f;
+			}
+			return nullptr;
+		};
+		std::string problems;
+		for (const auto &call : functionCalls)
+		{
+			cJSON *args = cJSON_Parse(call.second.c_str());
+			const cJSON *f = declaredAs(call.first);
+			std::string printed, why;
+			if (!cJSON_IsArray(args)) why = "--call-function wants its arguments as a JSON list";
+			else if (f == nullptr) why = "the core offers no function " + call.first;
+			if (why.empty() && callCoreFunction(session, f, args, printed, why)) std::fputs(printed.c_str(), stdout);
+			else problems += (problems.empty() ? "" : "; ") + call.first + ": " + why;
+			cJSON_Delete(args);
+		}
+		if (checkFunctions)
+		{
+			/* the machine as a state says it, byte for byte */
+			auto state = [&](std::string &out) {
+				uint64_t len = 0;
+				const uint8_t *p = ce_session_save_state(session, &len);
+				if (p == nullptr) return false;
+				out.assign(reinterpret_cast<const char *>(p), static_cast<size_t>(len));
+				return true;
+			};
+			const cJSON *f = nullptr;
+			cJSON_ArrayForEach(f, list)
+			{
+				const cJSON *example = cJSON_GetObjectItemCaseSensitive(f, "example");
+				const cJSON *name = cJSON_GetObjectItemCaseSensitive(f, "name");
+				if (!cJSON_IsArray(example) || !cJSON_IsString(name)) continue;
+				const bool writes = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(f, "writes"));
+				std::string before, again, after, printed, why;
+				if (!state(before) || !state(again))
+				{
+					std::printf("check-function %s failed: no state could be saved: %s\n", name->valuestring, ce_session_last_error(session));
+					problems += std::string(problems.empty() ? "" : "; ") + name->valuestring + " could not be checked";
+					continue;
+				}
+				if (before != again)
+				{
+					std::printf("check-function %s failed: two states of one machine differ, so a call cannot be judged by them\n", name->valuestring);
+					problems += std::string(problems.empty() ? "" : "; ") + name->valuestring + " could not be checked";
+					continue;
+				}
+				if (!callCoreFunction(session, f, example, printed, why))
+				{
+					std::printf("check-function %s failed: %s\n", name->valuestring, why.c_str());
+					problems += std::string(problems.empty() ? "" : "; ") + name->valuestring + " failed: " + why;
+					continue;
+				}
+				if (writes)
+				{
+					std::printf("check-function %s ok: called; it says it changes the machine\n", name->valuestring);
+					continue;
+				}
+				if (!state(after) || after != before)
+				{
+					std::printf("check-function %s changed: it says it only reads, and the machine is another after it\n", name->valuestring);
+					problems += std::string(problems.empty() ? "" : "; ") + name->valuestring + " changed the machine";
+					continue;
+				}
+				std::printf("check-function %s ok: the machine is as it was\n", name->valuestring);
+			}
+		}
+		cJSON_Delete(list);
+		if (!problems.empty()) return fail(metaPath, "core functions: " + problems);
 	}
 
 	if (!finalBuses.empty())

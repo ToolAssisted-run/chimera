@@ -1306,6 +1306,10 @@ private:
 	/* runs one frame; grow false: a frame past the movie's end is not
 	 * played (the window took it out since the machine was sent there) */
 	int32_t stepOnMachine(bool live, bool render, bool grow = true, bool seekPlayed = false);
+	/* the machine stopped (a frame, or a core function, that died; `death`
+	 * the core's reason, "" for a movie that could not be played): the
+	 * window says so and asks what now, as Chimera's */
+	void machineStoppedOnMachine(const char *death);
 	/* puts the machine on a frame; past the movie's end the movie grows to
 	 * it, unless grow is false (going back after an edit): then it stops at
 	 * the end. drawn false: it lands by a seek of the engine's alone, so a

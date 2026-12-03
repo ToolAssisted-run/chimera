@@ -7422,6 +7422,115 @@ void watchValues()
 
 /* RAM Watch: values read after every frame, the previous value and the
  * changes counted three ways, and Chimera's .wch files both ways */
+/* A core's own Lua functions (issue 711, user-decided 2026-12-02): the
+ * session lists what the synthetic core's package declares, and Lua's core
+ * table calls them by name, each argument made what the declaration says,
+ * several values returned of every type; a refusal, an argument of another
+ * type, one left out, a request bigger than the core takes and an answer
+ * that is not what the declaration says are errors, and the machine goes on.
+ * A function that changes the machine drops the states after the frame, as
+ * a memory write does; one that only reads leaves them. Closed, the table is
+ * empty. The functions list shows them in the package's words. */
+bool coreFunctions(const char *package, const char *rom)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	LuaBridge lua;
+	LuaConsoleViewModel console(d, lua);
+	lua.add(session);
+	lua.add(console);
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	auto text = [&](const char *command) {
+		std::string out;
+		fromValue(session.run(command, {}, error).value_or(Value()), out);
+		return out;
+	};
+	CHECK(text("coreFunctionNames") == "read_stirred\nset_ram\nmixed\nrefuse\nhang\nbad_answer\ndirty_read\n");
+	const std::string list = text("coreFunctions");
+	CHECK(list.find(R"({"name":"read_stirred","help":"Reads Bus as the bus reads it, without changing the machine","args":[{"name":"address","type":"int","help":"Where it starts","optional":false})") != std::string::npos);
+	CHECK(list.find(R"("writes":false,"example":[4096,16]})") != std::string::npos && list.find(R"("name":"set_ram")") != std::string::npos);
+	/* Lua, as an agent's run_lua runs it: what it returned, as JSON */
+	auto lu = [&](const std::string &code) {
+		std::string results, why;
+		if (!lua.runForAgent(code, "", results, why)) results = "error: " + why;
+		return results;
+	};
+	CHECK(lu("local t = {} for n in pairs(core) do t[#t + 1] = n end return table.concat(t, ',')")
+		== R"(["bad_answer,dirty_read,hang,mixed,read_stirred,refuse,set_ram"])");
+	CHECK(lu("return core.nope == nil, type(core.mixed)") == R"([true, "function"])");
+	/* one value of each type; a whole number given as 4.0 is taken, 4.5 is not */
+	CHECK(lu("local a, b, c, t, e = core.mixed(3, 'n=') return a, math.type(a), b, c, t, #e, e:byte(1), e:byte(4)")
+		== R"([6, "integer", 1.5, true, "n=3", 4, 3, 255])");
+	CHECK(lu("return (core.mixed(4.0)), select('#', core.mixed(4))") == "[8, 5]");
+	/* the error is the script's line's */
+	CHECK(lu("local ok, e = pcall(function() local a = core.mixed(4.5) return a end) return ok, e:find('mixed', 1, true) ~= nil, "
+			 "e:find('input:1:', 1, true) == 1") == "[false, true, true]");
+	/* what it reads is what the domain reads; nil past the bus's end */
+	CHECK(lu("return core.read_stirred(4096, 16) == memory.read_bytes_as_binary_string(4096, 16, 'Bus'), #core.read_stirred(4096, 16)") == "[true, 16]");
+	CHECK(lu("return core.read_stirred(0x30000 - 4, 8) == nil") == "[true]");
+	/* refused, in the package's words; too few, too many, another type */
+	CHECK(lu("local ok, e = pcall(core.refuse, 7) return ok, e:find('Refused, as asked, with 7', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.read_stirred, 1) return ok, e:find('was not given', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.read_stirred, 1, 2, 3) return ok, e:find('too many arguments', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.set_ram, 'x', 'y') return ok, e:find('must be of type int', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.refuse, {}) return ok") == "[false]");
+	/* more than the core's buffer takes; answers outside its memory, too long, of another type */
+	CHECK(lu("local ok, e = pcall(core.set_ram, 0, string.rep('a', 70000)) return ok, e:find('more than the core takes', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.bad_answer, 1) return ok, e:find('as its package says', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.bad_answer, 2) return ok, e:find('was too big', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("local ok, e = pcall(core.bad_answer, 3) return ok, e:find('as its package says', 1, true) ~= nil") == "[false, true]");
+	CHECK(lu("return core.bad_answer(0), (core.mixed(1))") == "[1, 2]");
+	CHECK(session.isOpen.get() && session.stoppedAt.get() < 0);
+	/* the stored states: after a function that only reads, the history
+	 * still reaches frame 8 and the machine is the movie's; one that changes
+	 * the machine drops what is after its frame and is recorded as a change
+	 * on that frame (ce_session_changed_at), as a memory write is */
+	int64_t frame = 0;
+	for (; frame < 8; frame++)
+	{
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == frame + 1; }, 20));
+	}
+	session.run("seek", {int64_t{2}}, error);
+	CHECK(d.until([&] { return session.frame.get() == 2 && session.seekingTo.get() < 0; }, 20));
+	CHECK(d.until([&] { return session.greenEnd.get() == 8; }, 5));
+	/* the first frame the machine was changed outside its movie: none yet -
+	 * every call so far only read, or was refused before the core was asked */
+	auto changedAt = [&] {
+		int64_t at = -2;
+		session.onMachineWait([&](ce_session *s) { at = ce_session_changed_at(s); });
+		return at;
+	};
+	CHECK(changedAt() == -1);
+	CHECK(lu("return #core.read_stirred(0, 64), (core.mixed(2))") == "[64, 4]");
+	d.until([] { return false; }, 0.1); /* any report lands */
+	CHECK(session.greenEnd.get() == 8 && changedAt() == -1);
+	const std::vector<uint8_t> ramBefore = session.readDomain("RAM");
+	CHECK(lu("return core.set_ram(0xE00, '\\1\\2') == memory.read_bytes_as_binary_string(0xE00, 2, 'RAM')") == "[false]");
+	const std::vector<uint8_t> ramAfter = session.readDomain("RAM");
+	CHECK(ramAfter.size() == 4096 && ramAfter[0xE00] == 1 && ramAfter[0xE01] == 2);
+	CHECK(d.until([&] { return session.greenEnd.get() == 2; }, 5));
+	/* and the session records the change on its frame, as for a memory write */
+	CHECK(changedAt() == 2);
+	CHECK(lu(std::string("return core.set_ram(0xE00, string.char(") + std::to_string(ramBefore[0xE00]) + ", " + std::to_string(ramBefore[0xE01]) +
+			  ")) == '\\1\\2'") == "[true]");
+	/* the Lua Functions List: in the package's words, the example a call */
+	std::string functions;
+	fromValue(console.run("functionsList", {}, error).value_or(Value()), functions);
+	CHECK(functions.find(R"x({"returns": "bytes", "library": "core", "name": "read_stirred", "params": "(int address, int length)", "description": "Reads Bus as the bus reads it, without changing the machine", "example": "core.read_stirred(4096, 16)", "deprecated": false, "unavailable": false})x") != std::string::npos);
+	CHECK(functions.find(R"x("returns": "int, number, bool, text, bytes", "library": "core", "name": "mixed", "params": "(int n, [text label])")x") != std::string::npos);
+	CHECK(functions.find(R"x("returns": "void", "library": "core", "name": "hang", "params": "()")x") != std::string::npos);
+	/* closed: no function of a core */
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	CHECK(lu("local n = 0 for _ in pairs(core) do n = n + 1 end return n, core.mixed == nil") == "[0, true]");
+	return true;
+}
+
 bool ramWatch(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -16656,6 +16765,7 @@ int main(int argc, char **argv)
 		else if (name == "settingsFallBack" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], false);
 		else if (name == "settingsThatHang" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], true);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
+		else if (name == "coreFunctions") ran = coreFunctions(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
@@ -16721,6 +16831,7 @@ int main(int argc, char **argv)
 			ranMachine = scriptsOnMachine(argv[1], argv[2]) && ranMachine;
 			ranMachine = turnsReplacedWhileOneRuns(argv[1], argv[2]) && ranMachine;
 			ranMachine = ramWatch(argv[1], argv[2]) && ranMachine;
+			ranMachine = coreFunctions(argv[1], argv[2]) && ranMachine;
 			ranMachine = hexEditor(argv[1], argv[2]) && ranMachine;
 			ranMachine = pianoRollEditing(argv[1], argv[2]) && ranMachine;
 			ranMachine = controlsAndHotkeys(argv[1], argv[2]) && ranMachine;

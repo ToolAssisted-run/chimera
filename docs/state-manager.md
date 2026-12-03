@@ -2810,8 +2810,9 @@ input. So a stored history (`history.bin`) also says which movie made it.
 A state is the movie's only if nothing else changed the machine. Some things
 do: an address frozen (written before every frame), memory, a bus, a game
 property or a register written by a person, a script or an agent, a state a
-script or an agent loads, and a request from a core's own window to set
-something, run a command or take a file. The session records the first frame
+script or an agent loads, a request from a core's own window to set
+something, run a command or take a file, and a call of a core's own Lua
+function its package says changes the machine. The session records the first frame
 on which any of them changed the machine (`ce_session_changed_at`). A saved
 history keeps the states before that frame and none from it on. Within the
 session nothing is dropped: the person sees the machine they changed.
@@ -2828,6 +2829,7 @@ engine's own C functions are the only callers:
 | an address or a property frozen | the engine's own frame step, on each frame it writes |
 | a state loaded by a script, an MCP snapshot, `chimera-run --state` | `ce_session_load_state`, `ce_session_state_load_file`, and the frame `ce_session_movie_at` then gives |
 | a core window's request other than `describe` or `get` | `ce_session_window_request`, `_window_file` |
+| a core's own Lua function declared `"writes": true` (issue 711), called by a script or an agent | `ce_session_call_function` |
 
 A state the movie made is loaded with `ce_session_load_movie_state` or
 `ce_session_movie_state_load_file`, which record nothing: a branch's own state,
@@ -2841,7 +2843,8 @@ emulates, and are not recorded.
 so. Every engine function that takes a session it may change has to be in one
 of its lists; one that changes the machine has to call `changedOutsideMovie`;
 the engine's own ways into the machine (a domain's pointer, a bus poke, a
-register, a property, a state load, a window's request) may be used only in
+register, a property, a state load, a window's request, a core function's
+call) may be used only in
 the functions named for them; and nothing outside the engine may write
 through a domain's pointer.
 

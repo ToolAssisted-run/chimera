@@ -926,6 +926,15 @@ if window and changes:
     check("run_lua answers what the Lua returned", ran.get("results") == [frame_now, 0] or ran.get("results", [None])[0] == frame_now)
     ran = facts("run_lua", code="print('hello from the agent') return {1, 2, x = nil}, 1 + 1")
     check("and what it printed", ran.get("results") == [[1, 2], 2] and "hello from the agent" in ran.get("output", ""))
+    # the core's own Lua functions (issue 711): run_lua calls them, and
+    # lua_functions lists them under the library core in the package's words
+    ran = facts("run_lua", code="local a, b, c, t = core.mixed(3, 'n=') return a, b, c, t, core.nope == nil")
+    check("run_lua calls the core's own functions", ran.get("results") == [6, 1.5, True, "n=3", True])
+    own = facts("lua_functions", library="core").get("functions", [])
+    stirred = [f for f in own if f.get("name") == "core.read_stirred"]
+    check("lua_functions lists the core's own functions with their help: %s" % [f.get("name") for f in own],
+          len(own) == 7 and len(stirred) == 1 and "without changing the machine" in stirred[0].get("description", "")
+          and stirred[0].get("example") == "core.read_stirred(4096, 16)")
     facts("run_lua", code="agent_said = 41")
     check("a statement runs, and what it set is there for the next call", facts("run_lua", code="agent_said + 1").get("results") == [42])
     # a script watching the place a trace watches keeps its watch when the trace ends (issue 571)

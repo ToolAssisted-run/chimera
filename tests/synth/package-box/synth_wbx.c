@@ -246,8 +246,10 @@ static void add_windows(void); /* the core's own window, below */
 static char g_note[256] = "gridWalker was here\n";
 static size_t g_noteLen = sizeof "gridWalker was here\n" - 1;
 static int32_t g_saveCount = 2;
+static void add_functions(void); /* its own Lua functions, below */
 ECL_EXPORT int Init(void) {
 	add_windows();
+	add_functions();
 	g_loadError[0] = 0;
 	/* A package that declares the setting startTrouble (the view models'
 	 * tests make one; the synthetic core's own package does not) starts
@@ -289,13 +291,13 @@ ECL_EXPORT int Init(void) {
 		char entry[256];
 		if (!wbx_slot_name("savedata", i, entry, (int)sizeof entry)) continue;
 		if (strcmp(entry, "notes.txt") != 0 && strcmp(entry, "card/slot1.sav") != 0 && strcmp(entry, "slot1.sav") != 0) {
-			snprintf(g_loadError, sizeof g_loadError, "error.save_name" TEXT_ARG "%s", entry);
+			snprintf(g_loadError, sizeof g_loadError, "error.save_name" TEXT_ARG "%.200s", entry);
 			return 0;
 		}
 		if (strcmp(entry, "notes.txt") == 0) {
 			FILE *f = fopen(entry, "rb");
 			if (!f) {
-				snprintf(g_loadError, sizeof g_loadError, "error.save_unread" TEXT_ARG "%s", entry);
+				snprintf(g_loadError, sizeof g_loadError, "error.save_unread" TEXT_ARG "%.200s", entry);
 				return 0;
 			}
 			g_noteLen = fread(g_note, 1, sizeof g_note, f);
@@ -900,6 +902,133 @@ ECL_EXPORT const int64_t *GetBusRanges(int32_t b)
 {
 	static const int64_t live[] = { 0x20001, 0x0ff0, 0x1000, 0x0801, BUS_SIZE - 6, 64, 0, 0 };
 	return b == 0 ? live : 0;
+}
+
+/* --- the core's own Lua functions (issue 711), through miniBox's kit ---
+ * (waterbox_functions.h). The package declares them (waterbox.config,
+ * "luaFunctions") and scripts call them as core.<name>; Chimera knows none of
+ * them. Each is here for a test:
+ *   read_stirred(address, length)  "Bus" read as the bus reads it, RAM
+ *                                  mirrored and stirred by its address: a
+ *                                  function that only reads, which a test
+ *                                  compares with the domain; nil past the end
+ *   set_ram(offset, bytes)         bytes written into RAM, what was there
+ *                                  given back: a function that changes the
+ *                                  machine
+ *   mixed(n, [label])              one value of each type, made from n
+ *   refuse(n)                      refused with a key of the tables and n
+ *   hang()                         never comes back: the time limit stops it
+ *   bad_answer(kind)               an answer Chimera must refuse: 1 outside
+ *                                  the core's memory, 2 longer than it is,
+ *                                  3 of a type the declaration does not say
+ *   dirty_read()                   declared as one that only reads, it counts
+ *                                  its calls in RAM: the checker must find it
+ * The kit's FunctionRequest is wrapped, so bad_answer can spoil what it
+ * gives; what the wrapper keeps is invisible, as the kit's own is. */
+#define FunctionRequest synth_kit_FunctionRequest
+#define WBX_FUNCTIONS_IMPLEMENTATION
+#include <waterbox_functions.h>
+#undef FunctionRequest
+
+ECL_INVISIBLE static int g_badAnswer;
+#define SYNTH_DIRTY_AT 0xF00
+
+static int fn_read_stirred(wbx_fn_call *c)
+{
+	const int64_t at = wbx_fn_int(c, 0), n = wbx_fn_int(c, 1);
+	if (n < 0 || n > 65536) return wbx_fn_refuse(c, "fn.too_long\x1f" "65536");
+	if (!g_synth || at < 0 || at + n > BUS_SIZE)
+	{
+		wbx_fn_put_nil(c);
+		return 0;
+	}
+	uint8_t *p = wbx_fn_put_space(c, (uint32_t)n);
+	for (int64_t i = 0; p && i < n; i++) p[i] = bus_byte(at + i);
+	return 0;
+}
+
+static int fn_set_ram(wbx_fn_call *c)
+{
+	const int64_t at = wbx_fn_int(c, 0);
+	uint32_t n = 0;
+	const uint8_t *bytes = wbx_fn_data(c, 1, &n);
+	if (!g_synth || at < 0 || at + (int64_t)n > 4096) return wbx_fn_refuse(c, "fn.too_long\x1f" "4096");
+	uint8_t *ram = synth_get_ram(g_synth);
+	wbx_fn_put_bytes(c, ram + at, n);
+	memcpy(ram + at, bytes, n);
+	return 0;
+}
+
+static int fn_mixed(wbx_fn_call *c)
+{
+	const int64_t n = wbx_fn_int(c, 0);
+	uint32_t len = 0;
+	const uint8_t *label = wbx_fn_data(c, 1, &len);
+	char text[160];
+	snprintf(text, sizeof text, "%.*s%lld", (int)(len < 100 ? len : 100), (const char *)label, (long long)n);
+	uint8_t bytes[4] = { (uint8_t)n, (uint8_t)(n >> 8), 0, 0xFF };
+	wbx_fn_put_int(c, n * 2);
+	wbx_fn_put_number(c, (double)n / 2);
+	wbx_fn_put_bool(c, (int)(n & 1));
+	wbx_fn_put_text(c, text);
+	wbx_fn_put_bytes(c, bytes, sizeof bytes);
+	return 0;
+}
+
+static int fn_refuse(wbx_fn_call *c)
+{
+	ECL_INVISIBLE static char key[64];
+	snprintf(key, sizeof key, "fn.refused\x1f%lld", (long long)wbx_fn_int(c, 0));
+	return wbx_fn_refuse(c, key);
+}
+
+static int fn_hang(wbx_fn_call *c)
+{
+	(void)c;
+	for (volatile int spin = 1; spin;)
+		;
+	return 0;
+}
+
+static int fn_bad_answer(wbx_fn_call *c)
+{
+	g_badAnswer = (int)wbx_fn_int(c, 0);
+	if (g_badAnswer == 3) wbx_fn_put_text(c, "not an int");
+	else wbx_fn_put_int(c, 1);
+	return 0;
+}
+
+static int fn_dirty_read(wbx_fn_call *c)
+{
+	uint8_t *ram = g_synth ? synth_get_ram(g_synth) : 0;
+	if (ram) ram[SYNTH_DIRTY_AT]++;
+	wbx_fn_put_int(c, ram ? ram[SYNTH_DIRTY_AT] : 0);
+	return 0;
+}
+
+static void add_functions(void)
+{
+	wbx_functions_add("read_stirred", fn_read_stirred);
+	wbx_functions_add("set_ram", fn_set_ram);
+	wbx_functions_add("mixed", fn_mixed);
+	wbx_functions_add("refuse", fn_refuse);
+	wbx_functions_add("hang", fn_hang);
+	wbx_functions_add("bad_answer", fn_bad_answer);
+	wbx_functions_add("dirty_read", fn_dirty_read);
+}
+
+ECL_EXPORT uintptr_t FunctionRequest(int32_t length)
+{
+	g_badAnswer = 0;
+	const uintptr_t answer = synth_kit_FunctionRequest(length);
+	if (g_badAnswer == 1) return 8;
+	if (g_badAnswer == 2)
+	{
+		/* says it is longer than it is, and longer than Chimera takes */
+		uint8_t *p = (uint8_t *)answer;
+		p[0] = 0x10; p[1] = 0x00; p[2] = 0x00; p[3] = 0x01;
+	}
+	return answer;
 }
 
 /* --- a game core's property table (docs/game-cores.md) ---

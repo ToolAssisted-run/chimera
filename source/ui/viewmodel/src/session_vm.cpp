@@ -1209,6 +1209,114 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			}
 			return {};
 		});
+	/* the core's own Lua functions (issue 711, user-decided 2026-12-02):
+	 * Lua's core table is made of these two */
+	command("coreFunctions", "the open core's own Lua functions as its package declares them, a JSON list of {name, help, args, "
+		"returns, writes}, each argument and value returned {name, type, help, optional}, the help in the language in use; [] "
+		"with none", {}, [this](const Args &, std::string &) -> Value {
+			std::string out = "[]";
+			onMachineWait([&](ce_session *s) {
+				if (s != nullptr) out = ce_session_functions(s);
+			});
+			return out;
+		});
+	command("coreFunctionNames", "the names of the open core's own Lua functions, a line each", {}, [this](const Args &, std::string &) -> Value {
+		std::string out;
+		onMachineWait([&](ce_session *s) {
+			for (int32_t i = 0; s != nullptr && i < ce_session_function_count(s); i++) out += std::string(ce_session_function_name(s, i)) + "\n";
+		});
+		return out;
+	});
+	command("callCoreFunction", "one of the open core's own Lua functions called by its name, between frames: what it returned, "
+		"packed (a byte, how many values, then each as a type byte - 0 nil, 1 int, 2 number, 3 bool, 4 text, 5 bytes - and its "
+		"bytes, little-endian: 8 for int and number, 1 for bool, a 4-byte length and the bytes for text and bytes). One that "
+		"changes the machine drops the states after this frame, as a memory write does", {"name", "arguments"},
+		[this](const Args &a, std::string &error) -> Value {
+			std::string name;
+			if (!arg(a, 0, name, error)) return {};
+			std::vector<ce_property_value> in;
+			for (size_t k = 1; k < a.size(); k++)
+			{
+				ce_property_value v{};
+				v.kind = CE_PROPERTY_NIL;
+				if (const bool *b = std::get_if<bool>(&a[k])) { v.kind = CE_PROPERTY_BOOL; v.i = *b ? 1 : 0; }
+				else if (const int64_t *i = std::get_if<int64_t>(&a[k])) { v.kind = CE_PROPERTY_INT; v.i = *i; }
+				else if (const double *d = std::get_if<double>(&a[k])) { v.kind = CE_PROPERTY_FLOAT; v.f = *d; }
+				else if (const std::string *t = std::get_if<std::string>(&a[k]))
+				{
+					v.kind = CE_PROPERTY_BYTES;
+					v.data = t->data();
+					v.len = static_cast<int64_t>(t->size());
+				}
+				in.push_back(v);
+			}
+			std::string packed, why;
+			bool done = false;
+			onMachineWait([&](ce_session *s) {
+				if (s == nullptr)
+				{
+					why = tr("session.no_machine_running");
+					return;
+				}
+				ce_property_value out[16];
+				int32_t n = 0, changed = 0;
+				const bool ok = ce_session_call_function(s, name.c_str(), in.data(), static_cast<int32_t>(in.size()), out, 16, &n, &changed) == 0;
+				/* changed outside the movie: the states after this frame are not the movie's */
+				if (changed != 0) dropStatesAfterOnMachine(frameM_);
+				if (!ok)
+				{
+					const char *e = ce_session_last_error(s);
+					why = e != nullptr ? e : "";
+					/* a call the core did not come back from, or died in, stopped the machine */
+					if (const char *death = ce_session_guest_death(s); !diedM_ && death != nullptr && *death != '\0') machineStoppedOnMachine(death);
+					return;
+				}
+				auto put64 = [&](uint64_t v) {
+					for (int b = 0; b < 8; b++) packed += static_cast<char>(v >> (8 * b));
+				};
+				packed += static_cast<char>(n);
+				for (int32_t k = 0; k < n; k++)
+				{
+					const ce_property_value &v = out[k];
+					switch (v.kind)
+					{
+					case CE_PROPERTY_INT:
+						packed += static_cast<char>(1);
+						put64(static_cast<uint64_t>(v.i));
+						break;
+					case CE_PROPERTY_FLOAT:
+					{
+						uint64_t bits = 0;
+						std::memcpy(&bits, &v.f, sizeof bits);
+						packed += static_cast<char>(2);
+						put64(bits);
+						break;
+					}
+					case CE_PROPERTY_BOOL:
+						packed += static_cast<char>(3);
+						packed += static_cast<char>(v.i != 0 ? 1 : 0);
+						break;
+					case CE_PROPERTY_TEXT:
+					case CE_PROPERTY_BYTES:
+					{
+						packed += static_cast<char>(v.kind == CE_PROPERTY_TEXT ? 4 : 5);
+						const auto len = static_cast<uint32_t>(v.len);
+						for (int b = 0; b < 4; b++) packed += static_cast<char>(len >> (8 * b));
+						if (v.data != nullptr && v.len > 0) packed.append(v.data, static_cast<size_t>(v.len));
+						break;
+					}
+					default: packed += static_cast<char>(0); break;
+					}
+				}
+				done = true;
+			});
+			if (!done)
+			{
+				error = why.empty() ? tr("session.no_machine_running") : why;
+				return {};
+			}
+			return packed;
+		});
 	/* what a script reads and writes of the machine's memory, and the frame
 	 * it is on, the machine answers on its own thread, where scripts run */
 	command("videoSize", "the picture the machine draws: its width, a space, its height (Chimera's client.bufferwidth "
@@ -1249,7 +1357,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			});
 			return out;
 		});
-	for (const char *name : {"memoryDomains", "readMemory", "writeMemory", "sha256", "videoSize", "gameSha1"}) scriptSideCommand(name);
+	for (const char *name : {"memoryDomains", "readMemory", "writeMemory", "sha256", "videoSize", "gameSha1", "coreFunctions", "coreFunctionNames",
+			 "callCoreFunction"})
+		scriptSideCommand(name);
 	scriptSideProperty("frame", [this] { return Value(int64_t{frameM_}); });
 	command("movieInput", "a frame's input in the movie, a line each: a button pressed by its name, an analog control as "
 		"name=value; \"\" past the movie's end", {"frame"}, [this](const Args &a, std::string &error) -> Value {
@@ -7764,6 +7874,46 @@ int32_t SessionViewModel::advanceOnMachine()
 	return lag;
 }
 
+void SessionViewModel::machineStoppedOnMachine(const char *death)
+{
+	runningM_ = false;
+	diedM_ = true;
+	/* as Chimera's: a frozen address may be what stopped the core, and it would be written again on
+	 * the first frame after going back; the freezes are switched off, not removed */
+	const int64_t freezesOff = std::count_if(freezesM_.begin(), freezesM_.end(), [](const Freeze &z) { return z.enabled; });
+	if (freezesOff > 0)
+	{
+		for (Freeze &z : freezesM_) z.enabled = false;
+		for (int32_t i = 0; i < ce_session_freeze_count(s_); i++) ce_session_freeze_enable(s_, i, 0);
+		later([this, list = freezesM_] {
+			freezes_ = list;
+			freezesUpdated();
+		});
+	}
+	const std::string why = death != nullptr && *death != '\0' ? tr("session.machine_stopped_why", {death})
+																 : tr("session.movie_not_played", {ce_session_last_error(s_)});
+	const bool unplayable = death == nullptr || *death == '\0';
+	later([this, why, unplayable] {
+		running.set(false);
+		status.set(why);
+		if (unplayable) unplayableMovies.set(unplayableMovies.get() + 1);
+	});
+	/* asked what now, as Chimera's: the frame, the latest safe point, frame 0
+	 * (the same death reported again while it is asked asks nothing more) */
+	if (death != nullptr && *death != '\0')
+	{
+		const int64_t at = frameM_, safe = ce_session_greenzone_nearest(s_, at), restart = ce_session_greenzone_nearest(s_, 0) == 0;
+		later([this, at, safe, restart, freezesOff, reason = std::string(death)] {
+			if (stoppedAt.get() >= 0) return;
+			stoppedReason.set(reason);
+			stoppedSafePoint.set(safe <= at ? safe : -1);
+			stoppedCanRestart.set(restart);
+			stoppedFreezesOff.set(freezesOff);
+			stoppedAt.set(at);
+		});
+	}
+}
+
 int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool seekPlayed)
 {
 	movesM_++;
@@ -7987,42 +8137,7 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 			frameM_ = ce_session_frame(s_);
 			return 0;
 		}
-		runningM_ = false;
-		diedM_ = true;
-		/* as Chimera's: a frozen address may be what stopped the core, and it would be written again on
-		 * the first frame after going back; the freezes are switched off, not removed */
-		const int64_t freezesOff = std::count_if(freezesM_.begin(), freezesM_.end(), [](const Freeze &z) { return z.enabled; });
-		if (freezesOff > 0)
-		{
-			for (Freeze &z : freezesM_) z.enabled = false;
-			for (int32_t i = 0; i < ce_session_freeze_count(s_); i++) ce_session_freeze_enable(s_, i, 0);
-			later([this, list = freezesM_] {
-				freezes_ = list;
-				freezesUpdated();
-			});
-		}
-		const std::string why = death != nullptr && *death != '\0' ? tr("session.machine_stopped_why", {death})
-																	 : tr("session.movie_not_played", {ce_session_last_error(s_)});
-		const bool unplayable = death == nullptr || *death == '\0';
-		later([this, why, unplayable] {
-			running.set(false);
-			status.set(why);
-			if (unplayable) unplayableMovies.set(unplayableMovies.get() + 1);
-		});
-		/* asked what now, as Chimera's: the frame, the latest safe point, frame 0
-		 * (the same death reported again while it is asked asks nothing more) */
-		if (death != nullptr && *death != '\0')
-		{
-			const int64_t at = frameM_, safe = ce_session_greenzone_nearest(s_, at), restart = ce_session_greenzone_nearest(s_, 0) == 0;
-			later([this, at, safe, restart, freezesOff, reason = std::string(death)] {
-				if (stoppedAt.get() >= 0) return;
-				stoppedReason.set(reason);
-				stoppedSafePoint.set(safe <= at ? safe : -1);
-				stoppedCanRestart.set(restart);
-				stoppedFreezesOff.set(freezesOff);
-				stoppedAt.set(at);
-			});
-		}
+		machineStoppedOnMachine(death);
 		return lag;
 	}
 	frameM_ = ce_session_frame(s_);

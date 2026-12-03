@@ -567,6 +567,73 @@ function game.describe(name)
 	return d
 end
 
+-- core: the open core's own functions, as its package declares them (issue
+-- 711, user-decided 2026-12-02). Chimera puts nothing of its own here: a name
+-- the open core does not declare is nil, so a script can ask whether it has
+-- one (if core.read_virtual then ...). Called between frames only.
+do
+	local namesText, names = nil, {}
+	local function declared()
+		local text = C.session and C.session.coreFunctionNames() or ""
+		if text ~= namesText then
+			namesText, names = text, {}
+			for n in string.gmatch(text, "[^\n]+") do names[n] = true end
+		end
+		return names
+	end
+	-- the values the core returned, unpacked from the session's packing
+	local function unpacked(packed)
+		local n, at = string.unpack("<B", packed)
+		local out = {}
+		for i = 1, n do
+			local t
+			t, at = string.unpack("<B", packed, at)
+			if t == 1 then out[i], at = string.unpack("<i8", packed, at)
+			elseif t == 2 then out[i], at = string.unpack("<d", packed, at)
+			elseif t == 3 then
+				local b
+				b, at = string.unpack("<B", packed, at)
+				out[i] = b ~= 0
+			elseif t == 4 or t == 5 then out[i], at = string.unpack("<s4", packed, at)
+			else out[i] = nil end
+		end
+		return table.unpack(out, 1, n)
+	end
+	local callers = {}
+	local function caller(name)
+		local f = callers[name]
+		if f == nil then
+			f = function(...)
+				local ok, packed = pcall(C.session.callCoreFunction, name, ...)
+				if not ok then error(packed, 2) end
+				return unpacked(packed)
+			end
+			callers[name] = f
+		end
+		return f
+	end
+	core = setmetatable({}, {
+		__index = function(_, k)
+			if type(k) == "string" and declared()[k] then return caller(k) end
+			return nil
+		end,
+		__newindex = function(_, k) error("core." .. tostring(k) .. ": the core's functions are its own, and a script cannot set them", 2) end,
+		-- every one, by name (the functions list goes through them so)
+		__pairs = function()
+			local list = {}
+			for n in pairs(declared()) do list[#list + 1] = n end
+			table.sort(list)
+			local i = 0
+			return function()
+				i = i + 1
+				if list[i] ~= nil then return list[i], caller(list[i]) end
+			end, nil, nil
+		end,
+	})
+end
+-- the declaration, for the functions list's words
+function __chimera_core_functions() return C.session and C.session.coreFunctions() or "[]" end
+
 -- tastudio: the project's TAStudio, as Chimera's library has it -----------
 tastudio = {}
 local function engaged() return C.session.hasProject end

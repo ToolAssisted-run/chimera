@@ -19172,3 +19172,87 @@ a person's hands on the window, and Windows beyond compiling the engine,
 the view models and their tests. A branch's load that replays for long,
 in its dialog, was not tried past the end; it adds nothing from what is
 held, as the code is read.
+
+## A core's own Lua functions (user-decided, 2026-12-02, issue 711)
+
+**Decided.** The owner, on issue 711: "allow cores to specify core-specific
+lua functions via Chimera's core interface." The issue's case is Azahar
+(3DS): scripts want memory as the game sees it, at its virtual addresses,
+and the domains are the console's physical memory. A design note was put to
+the owner, who approved it with every default it proposed: a `core` table, a
+`luaFunctions` key, no calls part way through a frame, the frame's time
+limit (20 s), no MCP tool for a server without a window yet, no tables as
+values, and no BizHawk system libraries (user-decided, 2026-12-02).
+
+**How.** A package declares its functions in `waterbox.config`, each with a
+name, a help, its arguments and the values it returns (each of type `int`,
+`number`, `bool`, `text` or `bytes`), whether it changes the machine
+(`writes`) and an example. Every help is a key of the package's tables. The
+core answers through two optional exports, `FunctionRequestBuffer` and
+`FunctionRequest`, in the shape of the windows' two (issue 610); miniBox's
+kit `waterbox_functions.h` is both. Scripts call `core.<name>(...)`.
+
+- The values cross as a small format of typed values, not JSON: a memory
+  read gives raw bytes, and Chimera translates every key in a window's JSON
+  answer, which would change data.
+- The engine checks each call against the declaration (too many arguments,
+  one missing, another type, text that is not UTF-8, a request over 1 MiB)
+  and each answer too (its length, every value's type, an answer over 16
+  MiB, an address outside the core's memory). The answer is copied out
+  through miniBox's read view, which never runs the core's fault handler.
+- Nothing of Chimera's is put in `core`, so no name of a core's can clash
+  with one of Chimera's. A name the open core lacks is nil.
+- A call is refused part way through a frame (in a callback of the core's,
+  or a frame the core holds). It is watched as a frame is: a call that does
+  not come back in the frame's limit stops the core, as a frame that never
+  ends does.
+- A function that changes the machine is a change outside the movie, as a
+  memory write from a script is: the engine records it through
+  `changedOutsideMovie` (`ce_session_changed_at`, so a saved history keeps
+  no state from that frame), whether or not the core then refused, and the
+  view model drops the states stored after the frame.
+  `tools/check-machine-changes.py` lists `ce_session_call_function` among
+  the functions that record a change, and allows the core's
+  `FunctionRequest` to be called from it alone.
+- A function that only reads must leave a state saved after it the same as
+  one saved before, byte for byte;
+  `chimera-run --check-functions` calls every function with its example and
+  compares, for a core's own test script.
+- Older packages declare nothing and `core` is empty. An older Chimera
+  ignores the key and never calls the exports. `tools/publish-core.sh`
+  refuses a package that declares functions its core.wbx does not export.
+
+**Not done.** No tables as values, no calls inside a frame and no MCP tool
+of its own, as decided; an agent calls them through `run_lua`.
+
+**Tested.** The synthetic core declares seven functions (a read, a write,
+one value of each type, a refusal, one that never comes back, one that
+answers wrongly three ways, and a "read" that changes RAM), answered through
+miniBox's kit.
+
+- `engine_core_functions` (new): the format of a request, every refusal of
+  a call, and every answer a core can give, malformed ones refused.
+- `package rules`: the declaration's rules, each with a self-check, and every
+  package in the folder checked.
+- `coreFunctions` (new, in the view models' tests): the `core` table through
+  Lua, several values of every type, each error in Chimera's words or the
+  package's, the history reaching frame 8 after a read and cut back to frame
+  2 after a write, the change recorded on frame 2 by the write and not by
+  the reads, the Lua Functions List in the package's words, and an
+  empty table once the machine is closed.
+- The witness: `E:core-functions` (`chimera-run --call-function` and
+  `--check-functions`, which finds the "read" that changes RAM and nothing
+  else), `T:box:coreFunctions` (the window, a call inside a frame refused),
+  `T:box:coreFunctionHang` (the time limit at 3 s stops the core and the
+  script is told why) and `M:mcp:window:changes` (`run_lua` and
+  `lua_functions`).
+
+Each was broken on purpose and failed: an answer of another type believed;
+no declaration checked; a write that keeps the states; the list without the
+package's words; calls inside a frame let through; the time limit's message
+a frame's; `--check-functions` comparing nothing; a write not recorded as a
+change (which `machine changes` also finds). Every meson test passed
+(85), the witness passed (129 passed, 0 failed, 1 known: no decimal-comma
+locale here), and the Windows build compiles. Not run: Windows, macOS,
+aarch64, a real game core (Azahar's are its own commits), and the window
+seen by a person.

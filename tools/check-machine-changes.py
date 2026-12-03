@@ -62,10 +62,13 @@ INSIDE = [
     (r"\bwbx_load_state\(", {"loadState", "stateLoadFile", "StateHistory::restore", "StateHistory::restoreSpilled",
                              "StateHistory::restoreFailed"}),
     (r"\bwindowRequest\(", {"ce_session_window_request"}),
+    # a core's own Lua function (issue 711)
+    (r"\bfunctionRequest\(", {"ce_session_call_function"}),
 ]
 # of those, the ones that make a change, and so must record it
 RECORDS = {"ce_session_domain_write", "ce_session_bus_poke", "ce_session_register_set", "ce_session_property_set",
-           "ce_session_property_set_text", "ce_session::applyFreezes", "ce_session_window_request"}
+           "ce_session_property_set_text", "ce_session::applyFreezes", "ce_session_window_request",
+           "ce_session_call_function"}
 
 wrong = []
 

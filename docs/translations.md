@@ -79,9 +79,11 @@ language is Chimera's.
 What a core declares holds keys of them, never words: in `waterbox.config`
 a setting's `display`, `description` and `optionLabels`, a firmware entry's
 `display`, `description` and `label`, a preset's `label` and `description`,
-and the texts of each of its own tools in `tools` (`menu`, `description`,
-the inputs' and outputs' `label`, the options' `display` and `description`);
-in `file_slots.json` a slot's
+the texts of each of its own tools in `tools` (`menu`, `description`,
+the inputs' and outputs' `label`, the options' `display` and `description`),
+a window's `menu` in `windows`, and the `help` of each of its own Lua
+functions in `luaFunctions`, of each argument and of each value returned
+(issue 711); in `file_slots.json` a slot's
 `title`, `help` and `nameHelp`. The engine gives the window these files with
 every key replaced by its text in the language in use
 (`ce_package_entry_texts`).
@@ -89,7 +91,9 @@ every key replaced by its text in the language in use
 So does what the core returns while it runs: the reason `Init` refused
 (`GetLoadError`), the answers of `SuggestSettings` and `RunTool` (a note,
 a refusal, what a tool did, the game's own settings and firmware), the game's
-settings (`GetGameSettings`) and its properties' descriptions. In a JSON
+settings (`GetGameSettings`), its properties' descriptions, and a refusal of
+one of its own Lua functions. The values a Lua function returns are data,
+and are never translated. In a JSON
 answer only the strings that are keys change; the rest stays byte for byte,
 so a number no double holds is not rounded.
 

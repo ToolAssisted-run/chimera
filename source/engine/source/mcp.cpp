@@ -219,7 +219,8 @@ const McpTool kTools[] = {
 	  false, false },
 	{ "lua_functions",
 	  "Chimera's Lua functions, as the Lua Console documents them: for each, its name, parameters, what it returns and "
-	  "what it does. Every one of them can be called with run_lua. 'library' keeps one library, 'search' the functions "
+	  "what it does. Every one of them can be called with run_lua. The library core holds the open core's own functions, "
+	  "as its package declares them (issue 711): none for most cores. 'library' keeps one library, 'search' the functions "
 	  "whose name or description holds those words.",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"library\":{\"type\":\"string\",\"description\":\"Such as emu, memory, joypad, movie, tastudio, gui.\"},"

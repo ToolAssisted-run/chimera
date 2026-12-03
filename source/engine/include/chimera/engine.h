@@ -795,6 +795,12 @@ CE_API const char *ce_package_last_error(ce_package *p);
  * call on the thread. */
 CE_API const uint8_t *ce_package_entry_texts(ce_package *p, const char *name, uint64_t *len_out);
 CE_API const char *ce_package_language_problems(ce_package *p);
+/* What keeps a function a waterbox.config (its JSON text) declares under
+ * "luaFunctions" from being offered (issue 711; see A CORE'S OWN LUA
+ * FUNCTIONS below): a line each, where in the declaration and what is wrong
+ * there. "" when nothing does; per-thread, until the next call on the
+ * thread. */
+CE_API const char *ce_function_declaration_problems(const char *config_json, uint64_t len);
 
 /* Where a package runs. Each package lists, in its waterbox.config, the
  * systems and CPUs it is made for: "runsOn": ["windows-x86_64",
@@ -1336,6 +1342,50 @@ CE_API const char *ce_session_window_file(ce_session *s, const char *request, ui
  * on the machine's thread; null for none, no address, or a side past 8192.
  * Valid until the next call. */
 CE_API const uint32_t *ce_session_window_picture(ce_session *s, uint64_t address, int32_t width, int32_t height);
+
+/* A CORE'S OWN LUA FUNCTIONS (issue 711, user-decided 2026-12-02). A package
+ * may declare functions of its core's own under "luaFunctions" in
+ * waterbox.config - a name, a help (a key of its tables), its arguments and
+ * what it returns, each of a type (int, number, bool, text, bytes) - and
+ * whether it changes the machine ("writes"). Scripts call them as
+ * core.<name>(...). The core answers through its optional exports
+ *   uintptr_t FunctionRequestBuffer(int32_t size)   where to write a request
+ *                                                   of size bytes (0: none
+ *                                                   that big)
+ *   uintptr_t FunctionRequest(int32_t length)       the request written
+ *                                                   there; the answer, kept
+ *                                                   until the next call
+ * (miniBox's guest kit waterbox_functions.h; docs/porting-a-core.md, "A
+ * core's own Lua functions"). Chimera knows nothing of what any of them does.
+ * _functions: the functions offered - those declared without a problem, when
+ * the core has both exports - as a JSON list of {"name", "help", "args",
+ * "returns", "writes"} and the declared "example" where there is one (its
+ * arguments, bytes as hex pairs), each argument and value returned {"name",
+ * "type", "help", "optional"}, every help in the language in use. "[]" for
+ * none. Valid until the next call.
+ * _call_function: calls one by its name with `count` arguments, each of
+ * kind INT, UINT, FLOAT, BOOL, TEXT, BYTES or NIL (a nil, or one left out at
+ * the end, is an argument not given), made what the declaration says or
+ * refused. Between frames only: part way through a frame (the core's
+ * callbacks, a frame it holds) it is refused. The core's work is watched as
+ * a frame's is: one that does not come back is stopped, and the machine is
+ * dead until a state is loaded. 0 done: what it returned in `results`, one
+ * for each declared return (NIL for an optional one it did not give), at
+ * most `cap`, the count in *count_out, TEXT and BYTES borrowed until the
+ * next call on the session. 1 not: ce_session_last_error says why, in the
+ * language in use (a refusal of the core's in its own words). *changed_out
+ * is 1 when the function changes the machine and the core was called,
+ * whether or not it then refused: the machine is changed outside its movie,
+ * as by a memory write, and the session records it (ce_session_changed_at).
+ * The machine's thread. */
+struct ce_property_value;
+CE_API const char *ce_session_functions(ce_session *s);
+/* the functions offered by index, as _functions lists them, without making
+ * the list: how many, and each one's name (null past the end) */
+CE_API int32_t ce_session_function_count(const ce_session *s);
+CE_API const char *ce_session_function_name(const ce_session *s, int32_t index);
+CE_API int32_t ce_session_call_function(ce_session *s, const char *name, const struct ce_property_value *args, int32_t count,
+	struct ce_property_value *results, int32_t cap, int32_t *count_out, int32_t *changed_out);
 /* A core may hold its own frame part way through (its windows' stepping, a
  * breakpoint of its own): its optional export SetStopCallback(uintptr_t fn)
  * is handed a function the core calls, as uintptr_t fn(void), each time it
@@ -1392,7 +1442,9 @@ CE_API int64_t ce_session_input_divergent_point(const ce_session *s, const ce_mo
  * memory, a bus, a property or a register, what an address frozen writes
  * before a frame, a state loaded with ce_session_load_state or
  * ce_session_state_load_file (and the frame ce_session_movie_at then puts it
- * on), and a core window's request to set, run or give a file. A saved history
+ * on), a core window's request to set, run or give a file, and a call of a
+ * core's own Lua function declared to change the machine
+ * (ce_session_call_function). A saved history
  * (ce_session_history_save) keeps no state from that frame on. Nothing else
  * changes the machine's memory: a domain's pointer is for reading
  * (tools/check-machine-changes.py holds both). */
@@ -1565,6 +1617,8 @@ enum
 	CE_PROPERTY_BOOL = 3,
 	CE_PROPERTY_TEXT = 4,
 	CE_PROPERTY_BYTES = 5,
+	/* no value: a core function's argument not given, or a value it did not return (issue 711) */
+	CE_PROPERTY_NIL = 6,
 };
 typedef struct ce_property_value
 {

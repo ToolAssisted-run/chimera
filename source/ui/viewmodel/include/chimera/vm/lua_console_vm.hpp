@@ -25,7 +25,9 @@ public:
 	LuaConsoleViewModel(Dispatcher &dispatcher, LuaBridge &lua, std::function<void(const std::string &)> echo = {});
 	/* Chimera's Lua Functions List made from its documentation and the
 	 * window's own list ([{"library", "name", "params"}]), as JSON */
-	static std::string functionsList(const std::string &windowList);
+	/* coreList: the open core's own functions as its package declares them
+	 * (session.coreFunctions, issue 711), listed under the library core */
+	static std::string functionsList(const std::string &windowList, const std::string &coreList = "[]");
 	~LuaConsoleViewModel() override;
 
 	/* the session's file, "" until one is opened or saved */
