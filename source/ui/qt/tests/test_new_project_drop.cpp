@@ -4,7 +4,9 @@
  * The window over the view model the program uses, with the synthetic core;
  * the drop is a real one, through Qt's test module. With a package that
  * needs a firmware file, its page too: a column's heading dragged makes it
- * narrower, and a name cut short is shown whole under the pointer (issue 706).
+ * narrower, and a name cut short is shown whole under the pointer (issue 706);
+ * the headings end where the table does, whatever the columns' widths and with
+ * its scroll bar shown (issue 723).
  *   test-new-project-drop <package> <game> <work folder> [<package with firmware>] */
 #include <QGuiApplication>
 #include <QMimeData>
@@ -13,9 +15,12 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QTest>
 #include <QUrl>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -75,6 +80,30 @@ QQuickItem *findNamed(QQuickItem *item, const QString &name)
 	for (QQuickItem *child : item->childItems())
 		if (QQuickItem *found = findNamed(child, name)) return found;
 	return nullptr;
+}
+
+/* where an item is seen to end on the right: its own edge, or the edge of an item around it that cuts
+ * what it holds short there */
+qreal seenRight(QQuickItem *item)
+{
+	qreal right = item->mapToScene(QPointF(item->width(), 0)).x();
+	for (QQuickItem *up = item->parentItem(); up != nullptr; up = up->parentItem())
+		if (up->clip()) right = std::min(right, up->mapToScene(QPointF(up->width(), 0)).x());
+	return right;
+}
+
+/* a heading's right edge dragged this far, as a person drags it */
+void dragEdge(QQuickWindow *window, QQuickItem *heading, int dx)
+{
+	QQuickItem *edge = findNamed(heading, QStringLiteral("columnEdge"));
+	if (edge == nullptr) return;
+	/* not taken for the second click of a double click */
+	QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+	const QPoint grab = edge->mapToScene(QPointF(edge->width() / 2, edge->height() / 2)).toPoint();
+	QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, grab);
+	QTest::mouseMove(window, grab + QPoint(dx / 2, 0));
+	QTest::mouseMove(window, grab + QPoint(dx, 0));
+	QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, grab + QPoint(dx, 0));
 }
 
 } // namespace
@@ -194,6 +223,36 @@ int main(int argc, char **argv)
 		QQuickItem *edge = heading != nullptr ? findNamed(heading, QStringLiteral("columnEdge")) : nullptr;
 		CHECK(heading != nullptr && edge != nullptr);
 		if (row == nullptr || heading == nullptr || edge == nullptr) return 1;
+		/* the headings, and the rows' list, end where the table does, inside its frame (issue 723): cut
+		 * there when the columns are wider than the table (190, 130, 110 and 180 are wider than the
+		 * window's 620 holds), the last column taking the rest when they are narrower; with the table's
+		 * scroll bar shown too. Before, the headings' row was as wide as its columns and pushed the
+		 * list as wide, both past the frame */
+		QQuickItem *headings[4] = {};
+		for (int i = 0; i < 4; i++) headings[i] = findNamed(window->contentItem(), QStringLiteral("firmwareHeading%1").arg(i));
+		QQuickItem *lastHeading = headings[3];
+		QQuickItem *frame = findNamed(window->contentItem(), QStringLiteral("firmwareTable"));
+		CHECK(headings[0] != nullptr && headings[1] != nullptr && headings[2] != nullptr && lastHeading != nullptr && frame != nullptr);
+		if (headings[0] == nullptr || headings[1] == nullptr || headings[2] == nullptr || lastHeading == nullptr || frame == nullptr) return 1;
+		/* the headings' row placed again after a column's width changed (at the window's next frame) */
+		auto laidOut = [&] {
+			qreal at = 0;
+			for (QQuickItem *h : headings)
+			{
+				if (std::abs(h->x() - at) > 0.5) return false;
+				at += h->width();
+			}
+			return true;
+		};
+		auto sameEdge = [&](const char *when) {
+			CHECK(QTest::qWaitFor(laidOut, 3000));
+			/* inside the frame's line, a pixel wide */
+			const qreal table = frame->mapToScene(QPointF(frame->width() - 1, 0)).x();
+			const qreal headingsEnd = seenRight(lastHeading), rowsEnd = seenRight(list);
+			std::printf("%s: the headings end at x %.1f, the rows at %.1f, the table at %.1f\n", when, headingsEnd, rowsEnd, table);
+			return std::abs(headingsEnd - table) < 0.5 && std::abs(rowsEnd - table) < 0.5;
+		};
+		CHECK(sameEdge("the columns as they start"));
 		/* the cell of the expected file: the row's second, where its heading is */
 		auto cellCentre = [&] {
 			const QPointF left = heading->mapToScene(QPointF(0, 0));
@@ -210,6 +269,7 @@ int main(int argc, char **argv)
 		QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, grab - QPoint(int(before) - 30, 0));
 		std::printf("the expected file's column: %.0f wide, then %.0f\n", before, heading->width());
 		CHECK(heading->width() < 40 && heading->width() >= 24);
+		CHECK(sameEdge("the expected file's column narrowed"));
 		QTest::mouseMove(window, cellCentre());
 		CHECK(QTest::qWaitFor([&] { return row->property("tip").toString() == QStringLiteral("logo.bin"); }, 3000));
 		if (row->property("tip").toString() != QStringLiteral("logo.bin"))
@@ -221,6 +281,24 @@ int main(int argc, char **argv)
 		const QPointF first = firstHeading->mapToScene(QPointF(20, 0));
 		QTest::mouseMove(window, QPoint(int(first.x()), cellCentre().y()));
 		CHECK(QTest::qWaitFor([&] { return row->property("hoveredColumn").toInt() == 0; }, 3000) && row->property("tip").toString().isEmpty());
+		/* the first column dragged 300 wider: the columns go past the table, the headings stop with it */
+		dragEdge(window, firstHeading, 300);
+		std::printf("the first column: %.0f wide\n", firstHeading->width());
+		CHECK(firstHeading->width() > 400);
+		CHECK(sameEdge("the first column widened"));
+		/* the table's scroll bar shown, as it is when the files are more than the room */
+		QQuickItem *bar = nullptr;
+		for (QQuickItem *child : list->childItems())
+			if (child->inherits("QQuickScrollBar")) bar = child;
+		CHECK(bar != nullptr);
+		if (bar == nullptr) return 1;
+		bar->setProperty("policy", 2); // ScrollBar.AlwaysOn
+		CHECK(QTest::qWaitFor([&] { return bar->isVisible(); }, 3000));
+		CHECK(sameEdge("the first column widened, the scroll bar shown"));
+		dragEdge(window, firstHeading, -400);
+		std::printf("the first column: %.0f wide\n", firstHeading->width());
+		CHECK(firstHeading->width() < 100);
+		CHECK(sameEdge("the first column narrowed, the scroll bar shown"));
 	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);

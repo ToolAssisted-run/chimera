@@ -19380,3 +19380,42 @@ passed (300 s). The witness passed (130 passed, 0 failed, 1 known: no
 decimal-comma locale here), and the Windows build compiles. Not tested:
 Windows and macOS themselves, where the dialog is the system's; a real
 core's log.
+
+## New Project's firmware headings end where the table does (user-decided, 2026-12-03, issue 723)
+
+New Project's firmware page draws its four column headings in a row above
+the table's rows. That row was as wide as the columns (190, 130, 110 and 180
+pixels, 610 in all) and nothing cut it, while the table is 602 pixels wide
+inside its frame at the window's first size (620). The row also set the
+smallest width of the layout inside the table, so the list of rows was made
+as wide as the headings: both went 8 pixels past the table's right edge, and
+further when a column was made wider. A row narrower than the table ended
+short of its edge. Decided by the owner (2026-12-03): "Fix".
+
+The headings now sit in a strip as wide as the table that cuts them at its
+right edge, so they no longer widen the list, and the last column (Status)
+takes the rest of the width when the columns are narrower than the table,
+its heading and its cells alike, as the last column of RAM Watch and RAM
+Search does. The headings and the rows end at the table's right edge as the
+window opens, after a column is made wider or narrower, and while the
+table's scroll bar is shown (the headings go on over the bar, as in the
+Supported Systems window the reporter showed as the example). That the last
+column takes the rest was chosen by the contributor. The widths and the
+uncut row were the same before the columns could be resized (issue 706), so
+this was there from the page's start (read in the code, not run).
+
+Tested: the "new project drop" window test now measures the firmware page
+against the table's frame: where the headings end (as far as anything
+around them lets them be seen) and where the list of rows ends, with the
+columns as they start, with the expected file's column made narrower (130
+to 30 pixels), with the first made 300 pixels wider, with the table's scroll
+bar shown, and with the first column made narrow again (90). On the window
+before this change 5 of its 37 checks failed: the headings and the rows
+ended at x 619 against the table's 611 as the window opened, the headings
+at 519 with a column narrower, and both at 819 with the first column wider.
+With the change all 37 pass, every edge at 611. With the strip that cuts the
+headings no longer cutting them, 3 failed. Every meson test passed (95), the
+witness passed (130 passed, 0 failed, 1 known: no decimal-comma locale
+here), and the Windows build compiles (it builds no window, so this change
+is not in it). Not tested: Windows and macOS themselves, and a person's
+mouse.

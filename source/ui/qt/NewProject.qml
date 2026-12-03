@@ -453,6 +453,7 @@ ApplicationWindow {
                 Heading { text: qsTrId("new_project.please_indicate_where_to_find_the") }
                 Rectangle {
                     id: firmwareTable
+                    objectName: "firmwareTable"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: palette.base
@@ -460,21 +461,37 @@ ApplicationWindow {
                     // each column's width: its heading's right edge dragged
                     // makes it wider or narrower, as the other lists' (issue 706)
                     property var widths: [190, 130, 110, 180]
+                    // a column's width as shown in a room so wide: the last takes what
+                    // the others leave, so the headings end where the table does (issue 723)
+                    function shownWidth(index, room) {
+                        if (index < widths.length - 1) return widths[index]
+                        let left = 0
+                        for (let i = 0; i < index; i++) left += widths[i]
+                        return Math.max(widths[index], room - left)
+                    }
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 1
                         spacing: 0
-                        Row {
-                            Repeater {
-                                model: [qsTrId("new_project.firmware"), qsTrId("new_project.expected_file"), qsTrId("new_project.sha1"), qsTrId("common.status")]
-                                delegate: ColumnHeading {
-                                    required property int index
-                                    required property string modelData
-                                    objectName: "firmwareHeading" + index
-                                    text: modelData
-                                    width: firmwareTable.widths[index]
-                                    background: Rectangle { color: palette.button; border.color: palette.mid }
-                                    onResizing: (w) => { const all = firmwareTable.widths.slice(); all[index] = w; firmwareTable.widths = all }
+                        // the headings, cut at the table's right edge when the columns are
+                        // wider than the table, as its rows are (issue 723)
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: firmwareHeadings.implicitHeight
+                            clip: true
+                            Row {
+                                id: firmwareHeadings
+                                Repeater {
+                                    model: [qsTrId("new_project.firmware"), qsTrId("new_project.expected_file"), qsTrId("new_project.sha1"), qsTrId("common.status")]
+                                    delegate: ColumnHeading {
+                                        required property int index
+                                        required property string modelData
+                                        objectName: "firmwareHeading" + index
+                                        text: modelData
+                                        width: firmwareTable.shownWidth(index, firmwareList.width)
+                                        background: Rectangle { color: palette.button; border.color: palette.mid }
+                                        onResizing: (w) => { const all = firmwareTable.widths.slice(); all[index] = w; firmwareTable.widths = all }
+                                    }
                                 }
                             }
                         }
@@ -515,7 +532,7 @@ ApplicationWindow {
                                             required property string modelData
                                             text: modelData
                                             color: need.ink
-                                            width: firmwareTable.widths[index]
+                                            width: firmwareTable.shownWidth(index, firmwareList.width)
                                             leftPadding: 4
                                             elide: Text.ElideRight
                                         }
@@ -526,7 +543,7 @@ ApplicationWindow {
                                     if (!needHover.hovered) return -1
                                     let right = 0
                                     for (let i = 0; i < firmwareTable.widths.length; i++) {
-                                        right += firmwareTable.widths[i]
+                                        right += firmwareTable.shownWidth(i, firmwareList.width)
                                         if (needHover.point.position.x < right) return i
                                     }
                                     return -1
