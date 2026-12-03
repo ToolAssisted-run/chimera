@@ -19341,3 +19341,42 @@ test could not fail on the development machine: its Linux kernel (7.0)
 gives a write made after the file's times were read a later time, and in 0
 of 1000 pairs of rewrites in a row there did both share their times. Not run: Windows itself
 (CI's runners), macOS, aarch64, and a real FAT volume.
+
+## Export Core Log starts in the core's folder of Output (user-decided, 2026-12-03, issue 722)
+
+Help > Export Core Log... offered its file in Config > Paths' Debug Logs
+folder (issue 498). A core's own files now go to the core's folder of Output
+(issues 655 and 717), and the reporter asked for the core log to go there
+too. Decided by the owner (2026-12-03): "Yes".
+
+The Save dialog now starts in `output/<core id>` under the Output folder of
+Paths, which is made as the dialog opens, with the name Chimera gives the log
+("Synth core log 2026-12-03 10.15.00.txt"). Another folder can still be
+picked in the dialog. With no core open, it starts in the Output folder
+itself: a log started then notes every core opened after it, so no one
+core's folder fits it. That case was chosen by the contributor, not the
+owner.
+
+The core log's questions (what the log is, where it goes, the restart
+offered, and whether to stop it) moved out of the main window's QML into
+CoreLog.qml, unchanged apart from the folder, so that a window test can show
+them over the view models the program uses.
+
+Tested: a new window test, "core log", shows the questions over the
+session's and Paths' view models as the program has them, with Chimera's own
+file chooser: first with no core open, then with the session told that a
+core ("synth") is open, and the log saved where it is offered. With the
+questions moved unchanged (the Debug Logs folder), 5 of its 23 checks failed:
+the dialog started in the Tools folder both times. With the change all 23
+pass: `output` with no core open, `output/synth` with the core open, made as
+the dialog opened, and the log kept in the file offered there. With the
+folder not made, 5 failed (the log could not be started there). The test
+that reads the core log's restart question from the QML ("restart
+question") now reads it from CoreLog.qml, and passes. Every meson test
+passed (95), the view models test on its second run: in the full run it
+waited more than 20 seconds for a project to save while the machine was
+loaded (load average 270) and failed that wait; run alone on the same code it
+passed (300 s). The witness passed (130 passed, 0 failed, 1 known: no
+decimal-comma locale here), and the Windows build compiles. Not tested:
+Windows and macOS themselves, where the dialog is the system's; a real
+core's log.

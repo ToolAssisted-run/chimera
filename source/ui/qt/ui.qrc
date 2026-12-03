@@ -93,6 +93,7 @@
     <file>KeyedMenuEntry.qml</file>
     <file>MacroTool.qml</file>
     <file>ProjectFiles.qml</file>
+    <file>CoreLog.qml</file>
     <file>Cores.qml</file>
     <file alias="icons/AddEdit.png">images/AddEdit.png</file>
     <file alias="icons/Debugger.png">images/Debugger.png</file>

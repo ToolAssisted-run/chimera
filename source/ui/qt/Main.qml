@@ -776,10 +776,7 @@ ApplicationWindow {
                     onTriggered: {
                         root.raise()
                         root.requestActivate()
-                        if (root.session.coreLogPath !== "") {
-                            coreLogOffDialog.size = root.session.run("coreLogSize")
-                            coreLogOffDialog.open()
-                        } else coreLogAboutDialog.open()
+                        coreLog.ask()
                     }
                 }
                 // centred on the main window: left to the system, it opened off centre (issue 517)
@@ -1158,77 +1155,13 @@ ApplicationWindow {
         // over another window only for the one question (leaveProject)
         onVisibleChanged: if (!visible) parentWindow = root
     }
-    // what the core log is, before where it goes (issue 498)
-    Dialog {
-        id: coreLogAboutDialog
-        title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        Label {
-            text: qsTrId("main.the_core_log_is_a_text_file")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
-        // saved in Paths' Debug Logs folder unless another is chosen (issue 498)
-        onAccepted: {
-            const folder = root.paths.run("dialogFolder", ["Debug Logs", true]) || ""
-            coreLogFileDialog.currentFolder = root.pictureFiles.folderUrl(folder)
-            const name = root.session.run("coreLogName")
-            coreLogFileDialog.selectedFile = folder !== "" ? root.pictureFiles.folderUrl(folder + "/" + name) : "file:///" + name
-            coreLogFileDialog.open()
-        }
-    }
-    FileDialog {
-        id: coreLogFileDialog
-        title: qsTrId("main.export_core_log")
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "txt"
-        nameFilters: [qsTrId("main.text_files_txt")]
-        onAccepted: {
-            if (root.session.run("startCoreLog", [selectedFile]) === undefined) return
-            if (root.session.isOpen) coreLogRebootDialog.open()
-            else coreLogInfoDialog.open()
-        }
-    }
-    Dialog {
-        id: coreLogRebootDialog
-        title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            text: qsTrId("main.the_core_log_is_on_reboot")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
-        onAccepted: root.rebootCore()
-    }
-    Dialog {
-        id: coreLogInfoDialog
-        title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok
-        Label {
-            text: qsTrId("main.the_core_log_is_on_load")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
-    }
-    Dialog {
-        id: coreLogOffDialog
-        property var size: 0
-        title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            text: qsTrId("main.the_core_log_is_on_and").arg(root.session.coreLogPath).arg(Math.round(coreLogOffDialog.size / 1024))
-            wrapMode: Text.WordWrap
-            width: 420
-        }
-        onAccepted: root.session.run("stopCoreLog")
+    // Help > Export Core Log...'s questions: what the log is, where it goes
+    // (the core's folder of Output, issue 722) and the restart offered
+    CoreLog {
+        id: coreLog
+        session: root.session
+        paths: root.paths
+        onRebootAsked: root.rebootCore()
     }
     Dialog {
         id: askSaveDialog

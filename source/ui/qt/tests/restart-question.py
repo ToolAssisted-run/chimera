@@ -132,14 +132,17 @@ def read(name):
         return f.read()
 
 
-main, settings = read("Main.qml"), read("ProjectSettings.qml")
+main, settings, core_log = read("Main.qml"), read("ProjectSettings.qml"), read("CoreLog.qml")
 action = re.search(r'Action \{[^\n]*hotkey: "Reboot Core"[^\n]*\}', main)
 check(action is not None and "onTriggered: root.rebootCore()" in action.group(0),
       "System > Reboot Core asks first", action.group(0) if action else "no Reboot Core action")
 check(re.search(r'"Reboot Core": rebootCoreAction', main) is not None, "Reboot Core's hotkey is the menu's action")
-log = re.search(r"id: coreLogRebootDialog.*?onAccepted: ([^\n]*)", main, re.S)
-check(log is not None and log.group(1).strip() == "root.rebootCore()", "the core log's reboot asks first",
-      log.group(1) if log else "no core log reboot")
+# the core log's questions are CoreLog.qml's (issue 722): its Yes to the restart is the main window's
+log = re.search(r"id: rebootDialog.*?onAccepted: ([^\n]*)", core_log, re.S)
+asked = re.search(r"CoreLog \{[^}]*onRebootAsked: ([^\n]*)", main)
+check(log is not None and log.group(1).strip() == "coreLog.rebootAsked()" and asked is not None
+      and asked.group(1).strip() == "root.rebootCore()", "the core log's reboot asks first",
+      (log.group(1) if log else "no core log reboot") + " / " + (asked.group(1) if asked else "no CoreLog in the main window"))
 check(re.search(r"askFirst: \(then\) => root\.restartAsking\(then, projectSettingsWindow", main) is not None
       and re.search(r"onAccepted: win\.askFirst\(\(\) => \{ win\.vm\.run\(\"restartWith\"\)", settings) is not None,
       "Project Settings' Restart with these asks first, over its own window")

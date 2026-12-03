@@ -991,6 +991,20 @@ endif
         meson.current_build_dir() / 'new-project-drop-test', synth_hashed],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
       timeout: 60)
+    # Export Core Log's file offered in the open core's own folder of Output (issue 722)
+    test_core_log = executable(
+      'test-core-log',
+      ['qt/tests/test_core_log.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
+          dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('core log', test_core_log, args: [meson.current_build_dir() / 'core-log-test'],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'],
+      timeout: 60)
     # the compile page while sessions run: its bar and its list (issue 618)
     test_compile_page = executable(
       'test-compile-page',
