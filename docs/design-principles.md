@@ -19582,3 +19582,49 @@ opens (RAM Search, Cache Manager, the core tool window, the Macro tool,
 Pre-Compiled Modules, Project Files, Report an Issue, Sound, TAStudio
 settings, Themes, Undo History, the log window, the Lua functions windows
 and Chimera's own file chooser) were checked by reading their QML only.
+
+## An aarch64 core no longer saves different states from run to run (2026-12-04, issue 721)
+
+The FreeJ2ME core's test of savestates failed on GitHub's arm64 runners
+only, and only with its 3D scene: a run saved and loaded around every
+frame, and a run moved to a new process at frame 150, each ended with a
+state one byte different from the straight run's. The byte was on the stack
+of one of the Java machine's threads, below the part in use, and it was the
+second-highest byte of a 64-bit return address into the code: 0x45 in the
+straight run, 0x38, 0x59, 0x63 and 0x2c in the others CI compared.
+
+That is pointer authentication, a CPU feature that signs pointers. A
+function built with it signs its return address with a key the kernel picks
+for each process, in the address's unused top bits, so an address left on
+the stack is a different number in the next process. miniBox already
+compiles guest code with `-mbranch-protection=none`, and the FreeJ2ME core
+builds its Java machine with it too, but no flag reaches a library that
+comes already built. Ubuntu builds its libgcc with signing, and every
+aarch64 core links libgcc: musl's long double arithmetic, which printf uses
+for a floating-point number, and the C++ unwinder are libgcc's. The aarch64
+FreeJ2ME package CI built on 2026-12-03 has 155 signing instructions, all in
+libgcc's functions. Six other published aarch64 packages have 33 to 157
+each (quickerNES, Gambatte, Gearboy, mGBA, Stella, Snes9x).
+
+**The fix**, in miniBox (108521d): `wbx-tp-rewrite.py`, which every aarch64
+core already runs on its `core.wbx` after the link, turns each of those
+instructions into a nop (an instruction that does nothing). They are of the
+kind a CPU without pointer authentication runs as nops, and code built with
+them has to run on such a CPU, so the core runs as it would on one, on every
+aarch64 machine. An image with the other kind (code built for armv8.3-a or
+later, such as `retaa`) is refused there, and `check-wbx.sh` refuses an
+aarch64 image that still signs. docs/porting-a-core.md says so.
+
+Every aarch64 core changes when it is next built: those instructions become
+nops, and nothing else in `core.wbx` changes. x86-64 cores do not change.
+Which other cores have saved different states for this reason is not known:
+it happens only when a signed address is still in the core's memory when a
+state is saved.
+
+Tested on x86-64 only, as there is no aarch64 machine here. On the FreeJ2ME
+package from CI: 155 instructions before, 0 after, and no other word
+changed. On small images made with Ubuntu's gcc for aarch64: the old
+`wbx-tp-rewrite.py` left the 5 that libgcc brings, the new one none, and an
+image built for armv8.3-a is refused. miniBox's tests: 29 passed, 6 that are
+meant to fail failed. Not proved: that the FreeJ2ME core's savestate test
+now passes on the arm64 runners. Its CI is that check.

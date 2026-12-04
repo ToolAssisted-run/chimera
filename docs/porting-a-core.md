@@ -102,11 +102,16 @@ say nothing. Compare `rev-parse --show-toplevel` with the path you meant.
 - **An aarch64 package.** A core is built for aarch64 on an aarch64 machine
   (CI: ubuntu-24.04-arm), never cross-built, with miniBox's flags for that
   CPU (miniBox's meson.build, `waterbox_cpu_flags`: among them
-  `-ffixed-x18` and `-ffp-contract=off`). After the link,
-  `wbx-tp-rewrite.py` must run on `core.wbx`: on aarch64 it points the code's
-  thread-pointer reads at the machine's slot, and the host refuses an image it
-  has not rewritten ("reads its thread pointer from TPIDR_EL0"). Run it
-  wherever `core.wbx` is built, a CI step that calls ninja directly included.
+  `-ffixed-x18`, `-ffp-contract=off` and `-mbranch-protection=none`). After
+  the link, `wbx-tp-rewrite.py` must run on `core.wbx`: on aarch64 it points
+  the code's thread-pointer reads at the machine's slot, and the host refuses
+  an image it has not rewritten ("reads its thread pointer from TPIDR_EL0").
+  It also turns into nops (instructions that do nothing) the return-address
+  signing that Ubuntu's libgcc brings: a signed address is a different number
+  in each process, so two runs of a movie would save different states (issue
+  721). `check-wbx.sh` refuses an aarch64 image that still signs. Run the
+  rewrite wherever `core.wbx` is built, a CI step that calls ninja directly
+  included.
   The native reference build on aarch64 needs `-ffp-contract=off` too: GCC
   fuses multiply-adds there by default, and the two builds' sound then
   differ. x86-only code goes per CPU: `-msse2` and other x86 flags, a
