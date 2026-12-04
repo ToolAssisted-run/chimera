@@ -719,7 +719,7 @@ struct PipeClient::Impl
 	int lockFd = -1;
 	int readFd = -1;
 	int writeFd = -1;
-	bool heard = false; /* the server has written at least once */
+	bool heard = false; /* the server has given a whole line on this connection, not said to be another's */
 	std::string buffer;
 };
 
@@ -797,7 +797,18 @@ void PipeClient::lineWasNotOurs() { impl->heard = false; }
 PipeEvent PipeClient::wait(int timeout_ms, std::string &line)
 {
 	if (impl->readFd < 0) return PipeEvent::Disconnected;
-	if (takeLine(impl->buffer, line)) return PipeEvent::Line;
+	/* A whole line from the server: it has written on this connection, unless
+	 * the line is said not to be ours (lineWasNotOurs). Bytes read are not
+	 * enough. What was left in the FIFO for a client before this one comes
+	 * first, whole lines and a part of one; a part alone, or a line read with
+	 * the greeting's answer and skipped, made the moment before the server
+	 * opens its end look like the server gone, or a server that has gone look
+	 * like one that has not opened its end yet (2026-12-02). */
+	if (takeLine(impl->buffer, line))
+	{
+		impl->heard = true;
+		return PipeEvent::Line;
+	}
 	struct pollfd p = { impl->readFd, POLLIN, 0 };
 	if (poll(&p, 1, timeout_ms < 0 ? 0 : timeout_ms) <= 0)
 	{
@@ -814,10 +825,11 @@ PipeEvent PipeClient::wait(int timeout_ms, std::string &line)
 		const ssize_t n = read(impl->readFd, chunk, sizeof(chunk));
 		if (n > 0)
 		{
-			impl->heard = true;
 			impl->buffer.append(chunk, static_cast<size_t>(n));
 			at("client-read");
-			return takeLine(impl->buffer, line) ? PipeEvent::Line : PipeEvent::Nothing;
+			if (!takeLine(impl->buffer, line)) return PipeEvent::Nothing;
+			impl->heard = true;
+			return PipeEvent::Line;
 		}
 		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
 		{

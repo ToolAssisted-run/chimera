@@ -93,7 +93,8 @@ public:
 	/* The line wait gave last was for the client before this one. With FIFOs
 	 * (not on Windows) a client can be given such lines, and the end that
 	 * follows them, while the server has yet to see it come: they are not
-	 * the server's end gone. */
+	 * the server's end gone. Only whole lines that are not said to be
+	 * another's tell that the server has written to this client. */
 	void lineWasNotOurs();
 
 private:

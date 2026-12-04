@@ -17947,14 +17947,14 @@ and the three of issue 693 on reaching the window again are still caught in
 both.
 
 After an old answer, a client waits the same on a Mac as on Linux when the
-window has really gone: until 3 seconds after its greeting, from reading
-the code. Found on the way and not changed: when an old line and the
-greeting's answer are read together, the client forgets that it has heard
-from the window. If the window then goes before it says that a call has
-begun, the call is told only after 30 seconds that Chimera is busy, where
-it should be told at once that it has gone (2 ms, or 53 ms in the build
-like a Mac). It happened once in each build, forced by sending both in one
-write; it came with the fix of the entry above.
+window has really gone: until 3 seconds after its greeting, from reading the
+code. Found on the way, and fixed in the next entry: when an old line and
+the greeting's answer are read together, the client forgets that it has
+heard from the window. If the window then goes before it says that a call
+has begun, the call is told only after 30 seconds that Chimera is busy,
+where it should be told at once that it has gone (2 ms, or 53 ms in the
+build like a Mac). It happened once in each build, forced by sending both in
+one write; it came with the fix of the entry above.
 
 ## A stored greenzone is used only with the movie it was made from (user-decided, 2026-12-01)
 
@@ -19628,3 +19628,37 @@ changed. On small images made with Ubuntu's gcc for aarch64: the old
 image built for armv8.3-a is refused. miniBox's tests: 29 passed, 6 that are
 meant to fail failed. Not proved: that the FreeJ2ME core's savestate test
 now passes on the arm64 runners. Its CI is that check.
+
+## MCP: a client knows the window has written only from a whole line of it (2026-12-02)
+
+The entry above found that a client could be slow to see that the window had
+gone. When the client read an old line and the greeting's answer together,
+it skipped the old line, which reset what it knew of the window, and the
+answer did not set it again. If the window then went before saying that a
+call had begun, the client waited 30 seconds and then said that Chimera was
+busy. It should have said at once that Chimera had been closed. The fix of
+7fc83089 brought this in.
+
+A client takes the end of the pipe to mean that the window has gone only
+once it has heard from the window. Before, it counted as heard as soon as
+any bytes were read. But the first bytes a new connection reads can be what
+the window wrote for the client before it: whole lines and part of one. Now
+it counts as heard only when a whole line is returned, read just then or
+taken from what was read before, and the client can still say that a line
+was not its own. That also covers part of an old line, which on its own used
+to make the moment before the window opens its end look like the window had
+gone: the call was refused, and was not run. On Windows nothing changes.
+
+Tested: `test_mcp` has the window send an old line and the greeting's answer
+in one write and close when the call comes. The link must see that within 2
+seconds, and is told that the call was not run. Without the old line it was
+seen at once, before and now. It also has the "old answer" order of 7fc83089
+with only part of an answer left over, written into the pipe with no line's
+end, as a send that gave up part of the way leaves it. On a15d5c0a, each new
+test alone failed 3 times of 3 on Linux and in the build that copies a Mac:
+the window was not seen to go in 2 seconds, and with part of an answer left
+over the call was refused ("did not answer") and not run. Now `test_mcp`
+passed 60 times of 60 in each build, on a quiet machine. Broken on purpose:
+any bytes read counting as heard, a line from what was read before not
+counting, and a skipped line still counting. Each was caught in both builds,
+as were the earlier breaks of this link.
