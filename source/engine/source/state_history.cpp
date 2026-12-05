@@ -32,9 +32,17 @@ namespace chimera
  * 4.9 ms in the last, more the more the history held, and packing a stretch
  * 3.4 ms a megabyte at first and 10 at the end. With every block of 64 KB or
  * more a region of its own: 0.30 to 0.33 ms and 3.7 to 3.9 ms a megabyte
- * throughout, on a busier machine. Linux's heap took 0.08 ms throughout. The
- * 64 KB is Windows' granularity for a region. */
-namespace { constexpr size_t kBigBlock = 64 * 1024; }
+ * throughout, on a busier machine. Linux's heap took 0.08 ms throughout.
+ *
+ * The line was at 64 KB, Windows' granularity for a region, until issue 727.
+ * A packed link of Mesen's is about 36 KB (8.2 MB for a stretch of 225), and
+ * so are many merges' results, so they still came from the heap: in
+ * the same virtual machine, between frame 120,000 and frame 360,000 of a
+ * seek, a merge went from 4.1 to 6.2 ms (the middle value) and storing a delta
+ * from 1.7 to 3.1 ms (on average). With the line at 16 KB, where the heap's
+ * own pool for small blocks ends, a merge stayed at 4.0 to 4.7 ms and storing
+ * at 1.7 to 2.0. */
+namespace { constexpr size_t kBigBlock = 16 * 1024; }
 
 /* A region the system will not give is the heap's failure exactly: the same
  * std::bad_alloc from the same call, which every place that takes a body
@@ -42,12 +50,12 @@ namespace { constexpr size_t kBigBlock = 64 * 1024; }
  * pack leaves the bodies as they were).
  *
  * What the budget counts is the bytes a body holds, and a region commits
- * whole pages: up to 4 KB more for each body of 64 KB or more, so at most
- * 1/16 of what such bodies hold and about half that on average. The heap
- * the budget counted before was not exact either (its headers, and what it
- * held free between blocks), and over the same 200,000 frames the program's
- * memory peaked at 4,361 MB with regions against 4,497 MB with the heap,
- * the history counting 4.06 GB in both. */
+ * whole pages: up to 4 KB more for each body of 16 KB or more, so at most a
+ * quarter of the smallest such body and about 2 KB a body on average. The
+ * heap the budget counted before was not exact either (its headers, and what
+ * it held free between blocks): over the same 200,000 frames the program's
+ * memory peaked at 4,361 MB with regions of 64 KB or more against 4,497 MB
+ * with the heap, the history counting 4.06 GB in both. */
 void *bigBlockNew(size_t bytes)
 {
 	if (bytes < kBigBlock) return ::operator new(bytes);
@@ -2799,6 +2807,16 @@ void StateHistory::finishMerge()
 			break;
 		}
 	}
+	/* The two bodies each merge replaced are let go on the merger, not here:
+	 * the jobs hold their last references. Given back on this thread, in a
+	 * Windows virtual machine with a full 4 GB history of Mesen, they cost
+	 * it 0.4 ms a capture at frame 120,000 and 3.6 ms by frame 360,000
+	 * (issue 727). The packer lets go of what it replaced the same way
+	 * (issue 548). Their bytes are already off the count, and the next
+	 * finishMerge drains the merger, so they are gone before anything is
+	 * decided again. */
+	auto done = std::make_shared<std::vector<std::unique_ptr<MergeJob>>>(std::move(jobs));
+	m_merger.post([done]() { done->clear(); });
 }
 
 /* ---- settling what was spilled too early ----

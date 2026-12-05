@@ -490,6 +490,14 @@ to find the next. `quickThinning(false)` always makes it, for the tests.
 `CHIMERA_THIN_VERIFY=1` makes it beside every choice on a real run, says
 every thousand choices how many differed, and says each one that did.
 
+Which band a frame is in takes one division (`bandOf`, issue 727). It used
+to walk out from band 0 with a division at every band, and choosing asks it
+at least twice for every stretch at every capture, and once for every frame
+of a stretch that has a band's edge inside it. On a seek of 387,000 frames
+on Linux that walk was more than a third of what choosing cost. The rest
+still grows with the number of stretches held, since each choice looks at
+what every stretch remembers.
+
 **The merge caps are not thinning's.** composePair refuses a merge over 8 MB or
 bigger than the anchor; those caps were there for coarsening by distance, a
 little every frame whatever the budget. A greenzone over its budget cannot drop
@@ -2429,23 +2437,36 @@ to 4.9 ms in the last 20,000 of 200,000, packing from 3.4 to 10 ms a megabyte,
 and a merge took 11 ms (Linux: 0.08 ms, about 3 ms a megabyte and 3.5 to 5
 ms, throughout). So:
 
-- on Windows a body of 64 KB or more is a region of its own from the system
+- on Windows a body of 16 KB or more is a region of its own from the system
   (`bigBlockNew`: VirtualAlloc), and costs the same whatever else is held;
-  a smaller one, and everything off Windows, comes from the C heap as before.
-  The budget counts what a body holds, not the up to 4 KB a region commits
-  beyond it (at most 1/16 of such a body; the heap's own overhead was not
-  counted either), and a region that cannot be had fails as the heap does,
-  with std::bad_alloc;
+  a smaller one comes from the heap's own pool for small blocks, and
+  everything off Windows from the C heap as before. The line was 64 KB until
+  issue 727, which left the packed links, a few dozen KB each, in the heap,
+  where they slowed it down again as the history aged (below). The budget
+  counts what a body holds, not the up to 4 KB a region commits beyond it
+  (the heap's own overhead was not counted either), and a region that cannot
+  be had fails as the heap does, with std::bad_alloc;
 - each thread keeps what it packs, unpacks and merges with (the zstd
   streams, the two decoded links, their union, the frame a body is packed
   into), and a merge or a pack takes one block from the heap, the size of
   what it keeps. A buffer over 16 MB is let go after its use, since what a
-  thread keeps is memory the budget does not see.
+  thread keeps is memory the budget does not see;
+- the two bodies a merge replaces are let go on the merger (issue 727), as
+  the packer lets go of what packing replaced (issue 548). The capture that
+  takes the merge in counts them as gone at once, and the next capture waits
+  for the merger in any case.
 
 Measured the same way afterwards, on a busier machine: storing a delta 0.30
 to 0.33 ms, packing 3.7 to 3.9 ms a megabyte and a merge 2.3 to 3.1 ms, from
 the first frame to the last, and every frame stored (before, the near band's
 stride had gone up to one frame in four from about frame 60,000).
+
+That run was 200,000 frames long; issue 727's seek was 387,000. In the same
+virtual machine, with a 4 GB budget, a merge went from 4.1 to 6.2 ms (the
+middle value) and storing a delta from 1.7 to 3.1 ms (on average) between
+frame 120,000 and frame 360,000, with the line at 64 KB. With it at 16 KB both
+stayed near where they began (4.0 to 4.7 ms, 1.7 to 2.0 ms). docs/design-principles.md, "A long
+seek slows down less as it goes", has the whole of it.
 
 **What reads a packed body.** A restore streams it into the sandbox through a
 `MemBodyReader` - the in-memory twin of `SpillBodyReader`, a megabyte at a

@@ -34,6 +34,11 @@
 #include <chrono>
 #include <atomic>
 #include <cstdlib>
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#elif !defined(_WIN32)
+#include <malloc.h>
+#endif
 
 /* What the engine takes from the heap, counted while a test asks (issue 718):
  * every operator new, on any thread. The history's bodies are vectors of
@@ -46,8 +51,31 @@ void *operator new(std::size_t n)
 	if (void *p = std::malloc(n != 0 ? n : 1)) return p;
 	throw std::bad_alloc();
 }
-void operator delete(void *p) noexcept { std::free(p); }
-void operator delete(void *p, std::size_t) noexcept { std::free(p); }
+
+/* The blocks of 16 KB or more given back, counted while a test asks (issue
+ * 727): on the thread the test captures on, or on another. Not on Windows,
+ * where a body that size is a region of the system's and is not given back
+ * through operator delete. */
+std::atomic<bool> g_countFrees{ false };
+std::thread::id g_capturingThread;
+std::atomic<uint64_t> g_bigFreesHere{ 0 }, g_bigFreesElsewhere{ 0 };
+static void noteFree(void *p)
+{
+#ifdef _WIN32
+	(void)p;
+#else
+	if (p == nullptr || !g_countFrees.load(std::memory_order_relaxed)) return;
+#ifdef __APPLE__
+	const size_t size = malloc_size(p);
+#else
+	const size_t size = malloc_usable_size(p);
+#endif
+	if (size < 16 * 1024) return;
+	(std::this_thread::get_id() == g_capturingThread ? g_bigFreesHere : g_bigFreesElsewhere).fetch_add(1, std::memory_order_relaxed);
+#endif
+}
+void operator delete(void *p) noexcept { noteFree(p); std::free(p); }
+void operator delete(void *p, std::size_t) noexcept { noteFree(p); std::free(p); }
 
 namespace
 {
@@ -135,6 +163,9 @@ using Cells = std::vector<std::pair<uint8_t, uint8_t>>;   /* index -> value, asc
  * this machine is 64 bytes, and a body that small packs to nothing or not at
  * all, so a test of packed bodies pads them out to something zstd can bite. */
 size_t g_pad = 0;
+/* The padding made of bytes that do not pack instead of zeros, when a test
+ * needs bodies that stay the size they are. */
+bool g_padNoise = false;
 
 /* Kept from call to call, a thread's own: what this fake sandbox takes from
  * the heap is not the history's, and a test counts the history's. */
@@ -148,7 +179,15 @@ void readPad(chimera::WbxReadCb cb, uintptr_t ud)
 void writePad(chimera::WbxWriteCb cb, uintptr_t ud)
 {
 	thread_local std::vector<uint8_t> pad;
-	if (pad.size() < g_pad) pad.resize(g_pad, 0);
+	thread_local bool noisy = false;
+	if (pad.size() < g_pad || noisy != g_padNoise)
+	{
+		pad.assign(std::max(pad.size(), g_pad), 0);
+		uint32_t x = 2463534242u;   /* xorshift: the same bytes every time, none of them packable */
+		if (g_padNoise)
+			for (uint8_t &c : pad) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; c = static_cast<uint8_t>(x); }
+		noisy = g_padNoise;
+	}
 	if (g_pad != 0) cb(ud, pad.data(), g_pad);
 }
 
@@ -983,8 +1022,9 @@ int main(void)
 	  // into a block taken from the heap and given back, and a pack took a
 	  // frame bigger than the body it made: now each thread keeps those
 	  // buffers, and a merge or a pack takes one block, the size of what it
-	  // keeps. And on Windows a block of 64 KB or more is a region of its own
-	  // (bigBlockNew), not taken from the heap at all.
+	  // keeps. And on Windows a block of 16 KB or more (64 KB until issue
+	  // 727) is a region of its own (bigBlockNew), not taken from the heap at
+	  // all.
 	  //
 	  // Counted in bytes, not timed, threaded and in line, with bodies padded
 	  // to 128 KB: a frame takes less than three times its own delta from the C
@@ -1036,10 +1076,65 @@ int main(void)
 		}
 		g_pad = 0;
 #ifdef _WIN32
-		/* a body of 64 KB or more is a region of the system's; a smaller one is not */
-		chimera::StateHistory::Bytes big(1u << 20), small(4096);
+		/* a body of 16 KB or more is a region of the system's; a smaller one is
+		 * not. A packed link of a light core is a few dozen KB, and from the
+		 * heap such links made it slower as the history aged (issue 727) */
+		chimera::StateHistory::Bytes big(1u << 20), packedLink(32 * 1024), small(4096);
 		assert(chimera::bigBlockIsRegion(big.data(), big.capacity()));
+		assert(chimera::bigBlockIsRegion(packedLink.data(), packedLink.capacity()));
 		assert(!chimera::bigBlockIsRegion(small.data(), small.capacity()));
+#endif
+	}
+
+	{ // The two bodies a merge replaces are given back on the merger, not on the
+	  // thread that captures (issue 727). They were given back where the
+	  // merge's result was taken in, on the machine's thread at the next
+	  // capture: in a Windows 11 virtual machine, with a full 4 GB history of
+	  // Mesen, that cost the thread 0.4 ms a capture at frame 120,000 and 3.6
+	  // ms by frame 360,000. The packer gives back what it replaced the same
+	  // way (issue 548).
+	  //
+	  // Counted, not timed, threaded, with bodies of 32 KB that do not pack:
+	  // the blocks of 16 KB or more given back on another thread, against the
+	  // merges taken in. Not on Windows, where such a body is a region of the
+	  // system's and is not given back through operator delete.
+#ifndef _WIN32
+		const chimera::HostApi api = fakeHost();
+		g_pad = 32 * 1024;
+		g_padNoise = true;
+		const int64_t kFrames = 2000, kMeasured = 500;
+		g_machine = Machine{};
+		History h;
+		h.configure(&api, nullptr, 4u << 20);
+		h.helpers(true);
+		h.anchorWalkFloor(1);
+		h.bands(1000, 1000, 1, 1, 20);   /* a stretch every 20 frames */
+		h.capture(0);
+		g_capturingThread = std::this_thread::get_id();
+		uint64_t merges = 0;
+		for (int64_t f = 1; f <= kFrames; f++)
+		{
+			if (f == kFrames - kMeasured + 1)
+			{
+				merges = h.costs().mergesOnMerger;
+				g_bigFreesHere = 0;
+				g_bigFreesElsewhere = 0;
+				g_countFrees = true;
+			}
+			h.beforeAdvance();
+			advance(f);
+			h.capture(f);
+		}
+		g_countFrees = false;
+		merges = h.costs().mergesOnMerger - merges;
+		std::fprintf(stderr, "a full history took in %llu merges in %lld frames; blocks of 16 KB or more given back: %llu on the"
+			" capturing thread, %llu on another\n", (unsigned long long)merges, (long long)kMeasured,
+			(unsigned long long)g_bigFreesHere.load(), (unsigned long long)g_bigFreesElsewhere.load());
+		assert(merges > static_cast<uint64_t>(kMeasured) / 2);   /* it thinned by merging all along */
+		/* two for each merge, but for the last capture's, which may still be on the merger */
+		assert(g_bigFreesElsewhere.load() + 4 >= 2 * merges);
+		g_pad = 0;
+		g_padNoise = false;
 #endif
 	}
 

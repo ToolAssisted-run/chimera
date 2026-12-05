@@ -42,6 +42,34 @@ int main()
 	assert(S::bandEnd(0, 1, 8) == 8 && S::bandEnd(1, 1, 8) == 24);
 	assert(S::bandOf(7, 1, 8) == 0 && S::bandOf(8, 1, 8) == 1);
 
+	/* bandOf works the band out with one division (issue 727). It used to walk
+	 * out from band 0 to the first band that ends past the distance, which is
+	 * what a band is; that walk is the reference here. Every distance up to
+	 * 400,000 frames and a few on each side of every band's edge, for spacings
+	 * and goals a person can set. */
+	{
+		const auto walked = [](int64_t distance, int64_t spacing, int64_t goal) {
+			if (distance < 0) distance = 0;
+			int k = 0;
+			while (distance >= S::bandEnd(k, spacing, goal)) k++;
+			return k;
+		};
+		const int64_t shapes[][2] = { { 4, 32 }, { 1, 1 }, { 1, 8 }, { 3, 32 }, { 32, 32 }, { 7, 1 }, { 4, 1000 } };
+		unsigned long long compared = 0;
+		for (const auto &shape : shapes)
+		{
+			const int64_t spacing = shape[0], goal = shape[1];
+			for (int64_t d = -3; d <= 400000; d++, compared++) assert(S::bandOf(d, spacing, goal) == walked(d, spacing, goal));
+			for (int k = 0; k < 61; k++)
+			{
+				const int64_t edge = S::bandEnd(k, spacing, goal);
+				if (edge == INT64_MAX) break;
+				for (int64_t d = edge - 3; d <= edge + 3; d++, compared++) assert(S::bandOf(d, spacing, goal) == walked(d, spacing, goal));
+			}
+		}
+		std::printf("bandOf matched the walk out from band 0 at %llu distances\n", compared);
+	}
+
 	/* Most snapshots first; ties to the farthest; never a band's last. */
 	{
 		const std::vector<int> order = S::removalOrder({ 3, 5, 5, 1, 2, 0 });

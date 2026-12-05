@@ -19662,3 +19662,117 @@ passed 60 times of 60 in each build, on a quiet machine. Broken on purpose:
 any bytes read counting as heard, a line from what was read before not
 counting, and a skipped line still counting. Each was caught in both builds,
 as were the earlier breaks of this link.
+
+## A long seek slows down less as it goes (2026-12-05, issue 727)
+
+The reporter, on Windows 11 with an i7-14700K, loaded a branch of a Zelda
+movie in Mesen and let it seek about 380,000 frames, with Turbo seek off and
+every frame kept. Their two screenshots: 313 frames a second at frame 41,638
+with 41,671 states held, and 206 at frame 298,384 with 81,035 held. They
+asked whether the greenzone was piling up. The owner's decision:
+"Investigate and fix." (user-decided, 2026-12-05). How it is fixed was
+chosen while building it, not by the owner.
+
+**How it was measured.** There is no Zelda on the test machine, so the game
+was Castlevania, played with the reporter's own input (387,320 frames, from
+the project in their report), in Mesen 61907dd5. chimera-run played it
+headless as a seek plays it, with no picture, a 4 GB budget and every frame
+kept; the window's seek with Turbo seek off plays the same frames through
+the same history, but the window was not run. It ran on Linux, in the test
+container, and in a Windows 11 Home virtual machine (KVM, 8 processors) on
+the same computer. That computer was shared with the owner's search all day
+(a load of 200 to 450 on 256 threads), so frames a second are compared only
+between runs that ran side by side. Timing lines added for this, and not
+committed, split what a capture spends on giving frames up.
+
+**The greenzone is not piling up.** From about frame 100,000, where the
+budget is full, to the end, the history held 4.06 to 4.09 GB, 95% of the 4
+GiB budget. What the program itself held is another matter, below.
+
+**What slowed down.** Once the budget is full, every capture gives frames
+up, and three parts of that cost more the longer the run went on:
+
+- Choosing the frames. Which band a frame is in was worked out by walking
+  out from band 0, with a division at every band, and choosing asks that at
+  least twice for every stretch at every capture; a long run has more
+  stretches and more bands. On Linux, with the computer at its busiest,
+  choosing after a capture had taken the last one's merges in went from 0.5
+  ms at frame 100,000 to 1.6 ms by frame 340,000.
+- On Windows, the C heap. Issue 718 gave every body of 64 KB or more a
+  region of its own, but a packed link of Mesen's is about 36 KB, and so are
+  many merges' results. In the virtual machine, between frame 120,000 and
+  360,000, a merge went from 4.1 to 6.2 ms (the middle value) and storing a
+  delta from 1.7 to 3.1 ms (on average), and the program's memory grew from
+  4.04 to 4.68 GB while the history's stayed the same.
+- The two bodies each merge replaced were given back on the machine's
+  thread, where the merge is taken in. In the virtual machine that went from
+  0.4 ms a capture at frame 120,000 to 3.6 ms by frame 360,000; on Linux it
+  was at most 0.5 ms.
+
+**The fix**, in the engine. Which frames are kept does not change.
+
+- `bandOf` works the band out with one division and a count of the bits of
+  the result (greenzone_shape.h), and gives the band the old walk gave.
+- On Windows a body of 16 KB or more is a region of its own (bigBlockNew).
+  A smaller one comes from the heap's own pool for small blocks.
+- The bodies a merge replaced are let go on the merger, as the packer lets
+  go of what packing replaced (issue 548). The capture that takes the merge
+  in counts them as gone at once, as before.
+
+**Measured after**, plain runs side by side with main, frames a second. The
+computer was less busy by then (a load of about 260), so Linux's main is
+faster here than in the runs above:
+
+| frames | Linux, main | Linux, fixed | Windows VM, main | Windows VM, fixed |
+|---|---|---|---|---|
+| 40,000 to 80,000 | 159.0 | 157.7 | 139.7 | 139.8 |
+| 80,000 to 120,000 | 152.9 | 153.6 | 124.4 | 126.5 |
+| 160,000 to 200,000 | 151.2 | 153.2 | 124.5 | 126.4 |
+| 240,000 to 280,000 | 152.6 | 154.7 | 128.5 | 126.4 |
+| 320,000 to 360,000 | 149.4 | 151.2 | 137.3 | 124.5 |
+| the whole run | 2,531 s | 2,512 s | 2,993 s | 3,002 s |
+
+The virtual machine's figures come from the frame it had reached every 5
+seconds and are only good to about 2 frames a second; they do not tell the
+two apart. What does: the program's memory there stayed at 4.15 to 4.22 GB
+to the end with the fix, against main's 4.04 to 4.68. With the timing lines,
+in the virtual machine, in a build that had the last two parts of the fix
+(the first does not touch these), storing a delta went from 1.5 to 2.1 ms (main: 1.55
+to 3.3), a merge on average from 3.8 to 5.1 ms (main: 4.2 to 7.4), and
+letting go stayed at 0.1 ms a capture (main: 0.36 to 3.6). On Linux,
+choosing took a little over a third less at every point of the run (1.7 s
+in 40,000 frames at frame 100,000 and 6.1 s at frame 340,000, against 2.7 and
+9.6). The rest of it still grows with the number of stretches held, since
+every choice looks at what each stretch remembers, and so does the time a
+capture waits for the merger (0.2 s in 40,000 frames at frame 100,000, 2.6
+to 4.4 s from frame 280,000 on, in both). Those are left as they were.
+
+**What the 16 KB costs.** A region commits whole pages, up to 4 KB beyond
+each body, which the budget does not count: before the heap had grown, the
+program held about 150 MB more with the fix (4.15 to 4.2 GB against 4.0 to
+4.1).
+
+**Tested.** meson test: 97 of 97 passed. The witness: 130 passed, none
+failed, and one known, which did not run (no decimal-comma locale could be
+made in the container). test_greenzone_shape compares `bandOf` with the old
+walk at 2,802,807 distances; with `bandOf` off by one it fails at its first
+check. test_state_history counts, with bodies of 32 KB that do not pack,
+where the blocks of 16 KB or more are given back once a full history thins:
+for 381 merges taken in, 766 on another thread than the capturing one and
+119 on it. With the bodies given back where they were, it was 288 and 595,
+and the test failed. On Windows the same test checks that a 32 KB body is a
+region; it was compiled for Windows and not run there. The Windows build
+(mingw-w64, x86_64, without the window) compiles.
+
+**Not proved.** The size of the reporter's slowdown was not seen here. On
+this computer the plain run on Linux slowed by 6% from before the budget was
+full to the end when the computer was less busy (most of it when it filled)
+and by 8% when it was at its busiest (most of it after), and the virtual
+machine by about 10% when it filled. In the virtual machine's runs with
+timing lines the near band then stored one frame in four. A fast computer
+stores every frame there and pays all of the above at every frame, which
+may be what the reporter saw; that was not shown. Not tried: the
+reporter's computer, Zelda, the window, real Windows hardware, macOS. On
+Linux the program's resident memory peaked at 7.3 GB over a 4 GB budget in
+both builds: the C library keeps blocks it was given back. That is not
+changed here.

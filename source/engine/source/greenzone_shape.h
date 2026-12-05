@@ -41,12 +41,24 @@ struct CeGreenzoneShape
 		return width > INT64_MAX / doubling ? INT64_MAX : width * doubling;
 	}
 
-	/* The band a frame `distance` behind the frontier falls in. */
+	/* The band a frame `distance` behind the frontier falls in: the k with
+	 * width * (2^k - 1) <= distance < width * (2^(k+1) - 1), which is the k
+	 * with 2^k <= distance / width + 1 <= 2^(k+1) - 1, the place of the
+	 * highest bit of distance / width + 1. One division.
+	 *
+	 * It used to walk out from band 0, asking bandEnd at each band, with a
+	 * division each time. Choosing the frames to give up asks this at least
+	 * twice for every stretch at every capture, and for every frame of a
+	 * stretch a band's edge is in, so on a long run that walk was a good part
+	 * of what thinning cost (issue 727). test_greenzone_shape compares the
+	 * two. */
 	static int bandOf(int64_t distance, int64_t nearSpacing, int64_t goal)
 	{
 		if (distance < 0) distance = 0;
+		const uint64_t width = static_cast<uint64_t>(std::max<int64_t>(1, nearSpacing) * std::max<int64_t>(1, goal));
+		uint64_t q = static_cast<uint64_t>(distance) / width + 1;
 		int k = 0;
-		while (distance >= bandEnd(k, nearSpacing, goal)) k++;
+		while (q >>= 1) k++;
 		return k;
 	}
 
