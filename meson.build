@@ -556,16 +556,17 @@ endif
 # and tools/run-tests.py runs that list on a machine of that system (the
 # Windows CI jobs, x64 and arm64).
 foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_container', 'state_format', 'package', 'multifile', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'resampler', 'language', 'core_functions']
+  engine_test_exe = executable(
+    'test_' + engine_test,
+    ['source/engine/tests/test_' + engine_test + '.cpp'],
+    include_directories: engine_inc,
+    cpp_args: engine_build_args + ['-UNDEBUG'],  # these tests ARE asserts
+    c_args: engine_build_args,
+    dependencies: [engine_dep],
+  )
   test(
     'engine_' + engine_test,
-    executable(
-      'test_' + engine_test,
-      ['source/engine/tests/test_' + engine_test + '.cpp'],
-      include_directories: engine_inc,
-      cpp_args: engine_build_args + ['-UNDEBUG'],  # these tests ARE asserts
-      c_args: engine_build_args,
-      dependencies: [engine_dep],
-    ),
+    engine_test_exe,
     # (the state container test finds libzstd the way the shipped library
     # does: beside its own binary, which in the build dir it is)
     # RAM search takes 9 s here and 28 to 30 s on a CI runner; the state
@@ -573,6 +574,10 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
     # on GitHub's Windows runner, where it once ran past 30 s (2026-11-08)
     timeout: engine_test in ['ram_search', 'state_history'] ? 120 : 30,
   )
+  # the MCP link's greetings (2026-12-03): a test of their own, the same program
+  if engine_test == 'mcp'
+    test('engine_mcp_greetings', engine_test_exe, args: ['--greetings'], timeout: 30)
+  endif
 endforeach
 
 # Chimera's window (Qt 6.12, issue 142): source/ui/meson.build

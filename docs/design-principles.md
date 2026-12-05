@@ -19776,3 +19776,152 @@ reporter's computer, Zelda, the window, real Windows hardware, macOS. On
 Linux the program's resident memory peaked at 7.3 GB over a 4 GB budget in
 both builds: the C library keeps blocks it was given back. That is not
 changed here.
+
+## MCP: each greeting has an ID (user-decided, 2026-12-01)
+
+Outside Windows, a client that reaches the window just after another left
+can be given the answer to that other client's greeting. The design-log
+entry above on reaching the window again left this open, and one order of
+events had not been shown: a call that runs after its client was told that
+it had not.
+
+It can happen. On the code of that entry (7fc83089), with the real server
+and each end made to wait for the other, it happened 5 times of 5:
+
+- A client sends its greeting and goes before it is answered.
+- The next client has opened its reading end. The window sends it that
+  answer, sees that nobody writes, and closes its own writing end.
+- The next client takes the answer for its own and sends its call. It then
+  sees that the window has closed its end, and says that Chimera was closed
+  "before the call was run", and to call again.
+- The window reads the new greeting and the call, and runs the call.
+
+An agent that does as it is told would make an edit twice. With a window
+of the test's own in place of the server, it happened 12 times of 12 (4
+kinds of left-over answer, 3 runs each).
+
+The owner's decision (2026-12-01): each greeting gets its own ID, and
+Chimera includes it in the reply, so that a client can ignore replies meant
+for another one. If either side is older, they still connect, but that
+connection can still have this bug. Tests cover the new and older versions.
+The rest is the implementer's choice:
+
+- The ID is 128 bits from the system's random source, which already makes
+  the projects' IDs, as 32 hex digits. Each greeting has a new one, also one
+  that could not be sent. No name, path or process number is in it, and no
+  count that starts again with the program. If the system gives no random
+  numbers, the clock and a count are used instead.
+- The window gives back the ID as it came when it is 1 to 64 letters,
+  digits and hyphens, and "" for anything else or for none. It keeps it
+  nowhere and does not log it.
+- The window's answer always has the field, so it also shows a client that
+  this window knows IDs when it answers an older client. The client takes
+  only the answer with its own ID. An answer with no field is from a window
+  that knows none, and is taken at once, as before, unless an answer on this
+  connection already had the field.
+- A window makes its FIFOs anew when its server starts, so a pair belongs to
+  one window. But a client could open its reading end, a newer window could
+  start, and the client could then open its writing end to that one. What
+  the older window had left would then look like an answer from a window
+  that knows no IDs. So once both ends are open, the client compares the
+  file it reads with the one now in the folder. If they differ, it opens
+  both again, in the same 0.3 seconds as before. The old file cannot be
+  mistaken for the new one, as the client still has it open.
+- The client finds the greeting's answer at the end of the line, as before
+  a window may have left part of another answer there. Such a line was
+  accepted before too, but the window's build and tools in it could not be
+  read.
+
+A greeting that was sent is still never sent again, and is waited for 3
+seconds at most, as before. A client skips any number of wrong answers in
+that time.
+
+The greeting tests are a meson test of their own, `engine_mcp_greetings`
+(`test_mcp --greetings`), rather than a longer time limit for `engine_mcp`.
+Alone, at a load near 400, `test_mcp` took 4.5 seconds and `test_mcp
+--greetings` 9.4, three times each, against a limit of 30 seconds for each.
+
+What each pair does:
+
+| chimera-mcp | Chimera | |
+| --- | --- | --- |
+| new | new | an answer to another greeting is not taken |
+| new | older | connects as before; an older window's left-over answer looks like its own and can still be taken |
+| older | new | connects as before; an older client takes any greeting's answer |
+| older | older | as before |
+
+So the bug remains only where one of the two is older and a greeting's
+answer was left unread. Chimera already warns when the two are different
+builds (issue 571). On Windows, from reading the code, an answer cannot be
+left over: the window lets go of the pipe when a client leaves, which
+discards what that client did not read, and sends nothing until it has seen
+the next one come. `chimera-mcp` without a window uses no pipe, and the pipe
+that hands a second Chimera's files to the first (`single_instance.cpp`) has
+no greeting.
+
+Tested: `test_mcp` forces the orders of events of the entry above on reaching
+the window again, each with a greeting's answer left over: one with the last
+greeting's ID, one as to an older client, and two. It checks that the call
+is run once and gets its answer. In one order the client is also held where
+it used to say that a call had not run. That order, and the one with a
+left-over answer that is not held, fail on 7fc83089. On main just before
+this change (b3863372, with the entry just above), the order with a
+left-over answer failed 2 runs of 2, and in one of them the client said
+that the call had not run when it had run once. The two orders where the
+client is refused, or cannot send its greeting, pass on both, as trying
+again closes both ends and so throws away what was left.
+
+With the real server and this change, the order that ran a call said not to
+have run was answered, and the call ran once, 5 times of 5. On b3863372 the
+way the test forces that order with the real server did not reach it (the
+call went after the window had read the new greeting, 3 runs of 3), so it
+was not shown there with the real server.
+
+Other tests send the client wrong answers before its own: another ID, "",
+two at once, wrong kinds, a huge one, the ID with more after it or only half
+of it, and one with no field from a window that knows IDs. The window
+waits after each and is given no call, and nothing in a wrong answer is
+used. Other tests cover an answer that comes late, part of another answer
+on the same line, what the window gives back for 16 IDs, and that other
+runs of the program make other IDs (not on Windows). A window of the test's
+own stands in for two older kinds, with the warning of issue 571, and for
+one that never gives the ID back, which is greeted once, given no call, and
+waited for 3 seconds.
+
+The real programs of 7fc83089 and of this change, `chimera-mcp` with
+`chimera-run --mcp-serve`, were run in all four pairs, 3 times each. Each
+connected in 6 or 7 ms and answered each call in 5 ms. The warning was given
+for the two mixed pairs and not for the others. Programs older than that were not
+run, nor was the window itself.
+
+Broken on purpose, each caught: no ID check, "" taken, an ID used again
+(always the same, or a count that starts again with each program), an ID
+not given back, the field left out, anything given back, an older window
+refused, an answer with no field taken from a window that knows IDs, a
+greeting sent again, both ends not checked to be one window's, part of
+another answer on the line not allowed for, and a longer wait. With both
+ends not checked, the link greeted twice and the call still ran once, so a
+wrong result was not shown there. The eight earlier breaks of this link
+(three of issue 693, three of reaching the window again, two of the entry
+just above) are still caught. All 21 were run on Linux and in a build that
+makes the FIFOs behave as a Mac's do (poll() reporting only data), and each
+was caught in both.
+
+Found on the way, and not changed here. Each happened 3 times of 3, the
+same on 7fc83089 and with this change, with the real server on Linux. The
+owner decided both on 2026-12-02; they are fixed in a change of their own:
+
+- A request too large for the pipe, sent while the server does not read it,
+  is given up after 5 seconds with a part of it left there. When the client
+  reaches the window again, its greeting joins that part (one line of
+  65,536 bytes of request and then the greeting). The server cannot read
+  it and does not answer. The call is refused after 8 seconds, it
+  was not run, and the next call works. The ID does not change this.
+- A 1 MB answer and a 300 KB request sent at the same time stop each other
+  for 5 seconds. While a call sends, it holds the lock that the link's
+  reading thread needs. The server gives up part of the way through its
+  answer, does not notice, and logs the call as answered. The client has no
+  time limit for a call that has begun. It was still waiting after 45
+  seconds, when the test cancelled it, and its answer was lost. The other
+  call ran once, and later calls worked. From reading the code, this came
+  with issue 693, as calls did not overlap before. That was not run.

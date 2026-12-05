@@ -101,6 +101,14 @@ agent's program  <-- standard input/output -->  chimera-mcp  <-- local pipe --> 
   it again. A client that comes in that moment is not refused: it tries for
   up to 0.3 seconds, before it sends any call. A stopped server takes its
   FIFOs with it, so a call is told at once that it is not started.
+- Each greeting `chimera-mcp` sends has a random ID of its own, and the
+  window gives it back, "" when there was none. With FIFOs a client can be
+  given the answer to an earlier client's greeting; one with another ID is
+  skipped. An older window's answer has no ID, and is taken as before. So
+  two builds that differ still connect, but if either is from before
+  2026-12-01 such an answer can still be taken, and then a call said not to
+  have run may have run. Both builds being the same, as the warning below
+  asks, avoids this.
 - When the server in the window is stopped, or no Chimera is running,
   `chimera-mcp` still lists the tools, and every call answers "Chimera's MCP
   server is not started: Tools > MCP Server... > Start". The agent's program

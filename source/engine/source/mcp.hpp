@@ -222,6 +222,25 @@ using McpHostRunner = std::function<McpResult(const std::string &tool, const std
 McpResult mcpRunDirect(const std::string &tool, const std::string &argumentsJson, ce_session *s, const ce_movie_log *log,
 	const std::string &hostStatusJson, const McpHostRunner &host);
 
+/* A greeting's id: 128 bits from the system's random source as 32 hex
+ * digits, another for every greeting, whichever program or run makes it. And
+ * whether a text is one a window gives back: 1 to 64 letters, digits and
+ * '-'. */
+std::string mcpGreetingId();
+bool mcpGreetingIdGood(const std::string &id);
+
+/* A greeting that has been sent, and which line answers it: the first greeting
+ * answer with its id. One with another id, or with "", is another client's.
+ * One with no id at all is from a window that knows none, so it is taken,
+ * as it always was, unless this window has shown that it does know them. */
+struct McpGreeting
+{
+	std::string id;
+	bool knowsIds = false;
+	/* `answer` is given the greeting answer on the line, if there is one */
+	bool answeredBy(const std::string &line, std::string &answer);
+};
+
 /* The link from chimera-mcp to a running Chimera. It connects when a call
  * needs it and again after Chimera, or its server, went away and came back,
  * so the agent's program never has to be restarted for that.

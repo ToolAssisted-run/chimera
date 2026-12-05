@@ -34,6 +34,8 @@
 
 /* session.cpp: which session this is, never reused within the process */
 extern "C" uint64_t ce_session_serial(const ce_session *s);
+/* project.cpp: 64 bits from the system's random source, 0 when it gives none */
+extern "C" uint64_t ce_system_random64(void);
 
 namespace chimera
 {
@@ -1017,12 +1019,66 @@ std::string mcpHandleLine(const std::string &line, const McpExecutor &execute, s
 /* ---- the link from chimera-mcp to a running Chimera ----
  *
  * Lines on the pipe, each one JSON object:
- *   chimera-mcp -> Chimera   {"hello":"<the agent's program>"}
+ *   chimera-mcp -> Chimera   {"hello":"<the agent's program>","greeting":"<its id>"}
  *                            {"id":N,"tool":"<name>","arguments":{...}}
- *   Chimera -> chimera-mcp   {"hello":"chimera"}
+ *   Chimera -> chimera-mcp   {"hello":"chimera","greeting":"<the same id>"}
  *                            {"id":N,"started":true}      the call was taken up
  *                            {"id":N,"content":[...],"isError":false}
  */
+
+/* With FIFOs, a client can be given the answer to the greeting of one before
+ * it. It took that for its own, was told that its call had not been run, and
+ * the window ran it (2026-12-01). So each greeting has an id of its own, and
+ * the window gives it back. */
+std::string mcpGreetingId()
+{
+	static std::atomic<uint64_t> made{ 0 };
+	std::string id;
+	for (int half = 0; half < 2; half++)
+	{
+		uint64_t bits = ce_system_random64();
+		/* where the system gives nothing: the clock, and a count within it */
+		if (bits == 0)
+			bits = static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count()) * 0x9E3779B97F4A7C15ull + ++made;
+		char text[17];
+		std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(bits));
+		id += text;
+	}
+	return id;
+}
+
+bool mcpGreetingIdGood(const std::string &id)
+{
+	return !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), [](char c) {
+		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-';
+	});
+}
+
+bool McpGreeting::answeredBy(const std::string &line, std::string &answer)
+{
+	/* a part of an answer a client did not stay for may come before it on
+	 * the line. Inside another answer's text its quotes would have a '\'
+	 * before them. */
+	static const char kStart[] = "{\"hello\":\"chimera\"";
+	const size_t at = line.rfind(kStart);
+	if (at == std::string::npos) return false;
+	answer = line.substr(at);
+	cJSON *reply = cJSON_ParseWithLength(answer.data(), answer.size());
+	if (reply == nullptr) return false;
+	const cJSON *given = cJSON_GetObjectItemCaseSensitive(reply, "greeting");
+	bool ours;
+	if (given == nullptr)
+		/* a window from before there were ids, unless this one has shown
+		 * that it knows them: a pair of FIFOs is one window's alone */
+		ours = !knowsIds;
+	else
+	{
+		knowsIds = true;
+		ours = cJSON_IsString(given) && id == given->valuestring;
+	}
+	cJSON_Delete(reply);
+	return ours;
+}
 
 bool McpLink::greetWindow(std::string &error)
 {
@@ -1037,36 +1093,41 @@ bool McpLink::greetWindow(std::string &error)
 			cJSON *names = cJSON_CreateArray();
 			for (const McpTool &t : kTools) if (!t.local) cJSON_AddItemToArray(names, cJSON_CreateString(t.name));
 			cJSON_AddItemToObject(hello, "tools", names);
-			const std::string helloLine = printJson(hello);
-			cJSON_Delete(hello);
 			/* A greeting that cannot be sent went to a server's end that was
 			 * just being closed, to be opened again, as the last client had
 			 * left: the pipe is opened afresh and it is sent on that. It is
-			 * never sent again once it has gone. */
+			 * never sent again once it has gone. Each has an id of its own,
+			 * also one that could not be sent. */
 			const auto greetBy = std::chrono::steady_clock::now() + std::chrono::milliseconds(PipeClient::kListenMs);
 			bool greeted = false;
+			McpGreeting greeting;
 			do
 			{
 				if (!pipe.connect(error))
 				{
+					cJSON_Delete(hello);
 					error += ".";
 					return false;
 				}
-				greeted = pipe.send(helloLine);
+				greeting = McpGreeting{ mcpGreetingId() };
+				cJSON_DeleteItemFromObjectCaseSensitive(hello, "greeting");
+				cJSON_AddStringToObject(hello, "greeting", greeting.id.c_str());
+				greeted = pipe.send(printJson(hello));
 			} while (!greeted && std::chrono::steady_clock::now() < greetBy);
+			cJSON_Delete(hello);
 			/* Chimera answers the greeting from its own thread, at once */
 			/* ...and only that line counts: on Linux a client that arrives
 			 * before the server noticed the last one leave can be handed lines
 			 * meant for it, which are skipped here (engine analysis,
-			 * 2026-10-18) */
+			 * 2026-10-18), the answer to its greeting too (2026-12-01) */
 			PipeEvent event = PipeEvent::Nothing;
 			const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
 			bool answered = false;
+			std::string answer;
 			while (greeted && !answered && event != PipeEvent::Disconnected && std::chrono::steady_clock::now() < until)
 			{
 				event = pipe.wait(100, line);
-				answered = event == PipeEvent::Line && line.find("\"hello\"") != std::string::npos
-					&& line.find("\"chimera\"") != std::string::npos;
+				answered = event == PipeEvent::Line && greeting.answeredBy(line, answer);
 				if (event == PipeEvent::Line && !answered) pipe.lineWasNotOurs();
 			}
 			if (!answered)
@@ -1076,22 +1137,22 @@ bool McpLink::greetWindow(std::string &error)
 				return false;
 			}
 			/* the window's build and tools; one from before 2026-11-12 says neither */
-			cJSON *greeting = cJSON_ParseWithLength(line.data(), line.size());
-			const cJSON *build = cJSON_GetObjectItemCaseSensitive(greeting, "build");
-			const cJSON *tools = cJSON_GetObjectItemCaseSensitive(greeting, "tools");
+			cJSON *said = cJSON_ParseWithLength(answer.data(), answer.size());
+			const cJSON *build = cJSON_GetObjectItemCaseSensitive(said, "build");
+			const cJSON *tools = cJSON_GetObjectItemCaseSensitive(said, "tools");
 			std::vector<std::string> theirs;
 			if (cJSON_IsArray(tools))
 			{
 				const cJSON *t = nullptr;
 				cJSON_ArrayForEach(t, tools) if (cJSON_IsString(t)) theirs.emplace_back(t->valuestring);
 			}
-			const cJSON *program = cJSON_GetObjectItemCaseSensitive(greeting, "program");
+			const cJSON *program = cJSON_GetObjectItemCaseSensitive(said, "program");
 			mismatch = mcpBuildMismatch(false, cJSON_IsString(build) ? build->valuestring : "", cJSON_IsArray(tools) ? &theirs : nullptr,
 				cJSON_IsString(program) ? program->valuestring : "");
 			/* the window's own tools, whole: listed in place of this program's
 			 * while it is connected, and the agent told the list changed when
 			 * they differ (issue 571) */
-			const cJSON *definitions = cJSON_GetObjectItemCaseSensitive(greeting, "definitions");
+			const cJSON *definitions = cJSON_GetObjectItemCaseSensitive(said, "definitions");
 			if (cJSON_IsArray(definitions))
 			{
 				const std::string listed = printJson(const_cast<cJSON *>(definitions));
@@ -1102,7 +1163,7 @@ bool McpLink::greetWindow(std::string &error)
 				if (listed != windowDefinitions && (!windowDefinitions.empty() || mine != theirs)) toolsChanged = true;
 				windowDefinitions = listed;
 			}
-			cJSON_Delete(greeting);
+			cJSON_Delete(said);
 		}
 		return true;
 }
@@ -1862,6 +1923,13 @@ void pipeThread(Service *sv)
 						addLog(*sv, "its chimera-mcp is build " + sv->clientBuild + ", this Chimera " + CE_BUILD_COMMIT);
 					cJSON *answer = cJSON_CreateObject();
 					cJSON_AddStringToObject(answer, "hello", "chimera");
+					/* the greeting's id as it came, "" for none or for one that
+					 * is not an id: always there, so that a client can tell this
+					 * window from one that knows no ids. It is kept nowhere and
+					 * not logged. */
+					const cJSON *greeting = cJSON_GetObjectItemCaseSensitive(message, "greeting");
+					cJSON_AddStringToObject(answer, "greeting",
+						cJSON_IsString(greeting) && mcpGreetingIdGood(greeting->valuestring) ? greeting->valuestring : "");
 					cJSON_AddStringToObject(answer, "build", CE_BUILD_COMMIT);
 					cJSON *names = cJSON_CreateArray();
 					for (const McpTool &t : kTools) if (!t.local) cJSON_AddItemToArray(names, cJSON_CreateString(t.name));

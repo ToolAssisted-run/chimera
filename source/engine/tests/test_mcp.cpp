@@ -1032,6 +1032,282 @@ void twoFailedSends()
 }
 /* END faults */
 
+/* a greeting's id as a window reads it, "" for none */
+std::string greetingOf(const std::string &hello)
+{
+	cJSON *said = cJSON_Parse(hello.c_str());
+	const cJSON *id = cJSON_GetObjectItemCaseSensitive(said, "greeting");
+	const std::string out = cJSON_IsString(id) ? id->valuestring : "";
+	cJSON_Delete(said);
+	return out;
+}
+
+std::string greetingAnswer(const std::string &id)
+{
+	return "{\"hello\":\"chimera\",\"greeting\":\"" + id + "\",\"build\":\"" CE_BUILD_COMMIT "\"}";
+}
+
+/* BEGIN ids */
+/* Greetings' ids (2026-12-01): no two alike, whichever program makes them */
+void greetingIds(const char *program)
+{
+	std::vector<std::string> made;
+	for (int i = 0; i < 1000; i++) made.push_back(chimera::mcpGreetingId());
+#ifndef _WIN32
+	/* and other runs of the program do not make the same ones again */
+	for (int run = 0; run < 2; run++)
+	{
+		FILE *other = popen(("'" + std::string(program) + "' --greeting-ids").c_str(), "r");
+		assert(other != nullptr);
+		char text[128];
+		int lines = 0;
+		while (std::fgets(text, sizeof text, other) != nullptr)
+		{
+			made.emplace_back(text, std::strcspn(text, "\n"));
+			lines++;
+		}
+		assert(pclose(other) == 0 && lines == 3);
+	}
+#else
+	(void)program;
+#endif
+	for (const std::string &id : made) assert(id.size() == 32 && chimera::mcpGreetingIdGood(id));
+	std::sort(made.begin(), made.end());
+	assert(std::adjacent_find(made.begin(), made.end()) == made.end());
+
+	/* the window gives an id back as it came, and "" for what is none; it
+	 * answers every greeting, says the field each time, and logs none */
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	const uint64_t from = ce_mcp_log_total();
+	{
+		chimera::PipeClient raw;
+		std::string connectError, line;
+		assert(raw.connect(connectError));
+		const std::string longest(64, 'Z');
+		const std::vector<std::pair<std::string, std::string>> given = {
+			{ "\"Mark-09azAZ\"", "Mark-09azAZ" }, { "\"" + longest + "\"", longest }, { "\"" + longest + "Z\"", "" },
+			{ "\"" + std::string(100000, 'a') + "\"", "" }, { "\"\"", "" }, { "7", "" }, { "null", "" }, { "true", "" },
+			{ "{\"a\":1}", "" }, { "[\"Mark-09azAZ\"]", "" }, { "\"../Mark/x\"", "" }, { "\"Mark\\nx\"", "" },
+			{ "\"Mark\\\"x\"", "" }, { "\"Mark x\"", "" }, { "\"Mark\\u00e9\"", "" }, { "", "" },
+		};
+		for (const auto &g : given)
+		{
+			assert(raw.send("{\"hello\":\"Raw\"" + (g.first.empty() ? std::string() : ",\"greeting\":" + g.first) + "}"));
+			do assert(next(raw, line) == PipeEvent::Line); while (!has(line, "\"hello\""));
+			cJSON *said = cJSON_Parse(line.c_str());
+			const cJSON *back = cJSON_GetObjectItemCaseSensitive(said, "greeting");
+			if (!cJSON_IsString(back) || g.second != back->valuestring)
+				std::fprintf(stderr, "the greeting id %s came back as %s\n", g.first.substr(0, 80).c_str(), cJSON_IsString(back) ? back->valuestring : "(none)");
+			assert(cJSON_IsString(back) && g.second == back->valuestring);
+			/* what the window always said is there still (issue 571) */
+			assert(cJSON_IsString(cJSON_GetObjectItemCaseSensitive(said, "build")) && cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(said, "definitions")));
+			cJSON_Delete(said);
+		}
+		assert(logged(from, "Mark") == 0 && logged(from, "ZZZZ") == 0 && logged(from, "aaaa") == 0);
+	}
+	ce_mcp_stop();
+}
+
+/* Which greeting answer a link takes. The window here sends what a case says
+ * before its own answer, holds that back, and is given no call meanwhile;
+ * then the call comes, once. */
+void greetingAnswers()
+{
+	struct Case
+	{
+		const char *name;
+		std::vector<std::string> before;   /* each a line of its own, before the answer */
+		std::string joined;                /* on the answer's own line, before it */
+		std::string late;                  /* after it, before the call's answer */
+	};
+	const std::string other = "{\"hello\":\"chimera\",\"build\":\"leftover0001\",\"greeting\":";
+	const std::string none = "{\"hello\":\"chimera\",\"build\":\"leftover0001\"}";
+	const std::vector<Case> cases = {
+		{ "another id", { other + "\"0123456789abcdef0123456789abcdef\"}" }, "", "" },
+		{ "no id, to an older client", { other + "\"\"}" }, "", "" },
+		{ "two, with and without", { other + "\"0123456789abcdef0123456789abcdef\"}", other + "\"\"}" }, "", "" },
+		{ "two with ids", { other + "\"aaaa\"}", other + "\"bbbb\"}" }, "", "" },
+		{ "a number", { other + "7}" }, "", "" },
+		{ "null", { other + "null}" }, "", "" },
+		{ "an object", { other + "{\"a\":1}}" }, "", "" },
+		{ "a list of the id", { other + "[\"$ID\"]}" }, "", "" },
+		{ "true", { other + "true}" }, "", "" },
+		{ "huge", { other + "\"" + std::string(20000, 'a') + "\"}" }, "", "" },
+		{ "the id and more", { other + "\"$IDa\"}" }, "", "" },
+		{ "part of the id", { other + "\"$HALF\"}" }, "", "" },
+		{ "no field, from a window that knows ids", { other + "\"\"}", none }, "", "" },
+		{ "another call's answer, with a greeting answer in its text",
+			{ "{\"id\":1,\"content\":[{\"type\":\"text\",\"text\":\"{\\\"hello\\\":\\\"chimera\\\"}\"}],\"isError\":false}" }, "", "" },
+		{ "not JSON", { "{\"hello\":\"chimera\",\"build\":" }, "", "" },
+		{ "a part of an answer before it", {}, "{\"id\":7,\"content\":[{\"type\":\"text\",\"text\":\"{\\\"hello\\\":\\\"chimera\\\"", "" },
+		{ "another's, late", {}, "", other + "\"0123456789abcdef0123456789abcdef\"}" },
+		{ "one with no field, late", {}, "", none },
+	};
+	for (const Case &c : cases)
+	{
+		chimera::PipeServer window;
+		std::string openError;
+		assert(window.open(openError));
+		std::atomic<bool> done{ false }, early{ false };
+		std::atomic<int> greetings{ 0 }, calls{ 0 };
+		std::thread answering([&] {
+			std::string line;
+			while (!done.load())
+			{
+				if (window.wait(20, line) != PipeEvent::Line) continue;
+				if (has(line, "\"hello\""))
+				{
+					greetings++;
+					const std::string id = greetingOf(line);
+					for (std::string text : c.before)
+					{
+						const size_t whole = text.find("$ID"), half = text.find("$HALF");
+						if (whole != std::string::npos) text.replace(whole, 3, id);
+						if (half != std::string::npos) text.replace(half, 5, id.substr(0, id.size() / 2));
+						window.send(text);
+						const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+						while (std::chrono::steady_clock::now() < until)
+							if (window.wait(10, line) == PipeEvent::Line) early = true;
+					}
+					window.send(c.joined + greetingAnswer(id));
+				}
+				else if (has(line, "\"tool\""))
+				{
+					calls++;
+					if (!c.late.empty()) window.send(c.late);
+					const size_t at = line.find("\"id\":");
+					window.send("{\"id\":" + line.substr(at + 5, line.find_first_of(",}", at) - at - 5)
+						+ ",\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+				}
+			}
+		});
+		{
+			chimera::McpLink link;
+			const chimera::McpResult one = link.call("status", "{}"), two = link.call("status", "{}");
+			const bool right = !early.load() && !one.isError && !two.isError && textOf(one) == "ran" && textOf(two) == "ran"
+				&& !has(one.content, "leftover0001") && !has(two.content, "leftover0001") && greetings.load() == 1 && calls.load() == 2;
+			if (!right)
+				std::fprintf(stderr, "greeting answers, %s: %s / %s (early %d, greetings %d, calls %d)\n", c.name,
+					one.content.substr(0, 200).c_str(), two.content.substr(0, 200).c_str(), early.load(), greetings.load(), calls.load());
+			assert(right);
+		}
+		done = true;
+		answering.join();
+	}
+
+	/* Windows that know no ids: taken at once, with what they say of their
+	 * build (issue 571). And one that never gives the id back: greeted
+	 * once, given no call, and not waited for longer than before. */
+	for (const std::string &says : { std::string("{\"hello\":\"chimera\",\"build\":\"olderwindow01\",\"tools\":[\"status\",\"an_old_tool\"]}"),
+			 std::string("{\"hello\":\"chimera\"}"), other + "\"0123456789abcdef0123456789abcdef\"}" })
+	{
+		const bool never = has(says, "\"greeting\"");
+		chimera::PipeServer window;
+		std::string openError;
+		assert(window.open(openError));
+		std::atomic<bool> done{ false };
+		std::atomic<int> greetings{ 0 }, calls{ 0 };
+		std::thread answering([&] {
+			std::string line;
+			while (!done.load())
+			{
+				if (window.wait(20, line) != PipeEvent::Line) continue;
+				if (has(line, "\"hello\""))
+				{
+					greetings++;
+					window.send(says);
+				}
+				else if (has(line, "\"tool\""))
+				{
+					calls++;
+					window.send("{\"id\":1,\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+				}
+			}
+		});
+		{
+			chimera::McpLink link;
+			const auto began = std::chrono::steady_clock::now();
+			const chimera::McpResult r = link.call("status", "{}");
+			const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
+			std::fprintf(stderr, "a window that says %s: %s after %lld ms (greetings %d, calls %d)\n", says.substr(0, 60).c_str(),
+				r.isError ? textOf(r).substr(0, 60).c_str() : "ran", ms, greetings.load(), calls.load());
+			if (never) assert(r.isError && has(textOf(r), "did not answer") && calls.load() == 0 && ms >= 2900 && ms < 4500);
+			else assert(!r.isError && calls.load() == 1 && ms < 1500 && has(r.content, has(says, "olderwindow01") ? "olderwindow01" : "older than 2026-11-12"));
+			if (has(says, "an_old_tool")) assert(has(r.content, "an_old_tool"));
+			assert(greetings.load() == 1);
+		}
+		done = true;
+		answering.join();
+	}
+}
+
+#ifndef _WIN32
+/* A window started while a link opens the pipe (2026-12-01): the end it has
+ * open already is the last window's, whose answers would look as a window's
+ * that knows no ids. It opens both ends again, and only the new window is
+ * greeted. */
+void windowStartedMeanwhile()
+{
+	std::atomic<bool> armed{ false }, started{ false };
+	std::atomic<int> mixed{ 0 };
+	chimera::PipeServer before, after;
+	chimera::pipePointForTests([&](const char *point) {
+		if (armed.load() && std::strcmp(point, "client-half-open") == 0)
+		{
+			armed = false;
+			std::string openError;
+			assert(before.send("{\"hello\":\"chimera\",\"build\":\"leftover0001\"}"));
+			before.close();
+			assert(after.open(openError));
+			started = true;
+		}
+		if (std::strcmp(point, "client-mixed") == 0) mixed++;
+	});
+	{
+		/* (it can send once it has seen a client come, and not yet go) */
+		std::string error, line;
+		chimera::PipeClient gone;
+		assert(before.open(error) && gone.connect(error) && gone.send("{\"hello\":\"gone\"}"));
+		assert(next(before, line) == PipeEvent::Connected && next(before, line) == PipeEvent::Line);
+	}
+	armed = true;
+	std::atomic<bool> done{ false };
+	std::atomic<int> greetings{ 0 }, calls{ 0 };
+	std::thread answering([&] {
+		std::string line;
+		while (!started.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		while (!done.load())
+		{
+			if (after.wait(20, line) != PipeEvent::Line) continue;
+			if (has(line, "\"hello\""))
+			{
+				greetings++;
+				after.send(greetingAnswer(greetingOf(line)));
+			}
+			else if (has(line, "\"tool\""))
+			{
+				calls++;
+				after.send("{\"id\":1,\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+			}
+		}
+	});
+	{
+		chimera::McpLink link;
+		const chimera::McpResult r = link.call("status", "{}");
+		std::fprintf(stderr, "a window started meanwhile: %s (mixed %d, greetings %d, calls %d)\n", r.content.substr(0, 160).c_str(),
+			mixed.load(), greetings.load(), calls.load());
+		assert(!r.isError && textOf(r) == "ran" && !has(r.content, "leftover0001"));
+		assert(mixed.load() == 1 && greetings.load() == 1 && calls.load() == 1);
+	}
+	done = true;
+	answering.join();
+	after.close();
+	chimera::pipePointForTests(nullptr);
+}
+#endif
+/* END ids */
+
 #ifndef _WIN32
 /* A link that leaves the window and reaches it again at once, while the
  * window's end is still finding that it left (CI, 2026-12-01: one failure on
@@ -1050,11 +1326,11 @@ struct Order
 		changed.notify_all();
 	}
 	/* waits until the point has been passed this many times; false when it
-	 * was not within two seconds */
-	bool waitFor(const std::string &point, int times = 1)
+	 * was not within `ms` */
+	bool waitFor(const std::string &point, int times = 1, int ms = 2000)
 	{
 		std::unique_lock<std::mutex> hold(lock);
-		return changed.wait_for(hold, std::chrono::seconds(2), [&] { return std::count(passed.begin(), passed.end(), point) >= times; });
+		return changed.wait_for(hold, std::chrono::milliseconds(ms), [&] { return std::count(passed.begin(), passed.end(), point) >= times; });
 	}
 	int count(const std::string &point)
 	{
@@ -1063,10 +1339,16 @@ struct Order
 	}
 };
 
-/* `leftOver`: what the window sends the link in the "old answer" order */
-void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777,\"content\":[],\"isError\":false}")
+/* `leftOver`: what the window sends the link, once it has opened its
+ * reading end; by default an old answer in the "old answer" order and nothing
+ * in the others. "$FIRST" in it is the first greeting's id. "old answer,
+ * held": the link is also held where it has found nothing to read, until the
+ * window has been given its call, if it has sent one by then. */
+void reachedWhileItLeaves(const char *which, const char *leftOverGiven = nullptr)
 {
-	const std::string order = which;
+	const bool held = has(which, ", held");
+	const std::string order = held ? "old answer" : which;
+	const char *leftOver = leftOverGiven != nullptr ? leftOverGiven : order == "old answer" ? "{\"id\":777,\"content\":[],\"isError\":false}" : "";
 	Order o;
 	std::atomic<bool> again{ false };   /* the second time the link reaches the window */
 	/* the order has been made: set by the link's own thread at the point that
@@ -1079,18 +1361,18 @@ void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777
 		if (order == "refused")
 		{
 			/* the link opens its end while the window's is closed */
-			if (point == "client-half-open") assert(o.waitFor("server-not-reading"));
 			if (point == "client-refused") forced = o.count("server-not-reading") == 1;
 			o.pass(point);
+			if (point == "client-half-open") assert(o.waitFor("server-not-reading"));
 			if (point == "server-not-reading") o.waitFor("client-refused");
 		}
 		else if (order == "not sent")
 		{
 			/* the link opens its end after the window saw the last one go, and
 			 * before it closes its own, and sends its greeting after that */
-			if (point == "client-half-open") assert(o.waitFor("server-sees-end"));
 			if (point == "client-not-sent") forced = o.count("server-not-reading") == 1;
 			o.pass(point);
+			if (point == "client-half-open") assert(o.waitFor("server-sees-end"));
 			if (point == "server-sees-end") assert(o.waitFor("client-open"));
 			if (point == "client-open") assert(o.waitFor("server-not-reading"));
 			if (point == "server-not-reading") o.waitFor("client-not-sent");
@@ -1114,8 +1396,13 @@ void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777
 			if (point == "client-read" && o.count("window saw it go") == 1) o.pass(point);
 			if (point == "client-finds-nothing" && o.count("client-read") == 1)
 			{
-				forced = closed.load();
+				/* held: the link is kept there until the window has run its
+				 * call, if it sends one within half a second */
+				const bool first = o.count("client-finds-nothing") == 0;
+				const bool order = closed.load();   /* read now: the window opens its end again after the hold */
 				o.pass(point);
+				if (held && first && o.waitFor("call-sent", 1, 500)) o.waitFor("call-run");
+				forced = order;
 			}
 		}
 	});
@@ -1126,14 +1413,15 @@ void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777
 		std::atomic<bool> done{ false };
 		std::atomic<int> greetings{ 0 }, calls{ 0 };
 		std::thread answering([&] {
-			std::string line;
+			std::string line, firstId;
 			while (!done.load())
 			{
-				/* (the old answer goes before the window looks at the pipe again) */
-				if (order == "old answer" && again.load() && o.count("window saw it go") == 0)
+				/* (what is left over goes before the window looks at the pipe again) */
+				if (*leftOver != '\0' && again.load() && o.count("left over") == 0)
 				{
 					assert(o.waitFor("client-half-open"));
-					const std::string text = leftOver;
+					std::string text = leftOver;
+					for (size_t at = text.find("$FIRST"); at != std::string::npos; at = text.find("$FIRST")) text.replace(at, 6, firstId);
 					if (text.rfind("part:", 0) == 0)
 					{
 						/* the window's send adds the line's end: the part is
@@ -1144,22 +1432,29 @@ void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777
 						::close(fd);
 					}
 					else assert(window.send(text));
+					o.pass("left over");
+				}
+				if (order == "old answer" && again.load() && o.count("window saw it go") == 0)
+				{
 					while (window.wait(20, line) != PipeEvent::Disconnected) {}
 					closed = true;
 					o.pass("window saw it go");
 					o.waitFor("client-finds-nothing");
+					/* held: the window reads the greeting and the call together */
+					if (held) o.waitFor("call-sent", 1, 500);
 					closed = false;
 				}
 				if (window.wait(20, line) != PipeEvent::Line) continue;
 				if (has(line, "\"hello\""))
 				{
-					greetings++;
-					window.send("{\"hello\":\"chimera\",\"build\":\"" CE_BUILD_COMMIT "\"}");
+					if (greetings++ == 0) firstId = greetingOf(line);
+					window.send(greetingAnswer(greetingOf(line)));
 				}
 				else if (has(line, "\"tool\""))
 				{
 					const size_t at = line.find("\"id\":");
 					if (calls++ == 0) again = true;   /* before the answer: the link reaches it again only after */
+					else o.pass("call-run");
 					window.send("{\"id\":" + line.substr(at + 5, line.find_first_of(",}", at) - at - 5)
 						+ ",\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
 				}
@@ -1172,9 +1467,15 @@ void reachedWhileItLeaves(const char *which, const char *leftOver = "{\"id\":777
 			/* the next send fails, so the link leaves that connection and
 			 * reaches the window again at once */
 			std::atomic<int> failures{ 0 };
-			chimera::mcpSendFaultForTests([&](const std::string &) { return failures++ == 0; }, nullptr);
+			chimera::mcpSendFaultForTests([&](const std::string &) {
+				if (failures++ == 0) return true;
+				o.pass("call-sent");
+				return false;
+			}, nullptr);
 			const chimera::McpResult next = link.call("status", "{}");
-			std::fprintf(stderr, "reached while it leaves, %s, left over %s: %s (order %s, greetings %d, calls %d)\n", which, leftOver, textOf(next).c_str(),
+			std::string shown = leftOver;   /* on one line */
+			for (size_t at = shown.find('\n'); at != std::string::npos; at = shown.find('\n')) shown.replace(at, 1, "\\n");
+			std::fprintf(stderr, "reached while it leaves, %s, left over %s: %s (order %s, greetings %d, calls %d)\n", which, shown.c_str(), textOf(next).c_str(),
 				forced.load() ? "forced" : "NOT forced", greetings.load(), calls.load());
 			assert(forced.load());
 			assert(!next.isError && textOf(next) == "ran");
@@ -1249,8 +1550,15 @@ static void repliesAreValidUtf8()
 	assert(chimera::mcpValidUtf8("\xF4\x90\x80\x80") == fffd + fffd + fffd + fffd);   /* past U+10FFFF */
 }
 
-int main()
+int main(int argc, char **argv)
 {
+	if (argc > 1 && std::strcmp(argv[1], "--greeting-ids") == 0)
+	{
+		for (int i = 0; i < 3; i++) std::printf("%s\n", chimera::mcpGreetingId().c_str());
+		return 0;
+	}
+	/* the greeting's tests are a meson test of their own (engine_mcp_greetings) */
+	const bool greetings = argc > 1 && std::strcmp(argv[1], "--greetings") == 0;
 	repliesAreValidUtf8();
 #ifndef _WIN32
 	/* An assertion that fails ends the test through abort(), and a core dump
@@ -1263,6 +1571,27 @@ int main()
 	/* a pipe of this test's own, so a Chimera the same user is running is
 	 * neither disturbed nor in the way */
 	chimera::pipeNameSuffixForTests("-test-" + std::to_string(static_cast<long>(getpid())));
+	if (greetings)
+	{
+#ifndef _WIN32
+		/* the orders of reaching the window again, each with a greeting's
+		 * answer left over: with the last greeting's id, as to an older
+		 * client, and two. Held, the link used to be told that the call was
+		 * not run, and the window ran it. */
+		for (const char *order : { "refused", "not sent", "old answer", "old answer, held" })
+		{
+			const std::string first = "{\"hello\":\"chimera\",\"greeting\":\"$FIRST\"}", older = "{\"hello\":\"chimera\",\"greeting\":\"\"}";
+			reachedWhileItLeaves(order, first.c_str());
+			reachedWhileItLeaves(order, older.c_str());
+			reachedWhileItLeaves(order, (older + "\n" + first).c_str());
+		}
+		windowStartedMeanwhile();
+#endif
+		greetingIds(argv[0]);
+		greetingAnswers();
+		std::printf("test_mcp --greetings: ok\n");
+		return 0;
+	}
 	thePipe();
 	theProtocol();
 	theServer();

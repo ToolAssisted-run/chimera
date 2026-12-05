@@ -753,16 +753,27 @@ bool PipeClient::connect(std::string &error)
 			impl->writeFd = ::open((dir + "/to-chimera").c_str(), openFlags(O_WRONLY));
 			if (impl->writeFd >= 0)
 			{
-				error.clear();
-				at("client-open");
-				return true;
+				/* Each server makes its FIFOs anew. One started since the
+				 * reading end was opened would be written to, and the one
+				 * before it read, with what that one left there. */
+				struct stat mine, now;
+				if (fstat(impl->readFd, &mine) == 0 && ::stat((dir + "/from-chimera").c_str(), &now) == 0
+					&& mine.st_dev == now.st_dev && mine.st_ino == now.st_ino)
+				{
+					error.clear();
+					at("client-open");
+					return true;
+				}
+				::close(impl->writeFd);
+				impl->writeFd = -1;
+				at("client-mixed");
 			}
+			else if (errno != ENXIO) break;
+			else at("client-refused");
 			/* ...but for the moment a server that saw a client leave takes to
 			 * close its reading end and open it again: asked again, both ends
 			 * afresh, as they may be another server's by then. One that was
 			 * stopped took the FIFOs with it, and is not waited for. */
-			if (errno != ENXIO) break;
-			at("client-refused");
 			::close(impl->readFd);
 			impl->readFd = -1;
 			if (std::chrono::steady_clock::now() >= until) break;

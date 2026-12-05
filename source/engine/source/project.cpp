@@ -240,7 +240,8 @@ extern "C" {
  * DLL at one address for every process until a reboot: two Chimeras making a
  * project in the same second made the same id. It is metadata and touches no
  * machine state, so there is nothing here for determinism to mind. */
-static uint64_t systemRandom64()
+/* (the MCP server's link makes its greetings' ids of it too: mcp.cpp) */
+uint64_t ce_system_random64(void)
 {
 #ifdef _WIN32
 	unsigned int lo = 0, hi = 0;
@@ -276,7 +277,7 @@ static const char *unknownKey(const cJSON *obj, std::initializer_list<const char
 static std::string mintProjectId()
 {
 	static uint64_t made;
-	uint64_t bits = systemRandom64();
+	uint64_t bits = ce_system_random64();
 	if (bits == 0)
 		bits = (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&made)) << 16)
 			^ (static_cast<uint64_t>(std::time(nullptr)) << 8)
