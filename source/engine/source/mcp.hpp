@@ -318,12 +318,19 @@ private:
 	void io();
 	/* ioThread's, with the lock held */
 	bool greetWindow(std::string &error);
-	void dropPipe();
+	/* with the lock held, which is let go while a send ends */
+	void dropPipe(std::unique_lock<std::mutex> &hold);
 	/* with the lock held, which is let go meanwhile: the window reached, or
 	 * false with why; and the connection `on` gone, if it is not already */
 	bool reach(std::unique_lock<std::mutex> &hold, std::string &error);
 	void leave(std::unique_lock<std::mutex> &hold, uint64_t on);
-	bool sendLine(const std::string &line);
+	/* with the lock held, which is let go while the line is sent: the
+	 * reading thread reads on meanwhile (2026-12-05) */
+	bool sendLine(std::unique_lock<std::mutex> &hold, const std::string &line);
+	/* one line at a time, so that two calls' lines are never mixed; and how
+	 * many sends are under way, which the pipe is not closed under */
+	std::mutex sendLock;
+	int sending = 0;
 	/* with the lock held: a line from the pipe, given to the call it answers */
 	void takeAnswer(const std::string &line);
 };
@@ -332,6 +339,9 @@ private:
  * the send is to fail), and what it runs after a request's send failed,
  * without its lock and before it looks at the connection again. */
 void mcpSendFaultForTests(std::function<bool(const std::string &line)> fails, std::function<void()> afterFailed);
+/* For tests only (2026-12-05): what McpLink runs once a line has been sent,
+ * on the thread that sent it and without its lock. */
+void mcpAfterSendForTests(std::function<void(const std::string &line)> sent);
 
 /* For tests only (issue 693): in the running Chimera, a call that waits while
  * another has run for `longMs` is answered "busy" once it has waited `waitMs`,

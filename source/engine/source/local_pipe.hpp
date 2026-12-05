@@ -58,8 +58,12 @@ public:
 
 	/* Waits up to timeout_ms for something to happen. */
 	PipeEvent wait(int timeout_ms, std::string &line);
-	/* Sends one line (a '\n' is added). False when the client is gone. */
+	/* Sends one line (a '\n' is added). False when the client is gone, or
+	 * does not read it within five seconds; part of it may have gone. */
 	bool send(const std::string &line);
+	/* Ends the connection with the client now, as when it leaves, and listens
+	 * for the next. Its next wait says nothing of it (2026-12-05). */
+	void dropClient();
 
 	/* The pipe's name or folder, for a person to read. */
 	std::string name() const;

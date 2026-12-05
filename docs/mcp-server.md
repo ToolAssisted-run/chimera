@@ -109,6 +109,24 @@ agent's program  <-- standard input/output -->  chimera-mcp  <-- local pipe --> 
   2026-12-01 such an answer can still be taken, and then a call said not to
   have run may have run. Both builds being the same, as the warning below
   asks, avoids this.
+- A client greets before its first call; `chimera-mcp` does it by itself.
+  The server runs no call that comes before the greeting on a connection.
+  It answers such a call with an error that says so, never with silence.
+  This is so that the rest of a connection that was dropped is never run
+  as if it had come on a new one.
+- Each greeting starts on a new line. If an earlier client left part of a
+  request in the FIFO, that part ends there, the server skips it, and the
+  greeting is read whole. Servers from before 2026-12-05 skip the empty
+  line too. On Windows each connection has a pipe of its own, so nothing
+  is left over from an earlier one.
+- `chimera-mcp` keeps reading answers while it sends a request, so a large
+  answer and a large request at the same time no longer hold each other
+  up. If an answer still cannot be sent whole, because the client has read
+  nothing for 5 seconds, the server drops that connection, and its log says
+  the call was not answered. A call is logged as answered only once its
+  answer has gone whole. The client is told that the server went away while
+  its call was running, and that whether it finished is not known. So no
+  call waits for ever. This is the same on Windows, Linux and macOS.
 - When the server in the window is stopped, or no Chimera is running,
   `chimera-mcp` still lists the tools, and every call answers "Chimera's MCP
   server is not started: Tools > MCP Server... > Start". The agent's program

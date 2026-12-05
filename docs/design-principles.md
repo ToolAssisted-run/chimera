@@ -19925,3 +19925,117 @@ owner decided both on 2026-12-02; they are fixed in a change of their own:
   seconds, when the test cancelled it, and its answer was lost. The other
   call ran once, and later calls worked. From reading the code, this came
   with issue 693, as calls did not overlap before. That was not run.
+
+## MCP: no call waits for ever, and each greeting starts on a new line (user-decided, 2026-12-02)
+
+The entry above found two ways a call could go wrong, on Linux, with the
+real server:
+
+- A 1 MB answer and a 300 KB request sent at the same time stopped each
+  other. While a call sent its request, it held the lock that the client's
+  reading thread needs, so the answer was not read. The server, busy
+  sending it, did not read the request. After 5 seconds the server gave up
+  on its answer partway, logged the call as answered, and kept the
+  connection. The call that had begun waited for the rest for ever.
+- A request too large for the pipe, given up after 5 seconds, left part of
+  itself in the pipe. The client's next greeting was joined to that part,
+  so the server could not read it and did not answer, and the call was
+  refused after 8 seconds.
+
+The owner's decisions (2026-12-02): "Keep reading while sending, and drop a
+connection whose answer can't be fully sent, so the call never waits
+forever." And: "Start each greeting on a new line." How it is done:
+
+- A call lets go of the client's lock while it sends, so the reading thread
+  keeps taking answers. Calls still send one at a time, under a lock of
+  their own, so two lines never mix. A call is waited for from before its
+  request is sent, as its answer can be read before the send returns. The
+  client closes the pipe only once a send under way has ended.
+- The server still sends and reads in turn. As the client now always reads,
+  an answer goes through. When one cannot go whole (the client read nothing
+  for 5 seconds, or went), the server drops the connection, sends nothing
+  more on it, and logs that call and any after it as not answered. A call is
+  now logged as answered only once its answer has gone whole. The client
+  sees the server go and tells the agent that whether the call finished is
+  not known, as when Chimera is closed during a call.
+- The greeting is sent with a newline before it. A part left in the pipe
+  ends there and is a line the server cannot read and skips; the greeting
+  after it is read whole. A server skips an empty line, older ones too.
+
+The server also runs no call that comes before the greeting on its
+connection, and answers it with an error that says so. This was chosen by
+the contributor, not the owner: a connection that was dropped can still
+send its next request, which the server would otherwise take as a new
+connection's and run. `chimera-mcp` always greets first, and so do the
+tests and `tests/synth/mcp-agent.py`.
+
+Windows runs the same code for the first two: the client reads while it
+sends, and the server drops a client whose answer cannot go in 5 seconds.
+From reading the code, nothing is left over from an earlier connection
+there, as the server lets go of the pipe when a client leaves, which throws
+away what was not read; so the newline changes nothing there. The tests
+that write into a FIFO by hand, or stop the client's reading thread, do not
+run on Windows, and the Windows build was compiled but not run.
+
+Tested: the new tests are a meson test of their own, `engine_mcp_partly_sent`
+(`test_mcp --partly-sent`), which takes about 16 seconds against its limit
+of 30. They check that:
+
+- a 1 MB answer and a 300 KB request at the same time both end, in about
+  0.2 seconds, and the request runs once;
+- a cancelled call's large answer is read and thrown away;
+- an answer read before its request's send has returned is still the
+  call's;
+- two 300 KB requests sent at the same time, while the server cannot read,
+  each arrive whole and run;
+- a call before the greeting is refused and logged as not run, and runs
+  once the connection is greeted;
+- when the client does not read an answer, the server drops the connection
+  after 5 seconds and logs the call as not answered, the call is told that
+  whether it finished is not known, and the next call works;
+- the next request of a dropped connection is not run;
+- part of a 300 KB request left in the pipe, then the greeting: the
+  greeting is read, and the call runs once;
+- the greeting starts with an empty line, and a server like an older one
+  answers it.
+
+On the code of the entry above, each fails but the cancelled answer, and
+the two that need a hook this change adds were not run there. With this
+change each set of tests passed 10 runs of 10 on Linux and in a build that
+makes the FIFOs behave as a Mac's do.
+
+Sizes, on Linux, one run each: on the code of the entry above, an answer
+and a request at the same time held each other up for 10 seconds at 11 of
+25 sizes. The smallest were a 65,536-byte answer with a 102,400-byte
+request, and a 66,560-byte answer with a 65,536-byte request; nothing with
+either at 32,768 bytes. Some larger pairs got through, by timing. With this
+change all 25 ended, in 212 to 234 ms.
+
+The real programs, `chimera-mcp` with `chimera-run --mcp-serve`: this
+change's client with the servers of 7fc83089, of the entry above and of this
+change, and the clients of 7fc83089 and of the entry above with this
+change's server, 3 times each pair. Every pair connected, and each call was
+answered in 5 to 9 ms; the warning of issue 571 was given for the pairs
+with 7fc83089 (the other two builds were not built from a commit, so their
+builds read alike). So a server of either older build reads a greeting with
+an empty line before it. Older programs were not run, nor the window.
+
+The real server, kept from reading while a 300 KB request was sent, so
+that part of it was left in the pipe before the client greeted again: the
+call was answered after 5.1 seconds, and the next one at once, 3 times of
+3. On the code of the entry above the same call was refused after 8
+seconds.
+
+Broken on purpose, each caught in both builds: sending with the client's
+lock held, waiting for a call only once its request is sent, sends not one
+at a time, keeping a connection whose answer could not go whole, logging
+such an answer as answered, running a call before the greeting, a
+connection staying greeted after it is dropped, and the greeting not on a
+line of its own. Waiting only once the request is sent was caught 3 runs
+of 3 in each build, and sends not one at a time 2 of 3 on Linux and 3 of 3
+in the other build. Two were not caught: closing the pipe while a send is
+under way (no test can force it), and forgetting the greeting on only one
+of the two ways a connection ends (the other way covers it; dropping both
+is the break above). Eight earlier breaks of this link are still caught:
+three of greeting IDs, two of reaching the window again, two of issue 693,
+and one of reading a whole line.

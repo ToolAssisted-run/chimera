@@ -1534,6 +1534,437 @@ void answerReadWithAnOldLine(bool oldLine)
 	assert(gone.load());
 }
 
+
+/* BEGIN partly sent */
+/* The window in these tests: list_markers is held until it is let go and then
+ * answered with `answerBytes` of text; lua_functions and the others at once. */
+struct BigWindow
+{
+	std::atomic<bool> stop{ false }, letGo{ false }, holding{ false };
+	std::atomic<int> runs{ 0 }, held{ 0 };
+	size_t answerBytes = 1000000;
+	std::thread thread;
+	explicit BigWindow(size_t bytes) : answerBytes(bytes), thread([this] { run(); }) {}
+	~BigWindow()
+	{
+		stop = true;
+		thread.join();
+	}
+	void run()
+	{
+		uint64_t hold = 0;
+		while (!stop.load())
+		{
+			uint64_t id = 0;
+			const char *name = nullptr, *args = nullptr;
+			if (hold == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args) == 1)
+			{
+				if (std::strcmp(name, "list_markers") == 0)
+				{
+					hold = id;
+					held++;
+					holding = true;
+				}
+				else
+				{
+					runs++;
+					ce_mcp_answer(nullptr, id, "{\"ran\":true}", 0);
+				}
+			}
+			if (hold != 0 && (letGo.load() || ce_mcp_cancelled(hold) == 1))
+			{
+				ce_mcp_answer(nullptr, hold, std::string(answerBytes, 'y').c_str(), 0);
+				hold = 0;
+				holding = false;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+	}
+};
+
+long long msSince(std::chrono::steady_clock::time_point t)
+{
+	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t).count();
+}
+
+/* A large answer and a large request at once (2026-12-05): a call sent while
+ * the link's reading thread needed the lock it held. The window could not
+ * send its answer, and so did not read the request; each waited for the other
+ * until the window gave up on its answer, and the call waited for it for ever.
+ * Both must end here within 10 seconds, the request run once. Sizes from the
+ * command line when given (to find the least that hold up). */
+void largeBothWays(size_t answerBytes = 1000000, size_t requestBytes = 300000)
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		BigWindow window(answerBytes);
+		chimera::McpLink link;
+		assert(!link.call("status", "{}").isError);
+		const int before = window.runs.load();
+		chimera::McpResult answer, request;
+		std::atomic<bool> giveUp{ false }, aDone{ false }, bDone{ false };
+		const auto began = std::chrono::steady_clock::now();
+		std::thread a([&] { answer = link.call("list_markers", "{}", &giveUp); aDone = true; });
+		assert(soon([&] { return window.holding.load(); }));
+		std::atomic<int> sends{ 0 };
+		chimera::mcpSendFaultForTests([&](const std::string &line) {
+			/* as the large request goes, the large answer does */
+			if (line.size() > requestBytes / 2 && sends++ == 0)
+			{
+				window.letGo = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(200));
+			}
+			return false;
+		}, nullptr);
+		std::thread b([&] {
+			request = link.call("lua_functions", "{\"search\":\"" + std::string(requestBytes, 'x') + "\"}", &giveUp);
+			bDone = true;
+		});
+		while (msSince(began) < 10000 && !(aDone.load() && bDone.load())) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		const long long ms = msSince(began);
+		const bool both = aDone.load() && bDone.load();
+		giveUp = true;
+		a.join();
+		b.join();
+		chimera::mcpSendFaultForTests(nullptr, nullptr);
+		const chimera::McpResult next = link.call("status", "{}");
+		std::fprintf(stderr, "a %zu-byte answer and a %zu-byte request at once: %s after %lld ms; the answer %s (%zu bytes), the request %s, run %d time(s); the next call %s\n",
+			answerBytes, requestBytes, both ? "both ended" : "NOT BOTH ENDED", ms, answer.isError ? textOf(answer).substr(0, 60).c_str() : "came",
+			answer.content.size(), request.isError ? textOf(request).substr(0, 60).c_str() : "answered", window.runs.load() - before,
+			next.isError ? "REFUSED" : "answered");
+		assert(both && !answer.isError && answer.content.size() > answerBytes && !request.isError && textOf(request) == "{\"ran\":true}");
+		assert(window.runs.load() - before == 1 && !next.isError);   /* the request, once (status is the engine's own) */
+	}
+	ce_mcp_stop();
+}
+
+/* The answer to a request can be read before the request's send has
+ * returned, as the link's lock is let go while it is sent: it is still taken
+ * as the call's (2026-12-05). The send is held here until the window has
+ * answered and the link has had time to read it. */
+void answerBeforeItsSendReturns()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		BigWindow window(10);
+		chimera::McpLink link;
+		assert(!link.call("status", "{}").isError);
+		const int before = window.runs.load();
+		chimera::mcpAfterSendForTests([&](const std::string &line) {
+			if (!has(line, "lua_functions")) return;
+			soon([&] { return window.runs.load() > before; });
+			std::this_thread::sleep_for(std::chrono::milliseconds(300));
+		});
+		std::atomic<bool> giveUp{ false }, done{ false };
+		chimera::McpResult r;
+		const auto began = std::chrono::steady_clock::now();
+		std::thread a([&] { r = link.call("lua_functions", "{}", &giveUp); done = true; });
+		while (!done.load() && msSince(began) < 5000) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		const bool ended = done.load();
+		giveUp = true;
+		a.join();
+		chimera::mcpAfterSendForTests(nullptr);
+		std::fprintf(stderr, "an answer read before its send returned: %s after %lld ms: %s; run %d time(s)\n", ended ? "ended" : "NOT ENDED",
+			msSince(began), textOf(r).substr(0, 80).c_str(), window.runs.load() - before);
+		assert(ended && !r.isError && textOf(r) == "{\"ran\":true}" && window.runs.load() - before == 1);
+	}
+	ce_mcp_stop();
+}
+
+#ifndef _WIN32
+/* Two calls that send large requests at the same time, while the window
+ * cannot read them: each goes whole, one after the other, and both are run
+ * (2026-12-05). The window is kept from reading by a large answer that the
+ * link does not read until both requests have begun to go. */
+void twoLargeRequestsAtOnce()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		BigWindow window(1000000);
+		std::atomic<bool> armed{ false }, readerHeld{ false };
+		std::atomic<int> starting{ 0 };
+		chimera::pipePointForTests([&](const char *point) {
+			if (!armed.load() || std::strcmp(point, "client-read") != 0 || readerHeld.exchange(true)) return;
+			const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+			while (starting.load() < 2 && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		});
+		chimera::mcpSendFaultForTests([&](const std::string &line) {
+			if (line.size() > 100000) starting++;
+			return false;
+		}, nullptr);
+		chimera::McpLink link;
+		assert(!link.call("status", "{}").isError);
+		const int before = window.runs.load();
+		std::atomic<bool> giveUp{ false };
+		std::atomic<int> done{ 0 };
+		chimera::McpResult large, r[2];
+		std::thread a([&] { large = link.call("list_markers", "{}", &giveUp); done++; });
+		assert(soon([&] { return window.holding.load(); }));
+		armed = true;
+		window.letGo = true;
+		/* the link's reading thread is held, and the window is sending what it cannot finish */
+		assert(soon([&] { return readerHeld.load(); }));
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		const auto one = [&](int which) {
+			r[which] = link.call("lua_functions", "{\"search\":\"" + std::string(300000, which == 0 ? 'x' : 'z') + "\"}", &giveUp);
+			done++;
+		};
+		const auto began = std::chrono::steady_clock::now();
+		std::thread b(one, 0), c(one, 1);
+		while (done.load() < 3 && msSince(began) < 10000) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		const bool all = done.load() == 3;
+		giveUp = true;
+		a.join();
+		b.join();
+		c.join();
+		armed = false;
+		chimera::pipePointForTests(nullptr);
+		chimera::mcpSendFaultForTests(nullptr, nullptr);
+		std::fprintf(stderr, "two large requests at once: %s after %lld ms (begun %d): %s / %s; run %d time(s); the large answer %zu bytes\n",
+			all ? "all ended" : "NOT ALL ENDED", msSince(began), starting.load(), textOf(r[0]).substr(0, 60).c_str(),
+			textOf(r[1]).substr(0, 60).c_str(), window.runs.load() - before, large.content.size());
+		assert(all && starting.load() == 2 && !large.isError && large.content.size() > 1000000);
+		assert(textOf(r[0]) == "{\"ran\":true}" && textOf(r[1]) == "{\"ran\":true}" && window.runs.load() - before == 2);
+	}
+	ce_mcp_stop();
+}
+#endif
+
+/* A cancelled call whose large answer comes later: it is read and thrown
+ * away, and holds up nothing. */
+void largeAnswerCancelled()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		BigWindow window(1000000);
+		chimera::McpLink link;
+		std::atomic<bool> giveUp{ false };
+		chimera::McpResult r;
+		std::thread a([&] { r = link.call("list_markers", "{}", &giveUp); });
+		assert(soon([&] { return window.holding.load(); }));
+		giveUp = true;   /* the window answers it, a megabyte, as it is told of the cancel */
+		a.join();
+		const auto began = std::chrono::steady_clock::now();
+		const chimera::McpResult next = link.call("status", "{}");
+		std::fprintf(stderr, "a cancelled call's large answer: %s; the next call %s after %lld ms\n", textOf(r).substr(0, 40).c_str(),
+			next.isError ? "REFUSED" : "answered", msSince(began));
+		assert(r.isError && has(textOf(r), "cancelled") && !next.isError && msSince(began) < 3000);
+	}
+	ce_mcp_stop();
+}
+
+/* A call before the greeting is not run, and is told why (2026-12-05) */
+void callBeforeGreeting()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	const uint64_t from = ce_mcp_log_total();
+	{
+		BigWindow window(10);
+		chimera::PipeClient raw;
+		std::string connectError, line;
+		assert(raw.connect(connectError));
+		assert(raw.send("{\"id\":5,\"tool\":\"status\",\"arguments\":{}}"));
+		std::string five;
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+		while (five.empty() && std::chrono::steady_clock::now() < until)
+			if (raw.wait(20, line) == PipeEvent::Line && has(line, "\"id\":5")) five = line;
+		std::fprintf(stderr, "a call before the greeting: %s\n", five.substr(0, 200).c_str());
+		assert(has(five, "\"isError\":true") && has(five, "before the greeting") && window.runs.load() == 0);
+		/* logged once the answer has gone whole, which may be after it is read */
+		assert(soon([&] { return logged(from, "status  ->  NOT RUN: it came before the greeting") == 1; }) && logged(from, "status {}  ->  {") == 0);
+		/* greeted, it is run */
+		assert(raw.send("{\"hello\":\"Raw\"}") && raw.send("{\"id\":6,\"tool\":\"status\",\"arguments\":{}}"));
+		std::string six;
+		while (six.empty() && std::chrono::steady_clock::now() < until + std::chrono::seconds(3))
+			if (raw.wait(20, line) == PipeEvent::Line && has(line, "\"id\":6") && has(line, "\"content\"")) six = line;
+		assert(has(six, "machine_open") && has(six, "\"isError\":false"));
+	}
+	ce_mcp_stop();
+}
+
+#ifndef _WIN32
+/* An answer the client does not read is not waited on for ever (2026-12-05):
+ * the link's reading thread is held, the window gives up on its megabyte
+ * after 5 seconds, drops the connection and does not log the call as
+ * answered; the call is told that whether it finished is not known, and the
+ * next call is run on a new connection. */
+void answerNotRead()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	const uint64_t from = ce_mcp_log_total();
+	{
+		BigWindow window(1000000);
+		std::atomic<bool> armed{ false }, blocked{ false };
+		chimera::pipePointForTests([&](const char *point) {
+			if (!armed.load() || std::strcmp(point, "client-read") != 0 || blocked.exchange(true)) return;
+			const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+			while (logged(from, "NOT ANSWERED") == 0 && std::chrono::steady_clock::now() < until)
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		});
+		chimera::McpLink link;
+		assert(!link.call("status", "{}").isError);
+		std::atomic<bool> giveUp{ false }, done{ false };
+		chimera::McpResult r;
+		const auto began = std::chrono::steady_clock::now();
+		std::thread a([&] { r = link.call("list_markers", "{}", &giveUp); done = true; });
+		assert(soon([&] { return window.holding.load(); }));
+		armed = true;
+		window.letGo = true;
+		while (!done.load() && msSince(began) < 14000) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		const bool ended = done.load();
+		giveUp = true;
+		a.join();
+		armed = false;
+		chimera::pipePointForTests(nullptr);
+		const chimera::McpResult next = link.call("status", "{}");
+		std::fprintf(stderr, "an answer not read: %s after %lld ms: %s; the next call %s\n", ended ? "ended" : "NOT ENDED", msSince(began),
+			textOf(r).substr(0, 110).c_str(), next.isError ? "REFUSED" : "answered");
+		for (uint64_t i = from; i < ce_mcp_log_total(); i++) std::fprintf(stderr, "    log: %.120s\n", ce_mcp_log_line(i));
+		assert(ended && r.isError && has(textOf(r), "Whether it finished is not known"));
+		assert(logged(from, "list_markers {}  ->  NOT ANSWERED") == 1 && logged(from, "list_markers {}  ->  yyy") == 0);
+		assert(logged(from, "was dropped: an answer could not be sent") == 1 && !next.isError && logged(from, "the agent's program is") == 2);
+	}
+	ce_mcp_stop();
+}
+
+/* What a dropped connection sends next is not run: its write end still
+ * feeds the window's pipe, which takes it for a new connection's
+ * (2026-12-05). */
+void droppedConnectionsNextCall()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	const uint64_t from = ce_mcp_log_total();
+	{
+		BigWindow window(1000000);
+		window.letGo = true;
+		chimera::PipeClient raw;
+		std::string connectError, line;
+		assert(raw.connect(connectError) && raw.send("{\"hello\":\"Raw\"}") && raw.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
+		/* it does not read: the window gives up on its answer */
+		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+		while (logged(from, "was dropped: an answer could not be sent") == 0 && std::chrono::steady_clock::now() < until)
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		assert(logged(from, "was dropped: an answer could not be sent") == 1);
+		const int runsBefore = window.runs.load();
+		assert(raw.send("{\"id\":7,\"tool\":\"status\",\"arguments\":{}}"));
+		std::string seven;
+		const auto more = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+		while (seven.empty() && std::chrono::steady_clock::now() < more)
+		{
+			const PipeEvent e = raw.wait(20, line);
+			if (e == PipeEvent::Line && has(line, "\"id\":7")) seven = line.substr(line.rfind("{\"id\":7"));
+		}
+		std::fprintf(stderr, "a dropped connection's next call: %s\n", seven.substr(0, 200).c_str());
+		assert(has(seven, "\"isError\":true") && has(seven, "before the greeting") && window.runs.load() == runsBefore);
+		assert(soon([&] { return logged(from, "status  ->  NOT RUN: it came before the greeting") == 1; }));
+	}
+	ce_mcp_stop();
+}
+
+/* A greeting begins on a line of its own (2026-12-05): a request the last
+ * connection could not send whole is left in the pipe, cut off at the pipe's
+ * size, and the greeting would be read as the rest of its line. The window
+ * here reads as Chimera does, a line at a time, each as JSON, and reads
+ * nothing while the large request is sent. */
+void greetingAfterAPart()
+{
+	std::atomic<int> opens{ 0 };
+	chimera::pipePointForTests([&](const char *point) { if (std::strcmp(point, "client-open") == 0) opens++; });
+	chimera::PipeServer window;
+	std::string openError;
+	assert(window.open(openError));
+	std::atomic<bool> done{ false }, reading{ true };
+	std::atomic<int> greetings{ 0 }, requests{ 0 }, unread{ 0 };
+	std::thread answering([&] {
+		std::string line;
+		while (!done.load())
+		{
+			if (!reading.load())
+			{
+				/* until the link has the pipe open again, after giving up on its send */
+				if (opens.load() >= 2) reading = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+				continue;
+			}
+			if (window.wait(20, line) != PipeEvent::Line) continue;
+			cJSON *message = cJSON_Parse(line.c_str());
+			const cJSON *hello = cJSON_GetObjectItemCaseSensitive(message, "hello");
+			const cJSON *tool = cJSON_GetObjectItemCaseSensitive(message, "tool");
+			const cJSON *id = cJSON_GetObjectItemCaseSensitive(message, "id");
+			if (cJSON_IsString(hello))
+			{
+				greetings++;
+				window.send(greetingAnswer(greetingOf(line)));
+			}
+			else if (cJSON_IsString(tool) && cJSON_IsNumber(id))
+			{
+				const bool large = std::strcmp(tool->valuestring, "lua_functions") == 0;
+				if (large) requests++;
+				window.send("{\"id\":" + std::to_string(static_cast<long long>(id->valuedouble)) +
+					",\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+				/* the next one is large: not read until the link gives up on it */
+				if (!large && greetings.load() == 1) reading = false;
+			}
+			else if (!line.empty()) unread++;
+			cJSON_Delete(message);
+		}
+	});
+	{
+		chimera::McpLink link;
+		assert(!link.call("status", "{}").isError);
+		const auto began = std::chrono::steady_clock::now();
+		const chimera::McpResult r = link.call("lua_functions", "{\"search\":\"" + std::string(300000, 'x') + "\"}");
+		std::fprintf(stderr, "a greeting after part of a request: %s after %lld ms (greetings %d, the request run %d time(s), lines not read %d)\n",
+			r.isError ? textOf(r).substr(0, 80).c_str() : "answered", msSince(began), greetings.load(), requests.load(), unread.load());
+		assert(!r.isError && textOf(r) == "ran" && greetings.load() == 2 && requests.load() == 1 && unread.load() == 1);
+	}
+	done = true;
+	answering.join();
+	window.close();
+	chimera::pipePointForTests(nullptr);
+}
+#endif
+
+/* A window that reads a line at a time, as every Chimera has, skips the
+ * empty line before a greeting and answers the greeting (2026-12-05). */
+void emptyLineBeforeAGreeting()
+{
+	chimera::PipeServer window;
+	std::string openError;
+	assert(window.open(openError));
+	std::atomic<bool> done{ false };
+	std::atomic<int> lines{ 0 }, empty{ 0 };
+	std::thread answering([&] {
+		std::string line;
+		while (!done.load())
+		{
+			if (window.wait(20, line) != PipeEvent::Line) continue;
+			lines++;
+			if (line.empty()) empty++;
+			/* as one from before ids: the greeting answered without one */
+			if (has(line, "\"hello\"")) window.send("{\"hello\":\"chimera\",\"build\":\"olderwindow02\"}");
+			else if (has(line, "\"tool\"")) window.send("{\"id\":1,\"content\":[{\"type\":\"text\",\"text\":\"ran\"}],\"isError\":false}");
+		}
+	});
+	{
+		chimera::McpLink link;
+		const chimera::McpResult r = link.call("status", "{}");
+		assert(!r.isError && textOf(r) == "ran" && empty.load() == 1 && lines.load() == 3);
+	}
+	done = true;
+	answering.join();
+	window.close();
+}
+/* END partly sent */
+
 } // namespace
 
 /* Replies are valid UTF-8 (2026-10-18): valid text passes untouched, and each
@@ -1559,6 +1990,8 @@ int main(int argc, char **argv)
 	}
 	/* the greeting's tests are a meson test of their own (engine_mcp_greetings) */
 	const bool greetings = argc > 1 && std::strcmp(argv[1], "--greetings") == 0;
+	/* lines sent in part: a meson test of their own (engine_mcp_partly_sent) */
+	const bool partly = argc > 1 && std::strcmp(argv[1], "--partly-sent") == 0;
 	repliesAreValidUtf8();
 #ifndef _WIN32
 	/* An assertion that fails ends the test through abort(), and a core dump
@@ -1571,6 +2004,31 @@ int main(int argc, char **argv)
 	/* a pipe of this test's own, so a Chimera the same user is running is
 	 * neither disturbed nor in the way */
 	chimera::pipeNameSuffixForTests("-test-" + std::to_string(static_cast<long>(getpid())));
+	if (partly)
+	{
+		/* sizes given: only the two at once, for finding the least that hold up */
+		if (argc > 3)
+		{
+			largeBothWays(static_cast<size_t>(std::atoll(argv[2])), static_cast<size_t>(std::atoll(argv[3])));
+			return 0;
+		}
+		/* one by its name, when given */
+		const std::string only = argc > 2 ? argv[2] : "";
+		const auto run = [&](const char *name, void (*test)()) { if (only.empty() || only == name) test(); };
+		run("largeBothWays", [] { largeBothWays(); });
+		run("largeAnswerCancelled", largeAnswerCancelled);
+		run("answerBeforeItsSendReturns", answerBeforeItsSendReturns);
+		run("callBeforeGreeting", callBeforeGreeting);
+		run("emptyLineBeforeAGreeting", emptyLineBeforeAGreeting);
+#ifndef _WIN32
+		run("twoLargeRequestsAtOnce", twoLargeRequestsAtOnce);
+		run("answerNotRead", answerNotRead);
+		run("droppedConnectionsNextCall", droppedConnectionsNextCall);
+		run("greetingAfterAPart", greetingAfterAPart);
+#endif
+		std::printf("test_mcp --partly-sent: ok\n");
+		return 0;
+	}
 	if (greetings)
 	{
 #ifndef _WIN32

@@ -1112,7 +1112,9 @@ bool McpLink::greetWindow(std::string &error)
 				greeting = McpGreeting{ mcpGreetingId() };
 				cJSON_DeleteItemFromObjectCaseSensitive(hello, "greeting");
 				cJSON_AddStringToObject(hello, "greeting", greeting.id.c_str());
-				greeted = pipe.send(printJson(hello));
+				/* on a line of its own: what the last connection left of a line
+				 * it did not send whole is ended before it (2026-12-05) */
+				greeted = pipe.send("\n" + printJson(hello));
 			} while (!greeted && std::chrono::steady_clock::now() < greetBy);
 			cJSON_Delete(hello);
 			/* Chimera answers the greeting from its own thread, at once */
@@ -1202,7 +1204,7 @@ void McpLink::io()
 	std::unique_lock<std::mutex> hold(lock);
 	while (!stopping)
 	{
-		if (dropAsked) dropPipe();
+		if (dropAsked) dropPipe(hold);
 		if (reachAsked)
 		{
 			reachAsked = false;
@@ -1226,7 +1228,7 @@ void McpLink::io()
 		std::string line;
 		const PipeEvent event = pipe.wait(50, line);
 		hold.lock();
-		if (event == PipeEvent::Disconnected) dropPipe();
+		if (event == PipeEvent::Disconnected) dropPipe(hold);
 		else if (event == PipeEvent::Line)
 		{
 			takeAnswer(line);
@@ -1263,6 +1265,7 @@ namespace
 {
 std::function<bool(const std::string &)> g_sendFails;
 std::function<void()> g_afterFailedSend;
+std::function<void(const std::string &)> g_afterSend;
 } // namespace
 
 void mcpSendFaultForTests(std::function<bool(const std::string &line)> fails, std::function<void()> afterFailed)
@@ -1271,10 +1274,30 @@ void mcpSendFaultForTests(std::function<bool(const std::string &line)> fails, st
 	g_afterFailedSend = std::move(afterFailed);
 }
 
-bool McpLink::sendLine(const std::string &line)
+void mcpAfterSendForTests(std::function<void(const std::string &line)> sent)
+{
+	g_afterSend = std::move(sent);
+}
+
+bool McpLink::sendLine(std::unique_lock<std::mutex> &hold, const std::string &line)
 {
 	if (!reached || (g_sendFails && g_sendFails(line))) return false;
-	return pipe.send(line);
+	/* Not with the lock: the reading thread needs it to take the answers it
+	 * reads. A large line sent while a large answer came used to hold both
+	 * ends up, each waiting for the other to read, until the window gave up
+	 * on its answer and the call waited for ever (2026-12-05). */
+	sending++;
+	hold.unlock();
+	bool sent;
+	{
+		std::lock_guard<std::mutex> one(sendLock);
+		sent = pipe.send(line);
+	}
+	if (g_afterSend) g_afterSend(line);
+	hold.lock();
+	sending--;
+	changed.notify_all();
+	return sent;
 }
 
 std::string McpLink::greet()
@@ -1290,8 +1313,11 @@ bool McpLink::takeToolsChanged()
 	return std::exchange(toolsChanged, false);
 }
 
-void McpLink::dropPipe()
+void McpLink::dropPipe(std::unique_lock<std::mutex> &hold)
 {
+	/* no new send begins, and the one under way ends, before the pipe is closed */
+	reached = false;
+	changed.wait(hold, [this] { return sending == 0; });
 	pipe.close();
 	reached = dropAsked = false;
 	generation++;
@@ -1347,13 +1373,22 @@ McpResult McpLink::call(const std::string &tool, const std::string &argumentsJso
 	 * That shows when the request cannot be sent: nothing was run, so the
 	 * window is reached afresh (or is already, by another call this happened
 	 * to) and the request sent once more. */
+	/* Waited for from before the request is sent: the lock is let go while
+	 * it is, and the answer may be read before the send has returned
+	 * (2026-12-05) */
+	Waiting w;
+	waiting[id] = &w;
 	uint64_t sentOn = 0;
 	for (int attempt = 0;; attempt++)
 	{
 		std::string error;
-		if (!reach(hold, error)) return mcpError(error + howToStart);
+		if (!reach(hold, error))
+		{
+			waiting.erase(id);
+			return mcpError(error + howToStart);
+		}
 		sentOn = generation;
-		if (sendLine(requestLine)) break;
+		if (sendLine(hold, requestLine)) break;
 		if (g_afterFailedSend)
 		{
 			hold.unlock();
@@ -1362,15 +1397,17 @@ McpResult McpLink::call(const std::string &tool, const std::string &argumentsJso
 		}
 		leave(hold, sentOn);
 		if (attempt > 0)
+		{
+			waiting.erase(id);
 			return mcpError(std::string("Chimera's MCP server was stopped, or Chimera was closed.") + howToStart);
+		}
+		/* what was read for it on the connection left goes with it */
+		w = Waiting{};
 	}
-
-	Waiting w;
-	waiting[id] = &w;
 	/* A cancel that could not be sent may have been sent in part, and the
 	 * next line would be read as the rest of it: that connection is left. */
 	const auto tellCancelled = [&] {
-		if (!sendLine(cancelLine)) leave(hold, sentOn);
+		if (!sendLine(hold, cancelLine)) leave(hold, sentOn);
 	};
 	McpResult out;
 	const auto takeUpBy = std::chrono::steady_clock::now() + std::chrono::milliseconds(kTakeUpMs);
@@ -1648,7 +1685,15 @@ struct Service
 	std::string clientBuild, mismatch, program;
 	std::string clientProgram;         /* where the connected chimera-mcp is, "" when it did not say */
 	std::deque<WaitingCall> waiting;   /* read by the thread, run by the caller of ce_mcp_service */
-	std::deque<std::string> outgoing;  /* lines for the thread to send */
+	/* lines for the thread to send, and an answer's log line, written once
+	 * the answer has gone whole (2026-12-05) */
+	struct Outgoing
+	{
+		std::string line, logHead, logTail;
+	};
+	std::deque<Outgoing> outgoing;
+	/* the connection has been greeted: a call before that is not run */
+	bool greeted = false;
 	std::atomic<int> pending{ 0 };
 	std::atomic<bool> allowChanges{ false };
 	std::map<uint64_t, WaitingCall> withHost; /* calls the frontend is running */
@@ -1780,13 +1825,12 @@ void finish(Service &sv, const WaitingCall &call, const McpResult &result)
 	}
 	cJSON_AddItemToObject(reply, "content", content);
 	cJSON_AddBoolToObject(reply, "isError", result.isError);
-	sv.outgoing.push_back(printJson(reply));
-	cJSON_Delete(reply);
 	const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(
 		std::chrono::steady_clock::now() - call.at).count();
-	addLog(sv, call.tool + " " + shortened(call.arguments, 120) + "  ->  "
-		+ (result.isError ? "REFUSED: " : "") + shortened(contentSummary(result.content), 160)
-		+ "  (" + std::to_string(ms) + " ms)");
+	/* logged as answered once the answer has gone whole (pipeThread) */
+	sv.outgoing.push_back({ printJson(reply), call.tool + " " + shortened(call.arguments, 120),
+		(result.isError ? "REFUSED: " : "") + shortened(contentSummary(result.content), 160) + "  (" + std::to_string(ms) + " ms)" });
+	cJSON_Delete(reply);
 }
 
 /* with the lock held: the agent's program gave up on a call (issue 693). One
@@ -1850,6 +1894,27 @@ void answerBusy(Service &sv)
 	}
 }
 
+/* with the lock held: the connection has ended, the client having gone or
+ * been dropped; what was queued for it, and the calls it asked, go with it */
+void clientGone(Service &sv, const std::string &how)
+{
+	sv.connection++;
+	sv.greeted = false;
+	sv.state = CE_MCP_WAITING;
+	sv.pending -= static_cast<int>(sv.waiting.size());
+	sv.waiting.clear();
+	sv.outgoing.clear();
+	/* a call the frontend is still running has nobody to answer to */
+	sv.withHost.clear();
+	sv.cancelled.clear();
+	sv.shots.clear();
+	addLog(sv, sv.client + " " + how);
+	sv.client.clear();
+	sv.clientBuild.clear();
+	sv.clientProgram.clear();
+	sv.mismatch.clear();
+}
+
 void pipeThread(Service *sv)
 {
 	std::string line;
@@ -1859,33 +1924,19 @@ void pipeThread(Service *sv)
 		 * milliseconds; the cost is a few hundred wake-ups a second, and only
 		 * while the server is started */
 		const PipeEvent event = sv->pipe.wait(4, line);
-		std::vector<std::string> toSend;
+		std::vector<Service::Outgoing> toSend;
 		{
 			std::lock_guard<std::mutex> hold(sv->lock);
 			if (event == PipeEvent::Connected)
 			{
 				sv->connection++;
+				sv->greeted = false;
 				sv->state = CE_MCP_CONNECTED;
 				sv->client = "an agent";
 				addLog(*sv, "an agent's program connected");
 			}
 			else if (event == PipeEvent::Disconnected)
-			{
-				sv->connection++;
-				sv->state = CE_MCP_WAITING;
-				sv->pending -= static_cast<int>(sv->waiting.size());
-				sv->waiting.clear();
-				sv->outgoing.clear();
-				/* a call the frontend is still running has nobody to answer to */
-				sv->withHost.clear();
-				sv->cancelled.clear();
-				sv->shots.clear();
-				addLog(*sv, sv->client + " disconnected");
-				sv->client.clear();
-				sv->clientBuild.clear();
-				sv->clientProgram.clear();
-				sv->mismatch.clear();
-			}
+				clientGone(*sv, "disconnected");
 			else if (event == PipeEvent::Line)
 			{
 				cJSON *message = cJSON_ParseWithLength(line.data(), line.size());
@@ -1907,6 +1958,7 @@ void pipeThread(Service *sv)
 					sv->cancelled.clear();
 				sv->shots.clear();
 					sv->client = hello->valuestring;
+					sv->greeted = true;
 					addLog(*sv, "the agent's program is " + sv->client);
 					/* A chimera-mcp that names its build compares it with this
 					 * one's itself and warns the agent; one that does not is from
@@ -1940,8 +1992,23 @@ void pipeThread(Service *sv)
 						if (!t.local) cJSON_AddItemToArray(definitions, mcpToolDefinition(t));
 					cJSON_AddItemToObject(answer, "definitions", definitions);
 					if (!sv->program.empty()) cJSON_AddStringToObject(answer, "program", sv->program.c_str());
-					sv->outgoing.push_back(printJson(answer));
+					sv->outgoing.push_back({ printJson(answer), "", "" });
 					cJSON_Delete(answer);
+				}
+				else if (cJSON_IsNumber(id) && cJSON_IsString(tool) && !sv->greeted)
+				{
+					/* A call before the greeting that begins a connection is
+					 * not run. A connection dropped because its answer could
+					 * not be sent may still send its next request, which would
+					 * otherwise be taken as a new connection's (2026-12-05). */
+					const std::string text = "Chimera's MCP server runs no call before the greeting that begins a connection, so "
+						"this one was not run. chimera-mcp sends the greeting by itself: connect through it.";
+					cJSON *reply = cJSON_CreateObject();
+					cJSON_AddNumberToObject(reply, "id", id->valuedouble);
+					cJSON_AddItemToObject(reply, "content", cJSON_Parse(mcpError(text).content.c_str()));
+					cJSON_AddBoolToObject(reply, "isError", true);
+					sv->outgoing.push_back({ printJson(reply), std::string(tool->valuestring), "NOT RUN: it came before the greeting" });
+					cJSON_Delete(reply);
 				}
 				else if (cJSON_IsNumber(id) && cJSON_IsString(tool))
 				{
@@ -1963,7 +2030,27 @@ void pipeThread(Service *sv)
 			toSend.assign(sv->outgoing.begin(), sv->outgoing.end());
 			sv->outgoing.clear();
 		}
-		for (const std::string &out : toSend) sv->pipe.send(out);
+		for (size_t i = 0; i < toSend.size(); i++)
+		{
+			const Service::Outgoing &out = toSend[i];
+			const bool sent = sv->pipe.send(out.line);
+			std::lock_guard<std::mutex> hold(sv->lock);
+			if (sent)
+			{
+				if (!out.logHead.empty()) addLog(*sv, out.logHead + "  ->  " + out.logTail);
+				continue;
+			}
+			/* Not sent whole: the client does not read, or has gone. The
+			 * connection is dropped, as one whose client leaves, so that no
+			 * call waits for the rest of an answer for ever; what was to
+			 * follow it is not sent (2026-12-05). */
+			for (size_t j = i; j < toSend.size(); j++)
+				if (!toSend[j].logHead.empty())
+					addLog(*sv, toSend[j].logHead + "  ->  NOT ANSWERED: the answer could not be sent whole, so the connection was dropped");
+			sv->pipe.dropClient();
+			clientGone(*sv, "was dropped: an answer could not be sent to it whole");
+			break;
+		}
 	}
 }
 
@@ -4666,6 +4753,7 @@ int32_t ce_mcp_start(const char **error_out)
 		sv.withHost.clear();
 		sv.cancelled.clear();
 		sv.shots.clear();
+		sv.greeted = false;
 		sv.pending = 0;
 		/* every start begins with changes not allowed */
 		sv.allowChanges = false;
@@ -4804,7 +4892,7 @@ int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, co
 				continue;
 			}
 			if (call.connection != sv.connection) continue; /* asked by an agent that has gone */
-			sv.outgoing.push_back("{\"id\":" + std::to_string(call.id) + ",\"started\":true}");
+			sv.outgoing.push_back({ "{\"id\":" + std::to_string(call.id) + ",\"started\":true}", "", "" });
 			tool = chimera::mcpFindTool(call.tool);
 			if (tool == nullptr)
 			{

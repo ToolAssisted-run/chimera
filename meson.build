@@ -577,6 +577,8 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
   # the MCP link's greetings (2026-12-03): a test of their own, the same program
   if engine_test == 'mcp'
     test('engine_mcp_greetings', engine_test_exe, args: ['--greetings'], timeout: 30)
+    # and lines sent in part (2026-12-05)
+    test('engine_mcp_partly_sent', engine_test_exe, args: ['--partly-sent'], timeout: 30)
   endif
 endforeach
 

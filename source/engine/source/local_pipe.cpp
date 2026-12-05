@@ -369,6 +369,11 @@ bool PipeServer::send(const std::string &line)
 	return impl->pipe != INVALID_HANDLE_VALUE && impl->connected && writeLine(impl->pipe, line);
 }
 
+void PipeServer::dropClient()
+{
+	if (impl->pipe != INVALID_HANDLE_VALUE && impl->connected) impl->drop();
+}
+
 std::string PipeServer::name() const { return narrow(pipeName()); }
 
 struct PipeClient::Impl
@@ -710,6 +715,11 @@ PipeEvent PipeServer::wait(int timeout_ms, std::string &line)
 bool PipeServer::send(const std::string &line)
 {
 	return impl->outFd >= 0 && writeAll(impl->outFd, line);
+}
+
+void PipeServer::dropClient()
+{
+	if (impl->connected) impl->drop();
 }
 
 std::string PipeServer::name() const { return pipeDir(); }
