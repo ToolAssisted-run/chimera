@@ -20147,3 +20147,38 @@ these view models with the ares package itself, a known Sega CD BIOS was
 found by its hash and named, a 128 KiB file it does not name was taken as
 the person's own, and a file of 131074 bytes was refused. Not run: the
 window itself (only its view models were driven), and macOS.
+
+## MCP: `polled` is in an answer only when the call asks for it (user-decided, 2026-12-02, issue 709)
+
+The `polled` lists that issue 691 added to `get_input` and `set_input` made
+every answer longer, also for an agent that had no use for them. And what a
+core calls a lag frame is not always a frame where the game did not read its
+input: Dolphin, unless its Lag frames setting is changed, marks a frame that
+drew no new picture. An agent told `false` could think its input there
+changed nothing.
+
+The owner's decision (2026-12-02): "Make `polled` optional: Add a call
+option, off by default, to include it. No new window." Both tools take
+`with_polled`. Left out or false, the answer is what it was before issue
+691: no `polled`, and no `polled_before` from `set_input`. True gives them
+as before. Anything else is refused, and `set_input` then writes nothing
+(the contributor's choice, as are the words of the descriptions below).
+The engine keeps its record of the frames either way; only the answer
+changes.
+
+The tool descriptions now say that a lag frame is what the core calls one:
+for most cores the game did not read its input there, for some it is a
+frame with no new picture, and a core's setting may choose. Chimera's code
+names no core; `docs/mcp-server.md` gives Dolphin as the example.
+
+Tested: the MCP test agent, in the window and without one, checks that
+`get_input` without the option answers exactly the fields it had before
+issue 691, that false gives no `polled` either, and that "yes" is refused;
+with true it gives the same lines and `polled`. `set_input` with 1 is
+refused and leaves what is known of the frames as it was, and without the
+option its answer has neither list. The checks of issue 691 now ask for the
+lists. Broken on purpose, each caught by the agent without a window: the
+lists always given, never given, `get_input` taking a `with_polled` that is
+not true or false, `set_input` taking one, and `set_input` always giving its
+lists. No core whose lag frames mean something else was tried, Dolphin
+included.
