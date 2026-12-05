@@ -1131,8 +1131,15 @@ int main(void)
 			" capturing thread, %llu on another\n", (unsigned long long)merges, (long long)kMeasured,
 			(unsigned long long)g_bigFreesHere.load(), (unsigned long long)g_bigFreesElsewhere.load());
 		assert(merges > static_cast<uint64_t>(kMeasured) / 2);   /* it thinned by merging all along */
-		/* two for each merge, but for the last capture's, which may still be on the merger */
-		assert(g_bigFreesElsewhere.load() + 4 >= 2 * merges);
+		/* Two for each merge, most of them on the merger. Not every one: the
+		 * last capture's may still be waiting there, and a body that another
+		 * helper (the packer, the writer) still holds is given back where that
+		 * helper's job ends, which can be the capturing thread. On a busy CI
+		 * runner 754 of 762 were given back elsewhere (2026-12-05), where the
+		 * check asked for all but 4. Given back on the capturing thread as
+		 * before issue 727, it was 288 of about 760, so three quarters still
+		 * tells the two apart. */
+		assert(g_bigFreesElsewhere.load() * 4 >= 2 * merges * 3);
 		g_pad = 0;
 		g_padNoise = false;
 #endif
