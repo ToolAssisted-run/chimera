@@ -404,6 +404,8 @@ namespace {
 const char *const kTextFields[] = {
 	"waterbox.config:settings[].display", "waterbox.config:settings[].description", "waterbox.config:settings[].optionLabels.*",
 	"waterbox.config:firmware[].display", "waterbox.config:firmware[].description", "waterbox.config:firmware[].label",
+	/* the name of a known dump in a firmware entry's "sha1s" (2026-12-04) */
+	"waterbox.config:firmware[].sha1s[].label",
 	"waterbox.config:presets[].label", "waterbox.config:presets[].description",
 	"waterbox.config:tools[].menu", "waterbox.config:tools[].description",
 	"waterbox.config:tools[].inputs[].label", "waterbox.config:tools[].outputs[].label",

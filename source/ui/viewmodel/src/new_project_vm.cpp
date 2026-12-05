@@ -1087,7 +1087,12 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 			/* a file chosen by hand is remembered, so the project finds it
 			 * when it opens - now, before the open looks */
 			for (const Need &n : needs_)
+			{
 				if (n.how == "chosen" || n.how == "your own") cores_.rememberFirmware(coreName, n.id, n.path);
+				/* a file of the person's own for an entry that takes any: known
+				 * by its own hash too, never by the original's (2026-12-04) */
+				if (n.how == "your own" && n.acceptAny && !n.sha1.empty()) cores_.rememberFirmware(coreName, n.id + "#" + upper(n.sha1), n.path);
+			}
 			tell(path.empty() ? tr("new_project.making") : tr("new_project.making_at", {path}));
 			making.set(true);
 			filesRefused.set(false);
@@ -1398,7 +1403,10 @@ void NewProjectViewModel::finishForAgent(const AgentRequest &request, const std:
 	/* the firmware found is remembered, as Chimera's wizard remembers it: one
 	 * in the agent's own folder is then found when the project opens */
 	for (const Need &n : needs_)
+	{
 		if (!n.path.empty() && n.how != "remembered") cores_.rememberFirmware(coreName, n.id, n.path);
+		if (n.how == "your own" && n.acceptAny && !n.sha1.empty()) cores_.rememberFirmware(coreName, n.id + "#" + upper(n.sha1), n.path);
+	}
 	/* told once the project is made, or why it was not */
 	makeTold_ = [done](const std::string &why) {
 		AgentOutcome o;
@@ -1498,28 +1506,40 @@ bool NewProjectViewModel::applyChosenFirmware(const std::string &id, const std::
 		error = tr("new_project.no_firmware_need", {id});
 		return false;
 	}
-	/* an entry with a hash names one exact file; a game core takes a
-	 * file of the person's own instead and the project pins its hash,
-	 * as Chimera's New Project does */
+	/* an entry with a hash names exact files; a game core takes a file of
+	 * the person's own instead and the project pins its hash, as Chimera's
+	 * New Project does, and so does an entry that says "acceptAny", for a
+	 * file of its size (2026-12-04) */
 	std::string declared;
-	bool custom = false;
+	FirmwareTake take = FirmwareTake::Unpinned;
+	int64_t declaredSize = 0;
+	const Json *kind = cfg_.find("kind");
+	const bool gameCore = kind != nullptr && lower(kind->text) == "game";
+	std::error_code sizeError;
+	const auto size = static_cast<int64_t>(fs::file_size(path, sizeError));
 	if (const Json decls = firmwareDecls(); need->declIndex < decls.items.size())
 	{
 		const Json &d = decls.items[need->declIndex];
 		const std::vector<std::string> accepted = acceptedSha1s(d);
 		if (!accepted.empty()) declared = accepted.front();
-		custom = !accepted.empty() && !acceptsSha1(d, sha);
+		if (const Json *s = d.find("size")) declaredSize = static_cast<int64_t>(s->number());
+		take = takeFirmware(d, sha, sizeError ? -1 : size, gameCore);
 	}
-	const Json *kind = cfg_.find("kind");
-	const bool gameCore = kind != nullptr && lower(kind->text) == "game";
-	if (custom && !gameCore)
+	if (take == FirmwareTake::Refused)
 	{
 		error = tr("new_project.not_this_file", {baseName(path), sha, declared});
 		return false;
 	}
+	if (take == FirmwareTake::WrongSize)
+	{
+		error = tr("new_project.not_its_size", {baseName(path), std::to_string(size), std::to_string(declaredSize)});
+		return false;
+	}
 	chosenFirmware_[id] = {path, sha};
 	clearedFirmware_.erase(std::remove(clearedFirmware_.begin(), clearedFirmware_.end(), id), clearedFirmware_.end());
-	tell(custom ? tr("new_project.own_firmware", {baseName(path), id, sha}) : std::string());
+	/* a file the package does not know: one line, the project pins it */
+	if (take != FirmwareTake::Own) tell(std::string());
+	else tell(gameCore ? tr("new_project.own_firmware", {baseName(path), id, sha}) : tr("new_project.unknown_dump", {baseName(path), sha}));
 	evaluate();
 	return true;
 }
@@ -2500,6 +2520,7 @@ void NewProjectViewModel::evaluate()
 			need.label = text("label");
 			need.description = text("description");
 			if (const Json *r = f.find("required")) need.required = r->boolean;
+			need.acceptAny = acceptsAnyFile(f);
 		}
 		need.declSha1 = declared;
 		if (auto it = chosenFirmware_.find(n.id); it != chosenFirmware_.end())
@@ -2531,7 +2552,13 @@ void NewProjectViewModel::evaluate()
 					const Json *kind = cfg_.find("kind");
 					const bool gameCore = kind != nullptr && lower(kind->text) == "game";
 					const bool other = !declared.empty() && !(entry != nullptr && acceptsSha1(*entry, known->second));
-					if (!known->second.empty() && (!other || gameCore))
+					/* another file: a game core's, or one of the size of an
+					 * entry that takes any (2026-12-04) */
+					std::error_code sizeError;
+					const auto size = static_cast<int64_t>(fs::file_size(remembered, sizeError));
+					const FirmwareTake take = entry != nullptr ? takeFirmware(*entry, known->second, sizeError ? -1 : size, gameCore)
+															   : FirmwareTake::Unpinned;
+					if (!known->second.empty() && (!other || take == FirmwareTake::Own))
 					{
 						need.path = remembered;
 						need.sha1 = known->second;
@@ -2548,6 +2575,8 @@ void NewProjectViewModel::evaluate()
 			need.sha1.clear();
 			need.how.clear();
 		}
+		/* which of the dumps the package names this is, when it names them */
+		if (entry != nullptr && !need.path.empty()) need.known = knownDumpLabel(*entry, need.sha1);
 		needs_.push_back(need);
 	}
 
@@ -2732,10 +2761,14 @@ Value NewProjectViewModel::FirmwareRows::cell(int64_t row, int32_t column) const
 	case 3: return n.how;
 	case 4: return n.path.empty();
 	/* the firmware page's columns, in Chimera's words */
-	case 5: return n.label.empty() ? n.display : n.display + "  (" + n.label + ")";
+	/* an entry that takes any file names one known dump in its label, not
+	 * what it asks for: the dump found is named in its status instead */
+	case 5: return n.label.empty() || n.acceptAny ? n.display : n.display + "  (" + n.label + ")";
 	case 6: return n.name;
 	case 7: return n.declSha1.empty() ? tr("new_project.own_dump") : n.declSha1;
 	case 8:
+		if (!n.path.empty() && n.how != "your own" && !n.known.empty())
+			return tr("new_project.firmware_found_known", {fs::path(n.path).filename().string(), n.known});
 		if (!n.path.empty())
 			return tr(n.how == "your own" ? "new_project.firmware_own" : "new_project.firmware_found", {fs::path(n.path).filename().string()});
 		return tr(n.required ? "project_files.not_found" : "new_project.firmware_optional");

@@ -5041,7 +5041,8 @@ void SessionViewModel::publishProjectFilesOnMachine()
 		ProjectFile f;
 		f.name = m.display.empty() ? m.id : m.display + " (" + m.id + ")";
 		f.slot = "firmware";
-		f.sha1 = !m.pinned.empty() ? m.pinned : m.gameCore ? std::string() : m.declared;
+		/* the hash wanted: none where any file will do (a game core's, an entry that says "acceptAny") */
+		f.sha1 = !m.pinned.empty() ? m.pinned : m.gameCore || acceptsAnyFile(m.decl) ? std::string() : m.declared;
 		f.actualSha1 = m.sha1;
 		f.status = m.path.empty() ? 1 : 0;
 		f.firmware = true;
@@ -5059,12 +5060,22 @@ std::string SessionViewModel::locateFirmwareOnMachine(MissingFirmware &m, const 
 	uint64_t length = 0;
 	if (ce_sha1_file(path.c_str(), sha, &length) != 1) return tr("session.cannot_read_file", {path});
 	/* the hash the project pins, else the package's; a game core takes a
-	 * file of the person's own where the project pins none, as New Project does */
-	const std::string wanted = !m.pinned.empty() ? m.pinned : m.gameCore ? std::string() : m.declared;
+	 * file of the person's own where the project pins none, as New Project
+	 * does, and so does an entry that says "acceptAny", for a file of its
+	 * size (2026-12-04) */
 	auto upper = [](std::string t) {
 		for (char &c : t) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
 		return t;
 	};
+	const bool anyFile = m.pinned.empty() && !m.gameCore && acceptsAnyFile(m.decl);
+	const FirmwareTake take = takeFirmware(m.decl, sha, static_cast<int64_t>(length), m.gameCore);
+	if (anyFile && take == FirmwareTake::WrongSize)
+	{
+		const json::Json *size = m.decl.find("size");
+		return tr("new_project.not_its_size", {std::filesystem::path(path).filename().string(), std::to_string(length),
+			std::to_string(size != nullptr ? static_cast<int64_t>(size->number()) : 0)});
+	}
+	const std::string wanted = !m.pinned.empty() ? m.pinned : m.gameCore || anyFile ? std::string() : m.declared;
 	const bool takes = !m.pinned.empty() ? upper(m.pinned) == upper(sha)
 		: std::find(m.accepted.begin(), m.accepted.end(), upper(sha)) != m.accepted.end();
 	if (!wanted.empty() && !takes)
@@ -5072,9 +5083,14 @@ std::string SessionViewModel::locateFirmwareOnMachine(MissingFirmware &m, const 
 	m.path = path;
 	m.sha1 = upper(sha);
 	locatedFirmwareM_[m.id] = path;
-	/* found again at the next open, as New Project remembers what was chosen */
-	later([this, core = m.core, id = m.id, path] {
-		if (keepFirmware_) keepFirmware_(core, id, path);
+	/* found again at the next open, as New Project remembers what was chosen;
+	 * a file of the person's own for an entry that takes any is known by its
+	 * own hash too */
+	const bool own = take == FirmwareTake::Own && !m.gameCore && acceptsAnyFile(m.decl);
+	later([this, core = m.core, id = m.id, path, own, hash = m.sha1] {
+		if (!keepFirmware_) return;
+		keepFirmware_(core, id, path);
+		if (own) keepFirmware_(core, id + "#" + hash, path);
 	});
 	return {};
 }

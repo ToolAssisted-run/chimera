@@ -108,7 +108,11 @@ std::vector<std::string> acceptedSha1s(const Json &decl)
 	add(text(decl, "sha1"));
 	if (const Json *others = decl.find("sha1s"); others != nullptr && others->kind == Json::Kind::Array)
 		for (const Json &h : others->items)
+		{
 			if (h.kind == Json::Kind::String) add(h.text);
+			/* a known dump with its name */
+			else if (h.kind == Json::Kind::Object) add(text(h, "sha1"));
+		}
 	return out;
 }
 
@@ -117,6 +121,37 @@ bool acceptsSha1(const Json &decl, const std::string &sha1)
 	for (const std::string &h : acceptedSha1s(decl))
 		if (lower(h) == lower(sha1)) return true;
 	return false;
+}
+
+bool acceptsAnyFile(const Json &decl)
+{
+	const Json *any = decl.find("acceptAny");
+	return any != nullptr && any->kind == Json::Kind::Bool && any->boolean;
+}
+
+std::string knownDumpLabel(const Json &decl, const std::string &sha1)
+{
+	if (sha1.empty()) return {};
+	if (acceptsAnyFile(decl) && lower(text(decl, "sha1")) == lower(sha1)) return text(decl, "label");
+	if (const Json *others = decl.find("sha1s"); others != nullptr && others->kind == Json::Kind::Array)
+		for (const Json &h : others->items)
+			if (h.kind == Json::Kind::Object && lower(text(h, "sha1")) == lower(sha1)) return text(h, "label");
+	return {};
+}
+
+FirmwareTake takeFirmware(const Json &decl, const std::string &sha1, int64_t size, bool gameCore)
+{
+	if (acceptedSha1s(decl).empty()) return FirmwareTake::Unpinned;
+	if (acceptsSha1(decl, sha1)) return FirmwareTake::Known;
+	/* a game core's firmware is the game's own data: any file (2026-09-29) */
+	if (gameCore) return FirmwareTake::Own;
+	if (acceptsAnyFile(decl))
+	{
+		const Json *declared = decl.find("size");
+		const int64_t want = declared != nullptr ? static_cast<int64_t>(declared->number()) : 0;
+		return want <= 0 || size == want ? FirmwareTake::Own : FirmwareTake::WrongSize;
+	}
+	return FirmwareTake::Refused;
 }
 
 const FirmwareFile *findFirmware(const Json &decl, const std::string &pinnedSha1, const std::vector<FirmwareFile> &index,

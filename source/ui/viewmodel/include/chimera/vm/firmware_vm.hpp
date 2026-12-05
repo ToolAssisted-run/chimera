@@ -73,6 +73,10 @@ public:
 		State state = Missing;
 		Where where = Nowhere;
 		std::string declJson;
+		/* the declaration takes any file of its size as the person's own
+		 * ("acceptAny"), and the name of the known dump on hand, if it names it */
+		bool acceptAny = false;
+		std::string known;
 		bool onHand() const { return state == Good || state == Unrecognised || state == Custom; }
 		std::string statusText() const;
 		std::string whereText() const;

@@ -20073,3 +20073,77 @@ Mac's when read (10 runs of each set), and with both together (3 runs).
 Putting poll()'s own 5 seconds back is the 64b3a490 run above; a plain
 Linux build passes either way, as poll() there waits. Whether this is what
 the Mac does was not shown here: CI on the Mac is the check.
+
+## A firmware entry may take any file of its size, and names its known dumps (user-decided, 2026-12-04, issue 725)
+
+A core's firmware entry names the files it takes by their SHA-1 (`sha1`, and
+`sha1s` for other dumps of the same file). New Project took no other file
+for a core that is not a game: "X is not this file". That is right for a ROM
+with one dump, and wrong for a BIOS that exists in many versions and many
+dumps. Issue 725's reporter had a good Sega CD BIOS (USA, Model 2, v2.00W)
+that works in other emulators, and New Project refused it, because the ares
+core listed one USA dump, which few people have.
+
+The owner decided: "Accept custom BIOSes, still provide hash/names for known
+ones", and then "Add acceptAny + names" (user-decided, 2026-12-04). So:
+
+- **`"acceptAny": true`** on a firmware entry. Its `sha1` and `sha1s` are the
+  known good dumps: found by hash, taken as the core's own, and named. Any
+  other file of the entry's `size` is used as the person's own, as a game
+  core's file is (2026-09-29): New Project says so in one line ("X is not a
+  dump this core knows. It is used as your own: the project pins its hash
+  (...), and a movie made with it plays back only with this file"), the
+  project pins that file's hash, and Chimera remembers the file under
+  `<id>#<its hash>` as well as for the id, never under the original's hash.
+  A file of another size is refused: "X is N bytes, and this firmware is M
+  bytes". The same rule holds in the three places a person gives a file:
+  New Project's choice, a file remembered for the core, and a file located
+  while a project waits for its firmware. The Firmware window's Set File
+  remembers a file of the person's own the same way, and its detail says
+  "expects ... or another dump it knows; any other file of N bytes is used
+  as your own".
+- **Names.** An item of `sha1s` may be `{"sha1": "...", "label": "..."}`, its
+  label a key of the package's tables as the entry's own `label` is (the
+  contract tests check both). In an entry that says `acceptAny`, the `sha1`
+  takes its name from the entry's `label`. New Project shows the name of the known dump it found ("found:
+  file.bin (Sega CD 2 (USA) v2.00W)"), and so does the Firmware window
+  ("found, hash matches: ..."). In such an entry the label names one dump,
+  not the release the entry stands for, so it is not shown as the entry's
+  title or release.
+- **What decides.** One function, `takeFirmware`, says what a file is to an
+  entry: a known dump, the one file of an entry that pins none, the
+  person's own, the wrong size, or refused. The three places ask it.
+- **The contract tests** (test-packages) check that an item of `sha1s` is a
+  hash or a named one, that every hash such an entry names is 40 hex digits
+  and named once, and that an entry with `acceptAny` says true or false and
+  declares its `size` and at least one known dump.
+- **Older packages behave as before.** An entry without the key takes only
+  its listed dumps; a game core's own file is taken as before, with the
+  same words and no size check; a `label` on an entry without the key is
+  still its release. An older Chimera ignores `acceptAny` and skips a named
+  item of `sha1s`, so a package with them still opens there and takes its
+  pinned dump.
+
+Nothing names a system here: the core says which of its files take any dump,
+and what each known one is called. docs/porting-a-core.md says how a core
+declares it.
+
+Tested: the view-model tests `firmware` (the rules by themselves) and `view
+models, firmware of any dump` (a synthetic package that names two dumps and
+takes any other file of 17 bytes: New Project, a file remembered for the
+core, the Firmware window, and a file located when a project opens), the
+package rules on packages made up here, and the engine's language test (a
+named dump's label that is no key is found). Each was broken on purpose once
+and failed: `acceptAny` never read (19 checks of the new test failed), a file
+of another size taken (4), an entry without the key taking any file (the
+custom firmware test failed too), no dump named (2), the rules finding
+nothing, a located file judged as before (7), a named dump's label not
+checked (the language test). The custom firmware test, unchanged, still
+passes: an entry without the key refuses any other file. The whole round:
+meson test 98 passed, 0 failed (the installed packages checked include the
+ares package with the Mega CD BIOS taking any file); the witness 130 ok, 0
+failed, 1 known (no decimal-comma locale here); the Windows compile. Through
+these view models with the ares package itself, a known Sega CD BIOS was
+found by its hash and named, a 128 KiB file it does not name was taken as
+the person's own, and a file of 131074 bytes was refused. Not run: the
+window itself (only its view models were driven), and macOS.

@@ -153,7 +153,9 @@ int main()
 		assert(lang::use("en"));
 
 		/* the declarations: every text a key, given every argument it uses */
-		files["waterbox.config"] = R"({"firmware": [{"display": "fw.data\u001fCOL01.DAT", "description": "fw.data"}],
+		files["waterbox.config"] = R"({"firmware": [{"display": "fw.data\u001fCOL01.DAT", "description": "fw.data",
+			"sha1s": ["CE31CFD83A86A850B5B110A3AC05B634F186C1F1", {"sha1": "5C7889207533BAC87AC53F27CE8CBCD6CC1FE1D3", "label": "Revised logo"},
+			{"sha1": "A46CA32473F83EB79402FBE7F0655EAED8FDC854", "label": "slot.help"}]}],
 			"settings": [{"display": "Words", "description": "slot.help"}]})";
 		std::vector<std::string> lines = lang::packageProblems(entry);
 		auto has = [&lines](const std::string &part) {
@@ -162,6 +164,9 @@ int main()
 			return false;
 		};
 		assert(has("settings[].display is not a key of languages/en.json: \"Words\""));
+		/* a named dump's name is a key too, as the entry's label is; a bare hash is no text */
+		assert(has("firmware[].sha1s[].label is not a key of languages/en.json: \"Revised logo\""));
+		assert(!has("CE31CFD8"));
 		assert(has("firmware[].description \"fw.data\" uses %1 and is given 0 argument(s)"));
 		assert(!has("firmware[].display"));
 		assert(!has("slot.help"));

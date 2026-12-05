@@ -58,10 +58,34 @@ std::vector<FirmwareFile> indexFirmware(const std::vector<std::string> &folders,
 /* the hashes a declared entry accepts, upper case: its "sha1" first, then
  * each of its "sha1s", the other dumps of the same file (a ROM some dumpers
  * write with a gap filled and others without, so its files hash differently).
- * Empty when the entry pins no hash. */
+ * An item of "sha1s" is a hash, or {"sha1", "label"}: a known dump with its
+ * name. Empty when the entry pins no hash. */
 std::vector<std::string> acceptedSha1s(const json::Json &decl);
 /* whether a file of this hash is one the entry accepts; false when it pins none */
 bool acceptsSha1(const json::Json &decl, const std::string &sha1);
+/* whether the entry says "acceptAny": its hashes are the known good dumps, and
+ * any other file of its size is taken as the person's own (2026-12-04) */
+bool acceptsAnyFile(const json::Json &decl);
+/* the name of the known dump this hash is, for an entry that names its
+ * dumps: a labelled item of "sha1s", or "sha1" with the entry's "label" when
+ * the entry says "acceptAny" (the label of an entry without it names the
+ * release the entry stands for, and is shown as that). "" otherwise. */
+std::string knownDumpLabel(const json::Json &decl, const std::string &sha1);
+
+/* What a file is to a declared entry, by its hash and its size, in every
+ * place a person gives one: New Project, a file remembered for the core, a
+ * file located when a project opens. */
+enum class FirmwareTake
+{
+	Known,     /* one of the dumps the entry names */
+	Unpinned,  /* the entry pins no hash, so any file is the one */
+	Own,       /* another file, taken as the person's own and pinned by its
+	              hash: a game core's, or one of the size of an entry that
+	              says "acceptAny" */
+	WrongSize, /* another file, for an entry that says "acceptAny", that is not its size */
+	Refused,   /* another file, for an entry that names exact files only */
+};
+FirmwareTake takeFirmware(const json::Json &decl, const std::string &sha1, int64_t size, bool gameCore);
 
 /* the file that answers one declared entry, or nullptr; `how` says by what.
  * A declared size rules out every file of another size before any is read. */

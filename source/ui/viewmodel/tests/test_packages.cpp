@@ -388,6 +388,70 @@ std::vector<std::string> runsOnProblems(const Json &cfg)
 	return out;
 }
 
+/* A firmware entry's known dumps and "acceptAny" (user-decided, 2026-12-04):
+ * an item of "sha1s" is a hash or {"sha1", "label"}; every hash an entry
+ * names is 40 hex digits and named once; an entry that takes any file says
+ * so with true or false, and declares its size and at least one known dump,
+ * since a file of another size is refused and the known ones are how its
+ * files are found. */
+std::vector<std::string> firmwareProblems(const Json &cfg)
+{
+	std::vector<std::string> out;
+	const Json *list = cfg.find("firmware");
+	if (list == nullptr || list->kind != Json::Kind::Array) return out;
+	static const std::regex sha1(R"(^[0-9A-Fa-f]{40}$)");
+	for (const Json &e : list->items)
+	{
+		const Json *idText = e.find("id");
+		const std::string id = "'" + (idText != nullptr ? idText->text : std::string()) + "'";
+		std::vector<std::string> hashes;
+		bool checkFirst = false;
+		if (const Json *any = e.find("acceptAny"))
+		{
+			if (any->kind != Json::Kind::Bool) out.push_back(id + ": acceptAny is neither true nor false");
+			else if (any->boolean)
+			{
+				checkFirst = true;
+				const Json *size = e.find("size");
+				if (size == nullptr || size->number() <= 0) out.push_back(id + " takes any file but declares no size");
+			}
+		}
+		const Json *first = e.find("sha1");
+		if (first != nullptr && first->kind == Json::Kind::String && !first->text.empty()) hashes.push_back(first->text);
+		if (const Json *others = e.find("sha1s"))
+		{
+			checkFirst = checkFirst || (others->kind == Json::Kind::Array && !others->items.empty());
+			if (others->kind != Json::Kind::Array) out.push_back(id + ": sha1s is not a list");
+			else
+				for (size_t i = 0; i < others->items.size(); i++)
+				{
+					const Json &h = others->items[i];
+					const Json *hash = h.kind == Json::Kind::Object ? h.find("sha1") : nullptr;
+					const Json *label = h.kind == Json::Kind::Object ? h.find("label") : nullptr;
+					if (h.kind == Json::Kind::String) hashes.push_back(h.text);
+					else if (hash != nullptr && hash->kind == Json::Kind::String && label != nullptr && label->kind == Json::Kind::String &&
+							 !label->text.empty())
+						hashes.push_back(hash->text);
+					else
+						out.push_back(id + ": sha1s[" + std::to_string(i) + "] is neither a hash nor {\"sha1\", \"label\"}");
+				}
+		}
+		const Json *any = e.find("acceptAny");
+		if (any != nullptr && any->kind == Json::Kind::Bool && any->boolean && hashes.empty())
+			out.push_back(id + " takes any file but names no known dump");
+		/* the hashes of an entry that says acceptAny or lists other dumps;
+		 * an entry with neither is read as it always was */
+		if (!checkFirst) continue;
+		std::set<std::string> seen;
+		for (const std::string &h : hashes)
+		{
+			if (!std::regex_match(h, sha1)) out.push_back(id + ": '" + h + "' is not a SHA-1 (40 hex digits)");
+			if (!seen.insert(lower(h)).second) out.push_back(id + " names " + h + " twice");
+		}
+	}
+	return out;
+}
+
 /* ---- the input names the window sends ---- */
 
 const std::set<std::string> controllerButtons = {"A", "B", "X", "Y", "Back", "Guide", "Start", "LeftThumb", "RightThumb",
@@ -571,6 +635,12 @@ void checkPackages(const std::vector<Package> &all)
 		for (const Package *k : readable)
 			for (const std::string &w : unknownSettingTypes(k->cfg)) wrong.push_back(k->name + ": " + w);
 		report("every setting type is one Chimera knows", wrong);
+	}
+	{
+		std::vector<std::string> wrong;
+		for (const Package *k : readable)
+			for (const std::string &w : firmwareProblems(k->cfg)) wrong.push_back(k->name + ": " + w);
+		report("every firmware entry's known dumps are hashes, and one that takes any file declares its size", wrong);
 	}
 
 	/* the shipped keys, judged on each core's newest package */
@@ -1093,6 +1163,24 @@ void selfChecks()
 		expect(runsOnProblems(parsed(R"({"runsOn": ["linux-x64", "macos-aarch64"]})"))
 				== std::vector<std::string>{"'runsOn' lists 'linux-x64', which is not one of the six"},
 			"a name that is not one of the six is found");
+	}
+	{
+		/* firmware that takes any file of its size, and names its known dumps (2026-12-04) */
+		expect(firmwareProblems(parsed(R"({"firmware": [{"id": "bios", "size": 16, "sha1": "1293D68BF9643BC4F36954C1E80E38F39864528D",
+			"label": "Rev 1", "acceptAny": true, "sha1s": ["DF5A0D2D49DE38FBD31CC2AAB8E62C8550E655C0",
+			{"sha1": "CE31CFD83A86A850B5B110A3AC05B634F186C1F1", "label": "Rev 2"}]},
+			{"id": "plain", "sha1": "not a hash at all, as older packages may have"}, {"id": "hinted", "size": 8, "nameHints": ["7i"]}]})")).empty(),
+			"an entry that takes any file with its size and named dumps passes, and entries without the keys are read as before");
+		expect(firmwareProblems(parsed(R"({"firmware": [{"id": "a", "acceptAny": "yes", "sha1": "1293D68BF9643BC4F36954C1E80E38F39864528D"},
+			{"id": "b", "acceptAny": true}, {"id": "c", "size": 4, "sha1": "1293D68BF9643BC4F36954C1E80E38F39864528D",
+			"sha1s": [{"sha1": "DF5A0D2D49DE38FBD31CC2AAB8E62C8550E655C0"}, 7, "1293d68bf9643bc4f36954c1e80e38f39864528d", "12AB"]},
+			{"id": "d", "sha1s": {"sha1": "DF5A0D2D49DE38FBD31CC2AAB8E62C8550E655C0"}}]})"))
+				== std::vector<std::string>{"'a': acceptAny is neither true nor false", "'b' takes any file but declares no size",
+					"'b' takes any file but names no known dump", "'c': sha1s[0] is neither a hash nor {\"sha1\", \"label\"}",
+					"'c': sha1s[1] is neither a hash nor {\"sha1\", \"label\"}", "'c' names 1293d68bf9643bc4f36954c1e80e38f39864528d twice",
+					"'c': '12AB' is not a SHA-1 (40 hex digits)", "'d': sha1s is not a list"},
+			"acceptAny that is no boolean, with no size or no known dump, a sha1s item with no label, a hash twice or short, and "
+			"sha1s that is no list are found");
 	}
 	{
 		/* the key and gamepad names a binding is checked against */

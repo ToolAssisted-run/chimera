@@ -78,7 +78,8 @@ language is Chimera's.
 
 What a core declares holds keys of them, never words: in `waterbox.config`
 a setting's `display`, `description` and `optionLabels`, a firmware entry's
-`display`, `description` and `label`, a preset's `label` and `description`,
+`display`, `description` and `label` and the `label` of each known dump in
+its `sha1s`, a preset's `label` and `description`,
 the texts of each of its own tools in `tools` (`menu`, `description`,
 the inputs' and outputs' `label`, the options' `display` and `description`),
 a window's `menu` in `windows`, and the `help` of each of its own Lua

@@ -426,6 +426,24 @@ Advice earned the hard way:
   core's own. `sha1` stays the one the core was tested with; the core must
   then load every listed dump correctly (ares trims a Game Boy Color boot ROM
   dumped with the cartridge header's gap).
+  An item of `sha1s` may also be `{"sha1": "...", "label": "<key>"}`: a known
+  dump with its name, a key of the package's tables like the entry's own
+  `label` (docs/translations.md). Chimera finds it like any other, and New
+  Project and the Firmware window show the name of the dump they found. An older
+  Chimera skips such an item, so a file with that hash is refused there.
+  An entry with `"acceptAny": true` takes any file the person gives, as long
+  as it is the entry's `size` (user-decided, 2026-12-04). Use it for a BIOS
+  that exists in many versions and dumps, where no list of hashes can be
+  complete. Its `sha1` and `sha1s` are then the known good dumps, each of
+  the entry's `size`: found by hash, taken as the core's own, and named (the
+  `sha1` by the entry's `label`). Any other file of the right size is used as the person's own:
+  New Project says so in one line, the project pins that file's hash so a
+  movie replays with the same file, and Chimera remembers it under that hash.
+  A file of another size is refused. The core must then run with whatever
+  file it is given, and say plainly when it cannot. The contract tests
+  require such an entry to declare its `size` and at least one known dump.
+  An older Chimera ignores the key and takes only the listed dumps. An entry
+  without `acceptAny` takes only its listed dumps, as before.
 - **`package-licenses.json` is not optional.** Every component, its terms, its
   source link, and its licence text travel with the package; the bundle's
   LICENSES.md is computed from them, and a package that declares nothing stops

@@ -698,6 +698,35 @@ void firmware()
 		CHECK(hintCandidates(decl(std::string(R"({"id":"c","size":16,"nameHints":["7i"],"sha1s":[")") + custom + "\"]}"), index).empty());
 		CHECK(acceptedSha1s(decl(R"({"id":"b","name":"bios.bin"})")).empty());
 	}
+	/* an entry that names its known dumps and takes any other file of its
+	 * size as the person's own ("acceptAny", user-decided 2026-12-04) */
+	{
+		const std::string any = std::string(R"({"id":"a","size":15,"label":"Pinned v1","acceptAny":true,"sha1":")") + sha +
+			R"(","sha1s":["0000000000000000000000000000000000000000",{"sha1":")" + custom + R"(","label":"Custom v2"}]})";
+		const json::Json a = decl(any);
+		/* a labelled item is a known dump like any other: found by its hash, the core's own */
+		CHECK(acceptedSha1s(a).size() == 3 && acceptsSha1(a, custom) && acceptsAnyFile(a));
+		f = findFirmware(decl(std::string(R"({"id":"a","acceptAny":true,"sha1":"1111111111111111111111111111111111111111","sha1s":[{"sha1":")") + custom +
+							 R"(","label":"Custom v2"}]})"),
+			"", index, how);
+		CHECK(f != nullptr && f->name == "custom.rom" && how == "by its hash");
+		/* named: the entry's label for its own hash, an item's for its; none for a dump with no name */
+		CHECK(knownDumpLabel(a, sha) == "Pinned v1" && knownDumpLabel(a, custom) == "Custom v2");
+		CHECK(knownDumpLabel(a, "0000000000000000000000000000000000000000").empty() && knownDumpLabel(a, "1234").empty());
+		/* what a file is to it: a known dump, another of its size the person's own, another size refused */
+		CHECK(takeFirmware(a, custom, 13, false) == FirmwareTake::Known);
+		CHECK(takeFirmware(a, "2222222222222222222222222222222222222222", 15, false) == FirmwareTake::Own);
+		CHECK(takeFirmware(a, "2222222222222222222222222222222222222222", 16, false) == FirmwareTake::WrongSize);
+		/* an entry without the key: exact files only, and its label is the
+		 * release it stands for, never a dump's name (older packages as before) */
+		const json::Json exact = decl(std::string(R"({"id":"a","size":15,"label":"Pinned v1","sha1":")") + sha + "\"}");
+		CHECK(!acceptsAnyFile(exact) && knownDumpLabel(exact, sha).empty());
+		CHECK(takeFirmware(exact, "2222222222222222222222222222222222222222", 15, false) == FirmwareTake::Refused);
+		CHECK(takeFirmware(exact, "2222222222222222222222222222222222222222", 15, true) == FirmwareTake::Own);
+		CHECK(takeFirmware(exact, sha, 15, false) == FirmwareTake::Known);
+		CHECK(takeFirmware(decl(R"({"id":"b","name":"bios.bin"})"), "2222222222222222222222222222222222222222", 3, false) == FirmwareTake::Unpinned);
+		CHECK(!acceptsAnyFile(decl(R"({"id":"a","acceptAny":"true","sha1":"00"})")));
+	}
 	f = findFirmware(decl(R"({"id":"b","name":"bios.bin"})"), "", index, how);
 	CHECK(f != nullptr && f->name == "BIOS.BIN" && how == "by its name");
 	f = findFirmware(decl(R"({"id":"c","size":16,"nameHints":["7i"]})"), "", index, how);
@@ -11226,6 +11255,211 @@ bool customFirmware(const char *rom, const char *hashedPackage, const char *game
 	return true;
 }
 
+/* A firmware that names its known dumps and takes any other file of its size
+ * as the person's own ("acceptAny", user-decided 2026-12-04). New Project
+ * finds a known dump by its hash and names it, refuses a file of another
+ * size, and takes one of its size as the person's own, with a line that says
+ * so; the project pins that file's hash and remembers it under that hash.
+ * A file remembered for the core is taken the same way, the Firmware window
+ * names a known dump and takes a file of the person's own, and an open that
+ * locates the file takes one of its size. An entry without the key still
+ * takes only its exact file. */
+bool anyFirmware(const char *rom, const char *anyPackage, const char *hashedPackage)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	if (fs::file_size(anyPackage, ec) == 0 || ec || fs::file_size(hashedPackage, ec) == 0 || ec)
+	{
+		std::printf("SKIP firmware of any dump: the packages with a hashed firmware were not made\n");
+		return false;
+	}
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-any-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	fs::copy_file(anyPackage, dir / "Cores" / "synth-any.chimeraCore");
+	fs::copy_file(hashedPackage, dir / "Cores" / "synth-hashed.chimeraCore");
+	const std::string game = (dir / "walker.testrom").string();
+	fs::copy_file(rom, game);
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	session.setFirmwareKeeper([&installed](const std::string &core, const std::string &id, const std::string &path) {
+		installed.rememberFirmware(core, id, path);
+	});
+	NewProjectViewModel wizard(d, session, installed);
+	auto text = [&](int64_t row, int32_t column) {
+		std::string t;
+		for (const auto &r : wizard.rowLists())
+			if (r.name == std::string("firmware")) fromValue(r.model->cell(row, column), t);
+		return t;
+	};
+	auto shaOf = [](const fs::path &p) {
+		char sha[41] = {};
+		uint64_t len = 0;
+		ce_sha1_file(p.string().c_str(), sha, &len);
+		return std::string(sha);
+	};
+	const std::string original = "CE31CFD83A86A850B5B110A3AC05B634F186C1F1";
+	const fs::path revised = dir / "Firmware" / "renamed-revised.bin", mine = dir / "mine.bin", short16 = dir / "short.bin";
+	std::ofstream(revised, std::ios::binary) << "the revised logo!";
+	std::ofstream(mine, std::ios::binary) << "a logo of my own!";
+	std::ofstream(short16, std::ios::binary) << "a logo of my own";
+	const std::string mySha = shaOf(mine);
+	/* the key it is remembered under: the id and its own hash, upper case */
+	std::string myKey = "logo#" + mySha;
+	for (char &c : myKey) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+	myKey.replace(0, 4, "logo");
+	CHECK(lower(shaOf(revised)) == lower("5C7889207533BAC87AC53F27CE8CBCD6CC1FE1D3") && fs::file_size(mine) == 17 && fs::file_size(short16) == 16);
+
+	/* a known dump in the firmware folder: found by its hash and named; the
+	 * entry's own label names one dump, so it is not the line's title */
+	CHECK(wizard.run("chooseCore", {std::string("Synth Any")}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+	CHECK(wizard.ready.get() && text(0, 2) == revised.string() && text(0, 3) == "by its hash");
+	CHECK(text(0, 8) == "found: renamed-revised.bin (Revised logo)" && text(0, 5) == "The logo");
+	/* another size: refused, and what was found stays */
+	CHECK(!wizard.run("chooseFirmware", {std::string("logo"), short16.string()}, error) && error == "short.bin is 16 bytes, and this firmware is 17 bytes");
+	CHECK(wizard.ready.get() && text(0, 2) == revised.string());
+	/* its size: the person's own, said in one line, its hash pinned */
+	CHECK(wizard.run("chooseFirmware", {std::string("logo"), mine.string()}, error).has_value());
+	CHECK(wizard.status.get() == "mine.bin is not a dump this core knows. It is used as your own: the project pins its hash (" + mySha +
+		"), and a movie made with it plays back only with this file");
+	CHECK(wizard.ready.get() && text(0, 2) == mine.string() && text(0, 3) == "your own" && text(0, 8) == "your own: mine.bin");
+	const fs::path made = dir / "mine.chimeraProject";
+	CHECK(wizard.run("create", {made.string()}, error).has_value());
+	CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == made.string(); }, 60));
+	{
+		const std::string project = projectText(made);
+		CHECK(project.find(mySha) != std::string::npos || project.find(lower(mySha)) != std::string::npos);
+		CHECK(project.find(original) == std::string::npos && project.find(lower(original)) == std::string::npos);
+	}
+	/* remembered under its own hash, and as the core's file for the id; never under the original's */
+	CHECK(installed.chosenFirmwareFor("Synth Any", myKey) == mine.string() && installed.chosenFirmwareFor("Synth Any", "logo") == mine.string());
+	CHECK(installed.chosenFirmwareFor("Synth Any", "logo#" + original).empty());
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+
+	/* the file remembered for the core, with no known dump on hand: taken as the person's own */
+	fs::rename(revised, dir / "revised.bin");
+	{
+		NewProjectViewModel again(d, session, installed);
+		auto row = [&](int32_t column) {
+			std::string t;
+			for (const auto &r : again.rowLists())
+				if (r.name == std::string("firmware")) fromValue(r.model->cell(0, column), t);
+			return t;
+		};
+		CHECK(again.run("chooseCore", {std::string("Synth Any")}, error).has_value());
+		CHECK(again.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(again.ready.get() && row(2) == mine.string() && row(3) == "your own");
+		/* one remembered of another size is not taken */
+		installed.rememberFirmware("Synth Any", "logo", short16.string());
+		CHECK(again.run("chooseCore", {std::string("Synth Hashed")}, error).has_value());
+		CHECK(again.run("chooseCore", {std::string("Synth Any")}, error).has_value());
+		CHECK(again.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(!again.ready.get() && row(2).empty());
+		installed.rememberFirmware("Synth Any", "logo", mine.string());
+	}
+
+	/* an entry without the key: the same file is refused, as it always was */
+	CHECK(wizard.run("chooseCore", {std::string("Synth Hashed")}, error).has_value());
+	CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value() && !wizard.ready.get());
+	CHECK(!wizard.run("chooseFirmware", {std::string("logo"), mine.string()}, error) &&
+		error == "mine.bin is not this file: its hash is " + mySha + ", the requirement is " + original);
+
+	/* the Firmware window: a known dump named, the release column not the entry's label, a file of the person's own taken */
+	{
+		FirmwareViewModel survey(d, installed);
+		std::string e;
+		CHECK(survey.run("refresh", {}, e).has_value());
+		RowModel &lines = *survey.rowLists()[0].model;
+		int64_t line = -1;
+		for (int64_t r = 0; r < lines.rowCount(); r++)
+		{
+			std::string c, kind;
+			fromValue(lines.cell(r, 0), c);
+			fromValue(lines.cell(r, 2), kind);
+			if (c == "Synth Any" && kind == "row") line = r;
+		}
+		auto item = [&]() -> const FirmwareViewModel::Row * {
+			for (const auto &r : survey.items())
+				if (r.core == "Synth Any" && r.id == "logo") return &r;
+			return nullptr;
+		};
+		CHECK(line >= 0 && item() != nullptr);
+		if (line >= 0 && item() != nullptr)
+		{
+			CHECK(item()->state == FirmwareViewModel::Unrecognised && item()->path == mine.string());
+			CHECK(survey.run("setFile", {line, (dir / "revised.bin").string()}, e).has_value() && item()->state == FirmwareViewModel::Good);
+			CHECK(survey.status.get() == "revised.bin: found, hash matches: Revised logo");
+			std::string release;
+			fromValue(lines.cell(line, 5), release);
+			CHECK(release.empty());
+			CHECK(survey.run("setFile", {line, mine.string()}, e).has_value() && item()->state == FirmwareViewModel::Unrecognised &&
+				item()->path == mine.string());
+			CHECK(installed.chosenFirmwareFor("Synth Any", myKey) == mine.string() && installed.chosenFirmwareFor("Synth Any", "logo#" + original).empty());
+			survey.picked.set(line);
+			CHECK(survey.detail.get().find("expects " + original + " or another dump it knows; any other file of 17 bytes is used as your own") !=
+				std::string::npos);
+		}
+	}
+
+	/* an open that locates the file, for a project that pins none: one of
+	 * another size refused, one of its size taken and remembered by its hash */
+	{
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(made.string().c_str(), &err);
+		CHECK(p != nullptr);
+		const fs::path unpinned = dir / "unpinned.chimeraProject";
+		if (p != nullptr)
+		{
+			CHECK(ce_project_set_firmware_text(p, "[]", &err) == 0 && ce_project_save(p, unpinned.string().c_str(), &err) == 0);
+			ce_project_free(p);
+		}
+		const fs::path away = dir / "elsewhere" / "given.bin";
+		fs::create_directories(away.parent_path());
+		fs::rename(mine, away);
+		installed.rememberFirmware("Synth Any", "logo", "");
+		installed.rememberFirmware("Synth Any", myKey, "");
+		RowModel *files = nullptr;
+		for (const auto &r : session.rowLists())
+			if (r.name == "projectFiles") files = r.model;
+		CHECK(files != nullptr);
+		if (files == nullptr) return false;
+		auto cell = [&](int64_t row, int32_t column) {
+			std::string t;
+			fromValue(files->cell(row, column), t);
+			return t;
+		};
+		const int64_t opensBefore = session.opens.get();
+		session.run("openProject", {unpinned.string()}, error);
+		CHECK(d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60) && !session.isOpen.get());
+		CHECK(cell(1, 1) == "firmware" && cell(1, 4).empty());
+		CHECK(!session.run("locateProjectFile", {int64_t{1}, short16.string()}, error) && error == "short.bin is 16 bytes, and this firmware is 17 bytes");
+		CHECK(session.run("locateProjectFile", {int64_t{1}, away.string()}, error).has_value() && error.empty());
+		/* no hash was asked of it, so it is "chosen" */
+		CHECK(d.until([&] { return cell(1, 3) == "chosen"; }, 20));
+		CHECK(session.run("openWithFiles", {}, error).has_value());
+		CHECK(d.until([&] { return session.opens.get() > opensBefore && session.isOpen.get(); }, 60));
+		CHECK(d.until([&] { return installed.chosenFirmwareFor("Synth Any", myKey) == away.string(); }, 20));
+		CHECK(installed.chosenFirmwareFor("Synth Any", "logo") == away.string());
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	installed.rememberFirmware("Synth Any", "logo", "");
+	installed.rememberFirmware("Synth Any", myKey, "");
+	installed.rememberFirmware("Synth Any", "logo#" + original, "");
+	removeTree(dir);
+	return true;
+}
+
 /* A core's own tools (Tools > Core-Specific Tools): every installed core's,
  * with nothing open; the form drawn from its package, what is missing said
  * in the tool's words, several files in their order, an option, the file
@@ -16765,6 +16999,7 @@ int main(int argc, char **argv)
 		else if (name == "branchStateByInput") ran = branchStateByInput(argv[1], argv[2]);
 		else if (name == "historyKeepsNoChangedMachine") ran = historyKeepsNoChangedMachine(argv[1], argv[2]);
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
+		else if (name == "anyFirmware" && argc >= 5) ran = anyFirmware(argv[2], argv[3], argv[4]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
 		else if (name == "restartKeepsWork") ran = restartKeepsWork(argv[1], argv[2]);
 		else if (name == "settingsFallBack" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], false);
@@ -16774,6 +17009,7 @@ int main(int argc, char **argv)
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
+		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);

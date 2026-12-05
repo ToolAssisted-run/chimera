@@ -99,6 +99,8 @@ std::string FirmwareViewModel::Row::statusText() const
 	switch (state)
 	{
 	case Good:
+		/* a known dump of a declaration that names its dumps, by its name */
+		if (!known.empty()) return tr("firmware.found_known", {known});
 		if (!sha1.empty()) return tr("project_files.found");
 		if (!path.empty() && !name.empty() && lower(fs::path(path).filename().string()) != lower(name)) return tr("firmware.found_by_size_name");
 		return tr("firmware.found_by_name");
@@ -228,7 +230,23 @@ FirmwareViewModel::FirmwareViewModel(Dispatcher &dispatcher, CoresViewModel &cor
 				return {};
 			}
 			const Row was = *r;
-			cores_.rememberFirmware(was.core, keyOf(was), path);
+			/* a file of the person's own for a declaration that takes any: known
+			 * by its own hash and as the core's file for the id, never by the
+			 * original's hash (2026-12-04) */
+			json::Json decl;
+			std::string declError;
+			json::parse(was.declJson, decl, declError);
+			char hash[41] = {};
+			uint64_t length = 0;
+			if (was.acceptAny && ce_sha1_file(path.c_str(), hash, &length) == 1 && !acceptsSha1(decl, hash))
+			{
+				cores_.rememberFirmware(was.core, was.id + "#" + upper(hash), path);
+				cores_.rememberFirmware(was.core, was.id, path);
+				/* the line shows the file chosen last, not a known dump chosen before */
+				if (keyOf(was) != was.id) cores_.rememberFirmware(was.core, keyOf(was), "");
+			}
+			else
+				cores_.rememberFirmware(was.core, keyOf(was), path);
 			survey();
 			for (const Row &now : rows_)
 				if (now.core == was.core && keyOf(now) == keyOf(was)) status.set(fs::path(path).filename().string() + ": " + now.statusText());
@@ -241,6 +259,9 @@ FirmwareViewModel::FirmwareViewModel(Dispatcher &dispatcher, CoresViewModel &cor
 			const Row was = *r;
 			cores_.rememberFirmware(was.core, keyOf(was), "");
 			if (!was.sha1.empty() && cores_.chosenFirmwareFor(was.core, was.id) == was.path) cores_.rememberFirmware(was.core, was.id, "");
+			/* and under its own hash, a file of the person's own */
+			if (was.acceptAny && !was.actualSha1.empty() && cores_.chosenFirmwareFor(was.core, was.id + "#" + upper(was.actualSha1)) == was.path)
+				cores_.rememberFirmware(was.core, was.id + "#" + upper(was.actualSha1), "");
 			survey();
 			return {};
 		});
@@ -346,6 +367,7 @@ void FirmwareViewModel::survey()
 						if (const json::Json *s = decl.find("size")) r.size = static_cast<int64_t>(s->number());
 						if (const json::Json *when = decl.find("requiredWhen")) r.condition = conditionText(*when);
 						r.declJson = json::write(decl);
+						r.acceptAny = acceptsAnyFile(decl);
 						if (std::find(seen.begin(), seen.end(), r.id + "#" + lower(r.sha1)) != seen.end()) continue;
 						seen.push_back(r.id + "#" + lower(r.sha1));
 						/* the dump chosen for this declaration, else for its id; one gone is looked for in the folder */
@@ -377,6 +399,7 @@ void FirmwareViewModel::survey()
 								for (const std::string &h : acceptedSha1s(decl)) accepted += h + "\n";
 								const int32_t v = ce_firmware_state(r.size, accepted.c_str(), static_cast<int64_t>(size), r.actualSha1.c_str());
 								r.state = v == 0 ? Custom : v == 1 ? Unrecognised : Good;
+								if (r.state == Good) r.known = knownDumpLabel(decl, r.actualSha1);
 							}
 							r.where = underFolder(path, folder) ? FirmwareFolder : Chosen;
 						}
@@ -490,10 +513,11 @@ void FirmwareViewModel::describe()
 	const Row &r = rows_[static_cast<size_t>(lines_[static_cast<size_t>(l)].row)];
 	canSet.set(true);
 	canClear.set(r.where == Chosen);
-	pickTitle.set(r.core + ": " + r.display + (r.label.empty() ? std::string() : " - " + r.label));
+	pickTitle.set(r.core + ": " + r.display + (r.label.empty() || r.acceptAny ? std::string() : " - " + r.label));
 	const std::string what = !r.description.empty() ? r.description : tr("firmware.bytes", {r.display, std::to_string(r.size)});
 	const std::string expected = r.sha1.empty() ? (r.name.empty() ? tr("firmware.any_file") : tr("firmware.file_called", {r.name}))
-												: tr("firmware.expects", {upper(r.sha1)});
+		: r.acceptAny ? tr("firmware.expects_or_own", {upper(r.sha1), std::to_string(r.size)})
+					  : tr("firmware.expects", {upper(r.sha1)});
 	const std::string when = r.condition.empty() ? std::string() : " · " + tr("firmware.needed_when", {r.condition});
 	const std::string actual = r.path.empty() ? tr("firmware.nothing_yet")
 		: r.actualSha1.empty() ? tr("firmware.unreadable", {r.path})
@@ -534,7 +558,9 @@ Value FirmwareViewModel::Lines::cell(int64_t row, int32_t column) const
 	case 2: return std::string("row");
 	case 3: return int64_t{r.state == Good ? 0 : r.state == Unrecognised || r.state == Custom ? 1 : r.state == Unreadable ? 2 : 3};
 	case 4: return r.display;
-	case 5: return !r.label.empty() ? r.label : r.condition.empty() ? std::string() : tr("firmware.when", {r.condition});
+	/* the release a row stands for; a declaration that takes any file names
+	 * one known dump in its label, so it shows when it is needed instead */
+	case 5: return !r.label.empty() && !r.acceptAny ? r.label : r.condition.empty() ? std::string() : tr("firmware.when", {r.condition});
 	case 6: return r.sha1.empty() ? tr("firmware.any") : upper(r.sha1).substr(0, 8);
 	case 7: return r.path.empty() ? std::string() : fs::path(r.path).filename().string();
 	case 8: return r.where == Chosen ? tr("project_files.chosen") : r.whereText();

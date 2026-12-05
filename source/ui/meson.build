@@ -173,6 +173,18 @@ synth_hashed = custom_target(
   build_always_stale: true,
   build_by_default: false,
 )
+# a firmware that names its known dumps and takes any other file of its size
+# as the person's own ("acceptAny", user-decided 2026-12-04): "the original
+# logo" and "the revised logo!" are known, any other 17 bytes are the person's
+any_firmware = '[{"id": "logo", "display": "The logo", "name": "logo.bin", "size": 17, "label": "Original logo", "acceptAny": true, "sha1": "CE31CFD83A86A850B5B110A3AC05B634F186C1F1", "sha1s": [{"sha1": "5C7889207533BAC87AC53F27CE8CBCD6CC1FE1D3", "label": "Revised logo"}], "required": true}]'
+synth_any = custom_target(
+  'synth-any',
+  output: 'synth-any.chimeraCore',
+  command: [find_program('python3'), files('viewmodel/tests/renamed-package.py'),
+    repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Any', '@OUTPUT@', '', any_firmware],
+  build_always_stale: true,
+  build_by_default: false,
+)
 # a controller with a second player, keyboard keys and a console button
 more_buttons = '["P2 A", "P2 B", "Power", "Key A", "Key B", "Key C", "Key D", "Key E", "Key F", "Key G", "Key H", "Key I", "Key J", "Key K", "Key L", "Key M", "Key N", "Key O", "Key P", "Key Q", "Key R", "Key S", "Key T", "Key U", "Key V", "Key W", "Key X", "Key Y", "Key Z", "Key 0", "Key 1", "Key 2", "Key 3", "Key 4", "Key 5", "Key 6", "Key 7", "Key 8", "Key 9"]'
 synth_keys = custom_target(
@@ -352,6 +364,17 @@ foreach seek_case : [['seek past the end', 'seekPastEndStart'], ['seek past the 
     timeout: 300,
   )
 endforeach
+
+# a firmware that takes any file of its size: New Project, the Firmware
+# window and an open that locates the file (user-decided, 2026-12-04); a test
+# of its own, as the view models' test is most of its time limit already
+test(
+  'view models, firmware of any dump',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom', synth_any, synth_hashed],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=anyFirmware'],
+  timeout: 300,
+)
 
 # new settings with which the core never comes back: the start given up after
 # eight seconds (two minutes by default), then the ones it had

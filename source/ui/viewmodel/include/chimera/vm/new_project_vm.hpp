@@ -212,6 +212,10 @@ private:
 		bool required = true;
 		/* its entry in the package's "firmware" array (FirmwareNeed's) */
 		size_t declIndex = 0;
+		/* the entry takes any file of its size as the person's own
+		 * ("acceptAny"), and the name of the known dump found, if it names it */
+		bool acceptAny = false;
+		std::string known;
 	};
 
 	class SlotRows : public RowModel
