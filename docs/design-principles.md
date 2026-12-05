@@ -20039,3 +20039,37 @@ of the two ways a connection ends (the other way covers it; dropping both
 is the break above). Eight earlier breaks of this link are still caught:
 three of greeting IDs, two of reaching the window again, two of issue 693,
 and one of reading a whole line.
+
+## MCP: a send's five seconds are timed by the clock (2026-12-05)
+
+On CI's Mac runner (aarch64), the test of an answer the client does not
+read failed on the change of the entry above (64b3a490). The server's send
+did not give up after 5 seconds. Its answer went 10 seconds after the call,
+once the test let the client read again. The other tests of that change
+passed on the Mac, and all of them passed on Linux and Windows.
+
+A send waited for room with poll() for up to 5 seconds after each write
+that found none. If poll() says there is room when the next write still
+finds none, it returns at once, every time, and the 5 seconds never run out
+while the reader reads nothing. That is thought to be what macOS does with
+a FIFO that has a little room, but less than the write needs. No Mac was
+used here to show it.
+
+The send now gives up when 5 seconds have passed with nothing written,
+timed by the clock, and polls only for the time that is left. When poll()
+said there was room and the write found none, it waits a millisecond
+before it asks again, so as not to spin. The client sends with the same
+code, so the same holds for a request the server does not read. Windows
+already waits for each write by the clock and is not changed.
+
+Tested in a build where poll() always says at once that there is room,
+when a write waits for it (reading is not changed). On 64b3a490 the test
+failed there as it did on the Mac, 3 runs of 3: the call ended after 10
+seconds with the answer. The test of a dropped connection failed there too,
+which it did not on the Mac, so the Mac's poll() is not as simple as that.
+With this change both passed, the first 3 runs of 3 in 5.1 seconds, and so
+did all of `test_mcp`, in that build, in the build whose FIFOs behave as a
+Mac's when read (10 runs of each set), and with both together (3 runs).
+Putting poll()'s own 5 seconds back is the 64b3a490 run above; a plain
+Linux build passes either way, as poll() there waits. Whether this is what
+the Mac does was not shown here: CI on the Mac is the check.

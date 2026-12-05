@@ -513,16 +513,41 @@ bool writeAll(int fd, const std::string &line)
 	bool ok = true;
 	bool raised = false;
 	size_t at = 0;
+	/* A slow reader is given five seconds in which nothing goes, then given
+	 * up on. Timed by the clock, not by poll() alone: a FIFO can be said to
+	 * have room while a write still finds none, and poll() then returns at
+	 * once, again and again, so the five seconds never ended while the
+	 * reader read nothing (macOS, 2026-12-05). */
+	const auto limit = std::chrono::milliseconds(5000);
+	auto lastWritten = std::chrono::steady_clock::now();
+	bool saidRoom = false;
 	while (ok && at < data.size())
 	{
 		const ssize_t n = write(fd, data.data() + at, data.size() - at);
-		if (n > 0) { at += static_cast<size_t>(n); continue; }
+		if (n > 0)
+		{
+			at += static_cast<size_t>(n);
+			lastWritten = std::chrono::steady_clock::now();
+			saidRoom = false;
+			continue;
+		}
 		if (n < 0 && errno == EINTR) continue;
 		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
 		{
-			/* the reader is slow: give it five seconds, then give up on it */
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+				limit - (std::chrono::steady_clock::now() - lastWritten)).count();
+			if (left <= 0)
+			{
+				ok = false;
+				continue;
+			}
+			/* room was said to be there and was not: not to spin on it */
+			if (saidRoom) usleep(1000);
 			struct pollfd p = { fd, POLLOUT, 0 };
-			if (poll(&p, 1, 5000) <= 0 || (p.revents & POLLOUT) == 0) ok = false;
+			const int ready = poll(&p, 1, static_cast<int>(left));
+			if (ready < 0 && errno != EINTR) ok = false;
+			else if (ready > 0 && (p.revents & POLLOUT) == 0) ok = false; /* the reader has gone */
+			saidRoom = ready > 0;
 			continue;
 		}
 		raised = n < 0 && errno == EPIPE;
