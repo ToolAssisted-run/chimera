@@ -390,7 +390,8 @@
         { "id": "ChannelF", "name": "Channel F" },
         { "id": "AmstradCPC", "name": "Amstrad CPC" },
         { "id": "TI83", "name": "TI-83" },
-        { "id": "BBC", "name": "BBC Micro" }
+        { "id": "BBC", "name": "BBC Micro" },
+        { "id": "SuperACan", "name": "Super A'Can" }
       ],
       "repo": "ToolAssisted-run/chimera-core-mamehome",
       "tested": ""
