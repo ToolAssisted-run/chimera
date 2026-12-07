@@ -825,6 +825,30 @@ void projectRendererChoice()
 	CHECK(projectRenderer(parsed("{}"), parsed("{}")).empty());
 }
 
+/* Why the core stopped, as The core stopped window shows it (issue 745): a
+ * core that prints in colour (ESC [ ... m, as the reporter's did) shows no
+ * square and no "[m", other control characters are gone but a tab, the
+ * reason starts with a capital in any language, and the core's last lines
+ * that miniBox joins with " | " are one to a line, an empty line between */
+void stoppedReasonLayout()
+{
+	const std::string death = "the core did not finish a frame in 20 seconds. It said: "
+		"\x1b[0;37m[Kernel.Fs] <Info> close: Closing /app0/eventnameid.txt\x1b[m | "
+		"\x1b[31mred\x1b[0m\tand \x07" "bell\r | \x1b]0;title\x07\x1b[1;3";
+	CHECK(stoppedReasonText(death) ==
+		"The core did not finish a frame in 20 seconds. It said:\n"
+		"[Kernel.Fs] <Info> close: Closing /app0/eventnameid.txt\n\n"
+		"red\tand bell");
+	CHECK(printableCoreText("a\x1b[38;5;196mb\x1b(Bc\x1b" "7d\x01\x7f" "e\xc2\x9b" "f\n\xc3\xa9") == "abcdef\n\xc3\xa9");
+	/* no last lines: the reason alone; the engine's own reasons in other languages */
+	CHECK(stoppedReasonText("the core aborted") == "The core aborted");
+	CHECK(stoppedReasonText("\xd1\x8f\xd0\xb4\xd1\x80\xd0\xbe") == "\xd0\xaf\xd0\xb4\xd1\x80\xd0\xbe");   /* ядро: Ядро */
+	CHECK(stoppedReasonText("\xce\xbf \xcf\x80") == "\xce\x9f \xcf\x80");   /* ο π: Ο π */
+	CHECK(stoppedReasonText("\xc3\xa7" "ekirdek") == "\xc3\x87" "ekirdek");   /* çekirdek: Çekirdek */
+	CHECK(stoppedReasonText("\xe3\x82\xb3\xe3\x82\xa2") == "\xe3\x82\xb3\xe3\x82\xa2");   /* コア, as it was */
+	CHECK(stoppedReasonText("").empty());
+}
+
 void jsonNumbers()
 {
 	auto parses = [](const std::string &text) {
@@ -17548,6 +17572,7 @@ int main(int argc, char **argv)
 	toolWindows();
 	jsonNumbers();
 	projectRendererChoice();
+	stoppedReasonLayout();
 	configStore();
 	mcpTools();
 	turboSeekDefault();

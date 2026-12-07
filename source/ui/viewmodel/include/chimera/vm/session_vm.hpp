@@ -45,6 +45,17 @@ namespace chimera::vm {
  * settings the project's. */
 std::string projectRenderer(const json::Json &config, const json::Json &settings);
 
+/* Text a core printed, made fit to show (issue 745): a terminal's colour and
+ * other escape codes (ESC [ ... m) and every other control character taken
+ * out, except new lines and tabs. The core log keeps what the core printed. */
+std::string printableCoreText(const std::string &text);
+
+/* Why the core stopped, as The core stopped window shows it (issue 745):
+ * printable, the first letter a capital, and the core's last lines, which
+ * miniBox joins after "It said:" with " | ", each on a line of its own with
+ * an empty line between them. */
+std::string stoppedReasonText(const std::string &death);
+
 /* A named frame of the movie: a place to come back to. keepState asks the
  * greenzone to keep that frame's state whatever it thins. */
 struct Marker

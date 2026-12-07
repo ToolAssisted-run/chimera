@@ -384,8 +384,12 @@ over). Chimera's --headless, --audiosync and --dump-* are not taken yet.
 When the core stops, the window asks what now as Chimera's does (The core
 stopped): back to the latest safe point, run again from frame 0, save the
 inputs and close, or close without saving with the work kept against a
-crash for the next open. Capture OSD puts the counters and messages over
-the picture into screenshots, as Chimera's does. A screenshot (Screenshot,
+crash for the next open. It says why, starting with a capital, and the
+core's last lines one to a line with an empty line between them; a
+terminal's colour codes the core printed (ESC [ ... m) and other control
+characters but new lines and tabs are left out there and in the status bar.
+The core log keeps them as the core printed them (issue 745). Capture OSD
+puts the counters and messages over the picture into screenshots, as Chimera's does. A screenshot (Screenshot,
 Screenshot As, a script's client.screenshot) is saved in the shape the
 picture is shown in, and no pixel is lost: one side stays as the machine
 drew it and the other is grown. A 768x272 picture shown at 4:3 is saved

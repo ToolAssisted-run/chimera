@@ -117,7 +117,122 @@ void requestGpu(const std::string &package, const std::string &settings)
 	ce_gl_request(renderer.size() >= 3 && renderer.compare(renderer.size() - 3, 3, "-hw") == 0 ? 1 : 0);
 }
 
+/* The first letter as a capital: the Latin, Greek and Cyrillic letters the
+ * reasons start with, in every language Chimera has. miniBox's reasons and
+ * the engine's start small because they are also put after a colon. */
+std::string capitalFirst(std::string s)
+{
+	if (s.empty()) return s;
+	const unsigned char c0 = static_cast<unsigned char>(s[0]);
+	if (c0 >= 'a' && c0 <= 'z')
+	{
+		s[0] = static_cast<char>(c0 - 32);
+		return s;
+	}
+	if ((c0 & 0xE0) != 0xC0 || s.size() < 2) return s;
+	const uint32_t c = (c0 & 0x1Fu) << 6 | (static_cast<unsigned char>(s[1]) & 0x3Fu);
+	uint32_t up = c;
+	if (c >= 0xE0 && c <= 0xFE && c != 0xF7) up = c - 32;
+	else if ((c >= 0x100 && c <= 0x12F) || (c >= 0x132 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) up = c & ~1u;
+	else if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) up = (c & 1) ? c : c - 1;
+	else if (c == 0x3AC) up = 0x386;
+	else if (c >= 0x3AD && c <= 0x3AF) up = c - 37;
+	else if (c == 0x3C2) up = 0x3A3;
+	else if (c >= 0x3B1 && c <= 0x3C9) up = c - 32;
+	else if (c == 0x3CC) up = 0x38C;
+	else if (c == 0x3CD || c == 0x3CE) up = c - 63;
+	else if (c >= 0x430 && c <= 0x44F) up = c - 32;
+	else if (c >= 0x450 && c <= 0x45F) up = c - 80;
+	else if (c == 0x491) up = 0x490;
+	s[0] = static_cast<char>(0xC0 | up >> 6);
+	s[1] = static_cast<char>(0x80 | (up & 0x3F));
+	return s;
+}
+
 } // namespace
+
+std::string printableCoreText(const std::string &text)
+{
+	std::string out;
+	out.reserve(text.size());
+	const size_t n = text.size();
+	const auto at = [&](size_t i) { return static_cast<unsigned char>(text[i]); };
+	for (size_t i = 0; i < n;)
+	{
+		const unsigned char c = at(i);
+		if (c == 0x1B)
+		{
+			i++;
+			if (i < n && at(i) == '[')
+			{
+				/* a control sequence, a colour's among them: numbers and
+				 * marks, then one letter that ends it */
+				i++;
+				while (i < n && at(i) >= 0x20 && at(i) <= 0x3F) i++;
+				if (i < n && at(i) >= 0x40 && at(i) <= 0x7E) i++;
+			}
+			else if (i < n && at(i) == ']')
+			{
+				/* a command to the terminal (its title, say), ended by BEL or ESC \ */
+				while (i < n && at(i) != 0x07 && at(i) != 0x1B) i++;
+				if (i < n && at(i) == 0x07) i++;
+				else if (i + 1 < n && at(i + 1) == '\\') i += 2;
+			}
+			else
+			{
+				/* any other escape: marks, then one character that ends it */
+				while (i < n && at(i) >= 0x20 && at(i) <= 0x2F) i++;
+				if (i < n && at(i) >= 0x30 && at(i) <= 0x7E) i++;
+			}
+			continue;
+		}
+		/* the other control characters, but a new line and a tab, and their
+		 * second set (U+0080 to U+009F, two bytes in UTF-8) */
+		if ((c < 0x20 && c != '\n' && c != '\t') || c == 0x7F)
+		{
+			i++;
+			continue;
+		}
+		if (c == 0xC2 && i + 1 < n && at(i + 1) >= 0x80 && at(i + 1) <= 0x9F)
+		{
+			i += 2;
+			continue;
+		}
+		out += static_cast<char>(c);
+		i++;
+	}
+	return out;
+}
+
+std::string stoppedReasonText(const std::string &death)
+{
+	const std::string text = printableCoreText(death);
+	/* miniBox's words before the core's (guest_last_words, host.c) */
+	static const std::string said = ". It said:";
+	const size_t at = text.find(said);
+	if (at == std::string::npos) return capitalFirst(text);
+	std::string out = capitalFirst(text.substr(0, at + said.size()));
+	const std::string words = text.substr(at + said.size());
+	bool first = true;
+	for (size_t from = 0;;)
+	{
+		const size_t bar = words.find(" | ", from);
+		std::string line = words.substr(from, bar == std::string::npos ? std::string::npos : bar - from);
+		while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\n')) line.pop_back();
+		size_t lead = 0;
+		while (lead < line.size() && (line[lead] == ' ' || line[lead] == '\t' || line[lead] == '\n')) lead++;
+		line.erase(0, lead);
+		if (!line.empty())
+		{
+			out += first ? "\n" : "\n\n";
+			out += line;
+			first = false;
+		}
+		if (bar == std::string::npos) break;
+		from = bar + 3;
+	}
+	return out;
+}
 
 std::string projectRenderer(const json::Json &config, const json::Json &settings)
 {
@@ -824,7 +939,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	}, &hasProject);
 	expose("frozenCount", "how many frozen addresses are on (Chimera's freezes)", frozenCount);
 	expose("stoppedAt", "the frame the core stopped on, -1 while it runs (Chimera's The core stopped)", stoppedAt);
-	expose("stoppedReason", "what the sandbox said when the core stopped", stoppedReason);
+	expose("stoppedReason", "why the core stopped, as The core stopped window shows it: what the sandbox said, escape codes out, the core's last lines one to a line", stoppedReason);
 	expose("stoppedSafePoint", "the newest state at or before the frame the core stopped on, -1 for none", stoppedSafePoint);
 	expose("stoppedCanRestart", "the state history still holds frame 0, to run again from", stoppedCanRestart);
 	expose("stoppedFreezesOff", "how many frozen addresses were switched off when the core stopped", stoppedFreezesOff);
@@ -7946,7 +8061,7 @@ void SessionViewModel::machineStoppedOnMachine(const char *death)
 			freezesUpdated();
 		});
 	}
-	const std::string why = death != nullptr && *death != '\0' ? tr("session.machine_stopped_why", {death})
+	const std::string why = death != nullptr && *death != '\0' ? tr("session.machine_stopped_why", {printableCoreText(death)})
 																 : tr("session.movie_not_played", {ce_session_last_error(s_)});
 	const bool unplayable = death == nullptr || *death == '\0';
 	later([this, why, unplayable] {
@@ -7959,7 +8074,7 @@ void SessionViewModel::machineStoppedOnMachine(const char *death)
 	if (death != nullptr && *death != '\0')
 	{
 		const int64_t at = frameM_, safe = ce_session_greenzone_nearest(s_, at), restart = ce_session_greenzone_nearest(s_, 0) == 0;
-		later([this, at, safe, restart, freezesOff, reason = std::string(death)] {
+		later([this, at, safe, restart, freezesOff, reason = stoppedReasonText(death)] {
 			if (stoppedAt.get() >= 0) return;
 			stoppedReason.set(reason);
 			stoppedSafePoint.set(safe <= at ? safe : -1);
