@@ -253,7 +253,11 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   that end, and the rows scroll while the pointer rests on it; the menu
   opens at its first row (issue 588). Where the system cannot show a menu as
   a window, Qt draws it inside the window, below the bar, its rows scrolled
-  when they do not fit. A tab
+  when they do not fit. A menu's window is opaque, not the transparent one
+  Qt makes for a menu by default, so that on Windows it is drawn the way
+  the main window is, not as a layered window through DirectComposition:
+  menus that went invisible after a while, with a real graphics card and a
+  core using it hard, are why (issue 687). A tab
   is as wide as its name (TAStudio Settings' were cut short, issue 452).
   The main window's menu bar items (MenuBarEntry.qml) take their width from
   their menu, not from whether they are visible: full screen hides the bar,

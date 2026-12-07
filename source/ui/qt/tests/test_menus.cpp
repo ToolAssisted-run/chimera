@@ -1,5 +1,5 @@
-/* The window's menus, in its own style (issues 449, 450, 452, 463, 593): a
- * menu is as wide as its widest row, is a window of its own that reaches
+/* The window's menus, in its own style (issues 449, 450, 452, 463, 593, 687): a
+ * menu is as wide as its widest row, is an opaque window of its own that reaches
  * past the bottom of a short window while staying below its menu bar, has
  * its rows scrolled only when it is taller than the screen, and closes when
  * its window loses the keyboard to another. A menu bar's menu opened by a click, as a person
@@ -166,6 +166,13 @@ int main(int argc, char **argv)
 			CHECK(menu.top() >= parent.top() + bar->height() - 1);
 			CHECK(menu.bottom() > parent.bottom());
 			CHECK(!up->isVisible() && !down->isVisible());
+			/* an opaque window, made without an alpha channel, as the main
+			 * window is: on Windows a transparent one is a layered window
+			 * drawn through DirectComposition (issue 687) */
+			std::printf("menu window: colour alpha %d, alpha channel asked %d\n", menuWindow->color().alpha(),
+			            menuWindow->requestedFormat().alphaBufferSize());
+			CHECK(menuWindow->color().alpha() == 255);
+			CHECK(menuWindow->requestedFormat().alphaBufferSize() <= 0);
 		}
 		else if (menuWindow == window && up != nullptr && down != nullptr)
 		{

@@ -1,6 +1,6 @@
 // Copyright (C) 2017 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-// Fusion's menu, with three changes:
+// Fusion's menu, with these changes:
 // - as wide as its widest row: Fusion's list says no width of its own, so a
 //   menu was always 200 pixels and a longer row was cut short ("Reproducible
 //   Media Make...", issue 452);
@@ -13,6 +13,8 @@
 // - closed when its window loses the keyboard to another one, as a
 //   desktop's menus are (issue 449), and, as a window, closed by a click on
 //   its name in the menu bar (see onOpened);
+// - as a window, an opaque one, drawn the way the window it opens from is
+//   (issue 687, see drawOpaque);
 // - when its rows do not all fit, which as a window means taller than the
 //   screen, a strip at the top and the bottom with an arrow, bright while
 //   there are rows past that end, that scrolls the rows while the pointer
@@ -112,8 +114,27 @@ T.Menu {
         }
     }
 
+    /* Its own window is made opaque before the system is asked for it (issue
+     * 687). Qt makes a menu's window transparent, for styles whose menus
+     * have round corners or a shadow around them; Fusion's menu is a plain
+     * rectangle that covers its whole window, so it looks the same either
+     * way. But on Windows a transparent window is drawn another way than
+     * the main window: as a layered window whose picture reaches the screen
+     * through DirectComposition. With a real graphics card and a core using
+     * it hard, menus sometimes stayed invisible, while still taking the
+     * keys, until Chimera was closed; that path is the likeliest place it
+     * failed. An opaque window is drawn the way the main window is, which
+     * kept working there. This runs as Qt moves the menu's rows into the new
+     * window, before it makes that window on the screen; a window already
+     * made keeps the kind it was made with. */
+    function drawOpaque(w) {
+        if (w && (w.flags & Qt.WindowType_Mask) === Qt.Popup && w.color.a < 1)
+            w.color = control.palette.base
+    }
+
     contentItem: ListView {
         id: list
+        Window.onWindowChanged: control.drawOpaque(Window.window)
         implicitHeight: contentHeight
         implicitWidth: {
             let widest = 0

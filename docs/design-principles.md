@@ -20683,3 +20683,75 @@ passed, 0 failed; the witness 130 ok, 0 failed, 1 known; the Windows build
 of the engine and the view models compiles. Not tried: Windows, a real
 graphics card, Zelda, the reporter's computer; and how long the copy's own
 thread now takes to write a project this size was not measured.
+
+## A menu's own window is opaque (2026-12-07, issue 687)
+
+Two people on Windows, each with a real graphics card (an RTX 2080 SUPER
+and an RTX 4060 Ti) and a core that uses it hard (PCSX2 drawing with
+OpenGL, and Xenia), saw a menu of the main window open invisible after a
+while: its name lit up, nothing showed below it, its items could still be
+picked blind with the arrow keys and Enter, and it stayed so until Chimera
+was closed. Which menu differed each time; the others kept working. A
+third person saw it after closing TAStudio. Every report is from after
+2026-11-15, when menus became windows of their own (issue 593). A Windows
+11 virtual machine, which draws in software, never showed it in 1,535 menu
+checks.
+
+How a menu is drawn, read in Qt 6.12.0's source (the version Chimera
+builds): each menu gets its own window the first time it opens, and Qt
+keeps that window, hidden, for the rest of the session. On Windows each
+window draws on a thread of its own with its own Direct3D 11 device, which
+it also keeps. Qt makes a menu's window transparent (for styles with
+round corners or shadows), and a transparent frameless window on Windows
+is a layered window whose picture reaches the screen through
+DirectComposition, a path the main window, which is opaque, never takes.
+A transparent window that has never shown a picture is invisible, but it
+still takes the keys. So a menu window that fails to show its picture
+once, and keeps failing, looks exactly like the reports: one menu, for the
+rest of the session, while the main window and the other menus work.
+What would make it fail is not proved: the likeliest is the graphics
+device being lost or reset under a heavy core (Windows resets a GPU that
+takes too long, and every device in every program loses its work), after
+which Qt rebuilds the menu window's device and its DirectComposition
+picture the next time the menu opens. Qt's own tracker has transparent
+Qt Quick windows that broke on some NVIDIA cards (QTBUG-85524, Qt 5) and a
+reused popup window that stays invisible on Wayland (QTBUG-149919).
+
+What changed: the style's menu (source/ui/qt/style/Menu.qml) makes its
+own window opaque, in the menu's colour, as Qt moves the menu's rows into
+it, which is before the window is made on the screen. Fusion's menu is a
+plain rectangle covering its whole window, so it looks the same. On
+Windows the menu is now an ordinary window drawn the way the main window
+is: no layered window, no DirectComposition, no alpha channel. Menus
+drawn inside the window (where the system cannot show a menu as a
+window) and macOS's menu bar, which is the system's, are not touched.
+Chosen by the contributor; menus as windows of their own (issue 593)
+stay as the owner decided.
+
+Other causes looked at and ruled out from the code: the GPU bridge's
+OpenGL context (Qt draws with Direct3D 11 on Windows, on its own threads;
+the bridge's context is only ever current on the thread that runs the
+core, and is given back after each frame); an opening animation stuck at
+the start (Chimera's menus have none); and Chimera's own code keeping a
+menu hidden (the menu is open and takes keys).
+
+Tested, on Linux in the chimera-dev container on jaffanator01: the
+"menus" window test now checks that a menu's own window has an opaque
+colour and asks for no alpha channel. It passes, 57 of 57 checks, on the
+offscreen platform the test suite uses and on X11 (Xvfb); the "menu text"
+test passes 11 of 11 on X11. With the call that makes the window opaque
+taken out, the two new checks failed (colour alpha 0, alpha channel 8).
+The whole meson test passed (104 of 104, on 25ab564f) and the witness (130 ok, 0
+failed, 1 known). The window was built for Windows (x64, with Qt 6.12.0
+for Windows built as CI builds it) and compiled.
+
+Not proved: that this is the cause. It was never seen to happen here, and
+cannot be: it needs Windows on a real graphics card under a heavy core,
+and the Windows virtual machine draws in software. The Windows virtual
+machine was not run with this change either: its health check stopped the
+session before anything ran, on two Storport summaries from 2026-12-05
+that each count a failed disk request (from earlier sessions; Windows'
+disk scan, the volume and qemu-img check were clean). Keyboard letters
+(issue 405), submenus, the picture's menu and menus at the screen's edges
+were therefore not tried on Windows; on Linux the menu's position, size
+and keys are untouched by the change.
