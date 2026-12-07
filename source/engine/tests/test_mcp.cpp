@@ -598,6 +598,119 @@ void theListing()
 	chimera::mcpSetWindowListing(nullptr, nullptr);
 }
 
+/* A person turns tools off (issue 732). The window lists only the others to
+ * chimera-mcp, and the agent's program is shown only those; a call of one
+ * that is off is refused, naming where it is turned on, and never reaches the
+ * frontend; and turned on or off while an agent is connected, the window
+ * sends its list again, which chimera-mcp passes on at once as
+ * notifications/tools/list_changed. */
+void theToolsOff()
+{
+	/* every tool of the window is in an area, and on until turned off */
+	{
+		cJSON *tools = cJSON_Parse(ce_mcp_tools());
+		const cJSON *t = nullptr;
+		int count = 0;
+		cJSON_ArrayForEach(t, tools)
+		{
+			count++;
+			const cJSON *group = cJSON_GetObjectItemCaseSensitive(t, "group");
+			assert(cJSON_IsString(group) && std::strcmp(group->valuestring, "other") != 0);
+			assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(t, "on")));
+		}
+		assert(count > 50);
+		cJSON_Delete(tools);
+	}
+	ce_mcp_tools_off("run_lua, trace_cpu,no_such_tool");
+	assert(has(ce_mcp_tools(), "{\"name\":\"run_lua\",\"group\":\"lua\",\"changes\":true,\"on\":false}"));
+	assert(has(ce_mcp_tools(), "{\"name\":\"lua_console\",\"group\":\"lua\",\"changes\":false,\"on\":true}"));
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	chimera::McpLink link;
+	chimera::mcpSetWindowListing([&link] { return link.windowTools(); }, [&link] { return link.greet(); });
+	const chimera::McpExecutor execute = [&](const std::string &tool, const std::string &arguments) { return link.call(tool, arguments); };
+	/* as chimera-mcp does: what it writes to the agent's program, and the
+	 * list's change told at once */
+	std::mutex writtenLock;
+	std::vector<std::string> written;
+	{
+		chimera::McpServer server([&](const std::string &tool, const std::string &arguments, const std::atomic<bool> &cancelled) {
+			return link.call(tool, arguments, &cancelled);
+		}, [&](const std::string &line) {
+			std::lock_guard<std::mutex> hold(writtenLock);
+			written.push_back(line);
+		}, nullptr);
+		std::string client;
+		std::string said = chimera::mcpHandleLine(
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}", execute, &client);
+		assert(has(said, "\"listChanged\":true") && !has(said, "WARNING"));
+		/* the window's list is not this program's: the agent's program is to ask again */
+		assert(link.takeToolsChanged());
+		link.onToolsChanged([&] {
+			if (link.takeToolsChanged()) server.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}");
+		});
+		said = chimera::mcpHandleLine("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", execute, &client);
+		assert(has(said, "\"status\"") && has(said, "\"lua_console\"") && !has(said, "\"run_lua\"") && !has(said, "\"trace_cpu\""));
+
+		/* a call of a tool that is off: refused, with where to turn it on */
+		std::string hostTool;
+		chimera::McpResult result = callThroughServer(link, "run_lua", "{\"code\":\"return 1\"}", "{}", &hostTool);
+		assert(result.isError && has(textOf(result), "'run_lua' is turned off") && has(textOf(result), "Tools > MCP Server... > Choose Tools..."));
+		assert(hostTool.empty());
+		/* the same through the protocol, as the agent's program sees it: a tool's error */
+		std::atomic<bool> done{ false };
+		std::thread agent([&] {
+			said = chimera::mcpHandleLine(
+				"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"trace_cpu\",\"arguments\":{}}}", execute, &client);
+			done = true;
+		});
+		for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10); !done.load() && std::chrono::steady_clock::now() < until;)
+		{
+			uint64_t id = 0;
+			const char *name = nullptr, *args = nullptr;
+			if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args);
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		agent.join();
+		assert(has(said, "\"isError\":true") && has(said, "'trace_cpu' is turned off"));
+		/* the others still run */
+		result = callThroughServer(link, "status", "{}");
+		assert(!result.isError);
+
+		/* turned on while the agent is connected: the list comes again and the agent's program is told */
+		ce_mcp_tools_off("trace_cpu");
+		bool told = false;
+		for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5); !told && std::chrono::steady_clock::now() < until;)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			std::lock_guard<std::mutex> hold(writtenLock);
+			for (const std::string &line : written) told = told || has(line, "notifications/tools/list_changed");
+		}
+		assert(told);
+		said = chimera::mcpHandleLine("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}", execute, &client);
+		assert(has(said, "\"run_lua\"") && !has(said, "\"trace_cpu\""));
+		/* the same list again changes nothing, and tells nothing */
+		{
+			std::lock_guard<std::mutex> hold(writtenLock);
+			written.clear();
+		}
+		ce_mcp_tools_off("trace_cpu,");
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));
+		{
+			std::lock_guard<std::mutex> hold(writtenLock);
+			assert(written.empty());
+		}
+		link.onToolsChanged(nullptr);
+	}
+	bool logged = false;
+	for (uint64_t i = 0; i < ce_mcp_log_total(); i++)
+		if (has(ce_mcp_log_line(i), "the agent may use")) logged = true;
+	assert(logged);
+	chimera::mcpSetWindowListing(nullptr, nullptr);
+	ce_mcp_tools_off(nullptr);
+	ce_mcp_stop();
+	assert(has(ce_mcp_tools(), "{\"name\":\"trace_cpu\",\"group\":\"memory\",\"changes\":true,\"on\":true}"));
+}
 
 /* What one line written to the agent's program says: its id as JSON ("" for
  * none), whether it is an error result, its first text, and its method. */
@@ -2055,6 +2168,7 @@ int main(int argc, char **argv)
 	theServer();
 	theBuilds();
 	theListing();
+	theToolsOff();
 	slowCalls();
 	aCallThatEnds();
 	aCallBesideOneThatEnds();

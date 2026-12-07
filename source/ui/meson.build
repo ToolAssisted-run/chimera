@@ -1091,12 +1091,13 @@ endif
   # the MCP server in the window: the witness's agent, reading and then
   # changing the open project through chimera-mcp; the window quits by itself
   if host_machine.system() != 'windows'
-    foreach mode : ['', 'changes']
+    # "off": two tools turned off in the settings before the window starts (issue 732)
+    foreach mode : [['', 'mcp window'], ['changes', 'mcp window changes'], ['off', 'mcp window tools off']]
       test(
-        mode == '' ? 'mcp window' : 'mcp window changes',
+        mode[1],
         find_program('bash'),
         args: [files('qt/tests/mcp-window.sh'), chimera_qt, meson.project_build_root() / 'chimera-mcp', repo_root,
-          meson.current_build_dir() / 'mcp-window-test', mode],
+          meson.current_build_dir() / 'mcp-window-test', mode[0]],
         is_parallel: false,
         timeout: 360,
       )

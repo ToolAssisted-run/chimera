@@ -42,6 +42,8 @@ Built so far:
   given the agent's answers; missing firmware is listed instead of asked
   for. `list_cores` (with the kinds of file each core opens) and
   `describe_core` work in the window too.
+- Which tools the agent may use (issue 732): Tools > MCP Server... >
+  Choose Tools..., by area, remembered. See "Choosing the tools" below.
 
 - `chimera-mcp` is in every release bundle, where the dialog's set-up command
   points: `dll/` on Linux, `bin\` on Windows, `Contents/MacOS/bin` in the Mac
@@ -199,6 +201,9 @@ One dialog, usable at any time while Chimera runs:
   until someone ticked it again). Unticked, the agent can only look. Ticked,
   it may edit input, move the playback position, write memory, and save and
   close the project.
+- **Choose Tools...** Which of the tools the agent sees and may call, ticked
+  by area. Every tool is ticked until the person unticks it. See "Choosing
+  the tools" below.
 - **The log.** One line per call: time, tool, arguments (shortened), result
   or error, how long it took. It can be saved to a file.
 - **The set-up line** to paste into the agent, with a button to copy it.
@@ -213,6 +218,47 @@ Start does, and `--mcp-allow-changes` beside it ticks the box for that run
 without remembering it. They exist for runs nobody clicks in (the tests use
 them). Nothing else starts the server, and only the person's own tick is
 remembered.
+
+## Choosing the tools
+
+The server in the window offers 54 tools. A person may want an agent to have fewer:
+a smaller list costs the agent less to read, and keeps it away from what the
+person does not want it to touch (issue 732). The owner decided on
+2026-12-07 that Chimera itself chooses, so it holds for every agent's
+program.
+
+- **Where.** Tools > MCP Server... > Choose Tools... lists the tools with a
+  tick box each, grouped by area: status, controls and pictures; movie input
+  and playback; branches, markers and snapshots; memory, registers and
+  properties; RAM search; Lua; projects and cores. An area's own box ticks or
+  unticks all of its tools; All and None do every tool. A tool that changes
+  things is marked so: it is still refused unless "Allow the agent to make
+  changes" is ticked as well.
+- **What the agent sees.** A tool that is unticked is not in the list the
+  agent's program is given (`tools/list`). A call of it all the same (an
+  agent that listed the tools before, or a `chimera-mcp` older than this
+  change) is refused with an error that names Tools > MCP Server... >
+  Choose Tools..., and the window's part is never asked to run it.
+- **At once.** A change applies at once, whether the server is started or
+  not. With an agent connected, the window sends `chimera-mcp` its list
+  again, and `chimera-mcp` tells the agent's program
+  `notifications/tools/list_changed`, which every version of the protocol
+  it speaks has (2024-11-05 and later); the agent's program then asks for
+  the list again. A `chimera-mcp` from before this change does not pass the
+  new list on, but the window still refuses what is unticked. The log has a
+  line for each change, with how many tools are on.
+- **Kept.** The choice is in Chimera's settings (`mcp.toolsOff`), not in the
+  project, and holds for every project. What is kept is the list of tools
+  turned off, so a tool added in a later version of Chimera is on until the
+  person turns it off. A name in the list that this Chimera has no tool of
+  is kept and does nothing.
+- **Not a lock against Lua.** A Lua script can load a settings file
+  (`chimera.configFiles.loadFrom`) and so change this choice too. An agent
+  that may use `run_lua` or `lua_script` could turn tools back on that way.
+  To hold an agent to the ticked tools, leave those two unticked as well
+  (they also need "Allow the agent to make changes").
+- **Without a window** there is nothing to choose: `chimera-mcp --cores`
+  offers every tool of its own, as before.
 
 ## What protects the person's work
 
@@ -501,6 +547,11 @@ It downloads nothing. Games and firmware are the user's own files.
   removes it; stopping the server ends the connection.
 - The windowless mode: play a known movie through the tools and compare the
   memory, byte for byte, with what `chimera-run` produces for it.
+- The tools turned off (issue 732): the engine's MCP test (the list, the
+  refusal, the list sent again while connected), the view models' test (the
+  ticks, and the setting kept and read back), and `mcp window tools off`,
+  the window started with two tools off in its settings and the test agent
+  finding them neither listed nor run.
 - Each check is broken on purpose once and seen to fail (docs/gates.md).
 - Linux and the Windows build both.
 

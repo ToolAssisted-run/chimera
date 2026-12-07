@@ -104,6 +104,9 @@ void mcpSetLocal(bool local);
 
 const McpTool *mcpTools(size_t &count);
 const McpTool *mcpFindTool(const std::string &name);
+/* The area of Chimera a tool belongs to, as ce_mcp_tools names it; "other"
+ * for one that is in no area yet (issue 732) */
+const char *mcpToolGroup(const std::string &name);
 
 /* What a tool call ends with: the MCP "content" array as JSON text, and
  * whether it is an error. */
@@ -198,6 +201,9 @@ public:
 	void setProgressEvery(int ms);
 	/* how many calls may run at once; one more is answered with an error */
 	static constexpr int kMostAtOnce = 16;
+	/* a line of the server's own to the agent's program, a notification,
+	 * written between the others (issue 732) */
+	void send(const std::string &line);
 
 private:
 	struct Impl;
@@ -274,6 +280,11 @@ public:
 	std::string windowTools();
 	/* the window's tools differ from what was listed before: once */
 	bool takeToolsChanged();
+	/* run on the link's own thread, without its lock, when the window sends
+	 * its tools again while it is reached: a person turned some on or off in
+	 * it (issue 732). nullptr for nothing; set to nullptr, no run of the one
+	 * before is under way any more. */
+	void onToolsChanged(std::function<void()> run);
 
 	/* how long a call may wait for Chimera to take it up, and (in Chimera) how
 	 * old a waiting call may be and still be run. The second is the shorter,
@@ -315,6 +326,12 @@ private:
 	std::string mismatch;
 	std::string windowDefinitions, programPath;
 	bool toolsChanged = false;
+	/* onToolsChanged's, under a lock of its own, which is held while it runs */
+	std::mutex toolsNotifyLock;
+	std::function<void()> toolsNotify;
+	/* with the lock held: the window's tools as it lists them now, and
+	 * toolsChanged set when they are not what was listed before them */
+	void takeDefinitions(const ::cJSON *definitions);
 	void io();
 	/* ioThread's, with the lock held */
 	bool greetWindow(std::string &error);

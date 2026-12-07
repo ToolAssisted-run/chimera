@@ -17,9 +17,9 @@ ApplicationWindow {
     property Window mainWindow: null
     title: qsTrId("mcp_server.mcp_server")
     width: 620
-    height: 480
+    height: 520
     minimumWidth: 620
-    minimumHeight: 480
+    minimumHeight: 520
     transientParent: win.mainWindow
     // brought up to date with the engine four times a second while it is open
     Timer { interval: 250; running: win.visible; repeat: true; onTriggered: win.vm.run("refresh") }
@@ -56,6 +56,16 @@ ApplicationWindow {
             opacity: 0.8
             text: qsTrId("mcp_server.remembered_and_applied_every_time_the")
         }
+        // which tools the agent may see and call (issue 732)
+        RowLayout {
+            Layout.topMargin: 6
+            Label { objectName: "mcpToolsText"; text: win.vm.toolsText; elide: Text.ElideRight; Layout.fillWidth: true }
+            Button {
+                objectName: "mcpChooseTools"
+                text: qsTrId("mcp_server.choose_tools")
+                onClicked: toolsDialog.open()
+            }
+        }
         Label {
             Layout.fillWidth: true
             Layout.topMargin: 6
@@ -90,6 +100,61 @@ ApplicationWindow {
             Button { text: qsTrId("mcp_server.save_log"); onClicked: saveLogDialog.open() }
             Label { text: win.vm.note !== "" ? win.vm.note : qsTrId("mcp_server.closing_this_window_does_not_stop"); elide: Text.ElideRight; Layout.fillWidth: true }
             Button { text: qsTrId("common.close"); Layout.preferredWidth: 110; onClicked: win.close() }
+        }
+    }
+    // the tools the agent may see and call, by area; what is ticked is the
+    // view model's, so a click asks it and the boxes follow its rows
+    Dialog {
+        id: toolsDialog
+        objectName: "mcpToolsDialog"
+        title: qsTrId("mcp_server.tools_the_agent_may_use")
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: win.width - 40
+        height: win.height - 40
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTrId("mcp_server.the_agent_sees_and_can_call")
+            }
+            RowLayout {
+                Button { objectName: "mcpToolsAll"; text: qsTrId("mcp_server.all_tools"); onClicked: win.vm.run("setAll", [true]) }
+                Button { objectName: "mcpToolsNone"; text: qsTrId("mcp_server.no_tools"); onClicked: win.vm.run("setAll", [false]) }
+                Label { text: win.vm.toolsText; elide: Text.ElideRight; Layout.fillWidth: true }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                Column {
+                    Repeater {
+                        model: win.vm.rows("tools")
+                        delegate: CheckBox {
+                            required property string kind
+                            required property string name
+                            required property string label
+                            required property bool changes
+                            required property bool on
+                            required property bool partly
+                            x: kind === "group" ? 0 : 24
+                            padding: 2
+                            font.bold: kind === "group"
+                            text: kind === "tool" && changes ? qsTrId("mcp_server.tool_that_changes").arg(label) : label
+                            // not toggled by a click: the view model's row says what is ticked
+                            checkable: false
+                            checkState: on ? Qt.Checked : partly ? Qt.PartiallyChecked : Qt.Unchecked
+                            onClicked: win.vm.run(kind === "group" ? "setGroup" : "setTool", [name, !on])
+                        }
+                    }
+                }
+            }
         }
     }
     FileDialog {

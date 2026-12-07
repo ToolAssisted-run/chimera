@@ -2481,6 +2481,23 @@ CE_API void ce_mcp_program(const char *path);
 CE_API const char *ce_mcp_endpoint(void);
 CE_API void ce_mcp_allow_changes(int32_t on);
 CE_API int32_t ce_mcp_changes_allowed(void);
+/* The tools a person has turned off (issue 732), by name, separated by
+ * commas; NULL or "" for none. An agent is not shown them, and a call of one
+ * is refused with the place in the window that turns it back on. It holds
+ * until it is set again, whether the server is started or not; set while an
+ * agent is connected, the agent's list is sent again. A name that is no tool
+ * is kept and does nothing, so a list written by another version of Chimera
+ * still reads. The off list is what is kept, not the on list, so that a tool
+ * added in a later version is offered until the person turns it off. */
+CE_API void ce_mcp_tools_off(const char *names);
+/* The tools of the server in a window, in the order they are listed, as JSON:
+ * [{"name": "status", "group": "status", "changes": false, "on": true}, ...].
+ * "group" is the area of Chimera the tool belongs to: "status", "movie",
+ * "branches", "memory", "search", "lua" or "projects"; "changes" is true for
+ * a tool that is refused unless changes are allowed; "on" is false for a
+ * tool ce_mcp_tools_off turned off. Borrowed until this thread's next call
+ * of it. */
+CE_API const char *ce_mcp_tools(void);
 
 /* 1 when a call waits to be run. Cheap enough to ask on every pass. */
 CE_API int32_t ce_mcp_pending(void);

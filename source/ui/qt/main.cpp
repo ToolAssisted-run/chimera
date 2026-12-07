@@ -1252,6 +1252,8 @@ int main(int argc, char **argv)
 	/* Tools > MCP Server...: an AI agent working on the open project (docs/mcp-server.md) */
 	vm::McpViewModel mcp(dispatcher, session, pianoRoll, branches);
 	config.keep(mcp, "allowChanges");
+	/* the tools the agent may not use (issue 732): the off list, so a tool a later Chimera adds is on */
+	config.keep(mcp, "toolsOff");
 	{
 		/* the program an agent's program starts, in the bundle's bin folder or, in a build, beside chimera-run */
 		QString program = besideProgram(QStringLiteral("chimera-mcp"));

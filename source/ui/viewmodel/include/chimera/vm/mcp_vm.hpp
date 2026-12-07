@@ -11,7 +11,9 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "chimera/vm/branches_vm.hpp"
 #include "chimera/vm/json.hpp"
@@ -61,6 +63,13 @@ public:
 	Property<std::string> log;
 	/* the line under the log */
 	Property<std::string> note;
+	/* the tools a person turned off (issue 732), by name, separated by commas;
+	 * remembered, and applied at once, started or not. The agent is not shown
+	 * them, and a call of one is refused. The off list is what is kept, so a
+	 * tool a later Chimera adds is on until it is turned off. */
+	Property<std::string> toolsOff;
+	/* how many of the tools are on, for the line beside Choose Tools... */
+	Property<std::string> toolsText;
 
 	/* the answer to a call the engine handed the window: the tool's name, its
 	 * arguments as JSON; `answer` is given the text and whether it is a refusal,
@@ -69,6 +78,42 @@ public:
 	void host(uint64_t id, const std::string &tool, const std::string &arguments);
 
 private:
+	/* the list of tools to tick (issue 732): a row a group, then a row each of
+	 * its tools */
+	struct ToolRow
+	{
+		std::string kind; /* "group" or "tool" */
+		std::string name; /* the group's id ("memory") or the tool's name */
+		std::string label;
+		bool changes = false; /* a tool refused unless changes are allowed */
+		bool on = true;       /* a group's: every one of its tools is on */
+		bool partly = false;  /* a group's: some of its tools are on, not all */
+	};
+	class ToolRows : public RowModel
+	{
+	public:
+		explicit ToolRows(McpViewModel &vm) : vm_(vm) {}
+		int64_t rowCount() const override { return static_cast<int64_t>(vm_.tools_.size()); }
+		int32_t columnCount() const override { return 6; }
+		std::string columnName(int32_t column) const override;
+		Value cell(int64_t row, int32_t column) const override;
+
+	private:
+		McpViewModel &vm_;
+	};
+	std::vector<ToolRow> tools_;
+	ToolRows toolRows_{*this};
+	Connection toolsWatch_;
+	/* the off list given to the engine, and the rows and the count read back */
+	void readTools();
+	/* the areas' names and the count again, in the language now */
+	void relabelTools();
+	size_t toolsOn_ = 0, toolsAll_ = 0;
+	/* the tools of the off list as it is now, names it does not know kept */
+	std::set<std::string> offNow() const;
+	/* these tools turned on or off */
+	void turn(const std::vector<std::string> &names, bool on);
+
 	SessionViewModel &session_;
 	PianoRollViewModel &roll_;
 	BranchesViewModel &branches_;

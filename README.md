@@ -184,7 +184,7 @@ Core packages from before each core had its own repository are kept in the [`cor
 
 An AI agent (Claude Code, or any program that speaks MCP) can look at your open project and, if you allow it, edit it.
 
-Start the server from **Tools > MCP Server...**, which also shows the command that sets the agent up. It is off until you start it, and nothing leaves your machine.
+Start the server from **Tools > MCP Server...**, which also shows the command that sets the agent up. It is off until you start it, you choose there which of its tools the agent may use, and nothing leaves your machine.
 
 An agent can also work with no window, on a machine of its own. See [docs/mcp-server.md](docs/mcp-server.md).
 

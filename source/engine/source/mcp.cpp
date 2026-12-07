@@ -612,6 +612,35 @@ const McpTool kTools[] = {
 	  kNoArguments, false, false, true },
 };
 
+/* The area of Chimera each tool of a window's server belongs to, which the
+ * window's list of tools a person lets an agent use is grouped by (issue
+ * 732). A tool missing here is in "other", which the tests refuse. */
+struct McpToolGroup
+{
+	const char *tool;
+	const char *group;
+};
+const McpToolGroup kToolGroups[] = {
+	{ "status", "status" }, { "server_info", "status" }, { "controls", "status" }, { "screenshot", "status" },
+	{ "capture_series", "status" }, { "pause", "status" }, { "resume", "status" },
+	{ "get_input", "movie" }, { "set_input", "movie" }, { "set_buttons", "movie" }, { "press_buttons", "movie" },
+	{ "insert_frames", "movie" }, { "delete_frames", "movie" }, { "undo", "movie" }, { "seek", "movie" },
+	{ "advance_until", "movie" }, { "try_input", "movie" },
+	{ "list_branches", "branches" }, { "save_branch", "branches" }, { "load_branch", "branches" },
+	{ "list_markers", "branches" }, { "add_marker", "branches" }, { "snapshot", "branches" }, { "restore", "branches" },
+	{ "list_memory", "memory" }, { "read_memory", "memory" }, { "write_memory", "memory" }, { "registers", "memory" },
+	{ "set_register", "memory" }, { "diff_memory", "memory" }, { "watch", "memory" }, { "freeze", "memory" },
+	{ "unfreeze", "memory" }, { "list_freezes", "memory" }, { "trace_memory", "memory" }, { "trace_cpu", "memory" },
+	{ "list_properties", "memory" }, { "get_property", "memory" }, { "set_property", "memory" },
+	{ "search_start", "search" }, { "search_filter", "search" }, { "search_results", "search" },
+	{ "search_undo", "search" }, { "search_steps", "search" },
+	{ "lua_functions", "lua" }, { "run_lua", "lua" }, { "lua_script", "lua" }, { "lua_console", "lua" },
+	{ "lua_scripts", "lua" },
+	{ "list_cores", "projects" }, { "describe_core", "projects" }, { "create_project", "projects" },
+	{ "save_project", "projects" }, { "close_tastudio", "projects" },
+	{ "open_game", "projects" }, { "open_project", "projects" }, { "export_movie", "projects" }, { "close", "projects" },
+};
+
 bool g_local = false;
 
 std::string printJson(cJSON *item)
@@ -748,6 +777,12 @@ const McpTool *mcpFindTool(const std::string &name)
 {
 	for (const McpTool &tool : kTools) if (name == tool.name) return &tool;
 	return nullptr;
+}
+
+const char *mcpToolGroup(const std::string &name)
+{
+	for (const McpToolGroup &g : kToolGroups) if (name == g.tool) return g.group;
+	return "other";
 }
 
 std::string mcpTextContent(const std::string &text)
@@ -1159,19 +1194,31 @@ bool McpLink::greetWindow(std::string &error)
 			 * while it is connected, and the agent told the list changed when
 			 * they differ (issue 571) */
 			const cJSON *definitions = cJSON_GetObjectItemCaseSensitive(said, "definitions");
-			if (cJSON_IsArray(definitions))
-			{
-				const std::string listed = printJson(const_cast<cJSON *>(definitions));
-				std::vector<std::string> mine;
-				for (const McpTool &t : kTools) if (!t.local) mine.emplace_back(t.name);
-				std::sort(mine.begin(), mine.end());
-				std::sort(theirs.begin(), theirs.end());
-				if (listed != windowDefinitions && (!windowDefinitions.empty() || mine != theirs)) toolsChanged = true;
-				windowDefinitions = listed;
-			}
+			if (cJSON_IsArray(definitions)) takeDefinitions(definitions);
 			cJSON_Delete(said);
 		}
 		return true;
+}
+
+void McpLink::takeDefinitions(const cJSON *definitions)
+{
+	const std::string listed = printJson(const_cast<cJSON *>(definitions));
+	/* by the tools' names, as they are listed: a window that lists fewer than
+	 * this program has, as one with some tools turned off does (issue 732),
+	 * has changed the list too */
+	std::vector<std::string> mine, theirs;
+	for (const McpTool &t : kTools) if (!t.local) mine.emplace_back(t.name);
+	const cJSON *d = nullptr;
+	cJSON_ArrayForEach(d, definitions)
+	{
+		const cJSON *name = cJSON_GetObjectItemCaseSensitive(d, "name");
+		if (cJSON_IsString(name)) theirs.emplace_back(name->valuestring);
+	}
+	std::sort(mine.begin(), mine.end());
+	std::sort(theirs.begin(), theirs.end());
+	/* what was listed before: the window's last list, or this program's own */
+	if (listed != windowDefinitions && (!windowDefinitions.empty() || mine != theirs)) toolsChanged = true;
+	windowDefinitions = listed;
 }
 
 void McpLink::setClient(const std::string &nameAndVersion)
@@ -1237,9 +1284,27 @@ void McpLink::io()
 		{
 			takeAnswer(line);
 			changed.notify_all();
+			/* the window sent its tools again: the agent's program is told
+			 * now, not with the next answer, which may be long in coming
+			 * (issue 732) */
+			if (toolsChanged)
+			{
+				hold.unlock();
+				{
+					std::lock_guard<std::mutex> one(toolsNotifyLock);
+					if (toolsNotify) toolsNotify();
+				}
+				hold.lock();
+			}
 		}
 	}
 	pipe.close();   /* here, where its read was begun */
+}
+
+void McpLink::onToolsChanged(std::function<void()> run)
+{
+	std::lock_guard<std::mutex> one(toolsNotifyLock);
+	toolsNotify = std::move(run);
 }
 
 bool McpLink::reach(std::unique_lock<std::mutex> &hold, std::string &error)
@@ -1332,6 +1397,11 @@ void McpLink::takeAnswer(const std::string &line)
 {
 	cJSON *reply = cJSON_ParseWithLength(line.data(), line.size());
 	const cJSON *replyId = cJSON_GetObjectItemCaseSensitive(reply, "id");
+	/* the window's tools, sent again while it is reached: a person turned
+	 * some on or off (issue 732) */
+	const cJSON *definitions = cJSON_GetObjectItemCaseSensitive(reply, "definitions");
+	if (replyId == nullptr && cJSON_IsArray(definitions) && cJSON_GetObjectItemCaseSensitive(reply, "hello") == nullptr)
+		takeDefinitions(definitions);
 	const auto found = cJSON_IsNumber(replyId) ? waiting.find(static_cast<uint64_t>(replyId->valuedouble)) : waiting.end();
 	/* a line for a call nobody waits for any more (it was cancelled, or given
 	 * up on) is dropped */
@@ -1552,6 +1622,11 @@ McpServer::~McpServer()
 	delete impl;
 }
 
+void McpServer::send(const std::string &line)
+{
+	impl->send(line);
+}
+
 void McpServer::setProgressEvery(int ms)
 {
 	std::lock_guard<std::mutex> hold(impl->lock);
@@ -1700,6 +1775,8 @@ struct Service
 	bool greeted = false;
 	std::atomic<int> pending{ 0 };
 	std::atomic<bool> allowChanges{ false };
+	/* the tools a person turned off (issue 732): not listed, and refused */
+	std::set<std::string> toolsOff;
 	std::map<uint64_t, WaitingCall> withHost; /* calls the frontend is running */
 	std::map<uint64_t, ShotsTaken> shots;     /* by the call: capture_series' pictures so far */
 	std::vector<std::string> coresFolders;    /* where the frontend finds core packages, for list_cores */
@@ -1898,6 +1975,16 @@ void answerBusy(Service &sv)
 	}
 }
 
+/* with the lock held: the window's tools whole, as tools/list gives them,
+ * but for the ones turned off (issue 732) */
+cJSON *offeredDefinitions(const Service &sv)
+{
+	cJSON *definitions = cJSON_CreateArray();
+	for (const McpTool &t : kTools)
+		if (!t.local && sv.toolsOff.count(t.name) == 0) cJSON_AddItemToArray(definitions, mcpToolDefinition(t));
+	return definitions;
+}
+
 /* with the lock held: the connection has ended, the client having gone or
  * been dropped; what was queued for it, and the calls it asked, go with it */
 void clientGone(Service &sv, const std::string &how)
@@ -1990,11 +2077,11 @@ void pipeThread(Service *sv)
 					cJSON *names = cJSON_CreateArray();
 					for (const McpTool &t : kTools) if (!t.local) cJSON_AddItemToArray(names, cJSON_CreateString(t.name));
 					cJSON_AddItemToObject(answer, "tools", names);
-					/* and whole, so a chimera-mcp of another build can list this one's (issue 571) */
-					cJSON *definitions = cJSON_CreateArray();
-					for (const McpTool &t : kTools)
-						if (!t.local) cJSON_AddItemToArray(definitions, mcpToolDefinition(t));
-					cJSON_AddItemToObject(answer, "definitions", definitions);
+					/* and whole, so a chimera-mcp of another build can list this
+					 * one's (issue 571), but for those the person turned off
+					 * (issue 732): "tools" above names them all, as it says
+					 * this build's tools, not what the agent may use */
+					cJSON_AddItemToObject(answer, "definitions", offeredDefinitions(*sv));
 					if (!sv->program.empty()) cJSON_AddStringToObject(answer, "program", sv->program.c_str());
 					sv->outgoing.push_back({ printJson(answer), "", "" });
 					cJSON_Delete(answer);
@@ -4880,6 +4967,68 @@ void ce_mcp_allow_changes(int32_t on)
 
 int32_t ce_mcp_changes_allowed(void) { return service().allowChanges.load() ? 1 : 0; }
 
+void ce_mcp_tools_off(const char *names)
+{
+	std::set<std::string> off;
+	std::string list = names != nullptr ? names : "";
+	for (size_t at = 0; at <= list.size();)
+	{
+		size_t end = list.find(',', at);
+		if (end == std::string::npos) end = list.size();
+		std::string name = list.substr(at, end - at);
+		name.erase(0, name.find_first_not_of(" \t"));
+		name.erase(name.find_last_not_of(" \t") + 1);
+		if (!name.empty()) off.insert(name);
+		at = end + 1;
+	}
+	Service &sv = service();
+	std::lock_guard<std::mutex> hold(sv.lock);
+	if (off == sv.toolsOff) return;
+	sv.toolsOff = std::move(off);
+	size_t count = 0, on = 0;
+	const chimera::McpTool *tools = chimera::mcpTools(count);
+	size_t all = 0;
+	for (size_t i = 0; i < count; i++)
+	{
+		if (tools[i].local) continue;
+		all++;
+		if (sv.toolsOff.count(tools[i].name) == 0) on++;
+	}
+	chimera::addLog(sv, "the agent may use " + std::to_string(on) + " of the " + std::to_string(all) + " tools");
+	/* an agent connected now is sent the new list, and its chimera-mcp tells
+	 * the agent's program that the list changed (issue 732) */
+	if (sv.running.load() && sv.greeted)
+	{
+		cJSON *note = cJSON_CreateObject();
+		cJSON_AddItemToObject(note, "definitions", chimera::offeredDefinitions(sv));
+		sv.outgoing.push_back({ chimera::printJson(note), "", "" });
+		cJSON_Delete(note);
+	}
+}
+
+const char *ce_mcp_tools(void)
+{
+	static thread_local chimera::ThreadString held;
+	Service &sv = service();
+	std::lock_guard<std::mutex> hold(sv.lock);
+	cJSON *list = cJSON_CreateArray();
+	size_t count = 0;
+	const chimera::McpTool *tools = chimera::mcpTools(count);
+	for (size_t i = 0; i < count; i++)
+	{
+		if (tools[i].local) continue;
+		cJSON *item = cJSON_CreateObject();
+		cJSON_AddStringToObject(item, "name", tools[i].name);
+		cJSON_AddStringToObject(item, "group", chimera::mcpToolGroup(tools[i].name));
+		cJSON_AddBoolToObject(item, "changes", tools[i].changes);
+		cJSON_AddBoolToObject(item, "on", sv.toolsOff.count(tools[i].name) == 0);
+		cJSON_AddItemToArray(list, item);
+	}
+	*held = chimera::printJson(list);
+	cJSON_Delete(list);
+	return held->c_str();
+}
+
 int32_t ce_mcp_pending(void) { return service().pending.load() > 0 ? 1 : 0; }
 
 int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, const char *host_status_json,
@@ -4913,6 +5062,15 @@ int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, co
 			if (tool == nullptr)
 			{
 				chimera::finish(sv, call, chimera::mcpError("There is no tool called '" + call.tool + "'."));
+				continue;
+			}
+			if (sv.toolsOff.count(call.tool) != 0)
+			{
+				/* chimera-mcp does not list it, but an agent's program may have
+				 * listed it before, or be from before there was a list to keep
+				 * to (issue 732) */
+				chimera::finish(sv, call, chimera::mcpError("The tool '" + call.tool + "' is turned off in Chimera, so it was not run. "
+					"The person using Chimera can turn it on in Tools > MCP Server... > Choose Tools..."));
 				continue;
 			}
 			if (tool->changes && !sv.allowChanges.load())

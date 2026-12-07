@@ -3,6 +3,7 @@
 #include "chimera/vm/tr.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <chrono>
 #include <ctime>
@@ -78,6 +79,44 @@ McpViewModel::McpViewModel(Dispatcher &dispatcher, SessionViewModel &session, Pi
 	expose("setupCommand", "the command that sets an agent up (Claude Code's)", setupCommand);
 	expose("log", "what happened, one line a call", log);
 	expose("note", "the line under the log", note, true);
+	expose("toolsOff", "the tools the agent may not use (issue 732), by name, separated by commas: not listed to the agent, "
+		"and refused; remembered, applied at once", toolsOff, true);
+	expose("toolsText", "how many of the tools the agent may use", toolsText);
+	rows("tools", "the tools to tick: a row a group, then one each of its tools; kind (group or tool), name (the group's id "
+		"or the tool's), label, changes (refused unless changes are allowed), on, partly (a group some of whose tools are on)",
+		toolRows_);
+	command("setTool", "turns a tool on or off for the agent", {"name", "on"}, [this](const Args &a, std::string &error) -> Value {
+		std::string name;
+		bool on = true;
+		if (!arg(a, 0, name, error) || !arg(a, 1, on, error)) return {};
+		turn({name}, on);
+		return {};
+	});
+	command("setGroup", "turns every tool of a group on or off for the agent", {"group", "on"},
+		[this](const Args &a, std::string &error) -> Value {
+			std::string group;
+			bool on = true;
+			if (!arg(a, 0, group, error) || !arg(a, 1, on, error)) return {};
+			std::vector<std::string> names;
+			bool inGroup = false;
+			for (const ToolRow &r : tools_)
+			{
+				if (r.kind == "group") inGroup = r.name == group;
+				else if (inGroup) names.push_back(r.name);
+			}
+			/* a group there is none of turns nothing */
+			if (!names.empty()) turn(names, on);
+			return {};
+		});
+	command("setAll", "turns every tool on or off for the agent", {"on"}, [this](const Args &a, std::string &error) -> Value {
+		bool on = true;
+		if (!arg(a, 0, on, error)) return {};
+		std::vector<std::string> names;
+		for (const ToolRow &r : tools_)
+			if (r.kind == "tool") names.push_back(r.name);
+		turn(names, on);
+		return {};
+	});
 	command("toggle", "starts the server when it is stopped, stops it when it is started", {}, [this](const Args &, std::string &) -> Value {
 		startError_.clear();
 		if (ce_mcp_state() == CE_MCP_STOPPED)
@@ -131,8 +170,136 @@ McpViewModel::McpViewModel(Dispatcher &dispatcher, SessionViewModel &session, Pi
 		if (ce_mcp_state() != CE_MCP_STOPPED) ce_mcp_allow_changes(allowChanges.get() ? 1 : 0);
 		refresh();
 	});
+	/* the person's choice, remembered; it applies at once, started or not (issue 732) */
+	toolsWatch_ = toolsOff.changed.connect([this] { readTools(); });
 	session_.setMcpHost([this](uint64_t id, std::string tool, std::string arguments) { host(id, tool, arguments); });
+	readTools();
 	refresh();
+}
+
+namespace {
+/* the areas the tools are grouped by in the window, in its order, and the
+ * names it gives them; a group the engine names that is not here is shown
+ * with the last */
+struct ToolGroup
+{
+	const char *id, *key;
+};
+const ToolGroup kToolGroups[] = {
+	{"status", "mcp.group_status"}, {"movie", "mcp.group_movie"}, {"branches", "mcp.group_branches"},
+	{"memory", "mcp.group_memory"}, {"search", "mcp.group_search"}, {"lua", "mcp.group_lua"},
+	{"projects", "mcp.group_projects"}, {"other", "mcp.group_other"},
+};
+} // namespace
+
+std::set<std::string> McpViewModel::offNow() const
+{
+	std::set<std::string> off;
+	const std::string &list = toolsOff.get();
+	for (size_t at = 0; at <= list.size();)
+	{
+		size_t end = list.find(',', at);
+		if (end == std::string::npos) end = list.size();
+		std::string name = list.substr(at, end - at);
+		name.erase(0, name.find_first_not_of(" \t"));
+		name.erase(name.find_last_not_of(" \t") + 1);
+		if (!name.empty()) off.insert(name);
+		at = end + 1;
+	}
+	return off;
+}
+
+void McpViewModel::turn(const std::vector<std::string> &names, bool on)
+{
+	std::set<std::string> off = offNow();
+	for (const std::string &name : names)
+	{
+		if (on) off.erase(name);
+		else off.insert(name);
+	}
+	std::string list;
+	for (const std::string &name : off) list += (list.empty() ? "" : ",") + name;
+	toolsOff.set(list);
+}
+
+void McpViewModel::readTools()
+{
+	ce_mcp_tools_off(toolsOff.get().c_str());
+	Json list;
+	std::string error;
+	if (!json::parse(ce_mcp_tools(), list, error)) list = Json{};
+	const int64_t before = static_cast<int64_t>(tools_.size());
+	tools_.clear();
+	size_t on = 0, all = 0;
+	for (const ToolGroup &g : kToolGroups)
+	{
+		const bool last = &g == &kToolGroups[std::size(kToolGroups) - 1];
+		const size_t header = tools_.size();
+		size_t groupOn = 0, groupAll = 0;
+		for (const Json &t : list.items)
+		{
+			const std::string group = textOf(t, "group");
+			bool known = false;
+			for (const ToolGroup &k : kToolGroups) known = known || group == k.id;
+			if (group != g.id && !(last && !known)) continue;
+			if (groupAll == 0) tools_.push_back({"group", g.id, tr(g.key)});
+			ToolRow row{"tool", textOf(t, "name"), textOf(t, "name")};
+			row.changes = flagOf(t, "changes");
+			row.on = flagOf(t, "on");
+			groupAll++;
+			if (row.on) groupOn++;
+			tools_.push_back(std::move(row));
+		}
+		if (groupAll == 0) continue;
+		tools_[header].on = groupOn == groupAll;
+		tools_[header].partly = groupOn > 0 && groupOn < groupAll;
+		on += groupOn;
+		all += groupAll;
+	}
+	toolsOn_ = on;
+	toolsAll_ = all;
+	toolsText.set(tr("mcp.tools_allowed", {std::to_string(on), std::to_string(all)}));
+	toolRows_.refreshed(before);
+}
+
+void McpViewModel::relabelTools()
+{
+	/* the language may have been changed since (Customize) */
+	toolsText.set(tr("mcp.tools_allowed", {std::to_string(toolsOn_), std::to_string(toolsAll_)}));
+	bool changed = false;
+	for (ToolRow &r : tools_)
+	{
+		if (r.kind != "group") continue;
+		for (const ToolGroup &g : kToolGroups)
+		{
+			if (r.name != g.id) continue;
+			std::string label = tr(g.key);
+			if (label != r.label) r.label = std::move(label), changed = true;
+		}
+	}
+	if (changed) toolRows_.refreshed(static_cast<int64_t>(tools_.size()));
+}
+
+std::string McpViewModel::ToolRows::columnName(int32_t column) const
+{
+	static const char *const names[] = {"kind", "name", "label", "changes", "on", "partly"};
+	return column >= 0 && column < 6 ? names[column] : "";
+}
+
+Value McpViewModel::ToolRows::cell(int64_t row, int32_t column) const
+{
+	if (row < 0 || row >= rowCount()) return {};
+	const ToolRow &r = vm_.tools_[static_cast<size_t>(row)];
+	switch (column)
+	{
+	case 0: return r.kind;
+	case 1: return r.name;
+	case 2: return r.label;
+	case 3: return r.changes;
+	case 4: return r.on;
+	case 5: return r.partly;
+	default: return {};
+	}
 }
 
 void McpViewModel::refresh()
@@ -150,6 +317,7 @@ void McpViewModel::refresh()
 		: s == CE_MCP_WAITING ? tr("mcp.waiting")
 		: startError_.empty() ? tr("mcp.stopped") : tr("mcp.start_failed", {startError_}));
 	started.set(s != CE_MCP_STOPPED);
+	relabelTools();
 	allowedNow.set(s != CE_MCP_STOPPED ? ce_mcp_changes_allowed() != 0 : allowChanges.get());
 	const uint64_t total = ce_mcp_log_total();
 	if (total == logRead_) return;

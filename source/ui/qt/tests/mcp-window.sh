@@ -7,8 +7,12 @@
 #   mcp-window.sh <chimera> <chimera-mcp> <repository> <work folder> [changes]
 # With "changes" the agent may make changes (--mcp-allow-changes): it edits,
 # undoes, seeks, branches, runs Lua and makes a project; without, it reads,
-# and every change is refused.
+# and every change is refused. With "off", Chimera's settings have two tools
+# turned off before it starts (issue 732), and the agent finds them neither
+# listed nor run.
 qt=$1 mcp=$2 repo=$3 work=$4 allow=$5
+changes=
+[ "$allow" = changes ] && changes=--mcp-allow-changes
 name=gridWalker.win
 dir=$work/${allow:-look}
 rm -rf "$dir"
@@ -29,11 +33,13 @@ project_file.write(sys.argv[3], {
 })
 MCPPY
 printf 'ready=%s/ready\ndone=%s/done\n' "$dir" "$dir" > "$dir/job.txt"
+# the tools turned off as Tools > MCP Server... > Choose Tools... keeps them
+[ "$allow" = off ] && printf '{\n\t"mcp.toolsOff": "lua_scripts,trace_cpu"\n}\n' > "$dir/settings.json"
 export CHIMERA_MCP_NAME="qtmcp$$" CHIMERA_JOB="$dir/job.txt" CHIMERA_CORES_DIR="$repo/build/Cores"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ALSOFT_DRIVERS=null
 export CHIMERA_QT_CONFIG="$dir/settings.json" CHIMERA_QT_CACHE="$dir/cache" CHIMERA_QT_RECOVERY="$dir/recovery"
 timeout -s KILL 300 "$qt" "$dir/$name.chimeraProject" "$repo/build/Cores/synth-box.chimeraCore" \
-	--mcp-server ${allow:+--mcp-allow-changes} --lua "$repo/tests/synth/synth-mcp.lua" > "$dir/chimera.log" 2>&1 &
+	--mcp-server $changes --lua "$repo/tests/synth/synth-mcp.lua" > "$dir/chimera.log" 2>&1 &
 pid=$!
 for i in $(seq 600); do [ -f "$dir/ready" ] && break; kill -0 $pid 2>/dev/null || break; sleep 0.2; done
 rc=99

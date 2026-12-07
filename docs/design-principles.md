@@ -20182,3 +20182,87 @@ lists always given, never given, `get_input` taking a `with_polled` that is
 not true or false, `set_input` taking one, and `set_input` always giving its
 lists. No core whose lag frames mean something else was tried, Dolphin
 included.
+
+## MCP: a person chooses which tools an agent may use (user-decided, 2026-12-07, issue 732)
+
+The MCP server in the window offers 54 tools. A person asked for a way to give an
+agent fewer: a long list costs the agent time to read, and some people
+want an agent kept away from parts of Chimera. Today they untick tools in
+their agent's own program, if it can, one by one.
+
+The owner's decision (2026-12-07): a setting in Chimera that chooses which
+of the server's tools an agent may see and call, every tool allowed unless
+the person unticks it.
+
+What was built:
+
+- Tools > MCP Server... has a line saying how many tools are on and a
+  Choose Tools... button. It opens a list of the tools with a tick box
+  each, grouped by area: status, controls and pictures; movie input and
+  playback; branches, markers and snapshots; memory, registers and
+  properties; RAM search; Lua; projects and cores. An area's box ticks or
+  unticks all its tools; All and None do every tool. A tool that changes
+  things is marked, since it still needs "Allow the agent to make changes".
+- The engine keeps the list of tools turned off (`ce_mcp_tools_off`) and
+  gives the areas (`ce_mcp_tools`). The window's view model turns ticks into
+  that list; the window's code only lays it out. The areas are the engine's,
+  beside the tools, and a test refuses a tool that is in none.
+- A tool turned off is not in the list the window gives `chimera-mcp`, so
+  the agent's program never sees it. A call of it all the same is refused
+  with an error that names Tools > MCP Server... > Choose Tools..., before
+  the "changes allowed" check, and the window's part is never asked.
+- Changed while an agent is connected, the window sends its list again.
+  `chimera-mcp` takes it and at once sends the agent's program
+  `notifications/tools/list_changed` (in every protocol version it speaks),
+  instead of waiting for its next answer, so the agent's program asks for
+  the new list. A `chimera-mcp` from before this does not pass the new list
+  on; the window still refuses what is off.
+- Kept in Chimera's settings (`mcp.toolsOff`), not in the project. What is
+  kept is the list of tools turned off, not the list turned on, so a tool
+  a later version adds is offered until the person turns it off. Keeping
+  the on list would be stricter (a new tool would wait for a tick), but a
+  person who never opened the list would then lose every new tool; and the
+  tools that change things are behind the "changes" tick box either way.
+- Not a lock against Lua: a Lua script can load a settings file, so an
+  agent that may use `run_lua` or `lua_script` could turn tools back on.
+  `docs/mcp-server.md` says so and says to untick those two too.
+
+The areas, the words and the button are the contributor's choices;
+keeping the off list is as the work was asked for.
+
+Also changed: `chimera-mcp` no longer tells the agent's program that the
+list changed right after `initialize`, when the window it reached lists
+other tools than its own. Nothing had been listed yet, and with tools
+turned off this note came on every connection, before the agent's program
+had said it was ready.
+
+Tested, on Linux in the chimera-dev container on jaffanator01:
+
+- The engine's MCP test: every window tool is in an area; with `run_lua`
+  and `trace_cpu` off (and a name that is no tool), `tools/list` through
+  `chimera-mcp`'s own code has neither and has the rest; `run_lua` and
+  `trace_cpu` are refused with "Tools > MCP Server... > Choose Tools..."
+  and the frontend is not asked; `status` still runs; turning `run_lua`
+  back on while connected sends `notifications/tools/list_changed` within
+  5 seconds and `tools/list` then has it; setting the same list again
+  sends nothing.
+- The view models' test: one tool, an area and all tools off and on,
+  through the window's commands, with the engine's list, the area's
+  partly-ticked state and the count checked after each; the off list
+  written to the settings file and given to the engine again by a new
+  store and view model; an unknown name kept and turning nothing off.
+- A new window test (`mcp window tools off`): the real window started with
+  `lua_scripts` and `trace_cpu` off in its settings file, and the test
+  agent, through the real `chimera-mcp`, finds neither listed and both
+  refused, and the other tools listed and running.
+- Each broken on purpose and seen to fail: the list not filtered (engine
+  test and window test), the refusal removed (both), the list not sent
+  again (engine test), the setting not kept by the window (window test),
+  the view model not giving the list to the engine (view models' test),
+  and the note after `initialize` put back (window test: the agent read
+  the note where it waited for the list).
+
+Not tried: the window's Choose Tools... list itself was not looked at (its
+layout is QML over the view model's rows, which are tested), a real
+agent's program (Claude Code or another) was not connected, and Windows
+and macOS were not run (the Windows build was compiled).

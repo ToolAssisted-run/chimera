@@ -160,6 +160,23 @@ movie = [line.rstrip("\r\n") for line in open(movie_path) if line.startswith("|"
 ram = open(ram_path, "rb").read()
 vram = open(vram_path, "rb").read()
 
+if mode == "window-off":
+    # Chimera's settings had lua_scripts and trace_cpu turned off before it
+    # started (issue 732): neither is listed, a call of either is refused
+    # with where to turn it on, and the other tools are listed and run
+    for gone in ("lua_scripts", "trace_cpu"):
+        check("the tool %s, turned off, is not listed" % gone, gone not in tools)
+        error, text, _ = call(gone)
+        check("a call of %s, turned off, is refused with where to turn it on: %s" % (gone, text[:160]),
+              error and ("'%s' is turned off" % gone) in text and "Tools > MCP Server... > Choose Tools..." in text)
+    check("the tools not turned off are listed", "lua_console" in tools and "status" in tools and "trace_memory" in tools)
+    check("and run", "frame" in facts("status"))
+    agent.stdin.close()
+    agent.wait()
+    for line in wrong:
+        print("WRONG: " + line)
+    sys.exit(1 if wrong else 0)
+
 if mode == "window-history":
     # Memory written on frame 20 of the window's project, and the movie played
     # on to its end. The witness then looks at the greenzone the window keeps

@@ -57,6 +57,7 @@
 #include "chimera/vm/cache_manager_vm.hpp"
 #include "chimera/vm/lua_bridge.hpp"
 #include "chimera/vm/lua_console_vm.hpp"
+#include "chimera/vm/mcp_vm.hpp"
 #include "chimera/vm/tool_windows_vm.hpp"
 #include "chimera/vm/new_project_vm.hpp"
 #include "chimera/vm/core_tool_vm.hpp"
@@ -919,6 +920,113 @@ void configStore()
 		ConfigStore store(file);
 		CHECK(!store.problem().empty() && fs::exists(file + ".unreadable") && !fs::exists(file));
 	}
+	removeTree(dir);
+}
+
+/* The tools an agent may use (issue 732): turned off one by one, by area or
+ * all at once in Tools > MCP Server..., given to the engine at once, and kept
+ * in the window's settings as the list of those turned off, which the next
+ * run gives the engine again. */
+namespace {
+/* the engine's word on whether a tool is on: 1 on, 0 off, -1 no such tool */
+int engineHasOn(const std::string &name)
+{
+	json::Json list;
+	std::string error;
+	if (!json::parse(ce_mcp_tools(), list, error)) return -1;
+	for (const json::Json &t : list.items)
+	{
+		const json::Json *n = t.find("name"), *on = t.find("on");
+		if (n != nullptr && n->text == name) return on != nullptr && on->boolean ? 1 : 0;
+	}
+	return -1;
+}
+} // namespace
+
+void mcpTools()
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-mcp-tools-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const std::string file = (dir / "settings.json").string();
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	ce_mcp_tools_off("");
+	{
+		ConfigStore store(file);
+		McpViewModel mcp(d, session, roll, branches);
+		store.keep(mcp, "toolsOff");
+		RowModel *rows = nullptr;
+		for (const auto &r : mcp.rowLists())
+			if (r.name == "tools") rows = r.model;
+		CHECK(rows != nullptr);
+		if (rows == nullptr) return;
+		/* every tool on at first, the first area's heading first */
+		CHECK(mcp.toolsOff.get().empty() && engineHasOn("run_lua") == 1);
+		CHECK(rows->cell(0, 0) == Value(std::string("group")) && rows->cell(0, 1) == Value(std::string("status")));
+		int64_t tools = 0;
+		for (int64_t i = 0; i < rows->rowCount(); i++)
+		{
+			if (rows->cell(i, 0) == Value(std::string("tool"))) tools++;
+			/* no tool is left in no area */
+			CHECK(rows->cell(i, 1) != Value(std::string("other")));
+		}
+		CHECK(tools > 50);
+		CHECK_TEXT(mcp.toolsText.get(), "Tools the agent may use: " + std::to_string(tools) + " of " + std::to_string(tools) + ".");
+		const auto groupRow = [&](const std::string &group) {
+			for (int64_t i = 0; i < rows->rowCount(); i++)
+				if (rows->cell(i, 0) == Value(std::string("group")) && rows->cell(i, 1) == Value(group)) return i;
+			return int64_t{-1};
+		};
+		/* one tool off: the engine has it off at once, and its area is partly on */
+		CHECK(mcp.run("setTool", {std::string("run_lua"), false}, error).has_value());
+		CHECK_TEXT(mcp.toolsOff.get(), "run_lua");
+		CHECK(engineHasOn("run_lua") == 0 && engineHasOn("lua_console") == 1);
+		const int64_t lua = groupRow("lua");
+		CHECK(lua >= 0 && rows->cell(lua, 4) == Value(false) && rows->cell(lua, 5) == Value(true));
+		CHECK_TEXT(mcp.toolsText.get(), "Tools the agent may use: " + std::to_string(tools - 1) + " of " + std::to_string(tools) + ".");
+		/* an area off, then on: the tool turned off by itself stays off */
+		CHECK(mcp.run("setGroup", {std::string("memory"), false}, error).has_value());
+		CHECK(engineHasOn("write_memory") == 0 && engineHasOn("read_memory") == 0 && engineHasOn("status") == 1);
+		const int64_t memory = groupRow("memory");
+		CHECK(memory >= 0 && rows->cell(memory, 4) == Value(false) && rows->cell(memory, 5) == Value(false));
+		CHECK(mcp.run("setGroup", {std::string("memory"), true}, error).has_value());
+		CHECK(engineHasOn("write_memory") == 1 && engineHasOn("run_lua") == 0);
+		/* all off, all on */
+		CHECK(mcp.run("setAll", {false}, error).has_value());
+		CHECK(engineHasOn("status") == 0 && engineHasOn("set_input") == 0);
+		CHECK_TEXT(mcp.toolsText.get(), "Tools the agent may use: 0 of " + std::to_string(tools) + ".");
+		CHECK(mcp.run("setAll", {true}, error).has_value() && mcp.toolsOff.get().empty() && engineHasOn("status") == 1);
+		CHECK(mcp.run("setTool", {std::string("trace_cpu"), false}, error).has_value());
+		CHECK(mcp.run("setTool", {std::string("run_lua"), false}, error).has_value());
+		CHECK_TEXT(mcp.toolsOff.get(), "run_lua,trace_cpu");
+	}
+	/* the next run: the engine knows nothing yet, the settings give it the list */
+	ce_mcp_tools_off("");
+	CHECK(engineHasOn("run_lua") == 1);
+	{
+		std::ifstream in(file, std::ios::binary);
+		const std::string kept((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		CHECK(kept.find("\"mcp.toolsOff\": \"run_lua,trace_cpu\"") != std::string::npos);
+	}
+	{
+		ConfigStore store(file);
+		McpViewModel mcp(d, session, roll, branches);
+		store.keep(mcp, "toolsOff");
+		CHECK_TEXT(mcp.toolsOff.get(), "run_lua,trace_cpu");
+		CHECK(engineHasOn("run_lua") == 0 && engineHasOn("trace_cpu") == 0 && engineHasOn("status") == 1);
+		/* a name this Chimera has no tool of (one a later version took away)
+		 * is kept, and turns nothing off */
+		mcp.toolsOff.set("a_gone_tool,run_lua");
+		CHECK(engineHasOn("run_lua") == 0 && engineHasOn("trace_cpu") == 1);
+		CHECK(mcp.run("setTool", {std::string("run_lua"), true}, error).has_value());
+		CHECK_TEXT(mcp.toolsOff.get(), "a_gone_tool");
+		CHECK(engineHasOn("run_lua") == 1);
+	}
+	ce_mcp_tools_off("");
 	removeTree(dir);
 }
 
@@ -17011,6 +17119,7 @@ int main(int argc, char **argv)
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
+		else if (name == "mcpTools") mcpTools(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
@@ -17032,6 +17141,7 @@ int main(int argc, char **argv)
 	jsonNumbers();
 	projectRendererChoice();
 	configStore();
+	mcpTools();
 	configNamesList();
 	firmware();
 	settingsByMachine();
