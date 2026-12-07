@@ -684,6 +684,15 @@
       "tested": ""
     },
     {
+      "id": "odin",
+      "name": "Odin",
+      "systems": [
+        { "id": "HIKARU", "name": "Sega Hikaru" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-odin",
+      "tested": ""
+    },
+    {
       "id": "gearboy",
       "name": "Gearboy",
       "systems": [
