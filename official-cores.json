@@ -635,6 +635,16 @@
       "tested": ""
     },
     {
+      "id": "uzdoom",
+      "name": "UZDoom",
+      "systems": [
+        { "id": "UZDOOM", "name": "UZDoom (Doom-engine games)" }
+      ],
+      "kind": "game",
+      "repo": "ToolAssisted-run/chimera-core-uzdoom",
+      "tested": ""
+    },
+    {
       "id": "open4dboxing",
       "name": "Open4DBoxing",
       "systems": [
