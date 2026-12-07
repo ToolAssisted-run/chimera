@@ -699,8 +699,13 @@ it:
   headers; never the greenzone), and the movie, markers and branches too,
   rewritten every few seconds while there is unsaved work, and at once when
   an error is caught. It is written on a thread of its own from a copy of the
-  project, so the machine runs on while it is written (issue 696); copying
-  the project still stops it, longer for a longer movie. Letting the folder
+  project, so the machine runs on while it is written (issue 696). The movie
+  and the branches are put in the project again only when they changed since
+  they were last put there, and the copy shares their text with the project
+  instead of copying it, so while they do not change, keeping the copy costs
+  the machine the same for any length of movie (issue 744). While the movie
+  changes (recording), it is still written out as text each time, which
+  takes longer for a longer movie. Letting the folder
   go, starting a journal, saving the project, and keeping the work after the
   core stopped wait for a write that is still going.
 - `session.json` - the process that owns the folder and the project's title, so

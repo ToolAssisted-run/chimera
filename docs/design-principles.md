@@ -20634,3 +20634,52 @@ Also run: the view models' tests. Not seen here: the slowdown on changing
 windows itself, which needs Windows (the moves of the focus here, between
 the windows and to another program, slowed nothing much before either).
 Not tried: Windows, a real graphics card, Zelda.
+
+## The copy kept against a crash no longer copies an unchanged movie and its branches (2026-12-07, issue 744)
+
+A Zelda movie of 1,099,041 frames with 16 branches as long had short dips to
+about 45 frames a second every few seconds, at any place in the movie. How
+it is fixed was chosen while building it, not by the owner.
+
+**The cause.** While a project has changes not saved, every five seconds
+the machine's thread puts the movie and the branches in the project and
+copies the project, and a thread of its own writes the copy (issue 696).
+With this project that is about 250 MB of text written out and copied twice
+each time, and the machine ran no frame meanwhile: 70 to 190 ms here, every
+five to ten seconds, sampled in `ce_project_copy`, `ce_project_branch_add`
+and `ce_session_movie_text`.
+
+**The fix.** The movie and the branches are put in the project only when
+they changed since they were last put there. The engine stamps every change
+of a movie (`ce_movie_log_changes`, `ce_session_movie_changes`: a new stamp
+each time, never one another movie had), and the window counts each new list
+of branches. A copy of a project now shares the movie's text and the
+branches' with the project instead of copying them; nothing changes them in
+place, so neither can see the other's later changes. What the copy holds is
+as before. While the movie changes, as while recording, it is still written
+out as text each time, which takes longer for a longer movie, and the
+thread that writes the copy still writes all of it every time.
+
+**Measured** in the window under Xvfb on Linux, 60 s of the reporter's
+movie and branches with Super Mario Bros., a marker added so that the
+project has changes not saved: before, 21 and 45 frames more than 25 ms
+late, the worst 186 and 286 ms; after, none, the worst 24 ms (with the
+previous section's fix too).
+
+**Tested.** The engine's project test checks that a copy's movie and branch
+texts are the project's own, not copies, and that the copy is unchanged when
+the project's movie is replaced and the project freed. The engine's movie
+log test checks that every kind of change gives a new stamp, a read none,
+and two logs never the same. The view models' test `view models, long
+movie` keeps a project of 300,000 frames with four branches as long: after
+the first copy, the next two put nothing in the project again (4 times
+before); an input
+changed is put there once, and is in the copy kept. Broken on purpose (the
+movie and branches put in every time, a copy copying the text, one kind of
+change not stamped), each failed.
+
+The whole round on the three changes of this day together: meson test 101
+passed, 0 failed; the witness 130 ok, 0 failed, 1 known; the Windows build
+of the engine and the view models compiles. Not tried: Windows, a real
+graphics card, Zelda, the reporter's computer; and how long the copy's own
+thread now takes to write a project this size was not measured.

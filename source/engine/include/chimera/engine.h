@@ -112,6 +112,12 @@ CE_API const char *ce_movie_log_last_error(ce_movie_log *log);
 
 CE_API int64_t ce_movie_log_count(const ce_movie_log *log);
 
+/* A stamp of the log's last change: a new one for every change, and never
+ * one another log had, so the same stamp read twice means the log was not
+ * changed in between. For keeping something worked out from a movie until
+ * the movie changes (issue 744). */
+CE_API uint64_t ce_movie_log_changes(const ce_movie_log *log);
+
 /* The entry for one frame, exactly as it appears in the file.
  * NULL when index is out of range. Invalidated by any mutating call. */
 CE_API const char *ce_movie_log_entry(const ce_movie_log *log, int64_t index);
@@ -1843,6 +1849,8 @@ CE_API void ce_session_movie_record(ce_session *s, const char *mnemonics);
  * input is the caller's again, nothing is appended). */
 CE_API int32_t ce_session_movie_mode(const ce_session *s);
 CE_API int64_t ce_session_movie_length(const ce_session *s);
+/* ce_movie_log_changes of the session's movie (0 with none) */
+CE_API uint64_t ce_session_movie_changes(const ce_session *s);
 CE_API int64_t ce_session_frame(const ce_session *s);
 
 /* The session's own log, for saving through ce_movie_log_serialize.

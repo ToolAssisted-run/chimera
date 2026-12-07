@@ -4723,6 +4723,12 @@ int64_t ce_session_movie_length(const ce_session *s)
 	return s->movie != nullptr ? ce_movie_log_count(s->movie) : 0;
 }
 
+uint64_t ce_session_movie_changes(const ce_session *s)
+{
+	std::lock_guard<std::mutex> movieLocked(s->movieLock);
+	return s->movie != nullptr ? ce_movie_log_changes(s->movie) : 0;
+}
+
 /* ---- the movie, edited frame by frame (engine.h) ---- */
 
 void ce_session::nameColumns()

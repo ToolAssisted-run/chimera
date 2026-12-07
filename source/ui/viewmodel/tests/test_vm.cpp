@@ -17305,6 +17305,90 @@ bool scriptsWaitToDraw(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* The copy kept against a crash, every five seconds while a project has
+ * changes not saved: a movie and branches that have not changed since the
+ * last copy are not written out and copied into the project again (issue 744:
+ * a million frames and sixteen branches as long stopped the machine every
+ * few seconds), and a change still reaches the copy */
+bool longMovieKept(const char *package, const char *rom)
+{
+	const int before = failures;
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-long-kept-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::atomic<int> writes{0};
+		session.beforeRecoveryWrite = [&] { writes++; };
+		std::string error;
+		session.recoveryFolder.set((dir / "recovery").string());
+		openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		const auto &names = session.buttonNames();
+		Buttons down;
+		down.set(static_cast<size_t>(std::find(names.begin(), names.end(), "P1 Down") - names.begin()));
+		constexpr int64_t kLength = 300000;
+		inputs.resize(kLength);
+		inputs.set(10, down);
+		session.edited(0);
+		/* four branches as long as the movie */
+		std::vector<SessionViewModel::Branch> branches(4);
+		for (size_t i = 0; i < branches.size(); i++)
+		{
+			branches[i].name = "Branch " + std::to_string(i + 1);
+			branches[i].frame = 100;
+			branches[i].text = inputs.text();
+			branches[i].frames = kLength;
+		}
+		session.setBranches(branches);
+		const fs::path project = dir / "walker.chimeraProject";
+		CHECK(session.run("saveProject", {project.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 60));
+		const fs::path snapshot = dir / "recovery" / session.projectId.get() / "snapshot.chimeraProject";
+		session.markChanged();
+		CHECK(d.until([&] { return writes.load() >= 1; }, 20));
+		const int64_t fills = session.projectFillsForTests();
+		CHECK(d.until([&] { return writes.load() >= 3; }, 30));
+		const int64_t again = session.projectFillsForTests() - fills;
+		std::printf("long movie: %d copies kept against a crash, the movie or branches put in the project %lld times after the first\n",
+			writes.load(), static_cast<long long>(again));
+		CHECK(again == 0);
+		/* a change to the movie is in the next copy, put in the project once */
+		inputs.set(20, down);
+		session.edited(20);
+		auto keptChange = [&] {
+			const char *err = nullptr;
+			ce_project *kept = ce_project_open(snapshot.string().c_str(), &err);
+			if (kept == nullptr) return false;
+			uint64_t len = 0;
+			const char *text = ce_project_log_text(kept, &len);
+			ce_movie_log *log = ce_movie_log_new();
+			const bool ok = text != nullptr && ce_movie_log_parse(log, text, len) == 0 && ce_movie_log_count(log) == kLength &&
+				ce_project_branch_count(kept) == 4 && ce_movie_log_entry(log, 20) != nullptr &&
+				std::string(ce_movie_log_entry(log, 20)) == std::string(ce_movie_log_entry(log, 10));
+			ce_movie_log_free(log);
+			ce_project_free(kept);
+			return ok;
+		};
+		bool seen = false;
+		for (int i = 0; i < 40 && !seen; i++)
+		{
+			d.until([] { return false; }, 0.5);
+			seen = keptChange();
+		}
+		CHECK(seen);
+		CHECK(session.projectFillsForTests() - fills == 1);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 /* A long movie costs the window no more each frame than a short one: what
  * the counters over the picture work out for a frame looks only at the frames
  * that changed (issue 734: the frame counter looked from the movie's end down
@@ -17398,8 +17482,8 @@ bool longMovieCounters(const char *package, const char *rom)
 	std::printf("long movie: [%s]\n", session.frameCounterText.get().c_str());
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-	const bool drawn = scriptsWaitToDraw(package, rom);
-	return drawn && failures == before;
+	const bool kept = longMovieKept(package, rom), drawn = scriptsWaitToDraw(package, rom);
+	return kept && drawn && failures == before;
 }
 
 int main(int argc, char **argv)

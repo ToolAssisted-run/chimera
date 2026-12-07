@@ -37,6 +37,7 @@ using chimera::lang::tr;
 #include <filesystem>
 #include <initializer_list>
 #include <map>
+#include <memory>
 #include <cstring>
 #include <ctime>
 #include <set>
@@ -86,6 +87,26 @@ std::vector<uint8_t> readSmall(const std::string &path)
 	return out;
 }
 
+/* A movie's text in a project, shared by the project and its copies until
+ * one of them is given another: a copy of a project (ce_project_copy, made
+ * every few seconds for the copy kept against a crash) does not copy a long
+ * movie and its branches again (issue 744). Never changed in place. */
+class MovieText
+{
+public:
+	const std::string &get() const
+	{
+		static const std::string none;
+		return text_ ? *text_ : none;
+	}
+	void set(std::string text) { text_ = text.empty() ? nullptr : std::make_shared<const std::string>(std::move(text)); }
+	size_t size() const { return get().size(); }
+	const char *c_str() const { return get().c_str(); }
+
+private:
+	std::shared_ptr<const std::string> text_;
+};
+
 struct Marker
 {
 	int64_t frame = 0;
@@ -98,7 +119,7 @@ struct Branch
 	std::string name;
 	int64_t frame = 0;
 	std::string time; // carried verbatim (the frontend's timestamp text); "" = none
-	std::string log;
+	MovieText log;
 	std::vector<Marker> markers;
 	/* the scripts' userdata kept with it, the frontend's text (issue 534) */
 	bool hasUserdata = false;
@@ -204,7 +225,7 @@ struct ce_project
 	// orientation, lag display - kept verbatim for the frontend that wrote it,
 	// or null when it wrote none (issue #83). Not a sync setting.
 	cJSON *tastudio = nullptr;
-	std::string log;           // the ce_movie_log lump (LogKey + entries)
+	MovieText log;             // the ce_movie_log lump (LogKey + entries)
 	std::vector<FileEntry> files;
 	std::vector<Marker> markers;
 	std::vector<Branch> branches;
@@ -738,8 +759,10 @@ static ce_project *parseProject(const Parts &parts, const char *pathForId, const
 	std::vector<std::string> args;
 	{
 		std::string why;
-		if (!lumpOf(cJSON_GetObjectItemCaseSensitive(root, "inputs"), parts.input, "\"inputs\"", "input.input", p->log, why, args))
+		std::string lump;
+		if (!lumpOf(cJSON_GetObjectItemCaseSensitive(root, "inputs"), parts.input, "\"inputs\"", "input.input", lump, why, args))
 			return rejectP(trArgs(why, args));
+		p->log.set(std::move(lump));
 	}
 	if ((j = cJSON_GetObjectItemCaseSensitive(root, "markers")) != nullptr)
 	{
@@ -799,9 +822,11 @@ static ce_project *parseProject(const Parts &parts, const char *pathForId, const
 			b.frame = static_cast<int64_t>(frame->valuedouble);
 			const int number = static_cast<int>(p->branches.size()) + 1;
 			const auto lines = parts.branches.find(number);
+			std::string lump;
 			if (std::string why; !lumpOf(inputs, lines != parts.branches.end() ? lines->second : std::string(), tr("project.branch_inputs"),
-					"branches/" + std::to_string(number) + ".input", b.log, why, args))
+					"branches/" + std::to_string(number) + ".input", lump, why, args))
 				return rejectP(trArgs(why, args));
+			b.log.set(std::move(lump));
 			if (time != nullptr)
 			{
 				if (!cJSON_IsString(time)) return rejectP(tr("project.branch_time"));
@@ -984,7 +1009,7 @@ int32_t ce_project_save(ce_project *p, const char *path, const char **error_out)
 	 * what an older build can open */
 	if (p->tastudio != nullptr) cJSON_AddItemToObject(root, "tastudio", cJSON_Duplicate(p->tastudio, 1));
 	Parts parts;
-	if (cJSON *inputs = inputsOf(p->log, 1, parts.input)) cJSON_AddItemToObject(root, "inputs", inputs);
+	if (cJSON *inputs = inputsOf(p->log.get(), 1, parts.input)) cJSON_AddItemToObject(root, "inputs", inputs);
 	cJSON *markers = cJSON_AddArrayToObject(root, "markers");
 	for (const Marker &m : p->markers)
 	{
@@ -1004,7 +1029,7 @@ int32_t ce_project_save(ce_project *p, const char *path, const char **error_out)
 		if (b.hasUserdata) cJSON_AddStringToObject(item, "userdata", b.userdata.c_str());
 		/* a branch always has its .input file, if only an empty one */
 		std::string &lines = parts.branches[static_cast<int>(parts.branches.size()) + 1];
-		if (cJSON *inputs = inputsOf(b.log, 3, lines)) cJSON_AddItemToObject(item, "inputs", inputs);
+		if (cJSON *inputs = inputsOf(b.log.get(), 3, lines)) cJSON_AddItemToObject(item, "inputs", inputs);
 		if (!b.markers.empty())
 		{
 			cJSON *bm = cJSON_AddArrayToObject(item, "markers");
@@ -1206,8 +1231,7 @@ const char *ce_project_log_text(const ce_project *p, uint64_t *len_out)
 
 void ce_project_set_log_text(ce_project *p, const char *text, uint64_t len)
 {
-	if (text == nullptr) p->log.clear();
-	else p->log.assign(text, static_cast<size_t>(len));
+	p->log.set(text != nullptr ? std::string(text, static_cast<size_t>(len)) : std::string());
 }
 
 /* ---- markers ---- */
@@ -1292,7 +1316,7 @@ void ce_project_branch_add(ce_project *p, const char *name, int64_t frame, const
 	b.name = name != nullptr ? name : "";
 	b.frame = frame;
 	b.time = time != nullptr ? time : "";
-	if (log_text != nullptr) b.log.assign(log_text, static_cast<size_t>(len));
+	if (log_text != nullptr) b.log.set(std::string(log_text, static_cast<size_t>(len)));
 	p->branches.push_back(std::move(b));
 }
 

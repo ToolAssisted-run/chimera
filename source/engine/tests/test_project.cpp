@@ -806,8 +806,17 @@ int main(int argc, char **argv)
 				assert(false);
 			}
 		assert(parts(to) == was);
+		/* the copy shares the movie's text and the branches', and does not copy
+		 * them: a long movie and its branches are copied every few seconds for
+		 * the copy kept against a crash (issue 744) */
+		{
+			uint64_t a = 0, b = 0;
+			assert(ce_project_log_text(c, &a) == ce_project_log_text(p, &b) && a == b && a == log.size());
+			assert(ce_project_branch_log_text(c, 0, &a) == ce_project_branch_log_text(p, 0, &b) && a == b);
+		}
 		/* the project changed, and then gone: the copy is as it was */
 		ce_project_set_title(p, "changed");
+		ce_project_set_log_text(p, "[Input]\n[/Input]\n", 17);
 		assert(ce_project_set_settings_text(p, "{\"machine\":\"other\"}", &err) == 0);
 		ce_project_branch_remove(p, 0);
 		ce_project_free(p);

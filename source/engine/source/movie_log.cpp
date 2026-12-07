@@ -9,6 +9,7 @@
 #include "language.hpp"
 #include "file_io.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -90,8 +91,15 @@ namespace {
 class JournalSyncer;
 }
 
+/* where the stamps of a log's changes come from: one count for every log,
+ * so a log never has the stamp another one had (ce_movie_log_changes) */
+std::atomic<uint64_t> g_changeStamps{0};
+
 struct ce_movie_log : MovieLog
 {
+	/* the stamp of its last change, new for every change */
+	uint64_t changes = ++g_changeStamps;
+	void changed() { changes = ++g_changeStamps; }
 	/* The input journal (ce_movie_log_journal_open): every change to this log,
 	 * appended as one line the moment it happens. */
 	std::FILE *journal = nullptr;
@@ -406,6 +414,7 @@ const char *ce_movie_log_journal_note_at(const ce_movie_log *log, int64_t index)
 
 int64_t ce_movie_log_journal_replay(ce_movie_log *log, const char *path)
 {
+	log->changed();
 	if (log == nullptr || path == nullptr) return -1;
 	log->lastError.clear();
 	std::string text;
@@ -541,6 +550,7 @@ static int32_t parseLog(ce_movie_log *log, const char *text, uint64_t len)
 
 int32_t ce_movie_log_parse(ce_movie_log *log, const char *text, uint64_t len)
 {
+	log->changed();
 	/* a movie is somebody's file: nothing in it may end the process */
 	try
 	{
@@ -559,6 +569,8 @@ const char *ce_movie_log_last_error(ce_movie_log *log) { return log->lastError.c
 
 int64_t ce_movie_log_count(const ce_movie_log *log) { return log == nullptr ? 0 : static_cast<int64_t>(log->entries.size()); }
 
+uint64_t ce_movie_log_changes(const ce_movie_log *log) { return log == nullptr ? 0 : log->changes; }
+
 const char *ce_movie_log_entry(const ce_movie_log *log, int64_t index)
 {
 	if (log == nullptr || index < 0 || index >= static_cast<int64_t>(log->entries.size())) return nullptr;
@@ -567,12 +579,14 @@ const char *ce_movie_log_entry(const ce_movie_log *log, int64_t index)
 
 void ce_movie_log_add(ce_movie_log *log, const char *entry)
 {
+	log->changed();
 	log->entries.emplace_back(entry);
 	if (log->journal != nullptr) journalAppend(log, "A " + oneLine(entry) + "\n");
 }
 
 void ce_movie_log_truncate(ce_movie_log *log, int64_t count)
 {
+	log->changed();
 	if (count < 0) count = 0;
 	if (count < static_cast<int64_t>(log->entries.size()))
 	{
@@ -583,6 +597,7 @@ void ce_movie_log_truncate(ce_movie_log *log, int64_t count)
 
 void ce_movie_log_set(ce_movie_log *log, int64_t index, const char *entry)
 {
+	log->changed();
 	if (index < 0 || index >= static_cast<int64_t>(log->entries.size())) return;
 	log->entries[static_cast<size_t>(index)] = entry;
 	if (log->journal != nullptr) journalAppend(log, "S " + std::to_string(index) + " " + oneLine(entry) + "\n");
@@ -590,6 +605,7 @@ void ce_movie_log_set(ce_movie_log *log, int64_t index, const char *entry)
 
 void ce_movie_log_insert(ce_movie_log *log, int64_t index, const char *entry)
 {
+	log->changed();
 	if (index < 0 || index > static_cast<int64_t>(log->entries.size())) return;
 	log->entries.insert(log->entries.begin() + static_cast<ptrdiff_t>(index), entry);
 	if (log->journal != nullptr) journalAppend(log, "I " + std::to_string(index) + " " + oneLine(entry) + "\n");
@@ -597,6 +613,7 @@ void ce_movie_log_insert(ce_movie_log *log, int64_t index, const char *entry)
 
 void ce_movie_log_insert_n(ce_movie_log *log, int64_t index, const char *entry, int64_t count)
 {
+	log->changed();
 	if (index < 0 || index > static_cast<int64_t>(log->entries.size()) || count <= 0) return;
 	log->entries.insert(log->entries.begin() + static_cast<ptrdiff_t>(index), static_cast<size_t>(count), std::string(entry));
 	if (log->journal != nullptr)
@@ -612,6 +629,7 @@ void ce_movie_log_insert_n(ce_movie_log *log, int64_t index, const char *entry, 
 
 void ce_movie_log_remove_range(ce_movie_log *log, int64_t index, int64_t count)
 {
+	log->changed();
 	int64_t size = static_cast<int64_t>(log->entries.size());
 	if (index < 0) { count += index; index = 0; }
 	if (index >= size || count <= 0) return;
@@ -624,6 +642,7 @@ void ce_movie_log_remove_range(ce_movie_log *log, int64_t index, int64_t count)
 
 void ce_movie_log_assign(ce_movie_log *dst, const ce_movie_log *src)
 {
+	dst->changed();
 	dst->entries = src->entries;
 	dst->logKey = src->logKey;
 	if (dst->journal != nullptr) journalAppend(dst, imageOf(dst, false));
@@ -631,6 +650,7 @@ void ce_movie_log_assign(ce_movie_log *dst, const ce_movie_log *src)
 
 void ce_movie_log_clear(ce_movie_log *log)
 {
+	log->changed();
 	log->entries.clear();
 	log->logKey.reset();
 	log->stateFrame.reset();
@@ -648,6 +668,7 @@ const char *ce_movie_log_key(const ce_movie_log *log)
 
 void ce_movie_log_set_key(ce_movie_log *log, const char *key)
 {
+	log->changed();
 	if (key == nullptr) log->logKey.reset();
 	else log->logKey = key;
 	if (log->journal != nullptr) journalAppend(log, key == nullptr ? std::string("K\n") : "K " + oneLine(key) + "\n");

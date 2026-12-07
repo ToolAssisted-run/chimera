@@ -380,6 +380,41 @@ int main(void)
 		ce_movie_log_free(log);
 	}
 
+	{ // the stamp of a log's last change: new for every change, never another log's (issue 744)
+		ce_movie_log *a = ce_movie_log_new(), *b = ce_movie_log_new();
+		uint64_t seen = ce_movie_log_changes(a);
+		assert(seen != ce_movie_log_changes(b) && ce_movie_log_changes(nullptr) == 0);
+		auto moved = [&seen, a] {
+			const uint64_t now = ce_movie_log_changes(a);
+			const bool changed = now != seen;
+			seen = now;
+			return changed;
+		};
+		assert(!moved());
+		ce_movie_log_add(a, "|.|");
+		assert(moved());
+		assert(ce_movie_log_entry(a, 0) != nullptr && !moved());   // reading is no change
+		ce_movie_log_set(a, 0, "|U|");
+		assert(moved());
+		ce_movie_log_insert(a, 0, "|.|");
+		assert(moved());
+		ce_movie_log_insert_n(a, 1, "|.|", 3);
+		assert(moved());
+		ce_movie_log_remove_range(a, 0, 2);
+		assert(moved());
+		ce_movie_log_truncate(a, 1);
+		assert(moved());
+		ce_movie_log_set_key(a, "#U|");
+		assert(moved());
+		ce_movie_log_assign(a, b);
+		assert(moved());
+		ce_movie_log_clear(a);
+		assert(moved());
+		assert(ce_movie_log_parse(a, "|.|\n", 4) == 0 && moved());
+		ce_movie_log_free(a);
+		ce_movie_log_free(b);
+	}
+
 	std::puts("test_movie_log: all ok");
 	return 0;
 }

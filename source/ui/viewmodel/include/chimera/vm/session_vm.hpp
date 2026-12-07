@@ -357,6 +357,9 @@ public:
 	/* For the tests: how many frames the frame counter has looked at for the
 	 * last input, all told (issue 734) */
 	int64_t frameCounterLooksForTests() const { return lastInputLooks_; }
+	/* how many times a movie or a list of branches was put in the project, all
+	 * told (a save, the copy kept against a crash; issue 744) */
+	int64_t projectFillsForTests() const { return projectFillsM_.load(); }
 	/* What a seek costs: from the frame the machine is on (`at`) to `target`,
 	 * with `stored` the nearest state kept at or before the frame before it
 	 * (and before any edit the machine has not gone back for) and `onTheWay`
@@ -1107,9 +1110,14 @@ private:
 	/* a backup: written there, the project's own file and greenzone left as they are */
 	/* true when written */
 	bool saveProjectOnMachine(const std::string &path, bool backup = false, bool quiet = false);
-	/* what the machine and the view models hold, put in the project for a save;
-	 * the movie's text */
-	std::string prepareProjectOnMachine();
+	/* what the machine and the view models hold, put in the project for a save */
+	void prepareProjectOnMachine();
+	/* what it last put there: for which project, the movie's change stamp
+	 * (ce_session_movie_changes) and the branches' (branchesGenM_, one more
+	 * for every new list of them) */
+	const ce_project *preparedForM_ = nullptr;
+	uint64_t preparedMovieM_ = 0, preparedBranchesM_ = 0, branchesGenM_ = 0;
+	std::atomic<int64_t> projectFillsM_{0};
 	/* waits for the copy being kept against a crash, if one is being written */
 	void finishRecoveryWriteOnMachine();
 	std::future<void> recoveryWrite_;

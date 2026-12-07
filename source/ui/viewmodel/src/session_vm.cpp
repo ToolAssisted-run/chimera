@@ -4156,6 +4156,7 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 			if (projectM_ != nullptr)
 			{
 				ce_project_set_log_text(projectM_, movieWas.data(), movieWas.size());
+				preparedForM_ = nullptr;
 				ce_project_set_rerecords(projectM_, rerecordsWas);
 				fs::path target = projectPathM_.empty() ? fs::path() : fs::path(projectPathM_);
 				if (target.empty())
@@ -4244,6 +4245,7 @@ void SessionViewModel::setBranches(std::vector<Branch> branches)
 {
 	submit([this, branches = std::move(branches)] {
 		branchesM_ = branches;
+		branchesGenM_++;
 		offerBranchStatesOnMachine();
 		journalMarksOnMachine();
 	});
@@ -6177,6 +6179,7 @@ void SessionViewModel::freeProjectOnMachine()
 	if (!keepWorkM_) dropRecoveryOnMachine(recoveryDirOf(projectM_));
 	if (projectM_ != nullptr) ce_project_free(projectM_);
 	projectM_ = nullptr;
+	preparedForM_ = nullptr;
 	projectPathM_.clear();
 	crash::describeSession("no project open");
 }
@@ -6593,6 +6596,7 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 			branches.push_back(std::move(b));
 		}
 		branchesM_ = branches;
+		branchesGenM_++;
 		later([this, branches] { branchesLoaded.emit(branches); });
 	}
 	if (projectM_ != nullptr && projectM_ != p)
@@ -6601,6 +6605,7 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		ce_project_free(projectM_);
 	}
 	projectM_ = p;
+	preparedForM_ = nullptr;
 	projectPathM_ = path;
 	offerBranchStatesOnMachine();
 	/* a restart keeps the movie it had, which the file may not hold yet */
@@ -7034,12 +7039,25 @@ void SessionViewModel::addRecent(const std::string &given)
 	recentProjects.set(list);
 }
 
-std::string SessionViewModel::prepareProjectOnMachine()
+void SessionViewModel::prepareProjectOnMachine()
 {
-	/* the movie as the machine keeps it: the engine wrote every line */
+	/* The movie as the machine keeps it: the engine wrote every line. Put
+	 * in the project again only when it changed since it was last put there,
+	 * and the branches likewise: the copy kept against a crash does this
+	 * every five seconds while there are changes not saved, and writing out a
+	 * movie of a million frames and copying sixteen branches as long stopped
+	 * the machine each time, longer the longer the movie (issue 744). The
+	 * copy of the project then shares them (ce_project_copy). */
 	const int64_t n = ce_session_movie_length(s_);
-	const std::string log = movieTextOnMachine();
-	ce_project_set_log_text(projectM_, log.data(), log.size());
+	const bool same = preparedForM_ == projectM_;
+	const uint64_t movieNow = ce_session_movie_changes(s_);
+	if (!same || movieNow != preparedMovieM_)
+	{
+		const std::string log = movieTextOnMachine();
+		ce_project_set_log_text(projectM_, log.data(), log.size());
+		preparedMovieM_ = movieNow;
+		projectFillsM_++;
+	}
 	ce_project_set_rerecords(projectM_, ce_session_rerecords(s_));
 	/* The file names the package the project runs on, not the one it was
 	 * opened away from (issue 614): a project opened on a newer build of its
@@ -7141,16 +7159,21 @@ std::string SessionViewModel::prepareProjectOnMachine()
 	}
 	for (int32_t i = ce_project_marker_count(projectM_) - 1; i >= 0; i--) ce_project_marker_remove(projectM_, i);
 	for (const Marker &m : markersM_) ce_project_marker_add(projectM_, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
-	for (int32_t i = ce_project_branch_count(projectM_) - 1; i >= 0; i--) ce_project_branch_remove(projectM_, i);
-	for (const Branch &b : branchesM_)
+	if (!same || branchesGenM_ != preparedBranchesM_)
 	{
-		ce_project_branch_add(projectM_, b.name.c_str(), b.frame, b.time.c_str(), b.text.data(), b.text.size());
-		const int32_t at = ce_project_branch_count(projectM_) - 1;
-		if (b.userdata) ce_project_branch_set_userdata(projectM_, at, b.userdata->c_str());
-		for (const Marker &m : b.markers) ce_project_branch_marker_add(projectM_, at, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
+		for (int32_t i = ce_project_branch_count(projectM_) - 1; i >= 0; i--) ce_project_branch_remove(projectM_, i);
+		for (const Branch &b : branchesM_)
+		{
+			ce_project_branch_add(projectM_, b.name.c_str(), b.frame, b.time.c_str(), b.text.data(), b.text.size());
+			const int32_t at = ce_project_branch_count(projectM_) - 1;
+			if (b.userdata) ce_project_branch_set_userdata(projectM_, at, b.userdata->c_str());
+			for (const Marker &m : b.markers) ce_project_branch_marker_add(projectM_, at, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
+		}
+		preparedBranchesM_ = branchesGenM_;
+		projectFillsM_++;
 	}
+	preparedForM_ = projectM_;
 	gameTimeHeadersOnMachine(projectM_, n);
-	return log;
 }
 
 bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, bool quiet)
@@ -7164,7 +7187,7 @@ bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, 
 		return false;
 	}
 	const int64_t n = ce_session_movie_length(s_);
-	const std::string log = prepareProjectOnMachine();
+	prepareProjectOnMachine();
 	/* Saved under another name, the project becomes a project of its own
 	 * (owner, 2026-10-29). The two files used to share one id and so one
 	 * cache folder: the one opened next took the history the other's save
@@ -7190,7 +7213,9 @@ bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, 
 	if (another) becameAnotherOnMachine(cacheWas, recoveryWas);
 	const bool first = projectPathM_ != path;
 	projectPathM_ = path;
-	savedLogM_ = log;
+	uint64_t logLength = 0;
+	const char *logText = ce_project_log_text(projectM_, &logLength);
+	savedLogM_.assign(logText != nullptr ? logText : "", static_cast<size_t>(logLength));
 	rememberAboutOnMachine(path);
 	rememberLocalPathsOnMachine();
 	const std::string id = ce_project_id(projectM_) != nullptr ? ce_project_id(projectM_) : "";
