@@ -17248,6 +17248,63 @@ void driveMediaText()
 	CHECK(SessionViewModel::driveMediaShort({"a"}, 7, 7) == "?");
 }
 
+/* The machine waits for the window only when a script drew something new:
+ * what scripts draw goes to the window at the end of every frame, and the
+ * machine waited for the window to take it every frame, with nothing drawn
+ * too, so a window slow for a moment slowed the game (issues 726, 734, 744) */
+bool scriptsWaitToDraw(const char *package, const char *rom)
+{
+	const int before = failures;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	GuiOverlayViewModel gui(d);
+	LuaBridge lua;
+	lua.add(session);
+	lua.add(gui);
+	int waits = 0;
+	lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
+	lua.toWindow = [&session, &waits](const std::function<void()> &job) {
+		waits++;
+		return session.onWindowWait(job);
+	};
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	auto advance = [&](int64_t frames) {
+		const int64_t to = session.frame.get() + frames;
+		while (session.frame.get() < to)
+		{
+			const int64_t was = session.frame.get();
+			session.run("frameAdvance", {}, error);
+			if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+		}
+		return true;
+	};
+	/* the first frame tells the window there is nothing; then nothing more */
+	CHECK(advance(2));
+	const int quiet = waits;
+	CHECK(advance(30));
+	std::printf("scripts wait to draw: 30 frames with no script waited for the window %d times\n", waits - quiet);
+	CHECK(waits == quiet && gui.shapes.get() == "[]");
+	/* a box drawn the same every frame: once */
+	CHECK(lua.startCode("while true do gui.drawBox(1, 1, 5, 5) emu.frameadvance() end", "box", "", error) != 0);
+	CHECK(advance(10));
+	const int boxed = waits;
+	CHECK(gui.shapes.get().find("rect") != std::string::npos);
+	CHECK(advance(10));
+	CHECK(waits == boxed);
+	/* gone when the script stops */
+	lua.stopAll();
+	CHECK(advance(2));
+	CHECK(gui.shapes.get() == "[]");
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	session.setScriptTurns({}, {});
+	return failures == before;
+}
+
 /* A long movie costs the window no more each frame than a short one: what
  * the counters over the picture work out for a frame looks only at the frames
  * that changed (issue 734: the frame counter looked from the movie's end down
@@ -17341,7 +17398,8 @@ bool longMovieCounters(const char *package, const char *rom)
 	std::printf("long movie: [%s]\n", session.frameCounterText.get().c_str());
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-	return failures == before;
+	const bool drawn = scriptsWaitToDraw(package, rom);
+	return drawn && failures == before;
 }
 
 int main(int argc, char **argv)

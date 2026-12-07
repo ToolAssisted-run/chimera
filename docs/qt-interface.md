@@ -110,7 +110,11 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   whenever the machine ran faster than the window drew; a test now runs
   the machine unthrottled for 600 frames with a script that holds a
   button on every third frame and counts the frames it sees, and both
-  come out exact.
+  come out exact. What the scripts drew is handed to the window at the
+  end of a frame only when it is not what the window already has: with no
+  script, or nothing new drawn, the machine does not wait for the window
+  at all, so a window busy for a moment does not slow the game (issue 726;
+  before, every frame waited for it).
 - **The session journals its own movie** (owner, 2026-10-24). The engine
   writes every change to a movie log into a journal file the moment it is
   made (`ce_movie_log_journal_open`); the engine owns the movie inside the

@@ -20585,3 +20585,52 @@ from the movie's end again, the lag count from frame 0), it failed.
 
 Also run: the view models' tests. Not tried: Windows, where the reporter
 saw it, and Zelda.
+
+## The machine no longer waits for the window when no script drew anything new (2026-12-07, issue 726)
+
+On Windows, with a movie of about 745,000 frames, changing the window in
+front made the game run at 4 to 7 frames a second for a few seconds each
+time; issue 744 saw short dips every second or two on a longer movie. How it
+is fixed was chosen while building it, not by the owner.
+
+**The cause.** At the end of every frame the scripts' library hands what the
+scripts drew to the window (`__chimera_frame_end` sets the `gui` view
+model's `shapes`), and the machine's thread waits until the window's thread
+has taken it. It did that with no script running and nothing drawn. So the
+game could never run ahead of a window that was busy for a moment: in the
+samples of a plain run of issue 744's movie, every frame more than 30 ms
+late was the machine waiting there while the window waited for its own
+drawing, and with Display Frame Count on (issue 734) the machine waited out
+the counter's search on every frame. Changing the window in front makes
+the window redraw its windows and menus; on the reporter's computer that
+may well have been the moment the window was slow, though that was not
+seen here.
+
+**The fix.** What was drawn goes to the window only when it is not what the
+window already has. With no script, or a script that draws the same thing
+every frame, the machine does not wait for the window at all. A script that
+draws something new each frame waits for the window as before, and so does
+a script that reads the window's properties: the timing script asked for in
+issue 726 reads `windowActive` and `fps` on every frame, so with it running
+the game still follows the window.
+
+**Measured** in the window under Xvfb on Linux (software drawing, a busy
+computer), 60 s of issue 744's movie with the project changed: frames more
+than 25 ms late, 21 and 45 in two runs before, none after; the worst 186 and
+286 ms before (with the next section's fix too), 24 ms after. With issue
+726's timing script and the focus moved between the windows and to another
+program, 72 and 126 late frames before and 65 after: the script's own reads
+still wait. Its `windowActive` (in front) went from 1 to 0 and back each
+time another program was in front.
+
+**Tested.** The view models' test `view models, long movie` runs 30 frames
+with no script and counts the machine's waits for the window: none after
+the first frame says there is nothing (30 before). A script that draws the same box
+every frame makes the machine wait once, and the box is gone from the
+window when the script stops. Broken on purpose (the drawing handed over
+every frame), it failed.
+
+Also run: the view models' tests. Not seen here: the slowdown on changing
+windows itself, which needs Windows (the moves of the focus here, between
+the windows and to another program, slowed nothing much before either).
+Not tried: Windows, a real graphics card, Zelda.
