@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1:tä ei voi lukea",
 		"new_project.package_unreadable_why": "%1:tä ei voi lukea: %2",
 		"new_project.pick_a_core_none_in_the": "valitse ydin (eikö ydinkansiossa ole yhtään?)",
+		"new_project.no_core_note": "Yhtään ydintä ei ole asennettu. Lataa ydin (.chimeraCore-tiedosto) ytimien luettelosta osoitteessa %1 ja laita se ydinkansioon.",
 		"new_project.please_indicate_where_to_find_the": "Ilmoita, mistä tarvittavat laiteohjelmistotiedostot löytyvät.",
 		"new_project.please_provide_the_game_roms_and": "Anna pelin ROM-tiedostot ja muu pysyvä data.",
 		"new_project.please_select_the_core_an_emulator": "Valitse ydin: emulaattori tai peli.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "Tietokoneen muisti loppui, joten Greenzone pitää nyt enintään %1 Mt asetetuista %2 Mt:stä ja harventaa ruutujaan mahtuakseen. ”Tyhjennä Greenzone” säilyttää tämän koon.",
 		"session.held": "Pidossa: %1",
 		"session.long_branch_question": {
-			"one": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2, %1 kuva. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?",
-			"other": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2, %1 kuvaa. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?"
+			"one": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuva. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?",
+			"other": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuvaa. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?"
 		},
 		"session.long_seek_cancelled": "Siirtyminen kuvaan %1 peruttiin: takaisin kuvassa %2",
 		"session.long_seek_not_back": "Siirtyminen kuvaan %1 pysähtyi kuvaan %2. Konetta ei voitu palauttaa ennalleen: %3",
 		"session.long_seek_question": {
-			"one": "Siirtyminen kuvaan %2 toistaa %1 kuvan uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.\n\nSiirrytäänkö nyt?",
-			"other": "Siirtyminen kuvaan %2 toistaa %1 kuvaa uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.\n\nSiirrytäänkö nyt?"
+			"one": "Siirtyminen kuvaan %2 toistaa %1 kuvan uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.%6\n\nSiirrytäänkö nyt?",
+			"other": "Siirtyminen kuvaan %2 toistaa %1 kuvaa uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.%6\n\nSiirrytäänkö nyt?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tämä siirtyminen kestäisi noin %1, koska matkalla ei piirretä yhtään kuvaa.",
+		"session.long_seek_turbo_note": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tällainen siirtyminen on paljon nopeampi, koska matkalla ei piirretä yhtään kuvaa.",
 		"session.machine_not_opened": "Projektin konetta ei voitu avata: %1",
 		"session.machine_stopped": "Kone pysähtyi.",
 		"session.machine_stopped_why": "Kone pysähtyi: %1",

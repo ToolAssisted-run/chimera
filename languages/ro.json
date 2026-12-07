@@ -1658,6 +1658,7 @@
 		"new_project.package_unreadable": "%1 nu poate fi citit",
 		"new_project.package_unreadable_why": "%1 nu poate fi citit: %2",
 		"new_project.pick_a_core_none_in_the": "alege un core (niciunul în folderul cores?)",
+		"new_project.no_core_note": "Nu este instalat niciun core. Descarcă un core (un fișier .chimeraCore) din lista de core-uri de la %1 și pune-l în folderul cores.",
 		"new_project.please_indicate_where_to_find_the": "Indică, te rog, unde se află fișierele firmware necesare.",
 		"new_project.please_provide_the_game_roms_and": "Furnizează, te rog, ROM-urile jocului și alte date persistente.",
 		"new_project.please_select_the_core_an_emulator": "Alege, te rog, core-ul: un emulator sau un joc.",
@@ -2343,17 +2344,19 @@
 		"session.greenzone_out_of_memory": "Calculatorul a rămas fără memorie, așa că Greenzone păstrează acum cel mult %1 MB din cei %2 MB setați și își rărește cadrele ca să încapă. „Golește Greenzone” păstrează această dimensiune.",
 		"session.held": "Ținut: %1",
 		"session.long_branch_question": {
-			"one": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2, %1 cadru. La %4 fps, durează aproximativ %5.\n\nO încarci acum?",
-			"few": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2, %1 cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?",
-			"other": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2, %1 de cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?"
+			"one": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total este %1 cadru. La %4 fps, durează aproximativ %5.\n\nO încarci acum?",
+			"few": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?",
+			"other": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 de cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?"
 		},
 		"session.long_seek_cancelled": "Saltul la cadrul %1 a fost anulat: înapoi la cadrul %2",
 		"session.long_seek_not_back": "Saltul la cadrul %1 s-a oprit la cadrul %2. Mașina nu a putut fi readusă cum era: %3",
 		"session.long_seek_question": {
-			"one": "Mersul la cadrul %2 rulează din nou %1 cadru de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.\n\nMergi acolo acum?",
-			"few": "Mersul la cadrul %2 rulează din nou %1 cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.\n\nMergi acolo acum?",
-			"other": "Mersul la cadrul %2 rulează din nou %1 de cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.\n\nMergi acolo acum?"
+			"one": "Mersul la cadrul %2 rulează din nou %1 cadru de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?",
+			"few": "Mersul la cadrul %2 rulează din nou %1 cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?",
+			"other": "Mersul la cadrul %2 rulează din nou %1 de cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), această căutare ar dura aproximativ %1, deoarece pe drum nu se desenează niciun cadru.",
+		"session.long_seek_turbo_note": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), o căutare ca aceasta este mult mai rapidă, deoarece pe drum nu se desenează niciun cadru.",
 		"session.machine_not_opened": "Nu s-a putut deschide mașina proiectului: %1",
 		"session.machine_stopped": "Mașina s-a oprit.",
 		"session.machine_stopped_why": "Mașina s-a oprit: %1",

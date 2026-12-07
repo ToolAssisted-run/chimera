@@ -128,22 +128,22 @@ ApplicationWindow {
         Menu {
             delegate: MenuEntry {}
             title: qsTrId("common.file")
-            MenuItem {
+            MenuEntry {
                 text: qsTrId("macro_tool.save_selected_as_dialog")
                 onTriggered: {
                     if (win.pickedRow === null) { notice.text = qsTrId("macro_tool.please_select_a_zone_first"); notice.open(); return }
                     win.saveZone(win.vm.picked)
                 }
             }
-            MenuItem { text: qsTrId("macro_tool.load_macro_dialog"); onTriggered: loadDialog.open() }
+            MenuEntry { text: qsTrId("macro_tool.load_macro_dialog"); onTriggered: loadDialog.open() }
             Menu {
                 delegate: MenuEntry {}
                 id: recentMenu
                 title: qsTrId("common.recent")
-                MenuItem { text: qsTrId("common.none"); enabled: false; visible: win.pianoRoll.recentMacros === ""; height: visible ? implicitHeight : 0 }
+                MenuEntry { text: qsTrId("common.none"); enabled: false; visible: win.pianoRoll.recentMacros === ""; height: visible ? implicitHeight : 0 }
                 Instantiator {
                     model: win.pianoRoll.recentMacros === "" ? [] : win.pianoRoll.recentMacros.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         onTriggered: win.vm.run("load", [modelData])
@@ -153,20 +153,20 @@ ApplicationWindow {
                 }
             }
             MenuDivider {}
-            MenuItem { text: qsTrId("common.close_mnemonic"); onTriggered: win.close() }
+            MenuEntry { text: qsTrId("common.close_mnemonic"); onTriggered: win.close() }
         }
         // Chimera adds a Settings menu for the window's items to a tool that has none
         Menu {
             delegate: MenuEntry {}
             title: qsTrId("common.settings")
-            MenuItem { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
+            MenuEntry {
                 text: qsTrId("common.stay_on_top"); checkable: true; checked: windowOptions.onTop
                 visible: windowOptions.canStayOnTop; height: visible ? implicitHeight : 0
                 onTriggered: windowOptions.set("top", checked)
             }
-            MenuItem { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
-            MenuItem { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: windowOptions.restore() }
+            MenuEntry { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
+            MenuEntry { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: windowOptions.restore() }
         }
     }
 

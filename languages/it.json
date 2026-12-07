@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 non si può leggere",
 		"new_project.package_unreadable_why": "%1 non si può leggere: %2",
 		"new_project.pick_a_core_none_in_the": "scegli un core (nessuno nella cartella dei core?)",
+		"new_project.no_core_note": "Non è installato alcun core. Scarica un core (un file .chimeraCore) dall'elenco dei core su %1 e mettilo nella cartella dei core.",
 		"new_project.please_indicate_where_to_find_the": "Indica dove trovare i file di firmware necessari.",
 		"new_project.please_provide_the_game_roms_and": "Fornisci le ROM del gioco e gli altri dati persistenti.",
 		"new_project.please_select_the_core_an_emulator": "Seleziona il core: un emulatore o un gioco.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "Il computer ha esaurito la memoria, quindi la greenzone ora tiene al massimo %1 MB dei %2 MB impostati e dirada i suoi fotogrammi per starci. «Cancella greenzone» mantiene questa dimensione.",
 		"session.held": "Tenuto: %1",
 		"session.long_branch_question": {
-			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2, %1 fotogramma. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?",
-			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2, %1 fotogrammi. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?"
+			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto è %1 fotogramma. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?",
+			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto sono %1 fotogrammi. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?"
 		},
 		"session.long_seek_cancelled": "Ricerca del fotogramma %1 annullata: di nuovo al fotogramma %2",
 		"session.long_seek_not_back": "La ricerca del fotogramma %1 si è fermata al fotogramma %2. Non è stato possibile riportare la macchina com'era: %3",
 		"session.long_seek_question": {
-			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.\n\nAndarci ora?",
-			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.\n\nAndarci ora?"
+			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?",
+			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), questa ricerca richiederebbe circa %1, perché lungo la strada non viene disegnato alcun fotogramma.",
+		"session.long_seek_turbo_note": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), una ricerca come questa è molto più veloce, perché lungo la strada non viene disegnato alcun fotogramma.",
 		"session.machine_not_opened": "Impossibile aprire la macchina del progetto: %1",
 		"session.machine_stopped": "La macchina si è fermata.",
 		"session.machine_stopped_why": "La macchina si è fermata: %1",

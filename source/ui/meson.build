@@ -849,6 +849,32 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('menu text', test_menu_text, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    # the rows of a tool window's menus start their text in one column, a
+    # submenu's row (Recent) and a row with a picture too (issue 741)
+    test_menu_rows = executable(
+      'test-menu-rows',
+      ['qt/tests/test_menu_rows.cpp', 'qt/qml_view_model.cpp', 'qt/menu_letters.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('menu rows', test_menu_rows,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # tool windows keep room for what they hold: RAM Search's side whole at the
+    # window's least size (issue 742), the Cache Manager's list as wide as its
+    # columns and left where it was scrolled to (issue 743)
+    test_window_room = executable(
+      'test-window-room',
+      ['qt/tests/test_window_room.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('window room', test_window_room, args: [meson.current_build_dir() / 'window-room-test'],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # the Emulator menu: only what the core offers, nothing of Chimera's own (issue 428)
     test_emulator_menu = executable(
       'test-emulator-menu',

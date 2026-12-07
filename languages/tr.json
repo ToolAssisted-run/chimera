@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 okunamıyor",
 		"new_project.package_unreadable_why": "%1 okunamıyor: %2",
 		"new_project.pick_a_core_none_in_the": "bir çekirdek seçin (çekirdekler klasöründe hiç yok mu?)",
+		"new_project.no_core_note": "Hiç çekirdek kurulu değil. %1 adresindeki çekirdek listesinden bir çekirdek (.chimeraCore dosyası) indirin ve çekirdekler klasörüne koyun.",
 		"new_project.please_indicate_where_to_find_the": "Lütfen gerekli firmware dosyalarının nerede bulunacağını belirtin.",
 		"new_project.please_provide_the_game_roms_and": "Lütfen oyun ROM'larını ve diğer kalıcı verileri sağlayın.",
 		"new_project.please_select_the_core_an_emulator": "Lütfen çekirdeği seçin: bir emülatör ya da bir oyun.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "Bilgisayarın belleği tükendi; bu yüzden Greenzone artık ayarlanan %2 MB'lık bütçenin en fazla %1 MB'ını tutuyor ve sığmak için karelerini seyreltiyor. \"Greenzone'u Temizle\" bu boyutu korur.",
 		"session.held": "Basılı: %1",
 		"session.long_branch_question": {
-			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar, %1 kare, yeniden oynatır. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?",
-			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar, %1 kare, yeniden oynatır. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?"
+			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?",
+			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?"
 		},
 		"session.long_seek_cancelled": "%1. kareye gitme iptal edildi: %2. kareye geri dönüldü",
 		"session.long_seek_not_back": "%1. kareye gitme %2. karede durdu. Makine eski haline getirilemedi: %3",
 		"session.long_seek_question": {
-			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi gidilsin mi?",
-			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi gidilsin mi?"
+			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?",
+			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) bu arama yaklaşık %1 sürerdi, çünkü yol boyunca hiçbir kare çizilmez.",
+		"session.long_seek_turbo_note": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) böyle bir arama çok daha hızlıdır, çünkü yol boyunca hiçbir kare çizilmez.",
 		"session.machine_not_opened": "Projenin makinesi açılamadı: %1",
 		"session.machine_stopped": "Makine durdu.",
 		"session.machine_stopped_why": "Makine durdu: %1",

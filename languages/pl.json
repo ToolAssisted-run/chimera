@@ -1658,6 +1658,7 @@
 		"new_project.package_unreadable": "%1 nie daje się odczytać",
 		"new_project.package_unreadable_why": "%1 nie daje się odczytać: %2",
 		"new_project.pick_a_core_none_in_the": "wybierz rdzeń (brak w folderze rdzeni?)",
+		"new_project.no_core_note": "Nie zainstalowano żadnego rdzenia. Pobierz rdzeń (plik .chimeraCore) z listy rdzeni pod adresem %1 i umieść go w folderze rdzeni.",
 		"new_project.please_indicate_where_to_find_the": "Wskaż, gdzie znaleźć wymagane pliki firmware.",
 		"new_project.please_provide_the_game_roms_and": "Podaj ROM-y gry i inne trwałe dane.",
 		"new_project.please_select_the_core_an_emulator": "Wybierz rdzeń: emulator albo grę.",
@@ -2343,17 +2344,19 @@
 		"session.greenzone_out_of_memory": "Komputerowi zabrakło pamięci, więc greenzone trzyma teraz najwyżej %1 MB z ustawionych %2 MB i przerzedza klatki, żeby się zmieścić. „Wyczyść greenzone” zachowuje ten rozmiar.",
 		"session.held": "Przytrzymane: %1",
 		"session.long_branch_question": {
-			"one": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2, %1 klatkę. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
-			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2, %1 klatki. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
-			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2, %1 klatek. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?"
+			"one": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatka. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
+			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatki. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
+			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatek. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?"
 		},
 		"session.long_seek_cancelled": "Anulowano przejście do klatki %1: z powrotem na klatce %2",
 		"session.long_seek_not_back": "Przejście do klatki %1 zatrzymało się na klatce %2. Nie udało się przywrócić maszyny do poprzedniego stanu: %3",
 		"session.long_seek_question": {
-			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.\n\nPrzejść tam teraz?",
-			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.\n\nPrzejść tam teraz?",
-			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.\n\nPrzejść tam teraz?"
+			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
+			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
+			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) to przejście trwałoby około %1, bo po drodze nie jest rysowana żadna klatka.",
+		"session.long_seek_turbo_note": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) takie przejście jest dużo szybsze, bo po drodze nie jest rysowana żadna klatka.",
 		"session.machine_not_opened": "Nie można otworzyć maszyny projektu: %1",
 		"session.machine_stopped": "Maszyna się zatrzymała.",
 		"session.machine_stopped_why": "Maszyna się zatrzymała: %1",

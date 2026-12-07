@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "no es pot llegir %1",
 		"new_project.package_unreadable_why": "no es pot llegir %1: %2",
 		"new_project.pick_a_core_none_in_the": "trieu un nucli (no n'hi ha cap a la carpeta de nuclis?)",
+		"new_project.no_core_note": "No hi ha cap nucli instal·lat. Baixeu un nucli (un fitxer .chimeraCore) de la llista de nuclis a %1 i poseu-lo a la carpeta de nuclis.",
 		"new_project.please_indicate_where_to_find_the": "Indiqueu on trobar els fitxers de microprogramari necessaris, si us plau.",
 		"new_project.please_provide_the_game_roms_and": "Proporcioneu les ROM del joc i altres dades persistents, si us plau.",
 		"new_project.please_select_the_core_an_emulator": "Seleccioneu el nucli: un emulador, o un joc.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "L'ordinador s'ha quedat sense memòria: la zona verda ara guarda com a màxim %1 MB dels %2 MB fixats i n'aprima els fotogrames per cabre-hi. «Esborra la zona verda» manté aquesta mida.",
 		"session.held": "Mantingut: %1",
 		"session.long_branch_question": {
-			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2, %1 fotograma. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?",
-			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2, %1 fotogrames. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?"
+			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. És %1 fotograma en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?",
+			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. Són %1 fotogrames en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?"
 		},
 		"session.long_seek_cancelled": "S'ha cancel·lat el salt al fotograma %1: de nou al fotograma %2",
 		"session.long_seek_not_back": "El salt al fotograma %1 s'ha aturat al fotograma %2. No s'ha pogut tornar la màquina a com era: %3",
 		"session.long_seek_question": {
-			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.\n\nHi vols anar ara?",
-			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.\n\nHi vols anar ara?"
+			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?",
+			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), aquest salt trigaria uns %1, perquè no es dibuixa cap fotograma pel camí.",
+		"session.long_seek_turbo_note": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), un salt com aquest és molt més ràpid, perquè no es dibuixa cap fotograma pel camí.",
 		"session.machine_not_opened": "No s'ha pogut obrir la màquina del projecte: %1",
 		"session.machine_stopped": "La màquina s'ha aturat.",
 		"session.machine_stopped_why": "La màquina s'ha aturat: %1",

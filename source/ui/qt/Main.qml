@@ -1211,7 +1211,7 @@ ApplicationWindow {
         function choose(choice) { coreStoppedDialog.close(); root.session.run("stoppedChoice", [choice]) }
         ColumnLayout {
             spacing: 8
-            Label { text: qsTrId("main.the_core_stopped_at_frame_and").arg(root.session.stoppedAt) }
+            Label { text: qsTrId("main.the_core_stopped_at_frame_and").arg(String(root.session.stoppedAt)) }
             Label { text: root.session.stoppedReason; wrapMode: Text.Wrap; Layout.maximumWidth: 480; font.italic: true }
             Label {
                 visible: root.session.stoppedFreezesOff > 0
@@ -1223,7 +1223,7 @@ ApplicationWindow {
             Label { text: qsTrId("main.your_inputs_branches_and_markers_are") }
             Button {
                 Layout.fillWidth: true
-                text: root.session.stoppedSafePoint >= 0 ? qsTrId("main.go_back_to_frame_the_latest").arg(root.session.stoppedSafePoint)
+                text: root.session.stoppedSafePoint >= 0 ? qsTrId("main.go_back_to_frame_the_latest").arg(String(root.session.stoppedSafePoint))
                                                          : qsTrId("main.go_back_to_the_latest_safe")
                 enabled: root.session.stoppedSafePoint >= 0
                 onClicked: coreStoppedDialog.choose("back")
@@ -1866,7 +1866,7 @@ ApplicationWindow {
                 readonly property bool seeking: root.session.seekingTo >= 0
                 visible: root.session.isOpen && (!root.session.running || seeking)
                 source: seeking ? "qrc:/chimera/status/Seeking.png" : "qrc:/chimera/status/Pause.png"
-                tip: seeking ? qsTrId("main.emulator_is_playing_to_frame_click").arg(root.session.seekingTo) : qsTrId("main.emulator_paused")
+                tip: seeking ? qsTrId("main.emulator_is_playing_to_frame_click").arg(String(root.session.seekingTo)) : qsTrId("main.emulator_paused")
                 onClicked: root.session.run(root.session.running ? "pause" : "play")
             }
             // a video being made

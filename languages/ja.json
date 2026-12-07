@@ -1614,6 +1614,7 @@
 		"new_project.package_unreadable": "%1 を読み取れません",
 		"new_project.package_unreadable_why": "%1 を読み取れません: %2",
 		"new_project.pick_a_core_none_in_the": "コアを選んでください (コアフォルダーにありませんか?)",
+		"new_project.no_core_note": "コアがインストールされていません。%1 のコア一覧からコア (.chimeraCore ファイル) をダウンロードし、コアフォルダーに入れてください。",
 		"new_project.please_indicate_where_to_find_the": "必要なファームウェアファイルの場所を指定してください。",
 		"new_project.please_provide_the_game_roms_and": "ゲームの ROM とその他の永続データを指定してください。",
 		"new_project.please_select_the_core_an_emulator": "コアを選んでください: エミュレーターかゲーム。",
@@ -2261,13 +2262,15 @@
 		"session.greenzone_out_of_memory": "コンピューターのメモリが足りなくなったため、グリーンゾーンは設定された %2 MB のうち最大 %1 MB だけを保持し、収まるようにフレームを間引いています。「グリーンゾーンを消去」してもこの大きさのままです。",
 		"session.held": "保持中: %1",
 		"session.long_branch_question": {
-			"other": "このブランチには読み込めるステートがないため、読み込むとそのムービーをフレーム %3 からフレーム %2 まで %1 フレーム再生し直します。%4 fps で約 %5 かかります。\n\n今すぐ読み込みますか？"
+			"other": "このブランチには読み込めるステートがないため、読み込むとそのムービーをフレーム %3 からフレーム %2 まで再生し直します。合計 %1 フレームです。%4 fps で約 %5 かかります。\n\n今すぐ読み込みますか？"
 		},
 		"session.long_seek_cancelled": "フレーム %1 へのシークを取り消しました: フレーム %2 に戻りました",
 		"session.long_seek_not_back": "フレーム %1 へのシークはフレーム %2 で止まりました。マシンを元の状態に戻せませんでした: %3",
 		"session.long_seek_question": {
-			"other": "フレーム %2 へ移動するには、それより近い保存がないため、フレーム %3 から %1 フレームを再生し直します。%4 fps で約 %5 かかります。\n\n今すぐ移動しますか？"
+			"other": "フレーム %2 へ移動するには、それより近い保存がないため、フレーム %3 から %1 フレームを再生し直します。%4 fps で約 %5 かかります。%6\n\n今すぐ移動しますか？"
 		},
+		"session.long_seek_turbo_estimate": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このシークは約 %1 で済みます。",
+		"session.long_seek_turbo_note": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このようなシークはずっと速くなります。",
 		"session.machine_not_opened": "プロジェクトのマシンを開けませんでした: %1",
 		"session.machine_stopped": "マシンが停止しました。",
 		"session.machine_stopped_why": "マシンが停止しました: %1",

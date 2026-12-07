@@ -7,7 +7,8 @@
  * narrower, and a name cut short is shown whole under the pointer (issue 706);
  * the headings end where the table does, whatever the columns' widths and with
  * its scroll bar shown (issue 723). The rows of both lists end where their
- * scroll bar begins (issue 724).
+ * scroll bar begins (issue 724). The first page's line with the link for
+ * issues is whole however narrow the window is (issue 737).
  *   test-new-project-drop <package> <game> <work folder> [<package with firmware>] */
 #include <QGuiApplication>
 #include <QMimeData>
@@ -18,6 +19,7 @@
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QTest>
+#include <QTranslator>
 #include <QUrl>
 
 #include <algorithm>
@@ -110,9 +112,27 @@ void dragEdge(QQuickWindow *window, QQuickItem *heading, int dx)
 
 } // namespace
 
+/* the window's words for the two texts the test reads: the note and the issues line, with their links */
+class Words : public QTranslator
+{
+public:
+	QString translate(const char *, const char *id, const char *, int) const override
+	{
+		/* the English texts, long enough to need a second line at the least width */
+		if (QLatin1String(id) == QLatin1String("new_project.no_core_note"))
+			return QStringLiteral("No core is installed. Download a core (a .chimeraCore file) from the list of cores at %1 and put it in the cores folder.");
+		if (QLatin1String(id) == QLatin1String("new_project.please_submit_any_issues_and_feature"))
+			return QStringLiteral("Please submit any issues and feature requests here: %1");
+		return QString();
+	}
+	bool isEmpty() const override { return false; }
+};
+
 int main(int argc, char **argv)
 {
 	QGuiApplication app(argc, argv);
+	Words programWords;
+	QCoreApplication::installTranslator(&programWords);
 	if (argc < 4)
 	{
 		std::fprintf(stderr, "usage: test-new-project-drop <package> <game> <work folder>\n");
@@ -156,6 +176,55 @@ int main(int argc, char **argv)
 	CHECK(window != nullptr);
 	if (window == nullptr) return 1;
 	CHECK(QTest::qWaitForWindowExposed(window));
+
+	/* the line with the link for issues is whole, wrapped where the window is too narrow for it, at the
+	 * window's first width and at its least (issue 737: cut short at the window's edge) */
+	QQuickItem *issuesLink = findNamed(window->contentItem(), QStringLiteral("issuesLink"));
+	CHECK(issuesLink != nullptr);
+	if (issuesLink != nullptr)
+	{
+		const int first = window->width();
+		for (const int w : {first, window->minimumWidth()})
+		{
+			window->setWidth(w);
+			QTest::qWait(50);
+			std::printf("the issues line at a window %d wide: %d lines, ends at %.0f\n", w, issuesLink->property("lineCount").toInt(),
+				seenRight(issuesLink));
+			CHECK(!issuesLink->property("truncated").toBool());
+			CHECK(seenRight(issuesLink) <= window->width());
+		}
+		window->setWidth(first);
+		QTest::qWait(50);
+	}
+
+	/* no core in the cores folder: a note says where cores come from, with the link to the list of
+	 * cores, and its button makes the folder and gives it (issue 736); with a core there, no note */
+	QQuickItem *noCore = findNamed(window->contentItem(), QStringLiteral("noCoreNote"));
+	QQuickItem *noCoreText = findNamed(window->contentItem(), QStringLiteral("noCoreText"));
+	CHECK(noCore != nullptr && noCoreText != nullptr);
+	if (noCore != nullptr && noCoreText != nullptr)
+	{
+		CHECK(!noCore->isVisible());
+		installed.set("coresFolder", (work / "NoCores").string(), error);
+		CHECK(wizard.run("refresh", {}, error).has_value());
+		CHECK(QTest::qWaitFor([&] { return noCore->isVisible(); }, 2000));
+		window->setWidth(window->minimumWidth());
+		QTest::qWait(50);
+		const QString said = noCoreText->property("text").toString();
+		std::printf("with no core: the note is %s, ends at %.0f in a window %d wide: \"%s\"\n", noCore->isVisible() ? "shown" : "not shown",
+			seenRight(noCoreText), window->width(), qPrintable(said));
+		CHECK(said.contains(QLatin1String("href=\"https://github.com/ToolAssisted-run/chimera#cores\"")));
+		CHECK(!noCoreText->property("truncated").toBool() && seenRight(noCoreText) <= window->width());
+		CHECK(!fs::exists(work / "NoCores"));
+		const std::optional<vm::Value> folder = wizard.run("makeCoresFolder", {}, error);
+		std::string made;
+		CHECK(folder.has_value() && vm::fromValue(*folder, made) && made == (work / "NoCores").string() && fs::is_directory(made));
+		installed.set("coresFolder", (work / "Cores").string(), error);
+		CHECK(wizard.run("refresh", {}, error).has_value());
+		CHECK(QTest::qWaitFor([&] { return !noCore->isVisible(); }, 2000));
+		window->setWidth(620);
+		QTest::qWait(50);
+	}
 
 	/* the synthetic core, and its files page: one slot, a list that takes drops */
 	CHECK(wizard.run("chooseCore", {std::string("Synth")}, error).has_value());

@@ -293,11 +293,12 @@ public:
 	 * forward to where the machine was, with the new inputs; off until
 	 * asked, as Chimera's TAStudio had it (issue 426) */
 	Property<bool> autoRestore{false};
-	/* TAStudio's Turbo seek, as Chimera's (off at first): on, a seek goes to
-	 * its frame at once, drawing nothing on the way; off, what the greenzone
-	 * holds is gone to at once and the rest is played at the machine's own
-	 * speed, every frame drawn, stopping on the frame */
-	Property<bool> turboSeek{false};
+	/* TAStudio's Turbo seek: on, a seek goes to its frame at once, drawing
+	 * nothing on the way; off, what the greenzone holds is gone to at once and
+	 * the rest is played at the machine's own speed, every frame drawn,
+	 * stopping on the frame. On at first (user-decided, 2026-12-07, issue
+	 * 738); a config that has it keeps its own */
+	Property<bool> turboSeek{true};
 	/* every marker's frame kept in the greenzone, whatever the greenzone's
 	 * period, unless it is off; off, each marker's own "keeps its state"
 	 * decides (owner, 2026-11-08) */
@@ -373,6 +374,11 @@ public:
 	/* a duration as the window says it ("2m 05s"), and a count ("12,345") */
 	static std::string durationText(double seconds);
 	static std::string countText(int64_t n);
+	/* what a long seek's question adds about Turbo seek (issue 739): nothing
+	 * while it is on; off, that it would go much faster with it on, and how
+	 * long it would take when the machine has replayed frames this session
+	 * (`replayFps`, 0 when it has not), as that is how fast a turbo seek goes */
+	static std::string turboNote(bool turbo, double replayFps, int64_t frames);
 	/* TAStudio's recording mode (Chimera's "Recording mode" box and its
 	 * "Toggle read-only" hotkey). Off, the machine plays the movie as it
 	 * is, and past its end only autohold, autofire and the Auto-hold columns
@@ -1299,7 +1305,7 @@ private:
 	std::string drivesSaidM_ = "[]";
 	int64_t restoreSaidM_ = -1;
 	void drivesOnMachine();
-	std::atomic<bool> turboSeekM_{false};
+	std::atomic<bool> turboSeekM_{true};
 	Connection turboSeekWatch_;
 	/* one frame: `live` takes the keys and pads held and plays the sound
 	 * (a replay does neither); `render` makes the picture. The lag result. */

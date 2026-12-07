@@ -91,6 +91,7 @@
     <file>PrecompiledModules.qml</file>
     <file>EmulatorMenu.qml</file>
     <file>KeyedMenuEntry.qml</file>
+    <file>ShortcutMenuEntry.qml</file>
     <file>MacroTool.qml</file>
     <file>ProjectFiles.qml</file>
     <file>CoreLog.qml</file>

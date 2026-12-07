@@ -126,24 +126,6 @@ ApplicationWindow {
         onAccepted: win.vm.run("saveSessionAs", [selectedFile])
     }
 
-    // a menu item showing its own shortcut, as Chimera's menus do
-    Component {
-        id: shortcutItem
-        MenuItem {
-            id: item
-            readonly property string keys: action && typeof action.shortcut === "string" ? action.shortcut
-                : action && action.keysShown ? action.keysShown : ""
-            rightPadding: padding + (keys !== "" ? keyLabel.implicitWidth + 24 : 0)
-            Label {
-                id: keyLabel
-                text: item.keys
-                anchors.right: parent.right
-                anchors.rightMargin: item.padding
-                anchors.verticalCenter: parent.verticalCenter
-                color: item.highlighted ? item.palette.highlightedText : item.palette.text
-            }
-        }
-    }
 
     // the actions, shared by the menus, the toolbar and the list's menu
     readonly property bool anyFile: win.vm.selectedScripts > 0
@@ -173,7 +155,7 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: qsTrId("common.file")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Action {
                 text: qsTrId("lua_console.new_session"); shortcut: "Ctrl+Shift+N"; icon.source: "qrc:/chimera/icons/NewFile.png"
                 onTriggered: win.leaveSession(() => win.vm.run("newSession"))
@@ -196,7 +178,7 @@ ApplicationWindow {
                 enabled: win.vm.recentSessions !== ""
                 Instantiator {
                     model: win.vm.recentSessions === "" ? [] : win.vm.recentSessions.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         onTriggered: win.leaveSession(() => win.vm.run("openSession", [modelData]))
@@ -213,7 +195,7 @@ ApplicationWindow {
                 enabled: win.vm.recentScripts !== ""
                 Instantiator {
                     model: win.vm.recentScripts === "" ? [] : win.vm.recentScripts.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         onTriggered: win.vm.run("openScript", [modelData])
@@ -227,44 +209,44 @@ ApplicationWindow {
         }
         Menu {
             title: qsTrId("lua_console.script_mnemonic")
-            delegate: shortcutItem
-            MenuItem { action: newScriptAction }
-            MenuItem { action: openScriptAction }
-            MenuItem { action: refreshAction }
-            MenuItem { action: toggleAction; enabled: win.anyFile }
-            MenuItem { action: pauseAction }
-            MenuItem { action: editAction }
-            MenuItem { action: removeAction }
-            MenuItem { action: duplicateAction }
-            MenuItem { action: clearAction }
+            delegate: ShortcutMenuEntry {}
+            MenuEntry { action: newScriptAction }
+            MenuEntry { action: openScriptAction }
+            MenuEntry { action: refreshAction }
+            MenuEntry { action: toggleAction; enabled: win.anyFile }
+            MenuEntry { action: pauseAction }
+            MenuEntry { action: editAction }
+            MenuEntry { action: removeAction }
+            MenuEntry { action: duplicateAction }
+            MenuEntry { action: clearAction }
             MenuDivider {}
-            MenuItem { action: separatorAction }
-            MenuItem { action: upAction }
-            MenuItem { action: downAction }
-            MenuItem { action: selectAllAction }
+            MenuEntry { action: separatorAction }
+            MenuEntry { action: upAction }
+            MenuEntry { action: downAction }
+            MenuEntry { action: selectAllAction }
             MenuDivider {}
-            MenuItem { action: stopAllAction }
-            MenuItem { action: functionsAction }
+            MenuEntry { action: stopAllAction }
+            MenuEntry { action: functionsAction }
         }
         Menu {
             delegate: MenuEntry {}
             title: qsTrId("common.settings")
-            MenuItem { text: qsTrId("lua_console.disable_scripts_on_load"); checkable: true; checked: win.vm.disableOnLoad; onTriggered: win.vm.disableOnLoad = checked }
-            MenuItem { text: qsTrId("lua_console.toggle_all_if_none_selected"); checkable: true; checked: win.vm.toggleAllIfNoneSelected; onTriggered: win.vm.toggleAllIfNoneSelected = checked }
-            MenuItem { text: qsTrId("lua_console.reload_when_script_file_changes"); checkable: true; checked: win.vm.reloadOnChange; onTriggered: win.vm.reloadOnChange = checked }
+            MenuEntry { text: qsTrId("lua_console.disable_scripts_on_load"); checkable: true; checked: win.vm.disableOnLoad; onTriggered: win.vm.disableOnLoad = checked }
+            MenuEntry { text: qsTrId("lua_console.toggle_all_if_none_selected"); checkable: true; checked: win.vm.toggleAllIfNoneSelected; onTriggered: win.vm.toggleAllIfNoneSelected = checked }
+            MenuEntry { text: qsTrId("lua_console.reload_when_script_file_changes"); checkable: true; checked: win.vm.reloadOnChange; onTriggered: win.vm.reloadOnChange = checked }
             MenuDivider {}
-            MenuItem { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
+            MenuEntry {
                 text: qsTrId("common.stay_on_top"); checkable: true; checked: windowOptions.onTop
                 visible: windowOptions.canStayOnTop; height: visible ? implicitHeight : 0
                 onTriggered: windowOptions.set("top", checked)
             }
-            MenuItem { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
-            MenuItem { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("restoreDefaults"); windowOptions.restore() } }
+            MenuEntry { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
+            MenuEntry { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("restoreDefaults"); windowOptions.restore() } }
         }
         Menu {
             title: qsTrId("lua_console.help")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Action { text: qsTrId("lua_console.lua_functions_list"); shortcut: "F1"; onTriggered: { functionsListWindow.show(); functionsListWindow.raise() } }
         }
     }
@@ -308,28 +290,28 @@ ApplicationWindow {
     Menu {
         delegate: MenuEntry {}
         id: scriptMenu
-        MenuItem { text: qsTrId("lua_console.toggle"); icon.source: "qrc:/chimera/icons/Refresh.png"; enabled: win.anyFile; onTriggered: win.vm.run("toggle") }
-        MenuItem { text: qsTrId("lua_console.pause_or_resume"); icon.source: "qrc:/chimera/icons/Pause.png"; enabled: win.anyFile; onTriggered: win.vm.run("pause") }
-        MenuItem { text: qsTrId("common.edit"); icon.source: "qrc:/chimera/icons/Cut.png"; enabled: win.anyFile; onTriggered: win.editFiles(win.vm.run("editPaths")) }
-        MenuItem { text: qsTrId("common.remove_mnemonic"); icon.source: "qrc:/chimera/icons/Close.png"; enabled: win.anyRow; onTriggered: win.vm.run("remove") }
-        MenuItem { text: qsTrId("lua_console.insert_separator"); icon.source: "qrc:/chimera/icons/InsertSeparator.png"; onTriggered: win.vm.run("insertSeparator") }
+        MenuEntry { text: qsTrId("lua_console.toggle"); icon.source: "qrc:/chimera/icons/Refresh.png"; enabled: win.anyFile; onTriggered: win.vm.run("toggle") }
+        MenuEntry { text: qsTrId("lua_console.pause_or_resume"); icon.source: "qrc:/chimera/icons/Pause.png"; enabled: win.anyFile; onTriggered: win.vm.run("pause") }
+        MenuEntry { text: qsTrId("common.edit"); icon.source: "qrc:/chimera/icons/Cut.png"; enabled: win.anyFile; onTriggered: win.editFiles(win.vm.run("editPaths")) }
+        MenuEntry { text: qsTrId("common.remove_mnemonic"); icon.source: "qrc:/chimera/icons/Close.png"; enabled: win.anyRow; onTriggered: win.vm.run("remove") }
+        MenuEntry { text: qsTrId("lua_console.insert_separator"); icon.source: "qrc:/chimera/icons/InsertSeparator.png"; onTriggered: win.vm.run("insertSeparator") }
         MenuDivider { visible: win.vm.anyEnabled; height: visible ? implicitHeight : 0 }
-        MenuItem { action: stopAllAction; visible: win.vm.anyEnabled; height: visible ? implicitHeight : 0 }
-        MenuItem { action: clearFunctionsAction }
+        MenuEntry { action: stopAllAction; visible: win.vm.anyEnabled; height: visible ? implicitHeight : 0 }
+        MenuEntry { action: clearFunctionsAction }
     }
     // the output's right-click menu
     Menu {
         delegate: MenuEntry {}
         id: outputMenu
-        MenuItem {
+        MenuEntry {
             text: qsTrId("common.copy"); enabled: win.vm.outputFirst >= 0
             onTriggered: if (win.clipboard) win.clipboard.setText(win.vm.run("copyOutput"))
         }
-        MenuItem { text: qsTrId("common.select_all"); enabled: win.vm.lines > 0; onTriggered: win.vm.run("selectAllOutput") }
-        MenuItem { text: qsTrId("lua_console.clear"); enabled: win.vm.lines > 0; onTriggered: win.vm.run("clear") }
+        MenuEntry { text: qsTrId("common.select_all"); enabled: win.vm.lines > 0; onTriggered: win.vm.run("selectAllOutput") }
+        MenuEntry { text: qsTrId("lua_console.clear"); enabled: win.vm.lines > 0; onTriggered: win.vm.run("clear") }
         MenuDivider {}
-        MenuItem { text: qsTrId("lua_console.registered_functions"); enabled: win.vm.functionCount > 0; onTriggered: functionsAction.trigger() }
-        MenuItem { action: clearFunctionsAction }
+        MenuEntry { text: qsTrId("lua_console.registered_functions"); enabled: win.vm.functionCount > 0; onTriggered: functionsAction.trigger() }
+        MenuEntry { action: clearFunctionsAction }
     }
 
     // Reload When Script File Changes: the files looked at twice a second
@@ -681,7 +663,7 @@ ApplicationWindow {
         Menu {
             delegate: MenuEntry {}
             id: copyMenu
-            MenuItem { text: qsTrId("lua_console.copy"); onTriggered: functionsListWindow.copyPicked() }
+            MenuEntry { text: qsTrId("lua_console.copy"); onTriggered: functionsListWindow.copyPicked() }
         }
         ColumnLayout {
             anchors.fill: parent

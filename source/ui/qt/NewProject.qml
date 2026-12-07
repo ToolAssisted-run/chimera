@@ -60,6 +60,11 @@ ApplicationWindow {
         if (win.vm.coreLine < 0 && win.vm.coreLines !== "") win.vm.run("chooseCoreLine", [0])
         win.showPage(0)
     }
+    // back from putting a core in the cores folder: the folder is looked at again (issue 736)
+    onActiveChanged: if (active && visible && win.page === 0 && win.vm.coreLines === "") {
+        win.vm.run("refresh")
+        if (win.vm.coreLine < 0 && win.vm.coreLines !== "") win.vm.run("chooseCoreLine", [0])
+    }
     Connections {
         target: win.vm
         // a change made by the view model: QQmlPropertyMap sends valueChanged only for one made from QML
@@ -253,15 +258,47 @@ ApplicationWindow {
                         color: palette.placeholderText
                     }
                 }
+                // no core here to choose: where cores come from and where they go (user-decided,
+                // 2026-12-07, issue 736). The link only opens the person's browser at the README's
+                // list of cores: Chimera downloads nothing
+                ColumnLayout {
+                    objectName: "noCoreNote"
+                    visible: win.vm.coreLines === ""
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label {
+                        objectName: "noCoreText"
+                        readonly property string url: "https://github.com/ToolAssisted-run/chimera#cores"
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        textFormat: Text.StyledText
+                        text: qsTrId("new_project.no_core_note").arg("<a href=\"" + url + "\">" + url + "</a>")
+                        linkColor: palette.link
+                        onLinkActivated: (link) => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    }
+                    // the cores folder, made first if it is not there yet, as the Core Manager's button does
+                    Button {
+                        objectName: "openCoresFolder"
+                        text: qsTrId("cores.open_cores_folder")
+                        onClicked: {
+                            const folder = win.vm.run("makeCoresFolder") || ""
+                            if (win.vm.error !== "") { win.said = win.vm.error; win.saidIsError = true }
+                            else if (!Qt.openUrlExternally(localFiles.folderUrl(folder))) { win.said = qsTrId("cores.could_not_be_opened").arg(folder); win.saidIsError = true }
+                        }
+                    }
+                }
                 Item { Layout.fillHeight: true }
+                // wrapped, not cut short: the link went past a narrow window's edge (issue 737)
                 Label {
+                    objectName: "issuesLink"
                     readonly property string url: "https://github.com/ToolAssisted-run/chimera/issues"
                     Layout.fillWidth: true
                     textFormat: Text.StyledText
                     text: qsTrId("new_project.please_submit_any_issues_and_feature").arg("<a href=\"" + url + "\">" + url + "</a>")
                     linkColor: palette.link
                     color: palette.placeholderText
-                    elide: Text.ElideRight
+                    wrapMode: Text.Wrap
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
                     HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }

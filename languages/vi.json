@@ -1614,6 +1614,7 @@
 		"new_project.package_unreadable": "không đọc được %1",
 		"new_project.package_unreadable_why": "không đọc được %1: %2",
 		"new_project.pick_a_core_none_in_the": "chọn một core (không có core nào trong thư mục cores?)",
+		"new_project.no_core_note": "Chưa cài core nào. Hãy tải một core (tệp .chimeraCore) từ danh sách core tại %1 và đặt nó vào thư mục cores.",
 		"new_project.please_indicate_where_to_find_the": "Hãy cho biết nơi tìm các tệp firmware cần thiết.",
 		"new_project.please_provide_the_game_roms_and": "Hãy cung cấp ROM của trò chơi và các dữ liệu lưu bền vững khác.",
 		"new_project.please_select_the_core_an_emulator": "Hãy chọn core: một trình giả lập, hoặc một trò chơi.",
@@ -2261,13 +2262,15 @@
 		"session.greenzone_out_of_memory": "Máy tính đã hết bộ nhớ, nên vùng xanh giờ chỉ giữ tối đa %1 MB trong %2 MB đã đặt và lược bớt khung hình cho vừa. \"Xóa vùng xanh\" giữ nguyên kích thước đó.",
 		"session.held": "Đang giữ: %1",
 		"session.long_branch_question": {
-			"other": "Nhánh này không có trạng thái nào tải được, nên tải nó sẽ phát lại phim của nó từ khung %3 đến khung %2, %1 khung. Ở %4 fps, việc này mất khoảng %5.\n\nTải ngay?"
+			"other": "Nhánh này không có trạng thái nào tải được, nên tải nó sẽ phát lại phim của nó từ khung %3 đến khung %2. Tổng cộng là %1 khung. Ở %4 fps, việc này mất khoảng %5.\n\nTải ngay?"
 		},
 		"session.long_seek_cancelled": "Đã hủy chuyển đến khung %1: trở lại khung %2",
 		"session.long_seek_not_back": "Việc chuyển đến khung %1 đã dừng ở khung %2. Không thể đưa máy về như cũ: %3",
 		"session.long_seek_question": {
-			"other": "Chuyển đến khung %2 sẽ phát lại %1 khung từ khung %3, vì không có gì gần hơn được lưu. Ở %4 fps, việc này mất khoảng %5.\n\nChuyển đến đó ngay?"
+			"other": "Chuyển đến khung %2 sẽ phát lại %1 khung từ khung %3, vì không có gì gần hơn được lưu. Ở %4 fps, việc này mất khoảng %5.%6\n\nChuyển đến đó ngay?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), lần chuyển này sẽ mất khoảng %1, vì không vẽ khung nào trên đường đi.",
+		"session.long_seek_turbo_note": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), một lần chuyển như thế này nhanh hơn nhiều, vì không vẽ khung nào trên đường đi.",
 		"session.machine_not_opened": "Không thể mở máy của dự án: %1",
 		"session.machine_stopped": "Máy đã dừng.",
 		"session.machine_stopped_why": "Máy đã dừng: %1",

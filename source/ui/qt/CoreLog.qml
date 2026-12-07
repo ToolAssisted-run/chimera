@@ -95,7 +95,7 @@ Item {
         modal: true
         standardButtons: Dialog.Yes | Dialog.No
         Label {
-            text: qsTrId("main.the_core_log_is_on_and").arg(coreLog.session.coreLogPath).arg(Math.round(offDialog.size / 1024))
+            text: qsTrId("main.the_core_log_is_on_and").arg(coreLog.session.coreLogPath).arg(String(Math.round(offDialog.size / 1024)))
             wrapMode: Text.WordWrap
             width: 420
         }

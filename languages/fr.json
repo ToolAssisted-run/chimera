@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 ne peut pas être lu",
 		"new_project.package_unreadable_why": "%1 ne peut pas être lu : %2",
 		"new_project.pick_a_core_none_in_the": "choisissez un cœur (aucun dans le dossier des cœurs ?)",
+		"new_project.no_core_note": "Aucun cœur n'est installé. Téléchargez un cœur (un fichier .chimeraCore) depuis la liste des cœurs sur %1 et placez-le dans le dossier des cœurs.",
 		"new_project.please_indicate_where_to_find_the": "Indiquez où trouver les fichiers de firmware nécessaires.",
 		"new_project.please_provide_the_game_roms_and": "Fournissez les ROM du jeu et les autres données persistantes.",
 		"new_project.please_select_the_core_an_emulator": "Choisissez le cœur : un émulateur ou un jeu.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "L'ordinateur a manqué de mémoire : la greenzone garde maintenant au plus %1 Mo des %2 Mo fixés et espace ses images pour tenir. « Effacer la greenzone » conserve cette taille.",
 		"session.held": "Maintenu : %1",
 		"session.long_branch_question": {
-			"one": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2, soit %1 image. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?",
-			"other": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2, soit %1 images. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?"
+			"one": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 image en tout. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?",
+			"other": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 images en tout. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?"
 		},
 		"session.long_seek_cancelled": "Recherche de l'image %1 annulée : retour à l'image %2",
 		"session.long_seek_not_back": "La recherche de l'image %1 s'est arrêtée à l'image %2. La machine n'a pas pu être remise comme avant : %3",
 		"session.long_seek_question": {
-			"one": "Aller à l'image %2 rejoue %1 image depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.\n\nY aller maintenant ?",
-			"other": "Aller à l'image %2 rejoue %1 images depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.\n\nY aller maintenant ?"
+			"one": "Aller à l'image %2 rejoue %1 image depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.%6\n\nY aller maintenant ?",
+			"other": "Aller à l'image %2 rejoue %1 images depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.%6\n\nY aller maintenant ?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), cette recherche prendrait environ %1, car aucune image n'est dessinée en chemin.",
+		"session.long_seek_turbo_note": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), une recherche comme celle-ci est bien plus rapide, car aucune image n'est dessinée en chemin.",
 		"session.machine_not_opened": "Impossible d'ouvrir la machine du projet : %1",
 		"session.machine_stopped": "La machine s'est arrêtée.",
 		"session.machine_stopped_why": "La machine s'est arrêtée : %1",

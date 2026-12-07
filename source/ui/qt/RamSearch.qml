@@ -26,8 +26,11 @@ ApplicationWindow {
     title: qsTrId("ram_search.ram_search")
     width: 700
     height: 600
-    minimumWidth: 620
-    minimumHeight: 560
+    // as large as the side needs, its boxes and buttons whole with their margin, in any language and
+    // with any font: at the least height the Search button was cut off below the window (issue 742)
+    minimumWidth: Math.max(620, 200 + 8 + sidePanel.SplitView.minimumWidth)
+    minimumHeight: Math.max(560, side.implicitHeight + 2 * 8 + (win.menuBar ? win.menuBar.implicitHeight : 0)
+                                 + (win.header ? win.header.implicitHeight : 0) + (win.footer ? win.footer.implicitHeight : 0))
 
     WindowOptions { id: windowOptions; window: win; tool: "ramSearch"; vm: win.toolWindows; mainWindow: win.mainWindow }
     onVisibleChanged: {
@@ -81,24 +84,6 @@ ApplicationWindow {
         onAccepted: win.vm.run("save", [selectedFile])
     }
 
-    // a menu item showing its own shortcut, as Chimera's menus do
-    Component {
-        id: shortcutItem
-        MenuItem {
-            id: item
-            readonly property string keys: action && typeof action.shortcut === "string" ? action.shortcut
-                : action && action.keysShown ? action.keysShown : ""
-            rightPadding: padding + (keys !== "" ? keyLabel.implicitWidth + 24 : 0)
-            Label {
-                id: keyLabel
-                text: item.keys
-                anchors.right: parent.right
-                anchors.rightMargin: item.padding
-                anchors.verticalCenter: parent.verticalCenter
-                color: item.highlighted ? item.palette.highlightedText : item.palette.text
-            }
-        }
-    }
 
     readonly property bool anyRow: win.vm.selectedCount > 0
     Action { id: searchAction; text: qsTrId("ram_search.search_2"); icon.source: "qrc:/chimera/icons/search.png"; enabled: win.vm.searching && !win.vm.autoSearch; onTriggered: win.vm.run("search") }
@@ -122,7 +107,7 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: qsTrId("common.file")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Action { text: qsTrId("ram_search.open"); shortcut: "Ctrl+O"; enabled: win.vm.searching; onTriggered: { openDialog.how = "open"; openDialog.open() } }
             Action { text: qsTrId("common.save"); shortcut: "Ctrl+S"; enabled: win.vm.currentFile !== ""; onTriggered: win.vm.run("save") }
             // in Paths' Watch folder, made first (issue 522)
@@ -137,10 +122,10 @@ ApplicationWindow {
                 id: recentMenu
                 title: qsTrId("common.recent")
                 icon.source: "qrc:/chimera/icons/Recent.png"
-                MenuItem { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentFiles === ""; height: visible ? implicitHeight : 0 }
+                MenuEntry { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentFiles === ""; height: visible ? implicitHeight : 0 }
                 Instantiator {
                     model: win.vm.recentFiles === "" ? [] : win.vm.recentFiles.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         enabled: win.vm.searching
@@ -159,8 +144,8 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.mode")
-                MenuItem { text: qsTrId("ram_search.detailed"); checkable: true; checked: !win.vm.fast; onTriggered: win.vm.fast = false }
-                MenuItem { text: qsTrId("ram_search.fast"); checkable: true; checked: win.vm.fast; onTriggered: win.vm.fast = true }
+                MenuEntry { text: qsTrId("ram_search.detailed"); checkable: true; checked: !win.vm.fast; onTriggered: win.vm.fast = false }
+                MenuEntry { text: qsTrId("ram_search.fast"); checkable: true; checked: win.vm.fast; onTriggered: win.vm.fast = true }
             }
             Menu {
                 delegate: MenuEntry {}
@@ -168,7 +153,7 @@ ApplicationWindow {
                 title: qsTrId("ram_search.memory_domains")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         checkable: true
@@ -182,21 +167,21 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.size")
-                MenuItem { text: qsTrId("ram_search.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
-                MenuItem { text: qsTrId("ram_search.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
-                MenuItem { text: qsTrId("ram_search.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
-                MenuItem { text: qsTrId("ram_search.8_byte"); checkable: true; checked: win.vm.size === 8; onTriggered: win.vm.size = 8 }
+                MenuEntry { text: qsTrId("ram_search.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
+                MenuEntry { text: qsTrId("ram_search.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
+                MenuEntry { text: qsTrId("ram_search.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
+                MenuEntry { text: qsTrId("ram_search.8_byte"); checkable: true; checked: win.vm.size === 8; onTriggered: win.vm.size = 8 }
             }
-            MenuItem { text: qsTrId("ram_search.check_mis_aligned"); checkable: true; checked: win.vm.checkMisaligned; onTriggered: win.vm.checkMisaligned = checked }
+            MenuEntry { text: qsTrId("ram_search.check_mis_aligned"); checkable: true; checked: win.vm.checkMisaligned; onTriggered: win.vm.checkMisaligned = checked }
             MenuDivider {}
-            MenuItem { text: qsTrId("ram_search.big_endian"); checkable: true; checked: win.vm.bigEndian; onTriggered: win.vm.bigEndian = checked }
+            MenuEntry { text: qsTrId("ram_search.big_endian"); checkable: true; checked: win.vm.bigEndian; onTriggered: win.vm.bigEndian = checked }
             Menu {
                 delegate: MenuEntry {}
                 id: displayMenu
                 title: qsTrId("ram_search.display_type")
                 Instantiator {
                     model: win.vm.displays === "" ? [] : win.vm.displays.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         required property int index
                         text: modelData
@@ -211,50 +196,50 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.define_previous_value")
-                MenuItem { text: qsTrId("ram_search.last_search"); checkable: true; checked: win.vm.previousType === 1; onTriggered: win.vm.previousType = 1 }
-                MenuItem { text: qsTrId("ram_search.previous_frame"); checkable: true; checked: win.vm.previousType === 2; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 2 }
-                MenuItem { text: qsTrId("ram_search.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
-                MenuItem { text: qsTrId("ram_search.last_change"); checkable: true; checked: win.vm.previousType === 3; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 3 }
+                MenuEntry { text: qsTrId("ram_search.last_search"); checkable: true; checked: win.vm.previousType === 1; onTriggered: win.vm.previousType = 1 }
+                MenuEntry { text: qsTrId("ram_search.previous_frame"); checkable: true; checked: win.vm.previousType === 2; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 2 }
+                MenuEntry { text: qsTrId("ram_search.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
+                MenuEntry { text: qsTrId("ram_search.last_change"); checkable: true; checked: win.vm.previousType === 3; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 3 }
             }
         }
         Menu {
             title: qsTrId("ram_search.search_2")
-            delegate: shortcutItem
-            MenuItem { action: newSearchAction }
+            delegate: ShortcutMenuEntry {}
+            MenuEntry { action: newSearchAction }
             MenuDivider {}
-            MenuItem { action: searchAction }
-            MenuItem { action: undoAction }
-            MenuItem { action: redoAction }
-            MenuItem { action: copyPrevAction }
-            MenuItem { action: clearCountsAction }
-            MenuItem { action: removeAction }
+            MenuEntry { action: searchAction }
+            MenuEntry { action: undoAction }
+            MenuEntry { action: redoAction }
+            MenuEntry { action: copyPrevAction }
+            MenuEntry { action: clearCountsAction }
+            MenuEntry { action: removeAction }
             MenuDivider {}
-            MenuItem { action: goToAction }
-            MenuItem { action: watchAction }
-            MenuItem { action: pokeAction }
-            MenuItem { action: freezeAction }
-            MenuItem { action: selectAllAction }
+            MenuEntry { action: goToAction }
+            MenuEntry { action: watchAction }
+            MenuEntry { action: pokeAction }
+            MenuEntry { action: freezeAction }
+            MenuEntry { action: selectAllAction }
             MenuDivider {}
-            MenuItem { text: qsTrId("ram_search.clear_undo_history"); enabled: win.vm.canUndo; onTriggered: win.vm.run("clearUndo") }
+            MenuEntry { text: qsTrId("ram_search.clear_undo_history"); enabled: win.vm.canUndo; onTriggered: win.vm.run("clearUndo") }
         }
         Menu {
             delegate: MenuEntry {}
             title: qsTrId("common.settings")
-            MenuItem { text: qsTrId("ram_search.preview_mode"); checkable: true; checked: win.vm.previewMode; onTriggered: win.vm.previewMode = checked }
-            MenuItem { text: qsTrId("ram_search.auto_search_2"); checkable: true; checked: win.vm.autoSearch; onTriggered: win.vm.autoSearch = checked }
-            MenuItem { text: qsTrId("ram_search.auto_search_account_for_lag"); checkable: true; checked: win.vm.autoSearchAccountForLag; onTriggered: win.vm.autoSearchAccountForLag = checked }
+            MenuEntry { text: qsTrId("ram_search.preview_mode"); checkable: true; checked: win.vm.previewMode; onTriggered: win.vm.previewMode = checked }
+            MenuEntry { text: qsTrId("ram_search.auto_search_2"); checkable: true; checked: win.vm.autoSearch; onTriggered: win.vm.autoSearch = checked }
+            MenuEntry { text: qsTrId("ram_search.auto_search_account_for_lag"); checkable: true; checked: win.vm.autoSearchAccountForLag; onTriggered: win.vm.autoSearchAccountForLag = checked }
             MenuDivider {}
-            MenuItem { text: qsTrId("ram_search.always_exclude_ram_watch_list"); checkable: true; checked: win.vm.alwaysExcludeRamWatch; onTriggered: win.vm.alwaysExcludeRamWatch = checked }
-            MenuItem { text: qsTrId("ram_search.use_undo_history"); checkable: true; checked: win.vm.useUndoHistory; onTriggered: win.vm.useUndoHistory = checked }
+            MenuEntry { text: qsTrId("ram_search.always_exclude_ram_watch_list"); checkable: true; checked: win.vm.alwaysExcludeRamWatch; onTriggered: win.vm.alwaysExcludeRamWatch = checked }
+            MenuEntry { text: qsTrId("ram_search.use_undo_history"); checkable: true; checked: win.vm.useUndoHistory; onTriggered: win.vm.useUndoHistory = checked }
             MenuDivider {}
-            MenuItem { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
+            MenuEntry {
                 text: qsTrId("common.stay_on_top"); checkable: true; checked: windowOptions.onTop
                 visible: windowOptions.canStayOnTop; height: visible ? implicitHeight : 0
                 onTriggered: windowOptions.set("top", checked)
             }
-            MenuItem { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
-            MenuItem { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("restoreDefaults"); windowOptions.restore() } }
+            MenuEntry { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
+            MenuEntry { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("restoreDefaults"); windowOptions.restore() } }
         }
         Menu {
             delegate: MenuEntry {}
@@ -262,7 +247,7 @@ ApplicationWindow {
             title: qsTrId("ram_search.columns")
             Instantiator {
                 model: win.columns
-                delegate: MenuItem {
+                delegate: MenuEntry {
                     required property var modelData
                     text: modelData.text + " (" + modelData.name + "Column)"
                     checkable: true
@@ -377,14 +362,14 @@ ApplicationWindow {
     // the list's right-click menu
     Menu {
         id: listMenu
-        delegate: shortcutItem
-        MenuItem { action: searchAction }
+        delegate: ShortcutMenuEntry {}
+        MenuEntry { action: searchAction }
         Action { text: qsTrId("ram_search.start_new_search"); onTriggered: win.vm.run("newSearch") }
         MenuDivider {}
         Action { property string keysShown: "Del"; text: qsTrId("ram_search.remove_selected"); enabled: win.anyRow; onTriggered: win.vm.run("removeSelected") }
         Action { property string keysShown: "Ctrl+W"; text: qsTrId("ram_search.add_to_ram_watch"); enabled: win.anyRow; onTriggered: win.addToRamWatch() }
         Action { property string keysShown: "Ctrl+P"; text: qsTrId("ram_search.poke_address"); enabled: win.vm.canPoke; onTriggered: win.pokeAddress() }
-        MenuItem {
+        MenuEntry {
             action: Action {
                 property string keysShown: "Ctrl+F"
                 text: win.vm.selectionFrozen ? qsTrId("ram_search.unfreeze_address") : qsTrId("common.freeze_address")
@@ -393,13 +378,13 @@ ApplicationWindow {
             }
             visible: win.vm.canPoke; height: visible ? implicitHeight : 0
         }
-        MenuItem {
+        MenuEntry {
             text: qsTrId("ram_search.unfreeze_all"); icon.source: "qrc:/chimera/icons/Unfreeze.png"
             visible: win.vm.anyFrozen; height: visible ? implicitHeight : 0
             onTriggered: win.vm.run("unfreezeAll")
         }
         MenuDivider {}
-        MenuItem {
+        MenuEntry {
             text: qsTrId("ram_search.view_in_hex_editor")
             visible: win.anyRow && win.viewInHexEditor !== null; height: visible ? implicitHeight : 0
             onTriggered: win.onPicked(qsTrId("ram_search.open_in_the_hex_editor"), () => {
@@ -505,80 +490,89 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
-            SplitView.preferredWidth: 280
-            SplitView.minimumWidth: 250
-            GroupBox {
-                title: qsTrId("ram_search.compare_to_by")
-                Layout.fillWidth: true
+        // the side, with a margin all round: its boxes, lists and buttons kept off the bar between
+        // it and the list, and off the window's edges (issue 742)
+        Item {
+            id: sidePanel
+            SplitView.preferredWidth: Math.max(280, SplitView.minimumWidth)
+            SplitView.minimumWidth: Math.max(250, side.implicitWidth + 2 * 8)
+            ColumnLayout {
+                id: side
+                objectName: "ramSearchSide"
+                anchors.fill: parent
+                anchors.margins: 8
+                GroupBox {
+                    title: qsTrId("ram_search.compare_to_by")
+                    Layout.fillWidth: true
+                    GridLayout {
+                        columns: 2
+                        rowSpacing: 0
+                        RadioButton { text: qsTrId("ram_search.previous_value"); checked: win.vm.compare === 0; onClicked: win.vm.compare = 0; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.specific_value"); checked: win.vm.compare === 1; onClicked: win.vm.compare = 1 }
+                        TextField {
+                            objectName: "specificValueBox"; Layout.preferredWidth: 70; enabled: win.vm.compare === 1; font.family: "monospace"
+                            text: win.vm.specificValue; onTextEdited: win.vm.specificValue = text
+                        }
+                        RadioButton { text: qsTrId("ram_search.specific_address"); checked: win.vm.compare === 2; onClicked: win.vm.compare = 2 }
+                        TextField {
+                            Layout.preferredWidth: 70; enabled: win.vm.compare === 2; font.family: "monospace"
+                            text: win.vm.specificAddress; onTextEdited: win.vm.specificAddress = text
+                        }
+                        RadioButton { text: qsTrId("ram_search.specific_changes"); checked: win.vm.compare === 3; enabled: !win.vm.fast; onClicked: win.vm.compare = 3 }
+                        TextField {
+                            Layout.preferredWidth: 70; enabled: win.vm.compare === 3 && !win.vm.fast; font.family: "monospace"
+                            text: win.vm.specificChanges; onTextEdited: win.vm.specificChanges = text
+                        }
+                        RadioButton { text: qsTrId("ram_search.difference_of"); checked: win.vm.compare === 4; enabled: !win.vm.fast; onClicked: win.vm.compare = 4 }
+                        TextField {
+                            Layout.preferredWidth: 70; enabled: win.vm.compare === 4; font.family: "monospace"
+                            text: win.vm.difference; onTextEdited: win.vm.difference = text
+                        }
+                    }
+                }
+                GroupBox {
+                    title: qsTrId("ram_search.comparison_operator")
+                    Layout.fillWidth: true
+                    GridLayout {
+                        columns: 2
+                        rowSpacing: 0
+                        // Chimera's order, top to bottom
+                        RadioButton { text: qsTrId("ram_search.equal_to"); checked: win.vm.op === 0; onClicked: win.vm.op = 0; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.not_equal_to"); checked: win.vm.op === 5; onClicked: win.vm.op = 5; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.less_than"); checked: win.vm.op === 3; onClicked: win.vm.op = 3; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.greater_than"); checked: win.vm.op === 1; onClicked: win.vm.op = 1; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.less_than_or_equal_to"); checked: win.vm.op === 4; onClicked: win.vm.op = 4; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.greater_than_or_equal_to"); checked: win.vm.op === 2; onClicked: win.vm.op = 2; Layout.columnSpan: 2 }
+                        RadioButton { text: qsTrId("ram_search.different_by"); checked: win.vm.op === 6; onClicked: win.vm.op = 6 }
+                        TextField {
+                            Layout.preferredWidth: 70; enabled: win.vm.op === 6; font.family: "monospace"
+                            text: win.vm.differentBy; onTextEdited: win.vm.differentBy = text
+                        }
+                    }
+                }
                 GridLayout {
                     columns: 2
-                    rowSpacing: 0
-                    RadioButton { text: qsTrId("ram_search.previous_value"); checked: win.vm.compare === 0; onClicked: win.vm.compare = 0; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.specific_value"); checked: win.vm.compare === 1; onClicked: win.vm.compare = 1 }
-                    TextField {
-                        objectName: "specificValueBox"; Layout.preferredWidth: 70; enabled: win.vm.compare === 1; font.family: "monospace"
-                        text: win.vm.specificValue; onTextEdited: win.vm.specificValue = text
+                    Label { text: qsTrId("common.size") }
+                    Label { text: qsTrId("ram_search.display") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: [qsTrId("common.1_byte"), qsTrId("common.2_byte"), qsTrId("common.4_byte"), qsTrId("common.8_byte")]
+                        currentIndex: [1, 2, 4, 8].indexOf(win.vm.size)
+                        onActivated: (i) => win.vm.size = [1, 2, 4, 8][i]
                     }
-                    RadioButton { text: qsTrId("ram_search.specific_address"); checked: win.vm.compare === 2; onClicked: win.vm.compare = 2 }
-                    TextField {
-                        Layout.preferredWidth: 70; enabled: win.vm.compare === 2; font.family: "monospace"
-                        text: win.vm.specificAddress; onTextEdited: win.vm.specificAddress = text
-                    }
-                    RadioButton { text: qsTrId("ram_search.specific_changes"); checked: win.vm.compare === 3; enabled: !win.vm.fast; onClicked: win.vm.compare = 3 }
-                    TextField {
-                        Layout.preferredWidth: 70; enabled: win.vm.compare === 3 && !win.vm.fast; font.family: "monospace"
-                        text: win.vm.specificChanges; onTextEdited: win.vm.specificChanges = text
-                    }
-                    RadioButton { text: qsTrId("ram_search.difference_of"); checked: win.vm.compare === 4; enabled: !win.vm.fast; onClicked: win.vm.compare = 4 }
-                    TextField {
-                        Layout.preferredWidth: 70; enabled: win.vm.compare === 4; font.family: "monospace"
-                        text: win.vm.difference; onTextEdited: win.vm.difference = text
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: win.vm.displays === "" ? [] : win.vm.displays.split("\n")
+                        currentIndex: win.vm.display
+                        onActivated: (i) => win.vm.display = i
                     }
                 }
-            }
-            GroupBox {
-                title: qsTrId("ram_search.comparison_operator")
-                Layout.fillWidth: true
-                GridLayout {
-                    columns: 2
-                    rowSpacing: 0
-                    // Chimera's order, top to bottom
-                    RadioButton { text: qsTrId("ram_search.equal_to"); checked: win.vm.op === 0; onClicked: win.vm.op = 0; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.not_equal_to"); checked: win.vm.op === 5; onClicked: win.vm.op = 5; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.less_than"); checked: win.vm.op === 3; onClicked: win.vm.op = 3; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.greater_than"); checked: win.vm.op === 1; onClicked: win.vm.op = 1; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.less_than_or_equal_to"); checked: win.vm.op === 4; onClicked: win.vm.op = 4; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.greater_than_or_equal_to"); checked: win.vm.op === 2; onClicked: win.vm.op = 2; Layout.columnSpan: 2 }
-                    RadioButton { text: qsTrId("ram_search.different_by"); checked: win.vm.op === 6; onClicked: win.vm.op = 6 }
-                    TextField {
-                        Layout.preferredWidth: 70; enabled: win.vm.op === 6; font.family: "monospace"
-                        text: win.vm.differentBy; onTextEdited: win.vm.differentBy = text
-                    }
+                RowLayout {
+                    Button { objectName: "ramSearchButton"; text: qsTrId("ram_search.search_2"); highlighted: true; enabled: searchAction.enabled; onClicked: win.vm.run("search") }
+                    CheckBox { text: qsTrId("ram_search.auto_search"); checked: win.vm.autoSearch; onToggled: win.vm.autoSearch = checked }
                 }
+                Item { Layout.fillHeight: true }
             }
-            GridLayout {
-                columns: 2
-                Label { text: qsTrId("common.size") }
-                Label { text: qsTrId("ram_search.display") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: [qsTrId("common.1_byte"), qsTrId("common.2_byte"), qsTrId("common.4_byte"), qsTrId("common.8_byte")]
-                    currentIndex: [1, 2, 4, 8].indexOf(win.vm.size)
-                    onActivated: (i) => win.vm.size = [1, 2, 4, 8][i]
-                }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: win.vm.displays === "" ? [] : win.vm.displays.split("\n")
-                    currentIndex: win.vm.display
-                    onActivated: (i) => win.vm.display = i
-                }
-            }
-            RowLayout {
-                Button { text: qsTrId("ram_search.search_2"); highlighted: true; enabled: searchAction.enabled; onClicked: win.vm.run("search") }
-                CheckBox { text: qsTrId("ram_search.auto_search"); checked: win.vm.autoSearch; onToggled: win.vm.autoSearch = checked }
-            }
-            Item { Layout.fillHeight: true }
         }
     }
 

@@ -1658,6 +1658,7 @@
 		"new_project.package_unreadable": "%1 nelze přečíst",
 		"new_project.package_unreadable_why": "%1 nelze přečíst: %2",
 		"new_project.pick_a_core_none_in_the": "vyberte jádro (žádné ve složce jader?)",
+		"new_project.no_core_note": "Není nainstalováno žádné jádro. Stáhněte jádro (soubor .chimeraCore) ze seznamu jader na %1 a vložte ho do složky jader.",
 		"new_project.please_indicate_where_to_find_the": "Uveďte prosím, kde najít požadované soubory firmwaru.",
 		"new_project.please_provide_the_game_roms_and": "Zadejte prosím ROM hry a další trvalá data.",
 		"new_project.please_select_the_core_an_emulator": "Vyberte prosím jádro: emulátor, nebo hru.",
@@ -2343,17 +2344,19 @@
 		"session.greenzone_out_of_memory": "Počítači došla paměť, a tak zelená zóna teď drží nejvýš %1 MB z nastavených %2 MB a prořeďuje snímky, aby se vešla. „Vymazat zelenou zónu“ tuto velikost ponechá.",
 		"session.held": "Drženo: %1",
 		"session.long_branch_question": {
-			"one": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2, %1 snímek. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?",
-			"few": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2, %1 snímky. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?",
-			"other": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2, %1 snímků. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?"
+			"one": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem je to %1 snímek. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?",
+			"few": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem jsou to %1 snímky. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?",
+			"other": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem je to %1 snímků. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?"
 		},
 		"session.long_seek_cancelled": "Přechod na snímek %1 zrušen: zpět na snímku %2",
 		"session.long_seek_not_back": "Přechod na snímek %1 se zastavil na snímku %2. Stroj nebylo možné vrátit do původního stavu: %3",
 		"session.long_seek_question": {
-			"one": "Přechod na snímek %2 znovu přehraje %1 snímek od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.\n\nPřejít tam teď?",
-			"few": "Přechod na snímek %2 znovu přehraje %1 snímky od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.\n\nPřejít tam teď?",
-			"other": "Přechod na snímek %2 znovu přehraje %1 snímků od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.\n\nPřejít tam teď?"
+			"one": "Přechod na snímek %2 znovu přehraje %1 snímek od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?",
+			"few": "Přechod na snímek %2 znovu přehraje %1 snímky od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?",
+			"other": "Přechod na snímek %2 znovu přehraje %1 snímků od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) by tento přechod trval asi %1, protože se cestou nevykresluje žádný snímek.",
+		"session.long_seek_turbo_note": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) je takový přechod mnohem rychlejší, protože se cestou nevykresluje žádný snímek.",
 		"session.machine_not_opened": "Nelze otevřít stroj projektu: %1",
 		"session.machine_stopped": "Stroj se zastavil.",
 		"session.machine_stopped_why": "Stroj se zastavil: %1",

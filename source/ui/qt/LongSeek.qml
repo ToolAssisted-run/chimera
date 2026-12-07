@@ -46,7 +46,9 @@ Item {
     Dialog {
         id: progress
         objectName: "longSeekProgress"
-        title: qsTrId("tastudio.long_seek_title").arg(longSeek.session.longSeekTo)
+        // as text: a number from a view model reaches QML as a double, and arg()
+        // writes a double of a million or more as "1.09904e+06" (issue 740)
+        title:qsTrId("tastudio.long_seek_title").arg(String(longSeek.session.longSeekTo))
         anchors.centerIn: parent
         modal: true
         focus: true

@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "A(z) %1 nem olvasható",
 		"new_project.package_unreadable_why": "A(z) %1 nem olvasható: %2",
 		"new_project.pick_a_core_none_in_the": "válasszon magot (nincs a magmappában?)",
+		"new_project.no_core_note": "Nincs telepítve mag. Töltsön le egy magot (egy .chimeraCore fájlt) a magok listájáról (%1), és tegye a magmappába.",
 		"new_project.please_indicate_where_to_find_the": "Adja meg, hol találhatók a szükséges firmware-fájlok.",
 		"new_project.please_provide_the_game_roms_and": "Adja meg a játék ROM-jait és a többi tartós adatot.",
 		"new_project.please_select_the_core_an_emulator": "Válassza ki a magot: egy emulátort vagy egy játékot.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "A számítógép memóriája elfogyott, ezért a zöld zóna most legfeljebb %1 MB-ot tart meg a beállított %2 MB-ból, és ritkítja a képkockáit, hogy elférjen. A „Zöld zóna törlése” megtartja ezt a méretet.",
 		"session.held": "Tartva: %1",
 		"session.long_branch_question": {
-			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig, %1 képkockát. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?",
-			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig, %1 képkockát. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?"
+			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?",
+			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?"
 		},
 		"session.long_seek_cancelled": "A(z) %1. képkockára ugrás megszakítva: vissza a(z) %2. képkockán",
 		"session.long_seek_not_back": "A(z) %1. képkockára ugrás a(z) %2. képkockán állt meg. A gépet nem sikerült visszaállítani: %3",
 		"session.long_seek_question": {
-			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.\n\nUgrás most?",
-			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.\n\nUgrás most?"
+			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?",
+			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) ez az ugrás kb. %1 ideig tartana, mert útközben egy képkocka sem rajzolódik ki.",
+		"session.long_seek_turbo_note": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) egy ilyen ugrás sokkal gyorsabb, mert útközben egy képkocka sem rajzolódik ki.",
 		"session.machine_not_opened": "A projekt gépét nem sikerült megnyitni: %1",
 		"session.machine_stopped": "A gép leállt.",
 		"session.machine_stopped_why": "A gép leállt: %1",

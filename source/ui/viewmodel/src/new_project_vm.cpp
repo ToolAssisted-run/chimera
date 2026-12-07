@@ -576,6 +576,14 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 		cores_.run("refresh", {}, looked);
 		return {};
 	});
+	command("makeCoresFolder", "makes the cores folder if it is not there yet, and gives it, for the note New Project "
+		"shows when no core is installed (issue 736): its Open cores folder, as the Core Manager's", {},
+		[this](const Args &, std::string &error) -> Value {
+			std::string said, path;
+			const std::optional<Value> folder = cores_.run("makeCoresFolder", {}, said);
+			if (!folder || !fromValue(*folder, path) || path.empty()) error = tr("cores.could_not_be_opened", {cores_.coresFolder.get()});
+			return path;
+		});
 	command("chooseKind", "lists emulators (\"emulators\") or game cores (\"games\")", {"kind"},
 		[this](const Args &a, std::string &error) -> Value {
 			std::string k;

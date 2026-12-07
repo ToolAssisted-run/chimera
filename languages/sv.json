@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 kan inte läsas",
 		"new_project.package_unreadable_why": "%1 kan inte läsas: %2",
 		"new_project.pick_a_core_none_in_the": "välj en kärna (ingen i kärnmappen?)",
+		"new_project.no_core_note": "Ingen kärna är installerad. Ladda ner en kärna (en .chimeraCore-fil) från listan över kärnor på %1 och lägg den i kärnmappen.",
 		"new_project.please_indicate_where_to_find_the": "Ange var de nödvändiga firmwarefilerna finns.",
 		"new_project.please_provide_the_game_roms_and": "Ange spelets ROM-filer och övriga beständiga data.",
 		"new_project.please_select_the_core_an_emulator": "Välj kärnan: en emulator, eller ett spel.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "Datorn fick slut på minne, så grönzonen håller nu högst %1 MB av de %2 MB som är inställda och glesar ut sina bildrutor för att få plats. ”Rensa grönzonen” behåller den storleken.",
 		"session.held": "Hålls: %1",
 		"session.long_branch_question": {
-			"one": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2, %1 bildruta. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?",
-			"other": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2, %1 bildrutor. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?"
+			"one": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildruta totalt. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?",
+			"other": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildrutor totalt. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?"
 		},
 		"session.long_seek_cancelled": "Sökningen till bildruta %1 avbröts: tillbaka på bildruta %2",
 		"session.long_seek_not_back": "Sökningen till bildruta %1 stannade på bildruta %2. Maskinen kunde inte återställas som den var: %3",
 		"session.long_seek_question": {
-			"one": "Att gå till bildruta %2 spelar om %1 bildruta från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.\n\nGå dit nu?",
-			"other": "Att gå till bildruta %2 spelar om %1 bildrutor från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.\n\nGå dit nu?"
+			"one": "Att gå till bildruta %2 spelar om %1 bildruta från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.%6\n\nGå dit nu?",
+			"other": "Att gå till bildruta %2 spelar om %1 bildrutor från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.%6\n\nGå dit nu?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) skulle den här sökningen ta ungefär %1, eftersom ingen bildruta ritas på vägen.",
+		"session.long_seek_turbo_note": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) går en sökning som den här mycket snabbare, eftersom ingen bildruta ritas på vägen.",
 		"session.machine_not_opened": "Projektets maskin kunde inte öppnas: %1",
 		"session.machine_stopped": "Maskinen stannade.",
 		"session.machine_stopped_why": "Maskinen stannade: %1",

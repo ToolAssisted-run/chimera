@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 kan niet worden gelezen",
 		"new_project.package_unreadable_why": "%1 kan niet worden gelezen: %2",
 		"new_project.pick_a_core_none_in_the": "kies een core (geen in de map Cores?)",
+		"new_project.no_core_note": "Er is geen core geïnstalleerd. Download een core (een .chimeraCore-bestand) uit de lijst met cores op %1 en zet die in de map Cores.",
 		"new_project.please_indicate_where_to_find_the": "Geef aan waar de vereiste firmwarebestanden te vinden zijn.",
 		"new_project.please_provide_the_game_roms_and": "Lever de spel-ROM's en andere blijvende gegevens aan.",
 		"new_project.please_select_the_core_an_emulator": "Kies de core: een emulator, of een spel.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "De computer had geen geheugen meer, dus de groene zone houdt nu hoogstens %1 MB van de ingestelde %2 MB vast en dunt haar frames uit om erin te passen. 'Groene zone wissen' behoudt die grootte.",
 		"session.held": "Ingedrukt: %1",
 		"session.long_branch_question": {
-			"one": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2, %1 frame. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?",
-			"other": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2, %1 frames. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?"
+			"one": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat is in totaal %1 frame. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?",
+			"other": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat zijn in totaal %1 frames. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?"
 		},
 		"session.long_seek_cancelled": "Zoeken naar frame %1 geannuleerd: terug op frame %2",
 		"session.long_seek_not_back": "Het zoeken naar frame %1 stopte op frame %2. De machine kon niet worden teruggezet zoals ze was: %3",
 		"session.long_seek_question": {
-			"one": "Naar frame %2 gaan speelt %1 frame opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.\n\nNu daarheen gaan?",
-			"other": "Naar frame %2 gaan speelt %1 frames opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.\n\nNu daarheen gaan?"
+			"one": "Naar frame %2 gaan speelt %1 frame opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.%6\n\nNu daarheen gaan?",
+			"other": "Naar frame %2 gaan speelt %1 frames opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.%6\n\nNu daarheen gaan?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nSnel zoeken staat uit. Met snel zoeken aan (in het vak Afspelen van TAStudio) zou dit zoeken ongeveer %1 duren, omdat onderweg geen frame wordt getekend.",
+		"session.long_seek_turbo_note": "\n\nSnel zoeken staat uit. Met snel zoeken aan (in het vak Afspelen van TAStudio) gaat zoeken zoals dit veel sneller, omdat onderweg geen frame wordt getekend.",
 		"session.machine_not_opened": "De machine van het project kon niet worden geopend: %1",
 		"session.machine_stopped": "De machine is gestopt.",
 		"session.machine_stopped_why": "De machine is gestopt: %1",

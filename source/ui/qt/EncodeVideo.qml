@@ -153,7 +153,7 @@ ApplicationWindow {
         }
         Label {
             readonly property int frames: win.vm.toFrame - win.vm.fromFrame + 1
-            text: frames > 0 ? qsTrId("encode_video.frames_to_frames").arg(win.vm.fromFrame).arg(win.vm.toFrame).arg(win.grouped(frames))
+            text: frames > 0 ? qsTrId("encode_video.frames_to_frames").arg(String(win.vm.fromFrame)).arg(String(win.vm.toFrame)).arg(win.grouped(frames))
                              : qsTrId("encode_video.the_end_marker_is_before_the")
             color: frames > 0 ? palette.placeholderText : win.themeColor("AccentError", "#b00020")
         }

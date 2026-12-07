@@ -20266,3 +20266,266 @@ Not tried: the window's Choose Tools... list itself was not looked at (its
 layout is QML over the view model's rows, which are tested), a real
 agent's program (Claude Code or another) was not connected, and Windows
 and macOS were not run (the Windows build was compiled).
+
+## TAStudio's side is as wide as its buttons (2026-12-07, issue 729)
+
+TAStudio's Branches box has seven buttons in a row since its Remove button
+was added (issue 692): 7 buttons of 24 pixels with 6 between them, 204
+pixels, in a box that leaves 6 pixels inside each edge. The side was 208
+pixels wide at first and could be made as narrow as 160, so the Remove
+button touched the box's right edge, and went past it when the side was
+made narrower.
+
+The side is now never narrower than its widest row of buttons (Playback's,
+Branches' or Markers') with the box's 6 pixels on each side: 216 pixels
+with the buttons as they are. A side saved narrower than that in a project
+opens at that width. The window is never narrower than that and the
+roll's least width (120) with the bar between them; at 600 at least as
+before, which is already more.
+
+Tested by picture: TAStudio shown with the synthetic core's project
+(headless, Qt's offscreen platform with its software renderer), before and
+after. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## Large frame numbers are written whole, not as 1.09904e+06 (2026-12-07, issue 740)
+
+The long seek's progress dialog was titled "Going to frame 1.09904e+06" for
+a seek to frame 1,099,041. A number a view model gives the window reaches
+QML as a double (a 64-bit number), and QML's `arg()`, which puts a number
+into a text, writes a double of a million or more in that short scientific
+form. A number of the window's own (an `int` property) is written whole,
+so only numbers that came from a view model were cut short.
+
+Each place where the window put such a number into a text with `arg()` now
+gives it as text first (`String(n)`), which writes every digit: the long
+seek's title, the status bar's "playing to frame" tip, The core stopped's
+frame and its safe point, TAStudio's analog cell frame and its count of
+states held, Encode Video's first and last frame, and the size of the core
+log in KB. The view models write their numbers with digits only (frames
+grouped by thousands, as "1,099,041"); none of them used the scientific
+form. Counts that cannot come near a million (cores, items picked in short
+lists, percentages) were left as they are.
+
+Tested: "long seek" (the window test of the dialog) now reads the title for
+frame 1,099,041 with the program's words and checks it is "Going to frame
+1099041". Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## New Project's line with the link for issues wraps (2026-12-07, issue 737)
+
+The first page of New Project ends with "Please submit any issues and
+feature requests here:" and the link. The line was cut short with "..." at
+the window's right edge when the window was narrower than the line, which
+it is at its first width on Windows (620 pixels), so the link could not be
+read whole. The line now wraps onto a second line where it does not fit.
+
+Tested: "new project drop" (the window over the view model the program
+uses) checks that the line is not cut short and ends inside the window, at
+the window's first width and at its least. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## Every row of a tool window's menus starts its text in one column (2026-12-07, issue 741)
+
+In Macro Input's File menu, the text of Recent stood to the right of the
+rows around it. A submenu's row (Recent) is made by its menu's `delegate`,
+which there was Chimera's MenuEntry: a row that keeps a column for a
+picture or a tick, so that rows without one line up with rows that have
+one. The other rows were written out one by one as plain MenuItems, with no
+such column. The same mix was in the other windows with a Recent submenu
+and in their other menus: RAM Search's and RAM Watch's Recent rows have a
+picture while most rows around them had none, and the rows of their Edit,
+Search, Watches and Settings menus, and the Lua Console's and the Hex
+Editor's, were plain and picture rows side by side.
+
+In Macro Input, RAM Search, RAM Watch, the Hex Editor and the Lua Console
+every menu row is now a MenuEntry, so every row keeps the picture's column
+and its text starts where the others' does. A ticked row's text stands 2
+pixels left of the others, as the tick is 2 pixels narrower than a picture
+(as in the main window's menus).
+
+The rows made from a menu's Actions needed one more change. Those menus
+named their row maker by the id of a Component elsewhere in the window
+(`delegate: shortcutItem`). Given that way, it is set after the menu has
+already made its Actions into rows, with the style's plain MenuItem: so
+those rows never kept the column, and never showed their shortcut either,
+which was the Component's whole point. The row maker is now a file of its
+own, ShortcutMenuEntry.qml, given as an object (`delegate:
+ShortcutMenuEntry {}`), which a menu has before it makes any row. A
+submenu's row also kept a column only 6 pixels wide, as it takes its
+picture's size from the submenu, which is 0 without a picture: MenuEntry
+now keeps the style's 16 pixels whatever the row's picture says.
+
+Tested: a new window test, "menu rows", opens each menu of the five
+windows' menu bars over the view models the program uses, in the program's
+own style, and finds where each row's text starts. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## RAM Search keeps room for its side (2026-12-07, issue 742)
+
+At RAM Search's least size (620 by 560) its side was crammed against the
+bar between it and the list, with no room around the Size and Display
+lists and the Search button, and on Windows, whose controls are taller, the
+Search button was below the window's bottom edge and could not be seen.
+
+The side now has a margin of 8 pixels all round, so its boxes, lists and
+buttons keep off the bar and the window's edges. The window's least height
+is what the side needs with the menu bar, the tool bar and the line under
+the list, and its least width the list's least (200) and the side's, so
+nothing on the side is ever hidden, whatever the font and the language (it
+stays at least 620 by 560).
+
+Tested: a new window test, "window room", shows RAM Search over the view
+model the program uses, in the program's own style, at its least size, and
+checks that every box, list, button and label of the side is whole inside
+the window, the Search button too, and starts at least 6 pixels right of
+the bar. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## The Cache Manager's list is as wide as its columns (2026-12-07, issue 743)
+
+The reporter listed four things in the Cache Manager:
+
+1. Under the line that says how much is cached, there was a gap before the
+   line with Select all: the line kept room for three lines of text.
+2. The list was wider than its columns, with empty room past the last.
+3. The list always had a scroll bar along its bottom, with nothing to
+   scroll to.
+4. Removing an entry took the list back to its top.
+
+The list's content was a fixed 1700 pixels, wider than its columns (1452
+together), which made 2 and 3. Now the line is as tall as its text; the
+list's content is as wide as its columns and the frame around it no wider,
+so it scrolls sideways only when the window is narrower than the columns;
+and the window is that wide at first (1482 pixels; it was 1460, a little
+narrower than the columns). The list's frame also kept room for an
+up-and-down scroll bar of its own, never used, since the list scrolls down
+by its own bar: that room came off the columns, cut the last one short and
+brought the bar along the bottom back; it is now off. Remove Ticked, Clean Now and Lock / Unlock leave
+the list scrolled where it was, as the Firmware window's commands do.
+
+Tested: "window room" shows the Cache Manager with sixty caches over the
+view model the program uses, in the program's own style, and checks that
+the header has no room under its text, that the list has no scroll bar
+along its bottom at the window's first width, that in a wider window the
+frame ends with the columns, that in a narrower one the bar is there, and
+that an entry removed with the list scrolled 300 pixels down leaves it
+there. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## Turbo seek is on at first (user-decided, 2026-12-07, issue 738)
+
+TAStudio's Turbo seek was off at first, as in the program Chimera's
+TAStudio comes from: a seek past the greenzone then plays there at the
+machine's speed, drawing every frame. The reporter turned it on in each new
+version. The owner decided (2026-12-07): Turbo seek on by default.
+
+Where it lives: Turbo seek is a setting of the person's (the window's
+settings file, `session.turboSeek`), not of the project. A setting is
+written to that file only once it changes, so the file of someone who never
+touched the box has no word of it. Such a config now has Turbo seek on;
+one that has `session.turboSeek` keeps what it says, off or on. Someone who
+turned it on and then off again keeps it off. A project holds nothing of
+it, so existing projects change nothing. An agent's seek through the MCP
+server goes as Turbo seek says, so it too is fast unless the box is
+unticked.
+
+Tested: a new view-model test, `turboSeekDefault`: a session made with no
+settings has it on; a settings file from before, without the key, gives it
+on and is not written to; set off, it is written and read back off; a file
+that says on gives on. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## A long seek's question says when Turbo seek would be faster (user-decided, 2026-12-07, issue 739)
+
+A seek that would replay for long asks first (issue 595). With Turbo seek
+off, such a seek plays every frame at the machine's speed, and a new user
+may not know that Turbo seek exists. The owner decided (2026-12-07): when
+Turbo seek is off, the question adds a note that turning it on would make
+the seek much faster, and says where it is; nothing is added while it is
+on. And the wording the reporter pointed out: the branch's question ended
+its frame range with ", 1,099,041 frames.", and now says "from frame 0 to
+frame 1,099,041. That is 1,099,041 frames in all."
+
+The note says that Turbo seek is the box in TAStudio's Playback box and
+that no frame is drawn on the way. With a time: a turbo seek runs at the
+speed the engine measures for frames run without their picture
+(`ce_session_measured_fps`, which the question's own estimate already uses
+with Turbo seek on). Once the machine has replayed frames in this session,
+that speed is known and the note says how long the seek would take with
+Turbo seek; before any replay nothing says how fast this machine replays,
+so no time is given rather than a guess. The note is a sixth part of the
+question's text, so each language places it before its own "Go there now?".
+
+A branch's load is not given the note: a branch whose state cannot be used
+always replays as a turbo seek, whatever the box says. The question the
+reporter showed was a branch's. Its "At 60 fps" was the estimate before any
+replay had been measured (the speed frames run with their picture), while
+the replay then ran at 454 frames a second, as the reporter's progress
+dialog showed (issue 740); that estimate is unchanged here.
+
+The two notes and the new wording are in all 26 language tables.
+
+Tested: a new view-model test, `longSeekTurboNote`, checks the note's
+three cases (on: nothing; off with no replay measured: no time; off with a
+replay at 1,000 frames a second: 120,000 frames take about 2m 0s), and the
+long seek test checks that the question has no note with Turbo seek on,
+has the note with a time with it off, and that the branch's question says
+"from frame 500 to frame 100,000. That is 99,500 frames in all." and nothing
+of Turbo seek. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## A new branch's name takes a number no branch has had (user-decided, 2026-12-07, issue 733)
+
+A branch made without a name was named by its place in the list: "Branch 5"
+for the fifth. After a removal, the next branch took a number another
+branch already had, and two branches had the same name. The owner decided
+(2026-12-07): a new branch's default name uses the next unused number, one
+more than the highest any branch has had, never reused within the project,
+even after branches are removed.
+
+Every new branch now takes the next number, named or not, so a project
+where nothing was ever removed names its branches as before (the third is
+"Branch 3"). The number is one more than the highest of two: the count
+kept in the project, and the highest number in the branches' names that
+are written as the default name is in the language in use ("Branch 12"),
+so a name typed in that shape counts too. Updating a branch keeps its name.
+
+How the count survives saving and opening again: it is kept in the
+project's TAStudio part, as `LastBranchNumber`, where the window already
+keeps its other TAStudio settings (the patterns, the hidden lag frames);
+it is written with the project's other changes. Reading it from the names
+alone would not do: once the highest-numbered branch is removed, nothing
+left in the project says its number was taken. A project made before this
+starts from the larger of its number of branches and the highest number in
+its names. Add Branch with text shows the next number in its empty box.
+
+Tested: a new view-model test, `branchNumbers`, makes, removes and renames
+branches in a project, saves it, closes it and opens it again: the names go
+Branch 1, 2, 3, then 4 after 3 is removed, 5 and 6 after 2 is removed, a
+branch named "Boss" takes 7 and the next unnamed one 8, a branch renamed
+"Branch 20" makes the next 21, and with 6, Boss and 8 removed and the
+project opened again the next is still "Branch 9". Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## New Project says where cores come from when there is none (user-decided, 2026-12-07, issue 736)
+
+Chimera ships no core. A new user who opened New Project saw empty boxes
+and nothing to choose, and nothing said what to do next. The owner decided
+(2026-12-07): with no core installed, New Project shows a short note to
+download a core (a `.chimeraCore` file) and put it in the cores folder, a
+link to the list of cores, and a way to open the cores folder.
+
+The note is under the boxes of the first page while there is no core to
+choose (no package in the cores folder that runs on this computer). It
+links to the tables of cores in Chimera's README,
+https://github.com/ToolAssisted-run/chimera#cores (the README's "Cores"
+heading). A click on the link only asks the system to open it in the
+person's browser, as the link for issues already does: Chimera downloads
+nothing and has no network code (`tools/check-no-network.sh` passes). Under
+the note, "Open cores folder" opens the folder as the Core Manager's button
+does: it makes the folder first if it is not there (a Mac's is made the
+first time it is opened, issue 537). When the window comes back to the
+front with no core to choose, it looks in the folder again, so a core put
+there while the window was open is found (chosen by the contributor).
+
+The view model has a new command, `makeCoresFolder`, which the Core
+Manager's view model already had; New Project's window only has its own
+view model. The note is a new text in all 26 language tables.
+
+Tested: "new project drop" checks that the note is not shown with a core
+installed; that with an empty cores folder it is shown, links to the
+README's list, and is whole inside the window at its least width; that
+`makeCoresFolder` makes the folder and gives it; and that the note goes
+when the core is back. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.

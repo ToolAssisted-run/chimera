@@ -3160,6 +3160,16 @@ std::string SessionViewModel::countText(int64_t n)
 	return n < 0 ? "-" + text : text;
 }
 
+std::string SessionViewModel::turboNote(bool turbo, double replayFps, int64_t frames)
+{
+	if (turbo) return "";
+	/* a turbo seek runs at the replay speed the engine measures; before any
+	 * replay nothing says how fast that is on this machine, and no time is given */
+	if (replayFps > 0 && frames > 0)
+		return tr("session.long_seek_turbo_estimate", {durationText(static_cast<double>(frames) / replayFps)});
+	return tr("session.long_seek_turbo_note");
+}
+
 SessionViewModel::SeekPlan SessionViewModel::planSeekOnMachine(int64_t target, bool turbo, int64_t parts) const
 {
 	SeekPlan p;
@@ -3210,7 +3220,8 @@ void SessionViewModel::seekAskingOnMachine(int64_t target)
 	Asked asked;
 	asked.target = target;
 	askOnMachine(std::move(asked), tr("session.long_seek_question", plan.frames, {countText(plan.frames), countText(target),
-		countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds)}), plan);
+		countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds),
+		turboNote(turboSeekM_.load(), ce_session_measured_fps(s_, 0), plan.frames)}), plan);
 }
 
 void SessionViewModel::askOnMachine(Asked asked, const std::string &question, const SeekPlan &plan)

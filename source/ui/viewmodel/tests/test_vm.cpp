@@ -864,6 +864,70 @@ void jsonNumbers()
 	removeTree(dir);
 }
 
+/* Turbo seek is on at first (user-decided, 2026-12-07, issue 738): a config
+ * that never set it has it on, and keeps no word of it until it is changed;
+ * a config that set it, off or on, keeps what it set */
+void turboSeekDefault()
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-turbo-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	const std::string file = (dir / "settings.json").string();
+	ManualDispatcher d;
+	InputLog inputs;
+	auto read = [&] {
+		std::ifstream in(file, std::ios::binary);
+		return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	};
+	{
+		SessionViewModel session(d, inputs);
+		CHECK(session.turboSeek.get());
+	}
+	/* a config from before, which never set it */
+	std::ofstream(file, std::ios::binary | std::ios::trunc) << R"({"session.autoRestore": true})";
+	{
+		ConfigStore store(file);
+		SessionViewModel session(d, inputs);
+		store.keep(session, "turboSeek");
+		CHECK(session.turboSeek.get());
+		CHECK(read().find("turboSeek") == std::string::npos);
+		/* turned off: written, and off the next time */
+		session.turboSeek.set(false);
+		CHECK(read().find("\"session.turboSeek\": false") != std::string::npos);
+	}
+	{
+		ConfigStore store(file);
+		SessionViewModel session(d, inputs);
+		store.keep(session, "turboSeek");
+		CHECK(!session.turboSeek.get());
+	}
+	/* set on, as a config that had it on says */
+	std::ofstream(file, std::ios::binary | std::ios::trunc) << R"({"session.turboSeek": true})";
+	{
+		ConfigStore store(file);
+		SessionViewModel session(d, inputs);
+		store.keep(session, "turboSeek");
+		CHECK(session.turboSeek.get());
+	}
+	removeTree(dir);
+}
+
+/* What a long seek's question says of Turbo seek (issue 739): nothing while
+ * it is on; off, where it is, and how long the seek would take with it once
+ * the machine has replayed frames (the speed a turbo seek goes at), else no
+ * time, as nothing says yet how fast this machine replays */
+void longSeekTurboNote()
+{
+	CHECK_TEXT(SessionViewModel::turboNote(true, 2000, 120000), "");
+	CHECK_TEXT(SessionViewModel::turboNote(true, 0, 120000), "");
+	CHECK_TEXT(SessionViewModel::turboNote(false, 0, 120000),
+		"\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), a seek like this is much faster, as no frame is "
+		"drawn on the way.");
+	CHECK_TEXT(SessionViewModel::turboNote(false, 1000, 120000),
+		"\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about 2m 0s, as no frame "
+		"is drawn on the way.");
+}
+
 /* What the window remembers: a property kept by its name comes back in the
  * next run; a file that does not read is set aside, not written over */
 void configStore()
@@ -4332,6 +4396,90 @@ bool anotherOpenEndsWait(const char *package, const char *rom, const char *hashe
  * movie and the branch both held 4335 frames. The counter's second figure
  * is the last frame with input counted from zero (issue 433), so a movie
  * played to its end reads one past it; kept as it is (owner, 2026-11-27). */
+/* A new branch's name takes the number after the highest any branch of the
+ * project has had (user-decided, 2026-12-07, issue 733): the name was the
+ * branch's place in the list, so after a removal two branches had the same
+ * name. Never a number taken before, a removed branch's included, and after
+ * the project is saved and opened again; a branch given a name takes a
+ * number too, as the list counts it; a name written by hand as the default
+ * name is written counts as well. */
+bool branchNumbers(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-branch-numbers-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	const fs::path project = dir / "walker.chimeraProject";
+	CHECK(session.run("saveProject", {project.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == project.string() && session.hasProject.get(); }, 20));
+	auto names = [&] {
+		std::string all;
+		for (int64_t i = 0; i < branches.count.get(); i++)
+		{
+			std::string n;
+			fromValue(branches.rowLists()[0].model->cell(i, 0), n);
+			all += (all.empty() ? "" : ", ") + n;
+		}
+		return all;
+	};
+	auto make = [&](const std::string &name) {
+		const int64_t made = branches.made.get();
+		CHECK(branches.run("create", {name}, error).has_value());
+		CHECK(d.until([&] { return branches.made.get() == made + 1; }, 20));
+	};
+	CHECK(branches.nextNumber.get() == 1);
+	for (int i = 0; i < 3; i++) make("");
+	CHECK_TEXT(names(), "Branch 1, Branch 2, Branch 3");
+	/* the highest removed: its number is not given again */
+	CHECK(branches.run("remove", {int64_t{2}}, error).has_value());
+	CHECK(branches.nextNumber.get() == 4);
+	make("");
+	CHECK_TEXT(names(), "Branch 1, Branch 2, Branch 4");
+	/* one in the middle removed, then two made: the numbers go on */
+	CHECK(branches.run("remove", {int64_t{1}}, error).has_value());
+	make("");
+	make("");
+	CHECK_TEXT(names(), "Branch 1, Branch 4, Branch 5, Branch 6");
+	/* a branch given a name takes the next number as well */
+	make("Boss");
+	make("");
+	CHECK_TEXT(names(), "Branch 1, Branch 4, Branch 5, Branch 6, Boss, Branch 8");
+	/* a name written as the default one is, by hand: counted */
+	CHECK(branches.run("rename", {int64_t{0}, std::string("Branch 20")}, error).has_value());
+	CHECK(branches.nextNumber.get() == 21);
+	CHECK(branches.run("rename", {int64_t{0}, std::string("Branch 1")}, error).has_value());
+	CHECK(branches.nextNumber.get() == 9);
+	/* the highest ones removed, the project saved and opened again: still not given again */
+	CHECK(branches.run("removeRows", {std::string("3,4,5")}, error).has_value());
+	CHECK_TEXT(names(), "Branch 1, Branch 4, Branch 5");
+	CHECK(branches.nextNumber.get() == 9);
+	session.run("saveProject", {}, error);
+	CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	const int64_t opens = session.opens.get();
+	session.run("openProject", {project.string(), std::string(package)}, error);
+	CHECK(d.until([&] { return session.opens.get() > opens && session.projectPath.get() == project.string() && branches.count.get() == 3; }, 60));
+	std::printf("branch numbers: opened again with %s, the next number %lld\n", names().c_str(), static_cast<long long>(branches.nextNumber.get()));
+	CHECK(branches.nextNumber.get() == 9);
+	make("");
+	CHECK_TEXT(names(), "Branch 1, Branch 4, Branch 5, Branch 9");
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return failures == before;
+}
+
 bool branchAfterReopen(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -13444,6 +13592,8 @@ bool seekPastEndStart(const char *package, const char *rom)
 	SessionViewModel session(d, inputs);
 	PianoRollViewModel roll(d, inputs, session);
 	BranchesViewModel branches(d, inputs, session, roll);
+	/* the seeks below are played ones: Turbo seek, on by default since issue 738, is turned off */
+	session.turboSeek.set(false);
 	LuaBridge lua;
 	lua.add(session);
 	std::vector<std::string> said;
@@ -15187,7 +15337,8 @@ bool tastudioPanel(const char *package, const char *rom)
 	PianoRollViewModel roll(d, inputs, session);
 	BranchesViewModel branches(d, inputs, session, roll);
 	std::string error;
-	CHECK(!session.turboSeek.get());
+	/* this test times a played seek: Turbo seek, on by default since issue 738, is turned off */
+	session.turboSeek.set(false);
 	/* off until asked, as Chimera's TAStudio had it (issue 426) */
 	CHECK(!session.autoRestore.get());
 	openGame(session, package, (dir / "walker.testrom").string(), error);
@@ -15487,6 +15638,8 @@ bool longSeek(const char *package, const char *rom)
 	std::printf("long seek: asked \"%s\"\n", session.longSeekQuestion.get().c_str());
 	CHECK(session.askedSeekTo.get() == far && session.askedSeekFrom.get() == 3100 && session.askedSeekFrames.get() == far - 3100);
 	CHECK(session.askedSeekSeconds.get() > 0.5 && session.longSeekQuestion.get().find("96,900 frames from frame 3,100") != std::string::npos);
+	/* with Turbo seek on, nothing is said of it (issue 739) */
+	CHECK(session.longSeekQuestion.get().find("Turbo seek") == std::string::npos);
 	quiet(0.3);
 	CHECK(session.frame.get() == 3100 && session.longSeekTo.get() == -1 && session.seekingTo.get() == -1);
 	/* no: nothing happens */
@@ -15579,6 +15732,17 @@ bool longSeek(const char *package, const char *rom)
 		session.askedSeekSeconds.get());
 	CHECK(session.askedSeekFrom.get() == far && session.askedSeekFrames.get() == 100);
 	CHECK(session.askedSeekSeconds.get() > 1.5 && session.askedSeekSeconds.get() < 1.8);
+	/* Turbo seek off: the question says where it is and how long the seek would take with it, at the
+	 * speed the machine replayed at (issue 739); the question itself is as before */
+	std::printf("long seek: asked \"%s\"\n", session.longSeekQuestion.get().c_str());
+	{
+		const std::string q = session.longSeekQuestion.get();
+		const std::string start = "Going to frame 100,100 replays 100 frames from frame 100,000, as nothing nearer to it is kept. At ";
+		const std::string note = ".\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about ";
+		const std::string end = ", as no frame is drawn on the way.\n\nGo there now?";
+		CHECK(q.rfind(start, 0) == 0 && q.find(note) != std::string::npos && q.size() > end.size() &&
+			q.compare(q.size() - end.size(), end.size(), end) == 0);
+	}
 	CHECK(session.run("answerLongSeek", {true}, error).has_value());
 	CHECK(d.until([&] { return session.longSeekTo.get() == far + 100 && session.running.get(); }, 10));
 	CHECK(d.until([&] { return session.longSeekAt.get() > far + 20; }, 10));
@@ -15612,6 +15776,10 @@ bool longSeek(const char *package, const char *rom)
 	CHECK(d.until(asked, 30));
 	std::printf("long seek: asked \"%s\"\n", session.longSeekQuestion.get().c_str());
 	CHECK(session.askedSeekTo.get() == far && session.askedSeekFrom.get() == 500);
+	/* the frames counted in a sentence of their own (issue 739); a branch always replays as a turbo
+	 * seek, so nothing is said of Turbo seek */
+	CHECK(session.longSeekQuestion.get().find("from frame 500 to frame 100,000. That is 99,500 frames in all. At ") != std::string::npos);
+	CHECK(session.longSeekQuestion.get().find("Turbo seek") == std::string::npos);
 	CHECK(session.run("answerLongSeek", {false}, error).has_value());
 	quiet(0.5);
 	CHECK(inputs.text() == movieBefore && session.frame.get() == 500 && branches.current.get() == currentBefore && branches.loads.get() == loadsBefore);
@@ -17095,6 +17263,7 @@ int main(int argc, char **argv)
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
+		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
@@ -17142,6 +17311,8 @@ int main(int argc, char **argv)
 	projectRendererChoice();
 	configStore();
 	mcpTools();
+	turboSeekDefault();
+	longSeekTurboNote();
 	configNamesList();
 	firmware();
 	settingsByMachine();
@@ -17212,6 +17383,7 @@ int main(int argc, char **argv)
 			ranMachine = cacheManager(argv[1], argv[2]) && ranMachine;
 			ranMachine = tastudioSettings(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
+			ranMachine = branchNumbers(argv[1], argv[2]) && ranMachine;
 			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
 			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchStateByInput(argv[1], argv[2]) && ranMachine;

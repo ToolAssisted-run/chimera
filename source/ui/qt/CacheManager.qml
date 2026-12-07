@@ -20,7 +20,8 @@ ApplicationWindow {
     required property QtObject vm
     property var themeColor: (role, fallback) => fallback
     title: qsTrId("cache_manager.cache_manager")
-    width: 1460
+    // as wide as the list's columns at first (issue 743)
+    width: win.columnsWidth + 2 * 8 + 2 + 12
     height: 500
     // as wide as its widest row of buttons and boxes needs, in any language (issue 507)
     minimumWidth: Math.max(900, optionsRow.implicitWidth + 16, buttonRow.implicitWidth + 16)
@@ -36,6 +37,17 @@ ApplicationWindow {
     readonly property string tickedPlaces: win.tickedFolders.length === 0 ? "" : (win.vm.run("placesOf", [JSON.stringify(win.tickedFolders)]) || "")
     readonly property var tickedCost: win.tickedPlaces === "" ? null : JSON.parse(win.vm.run("costs", [win.tickedPlaces]) || "null")
     readonly property var widths: [30, 100, 180, 70, 90, 200, 120, 230, 230, 70, 110]
+    // the columns together, the tick box's too: the list is no wider, and scrolls sideways only when
+    // the window is narrower (issue 743: it was 1700 wide, empty past its last column, and always
+    // had a scroll bar along its bottom)
+    readonly property real columnsWidth: win.widths.reduce((a, b) => a + b, 0) + 22
+    // a command that fills the list again, the list left where it was scrolled to, as the Firmware
+    // window's (issue 743: removing an item took the list back to its top)
+    function keepingPlace(command, args) {
+        const y = list.contentY
+        win.vm.run(command, args || [])
+        Qt.callLater(() => { list.contentY = Math.max(0, Math.min(y, list.contentHeight - list.height)) })
+    }
     // a row picked at once, as Chimera's: the project open now, else the one used last
     onVisibleChanged: if (visible) {
         win.vm.run("refresh")
@@ -50,14 +62,15 @@ ApplicationWindow {
 
     MessageDialog {
         id: removeAsk
+        objectName: "cacheRemoveAsk"
         title: qsTrId("cache_manager.remove_cached_data")
         property string places: ""
         property var cost: null
         text: removeAsk.cost ? qsTrId("cache_manager.remove_cached_item_s_freeing").arg(removeAsk.cost.count).arg(removeAsk.cost.size).arg(removeAsk.cost.costs) : ""
         buttons: MessageDialog.Ok | MessageDialog.Cancel
         onAccepted: {
-            if (removeAsk.places === "clean") win.vm.run("cleanNow")
-            else win.vm.run("remove", [removeAsk.places])
+            if (removeAsk.places === "clean") win.keepingPlace("cleanNow")
+            else win.keepingPlace("remove", [removeAsk.places])
             win.ticked = {}
         }
     }
@@ -86,7 +99,8 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: 8
         spacing: 4
-        Label { text: win.vm.header; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.preferredHeight: 50 }
+        // as tall as its text: it kept room for three lines and left a gap under one (issue 743)
+        Label { objectName: "cacheHeader"; text: win.vm.header; wrapMode: Text.WordWrap; Layout.fillWidth: true }
         RowLayout {
             id: optionsRow
             Layout.fillWidth: true
@@ -106,7 +120,9 @@ ApplicationWindow {
             Label { text: qsTrId("cache_manager.gb_free") }
         }
         Rectangle {
+            objectName: "cacheGrid"
             Layout.fillWidth: true
+            Layout.maximumWidth: scroller.contentWidth + 2
             Layout.fillHeight: true
             color: palette.base
             border.color: palette.mid
@@ -115,10 +131,13 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 1
                 clip: true
-                contentWidth: 1700
+                // the list scrolls down by its own bar: this one, kept for a scroll that never
+                // comes, took room from the columns and put a needless bar along the bottom
+                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                contentWidth: win.columnsWidth + (cacheBar.visible ? cacheBar.width : 0)
                 contentHeight: scroller.availableHeight
                 ColumnLayout {
-                    width: 1700
+                    width: scroller.contentWidth
                     height: scroller.availableHeight
                     spacing: 0
                     // the headings: a click sorts by the column, again the other way
@@ -227,7 +246,7 @@ ApplicationWindow {
             Button {
                 text: qsTrId("cache_manager.lock_unlock"); Layout.preferredWidth: 160
                 enabled: win.tickedPlaces !== ""
-                onClicked: win.vm.run("toggleLock", [win.tickedPlaces])
+                onClicked: win.keepingPlace("toggleLock", [win.tickedPlaces])
             }
             Button {
                 text: qsTrId("cache_manager.select_all_orphans"); Layout.preferredWidth: 160
@@ -258,7 +277,7 @@ ApplicationWindow {
                 enabled: win.vm.overLimit !== ""
                 onClicked: {
                     const going = win.vm.run("wouldGo")
-                    if (going === "") { win.vm.run("cleanNow"); return }
+                    if (going === "") { win.keepingPlace("cleanNow"); return }
                     removeAsk.places = "clean"
                     removeAsk.cost = JSON.parse(win.vm.run("costs", [going]) || "null")
                     removeAsk.open()

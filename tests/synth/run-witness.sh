@@ -2096,7 +2096,11 @@ TASPY
 			} > "$tjob"
 			rm -f "$tdir/$1.meta.txt" "$tdir/$1.ram.bin" "$tdir/$1.movie.txt"
 			if [ "${6:-0}" = 1 ]; then printf '{"session.turboSeek": true}\n' > "$work/settings.tastudio-$1.json"
-			else cp "$config" "$work/settings.tastudio-$1.json"; fi
+			else
+				# Turbo seek is on by default since issue 738; these runs ask for it off
+				python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); c["session.turboSeek"]=False; json.dump(c,open(sys.argv[2],"w"))' \
+					"$config" "$work/settings.tastudio-$1.json"
+			fi
 			( cd "$repo_root" && CHIMERA_QT_CACHE="$4" CHIMERA_JOB="$tjob" timeout 300 "$chimera_exe" --headless \
 				"--config=$work/settings.tastudio-$1.json" "--core=$repo_root/build/Cores/synth-box.chimeraCore" \
 				"--project=$tdir/$tname.chimeraProject" "--lua=$here/synth-tastudio-input.lua" ) > "$tdir/$1.log" 2>&1

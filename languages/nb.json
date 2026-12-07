@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 kan ikke leses",
 		"new_project.package_unreadable_why": "%1 kan ikke leses: %2",
 		"new_project.pick_a_core_none_in_the": "velg en kjerne (ingen i kjernemappen?)",
+		"new_project.no_core_note": "Ingen kjerne er installert. Last ned en kjerne (en .chimeraCore-fil) fra listen over kjerner på %1, og legg den i kjernemappen.",
 		"new_project.please_indicate_where_to_find_the": "Oppgi hvor de nødvendige fastvarefilene finnes.",
 		"new_project.please_provide_the_game_roms_and": "Oppgi spillets ROM-filer og andre data som skal beholdes.",
 		"new_project.please_select_the_core_an_emulator": "Velg kjernen: en emulator, eller et spill.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "Datamaskinen gikk tom for minne, så greenzonen holder nå høyst %1 MB av de %2 MB som er satt, og tynner ut rutene sine for å få plass. «Tøm greenzone» beholder den størrelsen.",
 		"session.held": "Holdt: %1",
 		"session.long_branch_question": {
-			"one": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2, %1 bilde. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?",
-			"other": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2, %1 bilder. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?"
+			"one": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilde i alt. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?",
+			"other": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilder i alt. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?"
 		},
 		"session.long_seek_cancelled": "Søk til bilde %1 avbrutt: tilbake på bilde %2",
 		"session.long_seek_not_back": "Søket til bilde %1 stoppet på bilde %2. Maskinen kunne ikke settes tilbake slik den var: %3",
 		"session.long_seek_question": {
-			"one": "Å gå til bilde %2 spiller av %1 bilde på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.\n\nGå dit nå?",
-			"other": "Å gå til bilde %2 spiller av %1 bilder på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.\n\nGå dit nå?"
+			"one": "Å gå til bilde %2 spiller av %1 bilde på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.%6\n\nGå dit nå?",
+			"other": "Å gå til bilde %2 spiller av %1 bilder på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.%6\n\nGå dit nå?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) ville dette søket ta omtrent %1, siden ingen bilder tegnes underveis.",
+		"session.long_seek_turbo_note": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) går et søk som dette mye raskere, siden ingen bilder tegnes underveis.",
 		"session.machine_not_opened": "Kunne ikke åpne prosjektets maskin: %1",
 		"session.machine_stopped": "Maskinen stoppet.",
 		"session.machine_stopped_why": "Maskinen stoppet: %1",

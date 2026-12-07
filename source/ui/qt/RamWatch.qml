@@ -143,24 +143,6 @@ ApplicationWindow {
     function copyWatches() { const t = win.vm.run("copySelected"); if (t && win.clipboard) win.clipboard.setText(t) }
     function pasteWatches() { if (win.clipboard) win.vm.run("paste", [win.clipboard.text()]) }
 
-    // a menu item showing its own shortcut, as Chimera's menus do
-    Component {
-        id: shortcutItem
-        MenuItem {
-            id: item
-            readonly property string keys: action && typeof action.shortcut === "string" ? action.shortcut
-                : action && action.keysShown ? action.keysShown : ""
-            rightPadding: padding + (keys !== "" ? keyLabel.implicitWidth + 24 : 0)
-            Label {
-                id: keyLabel
-                text: item.keys
-                anchors.right: parent.right
-                anchors.rightMargin: item.padding
-                anchors.verticalCenter: parent.verticalCenter
-                color: item.highlighted ? item.palette.highlightedText : item.palette.text
-            }
-        }
-    }
 
     Action { id: newListAction; text: qsTrId("ram_watch.new_list"); icon.source: "qrc:/chimera/icons/NewFile.png"; shortcut: "Ctrl+N"; onTriggered: win.leaveList(() => win.vm.run("newList")) }
     Action { id: openAction; text: qsTrId("ram_watch.open_dialog"); icon.source: "qrc:/chimera/icons/OpenFile.png"; shortcut: "Ctrl+O"; onTriggered: win.leaveList(() => { openDialog.append = false; openDialog.open() }) }
@@ -192,10 +174,10 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: qsTrId("ram_watch.files")
-            delegate: shortcutItem
-            MenuItem { action: newListAction }
-            MenuItem { action: openAction }
-            MenuItem { action: saveAction; enabled: win.vm.changed }
+            delegate: ShortcutMenuEntry {}
+            MenuEntry { action: newListAction }
+            MenuEntry { action: openAction }
+            MenuEntry { action: saveAction; enabled: win.vm.changed }
             Action { text: qsTrId("ram_watch.save_as"); shortcut: "Ctrl+Shift+S"; onTriggered: win.openSave() }
             Action { text: qsTrId("ram_watch.append_file"); onTriggered: { openDialog.append = true; openDialog.open() } }
             Menu {
@@ -203,10 +185,10 @@ ApplicationWindow {
                 id: recentMenu
                 title: qsTrId("common.recent")
                 icon.source: "qrc:/chimera/icons/Recent.png"
-                MenuItem { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentFiles === ""; height: visible ? implicitHeight : 0 }
+                MenuEntry { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentFiles === ""; height: visible ? implicitHeight : 0 }
                 Instantiator {
                     model: win.vm.recentFiles === "" ? [] : win.vm.recentFiles.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         onTriggered: win.leaveList(() => win.vm.run("open", [modelData, false]))
@@ -221,26 +203,26 @@ ApplicationWindow {
         Menu {
             objectName: "ramWatchEditMenu"
             title: qsTrId("common.edit")
-            delegate: shortcutItem
-            MenuItem { action: undoAction }
-            MenuItem { action: redoAction }
+            delegate: ShortcutMenuEntry {}
+            MenuEntry { action: undoAction }
+            MenuEntry { action: redoAction }
             MenuDivider {}
             // the list's own keys do these (Ctrl+C and Ctrl+V reach it as text boxes have them)
             Action { property string keysShown: "Ctrl+C"; text: qsTrId("hex_editor.copy"); enabled: win.anyRow; onTriggered: win.copyWatches() }
             Action { property string keysShown: "Ctrl+V"; text: qsTrId("hex_editor.paste"); onTriggered: win.pasteWatches() }
             MenuDivider {}
-            MenuItem { action: selectAllAction }
+            MenuEntry { action: selectAllAction }
         }
         Menu {
             title: qsTrId("ram_watch.watches")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Menu {
                 delegate: MenuEntry {}
                 id: domainMenu
                 title: qsTrId("ram_watch.default_domain")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         checkable: true
@@ -252,27 +234,27 @@ ApplicationWindow {
                 }
             }
             MenuDivider {}
-            MenuItem { action: newWatchAction }
+            MenuEntry { action: newWatchAction }
             // only a game core has properties to offer
-            MenuItem {
+            MenuEntry {
                 text: qsTrId("ram_watch.add_game_properties_dialog")
                 visible: propertyPicker.names.length > 0; height: visible ? implicitHeight : 0
                 onTriggered: propertyPicker.open()
             }
-            MenuItem { action: editAction }
-            MenuItem { action: removeAction }
-            MenuItem { action: duplicateAction }
-            MenuItem { action: splitAction }
-            MenuItem { action: pokeAction }
-            MenuItem { action: freezeAction }
-            MenuItem { action: separatorAction }
-            MenuItem { action: clearCountsAction }
-            MenuItem { text: qsTrId("ram_watch.purge_duplicate_watches"); onTriggered: purgeAsk.open() }
+            MenuEntry { action: editAction }
+            MenuEntry { action: removeAction }
+            MenuEntry { action: duplicateAction }
+            MenuEntry { action: splitAction }
+            MenuEntry { action: pokeAction }
+            MenuEntry { action: freezeAction }
+            MenuEntry { action: separatorAction }
+            MenuEntry { action: clearCountsAction }
+            MenuEntry { text: qsTrId("ram_watch.purge_duplicate_watches"); onTriggered: purgeAsk.open() }
             MenuDivider {}
-            MenuItem { action: upAction }
-            MenuItem { action: downAction }
-            MenuItem { action: topAction }
-            MenuItem { action: bottomAction }
+            MenuEntry { action: upAction }
+            MenuEntry { action: downAction }
+            MenuEntry { action: topAction }
+            MenuEntry { action: bottomAction }
         }
         Menu {
             delegate: MenuEntry {}
@@ -280,26 +262,26 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_watch.define_previous_value")
-                MenuItem { text: qsTrId("ram_watch.previous_frame"); checkable: true; checked: win.vm.previousType === 2; onTriggered: win.vm.previousType = 2 }
-                MenuItem { text: qsTrId("ram_watch.last_change"); checkable: true; checked: win.vm.previousType === 3; onTriggered: win.vm.previousType = 3 }
-                MenuItem { text: qsTrId("ram_watch.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
+                MenuEntry { text: qsTrId("ram_watch.previous_frame"); checkable: true; checked: win.vm.previousType === 2; onTriggered: win.vm.previousType = 2 }
+                MenuEntry { text: qsTrId("ram_watch.last_change"); checkable: true; checked: win.vm.previousType === 3; onTriggered: win.vm.previousType = 3 }
+                MenuEntry { text: qsTrId("ram_watch.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
             }
-            MenuItem { text: qsTrId("ram_watch.display_watches_on_screen"); checkable: true; checked: win.vm.showOnScreen; onTriggered: win.vm.showOnScreen = checked }
+            MenuEntry { text: qsTrId("ram_watch.display_watches_on_screen"); checkable: true; checked: win.vm.showOnScreen; onTriggered: win.vm.showOnScreen = checked }
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_watch.on_double_clicking_a_watch")
-                MenuItem { text: qsTrId("ram_watch.edit_watch"); checkable: true; checked: !win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = false }
-                MenuItem { text: qsTrId("ram_watch.poke_address"); checkable: true; checked: win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = true }
+                MenuEntry { text: qsTrId("ram_watch.edit_watch"); checkable: true; checked: !win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = false }
+                MenuEntry { text: qsTrId("ram_watch.poke_address"); checkable: true; checked: win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = true }
             }
             MenuDivider {}
-            MenuItem { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
+            MenuEntry {
                 text: qsTrId("common.stay_on_top"); checkable: true; checked: windowOptions.onTop
                 visible: windowOptions.canStayOnTop; height: visible ? implicitHeight : 0
                 onTriggered: windowOptions.set("top", checked)
             }
-            MenuItem { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
+            MenuEntry {
                 text: qsTrId("common.restore_defaults_mnemonic")
                 // RAM Watch's own: its columns as at first, watches shown on screen, a double click pokes
                 onTriggered: {
@@ -316,7 +298,7 @@ ApplicationWindow {
             title: qsTrId("ram_watch.columns")
             Instantiator {
                 model: win.columns
-                delegate: MenuItem {
+                delegate: MenuEntry {
                     required property var modelData
                     text: modelData.text + " (" + modelData.name + "Column)"
                     checkable: true
@@ -431,14 +413,14 @@ ApplicationWindow {
     // the list's right-click menu
     Menu {
         id: listMenu
-        delegate: shortcutItem
-        MenuItem { action: newWatchAction; visible: !win.anyRow; height: visible ? implicitHeight : 0 }
+        delegate: ShortcutMenuEntry {}
+        MenuEntry { action: newWatchAction; visible: !win.anyRow; height: visible ? implicitHeight : 0 }
         Action { property string keysShown: "Ctrl+E"; text: qsTrId("common.edit"); icon.source: "qrc:/chimera/icons/Cut.png"; enabled: win.anyRow; onTriggered: win.editWatch(false) }
         Action { property string keysShown: "Ctrl+R"; text: qsTrId("common.remove_mnemonic"); icon.source: "qrc:/chimera/icons/Delete.png"; enabled: win.anyRow; onTriggered: win.vm.run("removeSelected") }
         Action { property string keysShown: "Ctrl+D"; text: qsTrId("ram_watch.duplicate"); icon.source: "qrc:/chimera/icons/Duplicate.png"; enabled: win.anyWatch; onTriggered: win.editWatch(true) }
         Action { property string keysShown: "Ctrl+L"; text: qsTrId("ram_watch.split"); icon.source: "qrc:/chimera/icons/Split.png"; enabled: win.vm.canSplit; onTriggered: win.vm.run("splitSelected") }
         Action { property string keysShown: "Ctrl+P"; text: qsTrId("ram_watch.poke"); icon.source: "qrc:/chimera/icons/poke.png"; enabled: win.vm.canPoke; onTriggered: win.pokeWatch() }
-        MenuItem {
+        MenuEntry {
             action: Action {
                 property string keysShown: "Ctrl+F"
                 text: win.vm.selectionFrozen ? qsTrId("ram_watch.unfreeze_address") : qsTrId("common.freeze_address")
@@ -447,12 +429,12 @@ ApplicationWindow {
             }
             visible: win.vm.canPoke || win.vm.selectionFrozen; height: visible ? implicitHeight : 0
         }
-        MenuItem {
+        MenuEntry {
             text: qsTrId("ram_watch.unfreeze_all"); icon.source: "qrc:/chimera/icons/Unfreeze.png"
             visible: win.vm.anyFrozen; height: visible ? implicitHeight : 0
             onTriggered: win.vm.run("unfreezeAll")
         }
-        MenuItem {
+        MenuEntry {
             text: qsTrId("ram_watch.view_in_hex_editor")
             visible: win.vm.selectedWatches === 1 && win.viewInHexEditor !== null; height: visible ? implicitHeight : 0
             onTriggered: {
@@ -464,8 +446,8 @@ ApplicationWindow {
         Action { property string keysShown: "Ctrl+I"; text: qsTrId("ram_watch.insert_separator_mnemonic"); icon.source: "qrc:/chimera/icons/InsertSeparator.png"; onTriggered: win.vm.run("insertSeparator") }
         Action { property string keysShown: "Ctrl+Up"; text: qsTrId("ram_watch.move_up_mnemonic"); icon.source: "qrc:/chimera/icons/MoveUp.png"; enabled: win.anyRow; onTriggered: win.vm.run("moveSelected", ["up"]) }
         Action { property string keysShown: "Ctrl+Down"; text: qsTrId("ram_watch.move_down_mnemonic"); icon.source: "qrc:/chimera/icons/MoveDown.png"; enabled: win.anyRow; onTriggered: win.vm.run("moveSelected", ["down"]) }
-        MenuItem { action: topAction }
-        MenuItem { action: bottomAction }
+        MenuEntry { action: topAction }
+        MenuEntry { action: bottomAction }
     }
 
     ColumnLayout {

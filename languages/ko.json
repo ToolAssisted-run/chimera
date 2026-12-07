@@ -1614,6 +1614,7 @@
 		"new_project.package_unreadable": "%1을(를) 읽을 수 없습니다",
 		"new_project.package_unreadable_why": "%1을(를) 읽을 수 없습니다: %2",
 		"new_project.pick_a_core_none_in_the": "코어를 고르세요 (코어 폴더에 없나요?)",
+		"new_project.no_core_note": "설치된 코어가 없습니다. %1의 코어 목록에서 코어(.chimeraCore 파일)를 내려받아 코어 폴더에 넣으세요.",
 		"new_project.please_indicate_where_to_find_the": "필요한 펌웨어 파일을 어디서 찾을 수 있는지 알려 주세요.",
 		"new_project.please_provide_the_game_roms_and": "게임 ROM과 그 밖의 영구 데이터를 준비하세요.",
 		"new_project.please_select_the_core_an_emulator": "코어를 고르세요: 에뮬레이터 또는 게임입니다.",
@@ -2261,13 +2262,15 @@
 		"session.greenzone_out_of_memory": "컴퓨터의 메모리가 부족해져 그린존이 이제 설정된 %2 MB 중 최대 %1 MB만 보관하고, 그 안에 맞도록 프레임을 솎아 냅니다. '그린존 지우기'를 해도 이 크기가 유지됩니다.",
 		"session.held": "누른 상태: %1",
 		"session.long_branch_question": {
-			"other": "이 브랜치에는 불러올 수 있는 상태가 없으므로, 불러오면 무비를 프레임 %3부터 프레임 %2까지 %1프레임 다시 재생합니다. %4 fps로 약 %5 걸립니다.\n\n지금 불러올까요?"
+			"other": "이 브랜치에는 불러올 수 있는 상태가 없으므로, 불러오면 무비를 프레임 %3부터 프레임 %2까지 다시 재생합니다. 모두 %1프레임입니다. %4 fps로 약 %5 걸립니다.\n\n지금 불러올까요?"
 		},
 		"session.long_seek_cancelled": "프레임 %1(으)로의 이동을 취소했습니다: 프레임 %2(으)로 돌아왔습니다",
 		"session.long_seek_not_back": "프레임 %1(으)로의 이동이 프레임 %2에서 멈췄습니다. 머신을 원래대로 되돌릴 수 없습니다: %3",
 		"session.long_seek_question": {
-			"other": "프레임 %2(으)로 이동하려면 더 가까운 저장 지점이 없으므로 프레임 %3부터 %1프레임을 다시 재생합니다. %4 fps로 약 %5 걸립니다.\n\n지금 이동할까요?"
+			"other": "프레임 %2(으)로 이동하려면 더 가까운 저장 지점이 없으므로 프레임 %3부터 %1프레임을 다시 재생합니다. %4 fps로 약 %5 걸립니다.%6\n\n지금 이동할까요?"
 		},
+		"session.long_seek_turbo_estimate": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이 이동은 약 %1 걸립니다.",
+		"session.long_seek_turbo_note": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이런 이동이 훨씬 빨라집니다.",
 		"session.machine_not_opened": "프로젝트의 기계를 열 수 없습니다: %1",
 		"session.machine_stopped": "기계가 멈췄습니다.",
 		"session.machine_stopped_why": "기계가 멈췄습니다: %1",

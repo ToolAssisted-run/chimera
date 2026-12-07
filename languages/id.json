@@ -1614,6 +1614,7 @@
 		"new_project.package_unreadable": "%1 tidak dapat dibaca",
 		"new_project.package_unreadable_why": "%1 tidak dapat dibaca: %2",
 		"new_project.pick_a_core_none_in_the": "pilih core (tidak ada di folder Cores?)",
+		"new_project.no_core_note": "Belum ada core yang terpasang. Unduh sebuah core (berkas .chimeraCore) dari daftar core di %1 dan taruh di folder Cores.",
 		"new_project.please_indicate_where_to_find_the": "Tunjukkan di mana berkas firmware yang dibutuhkan berada.",
 		"new_project.please_provide_the_game_roms_and": "Sediakan ROM game dan data persisten lainnya.",
 		"new_project.please_select_the_core_an_emulator": "Pilih core: emulator, atau game.",
@@ -2261,13 +2262,15 @@
 		"session.greenzone_out_of_memory": "Memori komputer habis, jadi Greenzone kini menyimpan paling banyak %1 MB dari %2 MB yang diatur dan menjarangkan frame-nya agar muat. \"Kosongkan Greenzone\" mempertahankan ukuran itu.",
 		"session.held": "Ditahan: %1",
 		"session.long_branch_question": {
-			"other": "Cabang ini tidak memiliki status yang dapat dimuat, jadi memuatnya memutar ulang filmnya dari frame %3 sampai frame %2, %1 frame. Pada %4 fps, itu memakan waktu sekitar %5.\n\nMuat sekarang?"
+			"other": "Cabang ini tidak memiliki status yang dapat dimuat, jadi memuatnya memutar ulang filmnya dari frame %3 sampai frame %2. Totalnya %1 frame. Pada %4 fps, itu memakan waktu sekitar %5.\n\nMuat sekarang?"
 		},
 		"session.long_seek_cancelled": "Pencarian ke frame %1 dibatalkan: kembali di frame %2",
 		"session.long_seek_not_back": "Pencarian ke frame %1 berhenti di frame %2. Mesin tidak dapat dikembalikan seperti semula: %3",
 		"session.long_seek_question": {
-			"other": "Pergi ke frame %2 memutar ulang %1 frame dari frame %3, karena tidak ada yang lebih dekat yang disimpan. Pada %4 fps, itu memakan waktu sekitar %5.\n\nPergi ke sana sekarang?"
+			"other": "Pergi ke frame %2 memutar ulang %1 frame dari frame %3, karena tidak ada yang lebih dekat yang disimpan. Pada %4 fps, itu memakan waktu sekitar %5.%6\n\nPergi ke sana sekarang?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nCari turbo sedang mati. Dengan cari turbo menyala (di kotak Pemutaran TAStudio), pencarian ini akan memakan waktu sekitar %1, karena tidak ada frame yang digambar di jalan.",
+		"session.long_seek_turbo_note": "\n\nCari turbo sedang mati. Dengan cari turbo menyala (di kotak Pemutaran TAStudio), pencarian seperti ini jauh lebih cepat, karena tidak ada frame yang digambar di jalan.",
 		"session.machine_not_opened": "Tidak dapat membuka mesin proyek: %1",
 		"session.machine_stopped": "Mesin berhenti.",
 		"session.machine_stopped_why": "Mesin berhenti: %1",

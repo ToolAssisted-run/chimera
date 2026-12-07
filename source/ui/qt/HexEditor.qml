@@ -90,24 +90,6 @@ ApplicationWindow {
         onAccepted: win.vm.run("loadTable", [selectedFile])
     }
 
-    // a menu item showing its own shortcut, as Chimera's menus do
-    Component {
-        id: shortcutItem
-        MenuItem {
-            id: item
-            readonly property string keys: action && typeof action.shortcut === "string" ? action.shortcut
-                : action && action.keysShown ? action.keysShown : ""
-            rightPadding: padding + (keys !== "" ? keyLabel.implicitWidth + 24 : 0)
-            Label {
-                id: keyLabel
-                text: item.keys
-                anchors.right: parent.right
-                anchors.rightMargin: item.padding
-                anchors.verticalCenter: parent.verticalCenter
-                color: item.highlighted ? item.palette.highlightedText : item.palette.text
-            }
-        }
-    }
 
     Action { id: copyAction; text: qsTrId("hex_editor.copy"); icon.source: "qrc:/chimera/icons/Duplicate.png"; shortcut: "Ctrl+C"; enabled: win.anyHighlighted; onTriggered: if (win.clipboard) win.clipboard.setText(win.vm.run("copyText")) }
     Action { id: exportAction; text: qsTrId("hex_editor.export"); shortcut: "Ctrl+E"; enabled: win.anyHighlighted; onTriggered: if (win.clipboard) win.clipboard.setText(win.vm.run("exportText")) }
@@ -144,7 +126,7 @@ ApplicationWindow {
         background: Rectangle { color: win.menuBarColour }
         Menu {
             title: qsTrId("common.file")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Action { text: qsTrId("hex_editor.save_as_binary_dialog"); shortcut: "Ctrl+Shift+S"; onTriggered: binaryDialog.open() }
             Action { text: qsTrId("hex_editor.save_as_text_dialog"); onTriggered: textDialog.open() }
             Action { text: qsTrId("hex_editor.import_as_binary_dialog"); shortcut: "Ctrl+I"; onTriggered: importDialog.open() }
@@ -155,10 +137,10 @@ ApplicationWindow {
                 delegate: MenuEntry {}
                 id: recentMenu
                 title: qsTrId("common.recent")
-                MenuItem { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentTables === ""; height: visible ? implicitHeight : 0 }
+                MenuEntry { text: qsTrId("common.none"); enabled: false; visible: win.vm.recentTables === ""; height: visible ? implicitHeight : 0 }
                 Instantiator {
                     model: win.vm.recentTables === "" ? [] : win.vm.recentTables.split("\n")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         onTriggered: win.vm.run("loadTable", [modelData])
@@ -172,25 +154,25 @@ ApplicationWindow {
         }
         Menu {
             title: qsTrId("common.edit")
-            delegate: shortcutItem
-            MenuItem { action: copyAction }
-            MenuItem { action: exportAction }
-            MenuItem { action: pasteAction }
+            delegate: ShortcutMenuEntry {}
+            MenuEntry { action: copyAction }
+            MenuEntry { action: exportAction }
+            MenuEntry { action: pasteAction }
             MenuDivider {}
-            MenuItem { action: findAction }
-            MenuItem { action: findNextAction }
-            MenuItem { action: findPrevAction }
+            MenuEntry { action: findAction }
+            MenuEntry { action: findNextAction }
+            MenuEntry { action: findPrevAction }
         }
         Menu {
             title: qsTrId("hex_editor.options")
-            delegate: shortcutItem
+            delegate: ShortcutMenuEntry {}
             Menu {
                 delegate: MenuEntry {}
                 id: domainMenu
                 title: qsTrId("hex_editor.memory_domains")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuItem {
+                    delegate: MenuEntry {
                         required property string modelData
                         text: modelData
                         checkable: true
@@ -204,17 +186,17 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("hex_editor.data_size")
-                MenuItem { text: qsTrId("common.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
-                MenuItem { text: qsTrId("common.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
-                MenuItem { text: qsTrId("common.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
+                MenuEntry { text: qsTrId("common.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
+                MenuEntry { text: qsTrId("common.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
+                MenuEntry { text: qsTrId("common.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
             }
-            MenuItem { text: qsTrId("hex_editor.big_endian"); checkable: true; checked: win.vm.bigEndian; onTriggered: win.vm.bigEndian = checked }
+            MenuEntry { text: qsTrId("hex_editor.big_endian"); checkable: true; checked: win.vm.bigEndian; onTriggered: win.vm.bigEndian = checked }
             MenuDivider {}
-            MenuItem { action: goToAction }
-            MenuItem { action: watchAction }
-            MenuItem { action: freezeAction }
-            MenuItem { action: unfreezeAllAction }
-            MenuItem { action: pokeAction }
+            MenuEntry { action: goToAction }
+            MenuEntry { action: watchAction }
+            MenuEntry { action: freezeAction }
+            MenuEntry { action: unfreezeAllAction }
+            MenuEntry { action: pokeAction }
         }
         Menu {
             delegate: MenuEntry {}
@@ -222,31 +204,31 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("hex_editor.custom_colors")
-                MenuItem { text: qsTrId("hex_editor.set_colors"); onTriggered: { colorsWindow.show(); colorsWindow.raise() } }
+                MenuEntry { text: qsTrId("hex_editor.set_colors"); onTriggered: { colorsWindow.show(); colorsWindow.raise() } }
                 MenuDivider {}
-                MenuItem { text: qsTrId("hex_editor.reset_to_default"); onTriggered: win.vm.run("resetColors") }
+                MenuEntry { text: qsTrId("hex_editor.reset_to_default"); onTriggered: win.vm.run("resetColors") }
             }
             MenuDivider {}
-            MenuItem { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
-            MenuItem {
+            MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }
+            MenuEntry {
                 text: qsTrId("common.stay_on_top"); checkable: true; checked: windowOptions.onTop
                 visible: windowOptions.canStayOnTop; height: visible ? implicitHeight : 0
                 onTriggered: windowOptions.set("top", checked)
             }
-            MenuItem { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
-            MenuItem { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("resetColors"); win.vm.size = 1; windowOptions.restore() } }
+            MenuEntry { text: qsTrId("common.float_from_main_window"); checkable: true; checked: windowOptions.floating; onTriggered: windowOptions.set("float", checked) }
+            MenuEntry { text: qsTrId("common.restore_defaults_mnemonic"); onTriggered: { win.vm.run("resetColors"); win.vm.size = 1; windowOptions.restore() } }
         }
     }
 
     // the values' right-click menu
     Menu {
         id: viewerMenu
-        delegate: shortcutItem
-        MenuItem { action: copyAction; visible: win.anyHighlighted; height: visible ? implicitHeight : 0 }
-        MenuItem { action: exportAction }
-        MenuItem { action: pasteAction; visible: win.vm.writable; height: visible ? implicitHeight : 0 }
-        MenuItem { action: freezeAction; visible: win.anyHighlighted && win.vm.writable; height: visible ? implicitHeight : 0 }
-        MenuItem { action: unfreezeAllAction; visible: win.vm.anyFrozen; height: visible ? implicitHeight : 0 }
+        delegate: ShortcutMenuEntry {}
+        MenuEntry { action: copyAction; visible: win.anyHighlighted; height: visible ? implicitHeight : 0 }
+        MenuEntry { action: exportAction }
+        MenuEntry { action: pasteAction; visible: win.vm.writable; height: visible ? implicitHeight : 0 }
+        MenuEntry { action: freezeAction; visible: win.anyHighlighted && win.vm.writable; height: visible ? implicitHeight : 0 }
+        MenuEntry { action: unfreezeAllAction; visible: win.vm.anyFrozen; height: visible ? implicitHeight : 0 }
         Action { property string keysShown: "Ctrl+W"; text: qsTrId("hex_editor.add_to_ram_watch_mnemonic"); icon.source: "qrc:/chimera/icons/Find.png"; enabled: watchAction.enabled; onTriggered: watchAction.trigger() }
         Action { property string keysShown: "Ctrl+P"; text: qsTrId("hex_editor.poke_address"); icon.source: "qrc:/chimera/icons/poke.png"; enabled: pokeAction.enabled; onTriggered: pokeAction.trigger() }
         MenuDivider {}

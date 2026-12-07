@@ -31,6 +31,11 @@ public:
 	Property<std::string> undoText;
 	/* the text the next branch made is given when none is (Lua's tastudio.setbranchtext) */
 	Property<std::string> newBranchText;
+	/* the number in the name the next branch is given when it has none
+	 * ("Branch 7"): one more than the highest any branch of the project has
+	 * had, so never one a branch had before, a removed one's included
+	 * (user-decided, 2026-12-07, issue 733) */
+	Property<int64_t> nextNumber{1};
 	/* TAStudio's branch settings: a double click on a branch loads it; and
 	 * the old way, where loading a branch only puts the machine on its
 	 * frame (Chimera's "old control scheme for branches", as it is when
@@ -105,6 +110,15 @@ private:
 	PianoRollViewModel &roll_;
 	std::vector<SessionViewModel::Branch> branches_;
 	Rows rows_{*this};
+	/* the highest number a branch of the project has taken (issue 733): kept
+	 * in the project's TAStudio part as LastBranchNumber, and read from it
+	 * as the project opens (savedNumber_, until its branches come) */
+	int64_t lastNumber_ = 0, savedNumber_ = 0;
+	/* the highest number in the branches' names that are as the default
+	 * name is written ("Branch 12"), 0 for none */
+	int64_t highestNamed() const;
+	void renumber();
+	Connection tastudioWatch_;
 	Connection loadedWatch_;
 	Connection closedWatch_;
 	uint64_t lastId_ = 0;

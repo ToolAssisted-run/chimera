@@ -9,6 +9,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include <QTranslator>
 
 #include <cstdio>
 
@@ -64,9 +65,22 @@ bool opened(QObject *dialog) { return dialog != nullptr && dialog->property("ope
 
 } // namespace
 
+/* the window's words for the one text the test reads them in */
+class Words : public QTranslator
+{
+public:
+	QString translate(const char *, const char *id, const char *, int) const override
+	{
+		return QLatin1String(id) == QLatin1String("tastudio.long_seek_title") ? QStringLiteral("Going to frame %1") : QString();
+	}
+	bool isEmpty() const override { return false; }
+};
+
 int main(int argc, char **argv)
 {
 	QGuiApplication app(argc, argv);
+	Words programWords;
+	QCoreApplication::installTranslator(&programWords);
 	QQmlApplicationEngine engine;
 	engine.loadData(kWindow);
 	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -142,6 +156,12 @@ int main(int argc, char **argv)
 	/* Escape cancels as well */
 	stand->setProperty("longSeekTo", 9000.0);
 	CHECK(QTest::qWaitFor([&] { return opened(progress); }, 2000));
+	/* its title names the frame as a whole number, a large one too (issue
+	 * 740: "Going to frame 1.09904e+06") */
+	CHECK(progress->property("title").toString() == QLatin1String("Going to frame 9000"));
+	stand->setProperty("longSeekTo", 1099041.0);
+	CHECK(QTest::qWaitFor([&] { return progress->property("title").toString() == QLatin1String("Going to frame 1099041"); }, 2000));
+	stand->setProperty("longSeekTo", 9000.0);
 	QTest::keyClick(window, Qt::Key_Escape);
 	CHECK(QTest::qWaitFor([&] { return calls() == QLatin1String("cancelLongSeek();cancelLongSeek();"); }, 2000));
 	stand->setProperty("longSeekTo", -1.0);

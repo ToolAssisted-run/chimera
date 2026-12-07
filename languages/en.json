@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 cannot be read",
 		"new_project.package_unreadable_why": "%1 cannot be read: %2",
 		"new_project.pick_a_core_none_in_the": "pick a core (none in the cores folder?)",
+		"new_project.no_core_note": "No core is installed. Download a core (a .chimeraCore file) from the list of cores at %1 and put it in the cores folder.",
 		"new_project.please_indicate_where_to_find_the": "Please indicate where to find the required firmware files.",
 		"new_project.please_provide_the_game_roms_and": "Please provide the game ROMs and other persistent data.",
 		"new_project.please_select_the_core_an_emulator": "Please select the core: an emulator, or a game.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "The computer ran out of memory, so the greenzone now keeps at most %1 MB of the %2 MB set and thins its frames to fit. Clear Greenzone keeps that size.",
 		"session.held": "Held: %1",
 		"session.long_branch_question": {
-			"one": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2, %1 frame. At %4 fps that takes about %5.\n\nLoad it now?",
-			"other": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2, %1 frames. At %4 fps that takes about %5.\n\nLoad it now?"
+			"one": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frame in all. At %4 fps that takes about %5.\n\nLoad it now?",
+			"other": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frames in all. At %4 fps that takes about %5.\n\nLoad it now?"
 		},
 		"session.long_seek_cancelled": "Seek to frame %1 cancelled: back on frame %2",
 		"session.long_seek_not_back": "The seek to frame %1 stopped on frame %2. The machine could not be put back as it was: %3",
 		"session.long_seek_question": {
-			"one": "Going to frame %2 replays %1 frame from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.\n\nGo there now?",
-			"other": "Going to frame %2 replays %1 frames from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.\n\nGo there now?"
+			"one": "Going to frame %2 replays %1 frame from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.%6\n\nGo there now?",
+			"other": "Going to frame %2 replays %1 frames from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.%6\n\nGo there now?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about %1, as no frame is drawn on the way.",
+		"session.long_seek_turbo_note": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), a seek like this is much faster, as no frame is drawn on the way.",
 		"session.machine_not_opened": "Could not open the project's machine: %1",
 		"session.machine_stopped": "The machine stopped.",
 		"session.machine_stopped_why": "The machine stopped: %1",

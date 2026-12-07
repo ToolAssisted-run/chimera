@@ -1636,6 +1636,7 @@
 		"new_project.package_unreadable": "%1 não pode ser lido",
 		"new_project.package_unreadable_why": "%1 não pode ser lido: %2",
 		"new_project.pick_a_core_none_in_the": "escolha um núcleo (nenhum na pasta de núcleos?)",
+		"new_project.no_core_note": "Nenhum núcleo está instalado. Baixe um núcleo (um arquivo .chimeraCore) da lista de núcleos em %1 e coloque-o na pasta de núcleos.",
 		"new_project.please_indicate_where_to_find_the": "Indique onde encontrar os arquivos de firmware necessários.",
 		"new_project.please_provide_the_game_roms_and": "Forneça as ROMs do jogo e outros dados persistentes.",
 		"new_project.please_select_the_core_an_emulator": "Selecione o núcleo: um emulador ou um jogo.",
@@ -2302,15 +2303,17 @@
 		"session.greenzone_out_of_memory": "O computador ficou sem memória, então a greenzone agora guarda no máximo %1 MB dos %2 MB definidos e espaça seus quadros para caber. \"Limpar greenzone\" mantém esse tamanho.",
 		"session.held": "Mantido: %1",
 		"session.long_branch_question": {
-			"one": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2, %1 quadro. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?",
-			"other": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2, %1 quadros. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?"
+			"one": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. É %1 quadro no total. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?",
+			"other": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. São %1 quadros no total. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?"
 		},
 		"session.long_seek_cancelled": "Busca do quadro %1 cancelada: de volta ao quadro %2",
 		"session.long_seek_not_back": "A busca do quadro %1 parou no quadro %2. Não foi possível devolver a máquina ao que era: %3",
 		"session.long_seek_question": {
-			"one": "Ir ao quadro %2 reproduz de novo %1 quadro a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.\n\nIr agora?",
-			"other": "Ir ao quadro %2 reproduz de novo %1 quadros a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.\n\nIr agora?"
+			"one": "Ir ao quadro %2 reproduz de novo %1 quadro a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.%6\n\nIr agora?",
+			"other": "Ir ao quadro %2 reproduz de novo %1 quadros a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.%6\n\nIr agora?"
 		},
+		"session.long_seek_turbo_estimate": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), esta busca levaria cerca de %1, pois nenhum quadro é desenhado pelo caminho.",
+		"session.long_seek_turbo_note": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), uma busca como esta é muito mais rápida, pois nenhum quadro é desenhado pelo caminho.",
 		"session.machine_not_opened": "Não foi possível abrir a máquina do projeto: %1",
 		"session.machine_stopped": "A máquina parou.",
 		"session.machine_stopped_why": "A máquina parou: %1",

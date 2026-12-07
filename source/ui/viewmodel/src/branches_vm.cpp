@@ -1,4 +1,5 @@
 #include "chimera/vm/branches_vm.hpp"
+#include "chimera/vm/json.hpp"
 #include "chimera/vm/tr.hpp"
 
 #include <algorithm>
@@ -139,6 +140,8 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 	});
 
 	expose("newBranchText", "the text the next branch made is given when none is", newBranchText, true);
+	expose("nextNumber", "the number in the name the next branch is given when it has none: one more than the highest "
+		"any branch of the project has had, a removed one's included (issue 733)", nextNumber);
 	command("list", "every branch, a line each: its id, frame and text, tab apart", {}, [this](const Args &, std::string &) -> Value {
 		std::string out;
 		for (const SessionViewModel::Branch &b : branches_)
@@ -280,6 +283,16 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 		return {};
 	});
 
+	/* the project's own count of branch numbers, which comes just before its branches */
+	tastudioWatch_ = session_.tastudioLoaded.connect([this](const std::map<std::string, std::string> &members) {
+		savedNumber_ = 0;
+		if (const auto it = members.find("LastBranchNumber"); it != members.end())
+		{
+			json::Json n;
+			std::string why;
+			if (json::parse(it->second, n, why) && n.kind == json::Json::Kind::Number) savedNumber_ = std::max<int64_t>(0, static_cast<int64_t>(n.number()));
+		}
+	});
 	loadedWatch_ = session_.branchesLoaded.connect([this](const std::vector<SessionViewModel::Branch> &loaded) {
 		/* another project's branches: nothing of this one's to undo, show or ask,
 		 * and nothing said of the last one's to keep saying (issue 648) */
@@ -291,7 +304,11 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 		branches_ = loaded;
 		current.set(-1);
 		for (SessionViewModel::Branch &b : branches_) b.id = ++lastId_;
+		/* a project from before the count was kept: as many as its branches, or the highest in their names */
+		lastNumber_ = std::max(savedNumber_, static_cast<int64_t>(branches_.size()));
+		savedNumber_ = 0;
 		count.set(static_cast<int64_t>(branches_.size()));
+		renumber();
 		rows_.reset.emit();
 	});
 	/* a project closed has nothing to say */
@@ -325,7 +342,12 @@ int64_t BranchesViewModel::keepRun(int64_t slot, std::string name)
 	}
 	else
 	{
-		b.name = name.empty() ? tr("branches.default_name", {std::to_string(branches_.size() + 1)}) : name;
+		/* a new branch takes the next number, whether it is named or not: the
+		 * one after the highest any branch had, so a name is never given
+		 * twice, after a removal too (issue 733; it was the branch's place) */
+		lastNumber_ = std::max(lastNumber_, highestNamed()) + 1;
+		session_.setTastudioMember("LastBranchNumber", std::to_string(lastNumber_));
+		b.name = name.empty() ? tr("branches.default_name", {std::to_string(lastNumber_)}) : name;
 		branches_.push_back(b);
 		at = static_cast<int64_t>(branches_.size()) - 1;
 		changed();
@@ -527,8 +549,32 @@ bool BranchesViewModel::index(const Args &a, size_t &out, std::string &error) co
 	return true;
 }
 
+int64_t BranchesViewModel::highestNamed() const
+{
+	/* the default name around its number, in the language in use */
+	const std::string shape = tr("branches.default_name", {std::string("\x01")});
+	const size_t at = shape.find('\x01');
+	if (at == std::string::npos) return 0;
+	const std::string before = shape.substr(0, at), after = shape.substr(at + 1);
+	int64_t most = 0;
+	for (const SessionViewModel::Branch &b : branches_)
+	{
+		const std::string &n = b.name;
+		if (n.size() <= before.size() + after.size() || n.compare(0, before.size(), before) != 0 ||
+			n.compare(n.size() - after.size(), after.size(), after) != 0)
+			continue;
+		const std::string digits = n.substr(before.size(), n.size() - before.size() - after.size());
+		if (digits.size() > 15 || digits.find_first_not_of("0123456789") != std::string::npos) continue;
+		most = std::max<int64_t>(most, std::stoll(digits));
+	}
+	return most;
+}
+
+void BranchesViewModel::renumber() { nextNumber.set(std::max(lastNumber_, highestNamed()) + 1); }
+
 void BranchesViewModel::changed()
 {
+	renumber();
 	count.set(static_cast<int64_t>(branches_.size()));
 	session_.setBranches(branches_);
 	session_.markChanged();

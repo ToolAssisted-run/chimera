@@ -84,8 +84,13 @@ ApplicationWindow {
          : qsTrId("tastudio.tastudio_2").arg(tas.session.projectName).arg(tas.session.unsaved ? "*" : "")
     width: 720
     height: 600
-    minimumWidth: 600
+    // the roll's least and the side's: every button of the side whole (issue 729)
+    minimumWidth: Math.max(600, 120 + 8 + tas.sideNeeds)
     minimumHeight: 520
+    // the side as wide as its widest row of buttons, with the boxes' margin on
+    // both sides: Branches' row went to the box's edge at the side's first
+    // width, and past it when the side was made narrower (issue 729)
+    readonly property real sideNeeds: Math.max(160, playButtons.implicitWidth, branchButtons.implicitWidth, markerButtons.implicitWidth) + 2 * 6
 
     // opened at the main window's right shoulder, tops aligned, on every
     // open, as far right as the screen allows; never off it
@@ -347,7 +352,7 @@ ApplicationWindow {
             rightPadding: 8
             readonly property int picked: tas.pianoRoll.selectFirst >= 0 ? tas.pianoRoll.selectLast - tas.pianoRoll.selectFirst + 1 : 0
             readonly property int copied: tas.pianoRoll.clipboardFrames
-            text: qsTrId("tastudio.selected_states").arg(picked).arg(picked === 1 ? qsTrId("tastudio.frame") : qsTrId("tastudio.frames")).arg(tas.session.greenzoneStates)
+            text: qsTrId("tastudio.selected_states").arg(picked).arg(picked === 1 ? qsTrId("tastudio.frame") : qsTrId("tastudio.frames")).arg(String(tas.session.greenzoneStates))
                 + (copied > 0 ? qsTrId("tastudio.clipboard").arg(copied).arg(copied === 1 ? qsTrId("tastudio.frame") : qsTrId("tastudio.frames")) : "")
         }
     }
@@ -524,7 +529,7 @@ ApplicationWindow {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: visible ? 4 : 0 }
                 height: visible ? implicitHeight : 0
                 visible: tas.pianoRoll.pickedAxis >= 0
-                Label { text: qsTrId("tastudio.frame_2").arg(tas.pianoRoll.axisName).arg(tas.pianoRoll.pickedFrame) }
+                Label { text: qsTrId("tastudio.frame_2").arg(tas.pianoRoll.axisName).arg(String(tas.pianoRoll.pickedFrame)) }
                 SpinBox {
                     id: axisSpin
                     editable: true
@@ -577,8 +582,8 @@ ApplicationWindow {
             id: sidePanel
             objectName: "sidePanel"
             orientation: Qt.Vertical
-            SplitView.preferredWidth: tas.pianoRoll.mainSplit > 0 ? tas.pianoRoll.mainSplit : 208
-            SplitView.minimumWidth: 160
+            SplitView.preferredWidth: Math.max(tas.sideNeeds, tas.pianoRoll.mainSplit > 0 ? tas.pianoRoll.mainSplit : 208)
+            SplitView.minimumWidth: tas.sideNeeds
             onWidthChanged: if (tas.visible && tas.sidesPlaced) tas.pianoRoll.mainSplit = Math.round(width)
 
             ColumnLayout {
@@ -593,6 +598,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         spacing: 0
                         RowLayout {
+                            id: playButtons
                             spacing: -1
                             PlayButton {
                                 text: "<<"
@@ -764,6 +770,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
+                            id: branchButtons
                             spacing: 6
                             IconButton {
                                 icon.source: "qrc:/chimera/icons/add.png"
@@ -873,6 +880,7 @@ ApplicationWindow {
                         onRightClicked: (row) => { if (row >= 0) markerList.pick(row); markerMenu.popup() }
                     }
                     RowLayout {
+                        id: markerButtons
                         spacing: 4
                         IconButton {
                             icon.source: "qrc:/chimera/icons/add.png"
@@ -1084,7 +1092,7 @@ ApplicationWindow {
         }
         title: qsTrId("tastudio.branch_text")
         anchors.centerIn: parent
-        placeholderText: qsTrId("tastudio.branch_if_empty").arg(tas.branches.count + 1)
+        placeholderText: qsTrId("tastudio.branch_if_empty").arg(String(tas.branches.nextNumber))
         onAccepted: {
             if (doing === "add") tas.branches.run("create", [branchTextDialog.text])
             else {
