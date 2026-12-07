@@ -20529,3 +20529,59 @@ installed; that with an empty cores folder it is shown, links to the
 README's list, and is whole inside the window at its least width; that
 `makeCoresFolder` makes the folder and gives it; and that the note goes
 when the core is back. Results, on Linux in the build container (2026-12-07): the whole meson test 102 of 102, the witness 130 ok, 0 failed, 1 known, and the Windows build compiles. Each new check was broken on purpose once and failed. Not tried on Windows or macOS.
+
+## The counters over the picture cost the same on a movie of any length (2026-12-07, issue 734)
+
+With Display Frame Count on, a Zelda movie of 1,037,899 frames played at 20
+frames a second instead of 60 on Mesen; the same game in a new, short
+project ran at full speed. The movies of issues 726, 734 and 744 were played
+here with Super Mario Bros. in place of Zelda, in the window under Xvfb on
+Linux, with timing prints added to the build and the window's and the
+machine's threads sampled whenever either was more than 30 ms late (neither
+is part of this change). How it is fixed was chosen while building it, not
+by the owner.
+
+**The cause.** The frame counter shows the last frame with input. It worked
+that frame out again whenever a frame changed, looking from the movie's end
+down to it, on the window's thread. Every frame the machine runs for the
+first time is a change (its lag flag and its length are new), and the
+reporter's movie has 58,744 empty frames after its last input: that many
+frames read for each frame played. The samples show the window's thread
+almost always in that search, and the machine waiting for the window (see
+the next section of this log, on what the scripts draw).
+
+**The fix.** The counter remembers the frames that changed, first to last,
+and looks only at those: frames that did not change and come after the last
+input are still empty. It looks through the whole movie only when it is
+turned on or the movie is another one, and from the last changed frame down
+when the last input itself changed (an edit that cleared it, issue 568, or
+a movie cut short before it).
+
+**The same for the lag counter and Display Real Time.** Both added up the
+frames from frame 0 again each time the machine went back or a frame before
+changed: a frame's work as long as the movie, on every frame of a rewind.
+They now come from running sums kept beside the lag flags and the frames'
+lengths (`InputLog::lagsBefore`, `lengthsBefore`): one sum for each block of
+64 frames, in a Fenwick tree, a few steps for any length. A frame not run
+since the machine opened is as long as the last one run, as before; it is
+now the last one run at the time it is shown, rather than at the time it was
+first counted.
+
+**Measured** in the window, 40 s from the start of the reporter's movie,
+software drawing (llvmpipe), on a computer busy with other work: with the
+counter on, 16.7 frames a second before (642 of 649 frames more than 25 ms
+late) and 60.2 after (none late, with the next section's change too); with it
+off, 60.0 and 60.2.
+
+**Tested.** The view models' test `view models, long movie` plays 50 frames
+of a 300,000-frame movie whose only input is on frame 100: the counter now
+looks at no frame for them (14,995,000 before), and still follows an input
+added at frame 200,000, that input cleared, and the last one cleared. It
+then goes back ten times from frame 100,000 and counts the lag flags read
+(10, one a step, against 994,510 before), checks the count against the
+flags, and checks the running sums against a plain count after frames are
+put in, taken out and forgotten. Broken on purpose (the counter searching
+from the movie's end again, the lag count from frame 0), it failed.
+
+Also run: the view models' tests. Not tried: Windows, where the reporter
+saw it, and Zelda.

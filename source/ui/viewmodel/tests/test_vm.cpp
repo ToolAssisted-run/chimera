@@ -17248,6 +17248,102 @@ void driveMediaText()
 	CHECK(SessionViewModel::driveMediaShort({"a"}, 7, 7) == "?");
 }
 
+/* A long movie costs the window no more each frame than a short one: what
+ * the counters over the picture work out for a frame looks only at the frames
+ * that changed (issue 734: the frame counter looked from the movie's end down
+ * to its last input for every frame run, 58,000 frames each time in the
+ * reporter's movie, and the game fell from 60 to 20 frames a second) */
+bool longMovieCounters(const char *package, const char *rom)
+{
+	const int before = failures;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	const auto &names = session.buttonNames();
+	const size_t downAt = static_cast<size_t>(std::find(names.begin(), names.end(), "P1 Down") - names.begin());
+	CHECK(downAt < names.size());
+	Buttons down;
+	down.set(downAt);
+	session.showFrameCounter.set(true);
+	/* 300,000 frames with input on frame 100 only */
+	constexpr int64_t kLength = 300000;
+	inputs.resize(kLength);
+	inputs.set(100, down);
+	session.edited(0);
+	CHECK(d.until([&] { return inputs.size() == kLength && session.frameCounterText.get() == "0/100"; }, 20));
+	/* fifty frames run for the first time, each one a change (its lag flag is new) */
+	const int64_t looked = session.frameCounterLooksForTests();
+	const auto start = std::chrono::steady_clock::now();
+	for (int64_t f = 1; f <= 50; f++)
+	{
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == f; }, 20));
+	}
+	const int64_t looks = session.frameCounterLooksForTests() - looked;
+	std::printf("long movie: 50 frames run on a %lld-frame movie, the frame counter looked at %lld frames, %.3f s\n",
+		static_cast<long long>(kLength), static_cast<long long>(looks),
+		std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+	CHECK(session.frameCounterText.get() == "50/100");
+	CHECK(looks <= 100);
+	/* and it still follows the edits: an input further on is the last, and
+	 * cleared, the one before it is again; with none left, none */
+	inputs.set(200000, down);
+	session.edited(200000);
+	CHECK(d.until([&] { return session.frameCounterText.get() == "50/200000"; }, 20));
+	inputs.set(200000, Buttons());
+	session.edited(200000);
+	CHECK(d.until([&] { return session.frameCounterText.get() == "50/100"; }, 20));
+	inputs.set(100, Buttons());
+	session.edited(100);
+	CHECK(d.until([&] { return session.frameCounterText.get() == "50/0 (Finished)"; }, 20));
+	/* the lag count with the machine far into the movie: going back costs
+	 * no more than going on (it was counted again from frame 0) */
+	session.turboSeek.set(true);
+	constexpr int64_t kFar = 100000;
+	session.run("seek", {kFar}, error);
+	CHECK(d.until([&] { return session.frame.get() == kFar && session.seekingTo.get() == -1; }, 120));
+	const int64_t lagReads = inputs.lagReadsForTests();
+	for (int64_t back = 1; back <= 10; back++)
+	{
+		session.run("seek", {kFar - back * 100}, error);
+		CHECK(d.until([&] { return session.frame.get() == kFar - back * 100 && session.seekingTo.get() == -1; }, 60));
+	}
+	const int64_t reads = inputs.lagReadsForTests() - lagReads;
+	int64_t lags = 0;
+	for (int64_t f = 0; f < session.frame.get(); f++) lags += inputs.lagAt(f) ? 1 : 0;
+	std::printf("long movie: 10 steps back from frame %lld read %lld lag flags; %lld lag frames, counted %lld\n",
+		static_cast<long long>(kFar), static_cast<long long>(reads), static_cast<long long>(lags), static_cast<long long>(session.lagCount.get()));
+	CHECK(reads <= 1000);
+	CHECK(session.lagCount.get() == lags);
+	/* the running sums follow frames put in and taken out, and flags forgotten */
+	{
+		auto naive = [&](int64_t to) {
+			int64_t n = 0;
+			for (int64_t f = 0; f < to; f++) n += inputs.lagAt(f) ? 1 : 0;
+			return n;
+		};
+		inputs.setLag(70, true);
+		inputs.setLag(5000, true);
+		inputs.insert(64, 3);
+		inputs.setLag(65, true);
+		bool same = true;
+		for (int64_t to : {int64_t{0}, int64_t{1}, int64_t{63}, int64_t{64}, int64_t{66}, int64_t{67}, int64_t{74}, int64_t{5003}, int64_t{70000}, kFar + 10})
+			same = same && inputs.lagsBefore(to) == naive(to);
+		inputs.forgetLag(65);
+		inputs.remove(64, 3);
+		for (int64_t to : {int64_t{65}, int64_t{71}, int64_t{5001}, kFar})
+			same = same && inputs.lagsBefore(to) == naive(to);
+		CHECK(same);
+	}
+	std::printf("long movie: [%s]\n", session.frameCounterText.get().c_str());
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	return failures == before;
+}
+
 int main(int argc, char **argv)
 {
 	/* unbuffered: a run stopped for its time (a CI runner's) still shows what
@@ -17286,6 +17382,7 @@ int main(int argc, char **argv)
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
+		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

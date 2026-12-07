@@ -707,11 +707,15 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	for (Property<bool> *shown : {&showFps, &showFrameCounter, &showLagCounter, &showInput, &showRealTime})
 		overlayWatches_.push_back(shown->changed.connect([this] {
 			lastInputFor_ = -1;
-			inputsFrom_ = -1;
-			lagsTo_ = lags_ = 0;
-			realTo_ = realPs_ = 0;
-			updateOverlay(frame.get(), -1);
+			inputsFrom_ = inputsThrough_ = -1;
+			updateOverlay(frame.get());
 		}));
+	/* another movie: its last input looked for afresh */
+	overlayWatches_.push_back(inputsReset.connect([this] {
+		lastInputFor_ = -1;
+		inputsFrom_ = inputsThrough_ = -1;
+		updateOverlay(frame.get());
+	}));
 	expose("autoheld", "the buttons autohold holds, a space between", autoheld);
 	expose("autofired", "the buttons autofire fires, a space between", autofired);
 	expose("stickyArmed", "autohold or autofire is armed: a button pressed now is toggled", stickyArmed);
@@ -812,7 +816,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	recordingWatch_ = recordingMode.changed.connect([this] {
 		recordingModeM_ = recordingMode.get();
 		/* the frame counter says (Finished) only while not recording */
-		updateOverlay(frame.get(), -1);
+		updateOverlay(frame.get());
 	});
 	command("toggleRecording", "recording mode on or off (Chimera's Toggle read-only)", {}, [this](const Args &, std::string &) -> Value {
 		recordingMode.set(!recordingMode.get());
@@ -1423,7 +1427,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			int64_t count = 0;
 			if (!arg(a, 0, count, error)) return {};
 			const int64_t f = frame.get();
-			updateOverlay(f, -1);
+			updateOverlay(f);
 			lagOffset_ = count - lags_;
 			lagOffsetFrom_ = f;
 			lagCount.set(count);
@@ -1461,7 +1465,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			if (inputs_.setLag(f - 1, lag))
 			{
 				if (f - 1 < inputs_.size()) inputsChanged.emit(f - 1, f - 1);
-				updateOverlay(f, f - 1);
+				updateOverlay(f);
 			}
 			return {};
 		});
@@ -8346,7 +8350,7 @@ void SessionViewModel::gameTimeHeadersOnMachine(ce_project *p, int64_t length)
 void SessionViewModel::edited(int64_t first)
 {
 	greenzoneInvalidated.emit(first);
-	inputsChangedFrom(first);
+	inputsChangedFrom(first, INT64_MAX);
 	const uint64_t sent = ++editsSent_;
 	/* the setting in force when the edit was made: one changed while the
 	 * machine still has edits to get to does not change what they do */
@@ -8608,9 +8612,9 @@ void SessionViewModel::tick()
 			status.set(tr("session.greenzone_out_of_memory", {std::to_string(nowMb), std::to_string(setMb)}));
 	}
 	rerecords.set(rr);
-	if (cf >= 0) inputsChangedFrom(cf);
-	if (af >= 0) inputsChangedFrom(af);
-	updateOverlay(f, cf >= 0 ? cf : af);
+	if (cf >= 0) inputsChangedFrom(cf, cl);
+	if (af >= 0) inputsChangedFrom(af, al);
+	updateOverlay(f);
 	if (!recorded.empty()) framesRecorded.emit(recorded);
 	if (cf >= 0) inputsChanged.emit(cf, cl);
 	if (af >= 0) inputsAppended.emit(af, al);
@@ -8634,7 +8638,7 @@ bool SessionViewModel::hasState(int64_t frame) const
 	return i >= 0 && i < static_cast<int64_t>(stated_.size()) && stated_[static_cast<size_t>(i)] != 0;
 }
 
-void SessionViewModel::updateOverlay(int64_t f, int64_t changedFrom)
+void SessionViewModel::updateOverlay(int64_t f)
 {
 	if (showFps.get())
 		fpsText.set(tr("session.fps", {std::to_string(static_cast<int64_t>(std::llround(fps.get())))}) +
@@ -8643,68 +8647,88 @@ void SessionViewModel::updateOverlay(int64_t f, int64_t changedFrom)
 	const int64_t size = inputs_.size();
 	if (showFrameCounter.get())
 	{
-		/* the last frame with input: zero for a movie with none. Worked out
-		 * again when an input changed (an edit that cleared the last input
-		 * left it as it was, issue 568) or the length did; looked for only in
-		 * the frames from the first change on when every change is past the
-		 * last input, so a frame recorded does not read the whole movie */
-		const int64_t from = lastInputFor_ < 0 ? 0 : std::min(lastInputFor_, inputsFrom_ < 0 ? INT64_MAX : inputsFrom_);
-		if (lastInputFor_ != size || inputsFrom_ >= 0)
+		/* The last frame with input: zero for a movie with none. Looked for
+		 * in the whole movie only when the counter is turned on or the movie
+		 * is another; after that only in the frames that changed, or were
+		 * added, since it was last worked out. Each frame the machine runs
+		 * for the first time is a change (its lag flag and length are new):
+		 * looking from the movie's end down to the last input for each one
+		 * cost as many frames as the movie had after its last input, 58,000
+		 * a frame in issue 734's, and the game fell from 60 to 20 frames a
+		 * second. Frames that did not change and come after the last input
+		 * are still empty, so it moves only when a changed frame has input
+		 * or the last input itself changed (an edit that cleared it, issue
+		 * 568, or a movie cut short before it); then it is looked for again
+		 * from the last changed frame down. */
+		if (lastInputFor_ < 0)
 		{
-			const int64_t down = from > lastInput_ && lastInput_ < size ? from : 0;
-			if (down == 0) lastInput_ = 0;
-			std::vector<int32_t> axes(inputs_.axisCount()), neutral(inputs_.axisCount());
-			if (!neutral.empty()) inputs_.neutralAxes(neutral.data());
-			for (int64_t at = size - 1; at >= down; at--)
-			{
-				bool pressed = inputs_.at(at).any();
-				if (!pressed && !axes.empty())
-				{
-					inputs_.axesAt(at, axes.data());
-					pressed = axes != neutral;
-				}
-				if (pressed)
-				{
-					lastInput_ = at;
-					break;
-				}
-			}
-			lastInputFor_ = size;
-			inputsFrom_ = -1;
+			const int64_t found = lastInputIn(0, size - 1);
+			lastInput_ = found < 0 ? 0 : found;
 		}
+		else
+		{
+			int64_t lo = inputsFrom_, hi = inputsThrough_;
+			/* frames added since: changed too (a frame recorded at the end) */
+			if (size > lastInputFor_)
+			{
+				lo = lo < 0 ? lastInputFor_ : std::min(lo, lastInputFor_);
+				hi = std::max(hi, size - 1);
+			}
+			if (lastInput_ >= size || (lo >= 0 && lo <= lastInput_ && lastInput_ <= hi))
+			{
+				const int64_t found = lastInputIn(0, lastInput_ >= size ? size - 1 : std::min(hi, size - 1));
+				lastInput_ = found < 0 ? 0 : found;
+			}
+			else if (lo >= 0 && hi > lastInput_)
+			{
+				const int64_t found = lastInputIn(std::max(lo, lastInput_ + 1), std::min(hi, size - 1));
+				if (found >= 0) lastInput_ = found;
+			}
+		}
+		lastInputFor_ = size;
+		inputsFrom_ = inputsThrough_ = -1;
 		/* past the last input the movie is finished, but not while recording, where every frame is the
 		 * movie's new end (issue 433) */
 		const std::string at = std::to_string(f), last = std::to_string(lastInput_);
 		frameCounterText.set(size > 0 && f > lastInput_ && !recordingMode.get() ? tr("session.frame_counter_finished", {at, last})
 																				: at + "/" + last);
 	}
-	/* counted on from where it was, unless something before changed; counted
-	 * whether it is shown or not, as scripts read it (emu.lagcount) */
-	if (f < lagsTo_ || (changedFrom >= 0 && changedFrom < lagsTo_))
-	{
-		lagsTo_ = 0;
-		lags_ = 0;
-	}
-	for (; lagsTo_ < f; lagsTo_++) lags_ += inputs_.lagAt(lagsTo_) ? 1 : 0;
+	/* counted whether it is shown or not, as scripts read it (emu.lagcount);
+	 * from running sums, so that the machine going back, or a frame before
+	 * changing, costs no more on a long movie (issue 744: counted again from
+	 * frame 0 each time, a frame's work as long as the movie) */
+	lags_ = inputs_.lagsBefore(f);
 	/* a count a script set holds from its frame on */
 	if (f < lagOffsetFrom_) lagOffset_ = 0, lagOffsetFrom_ = INT64_MAX;
 	lagCount.set(lags_ + lagOffset_);
 	if (showInput.get()) inputText.set(inputDisplay(f - 1));
 	/* the time to this frame: each frame as long as the core's rate said
 	 * after it ran, one not run since the machine opened as long as the last
-	 * one run (owner, 2026-10-31); added on from where it was, unless the
-	 * machine went back or a length before changed */
+	 * one run (owner, 2026-10-31) */
 	if (showRealTime.get())
 	{
-		if (f < realTo_ || (changedFrom >= 0 && changedFrom < realTo_)) realTo_ = realPs_ = 0;
-		const int64_t guess = frameLengthM_.load();
-		for (; realTo_ < f; realTo_++)
-		{
-			const int64_t length = inputs_.lengthAt(realTo_);
-			realPs_ += length > 0 ? length : guess;
-		}
-		realTimeText.set(tr("session.real_time", {realTime(realPs_ / 1'000'000'000)}));
+		int64_t known = 0;
+		const int64_t sum = inputs_.lengthsBefore(f, known);
+		const int64_t realPs = sum + (std::max<int64_t>(f, 0) - known) * frameLengthM_.load();
+		realTimeText.set(tr("session.real_time", {realTime(realPs / 1'000'000'000)}));
 	}
+}
+
+int64_t SessionViewModel::lastInputIn(int64_t first, int64_t last) const
+{
+	std::vector<int32_t> axes(inputs_.axisCount()), neutral(inputs_.axisCount());
+	if (!neutral.empty()) inputs_.neutralAxes(neutral.data());
+	for (int64_t at = last; at >= first && at >= 0; at--)
+	{
+		lastInputLooks_++;
+		if (inputs_.at(at).any()) return at;
+		if (!axes.empty())
+		{
+			inputs_.axesAt(at, axes.data());
+			if (axes != neutral) return at;
+		}
+	}
+	return -1;
 }
 
 std::string SessionViewModel::realTime(int64_t ms)

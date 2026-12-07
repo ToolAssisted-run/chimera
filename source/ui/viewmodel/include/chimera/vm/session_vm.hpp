@@ -354,6 +354,9 @@ public:
 	 * that refuses it */
 	void longSeekSecondsForTests(double seconds) { longSeekSecondsM_.store(seconds); }
 	void longSeekMemoryForTests(int64_t bytes) { longSeekMemoryM_.store(bytes); }
+	/* For the tests: how many frames the frame counter has looked at for the
+	 * last input, all told (issue 734) */
+	int64_t frameCounterLooksForTests() const { return lastInputLooks_; }
 	/* What a seek costs: from the frame the machine is on (`at`) to `target`,
 	 * with `stored` the nearest state kept at or before the frame before it
 	 * (and before any edit the machine has not gone back for) and `onTheWay`
@@ -1641,14 +1644,20 @@ private:
 	/* what the counters over the picture last worked out, so a frame run
 	 * costs a frame's work: the last frame with input (for a movie of this
 	 * length), and the lag frames counted up to a frame */
-	void updateOverlay(int64_t frame, int64_t changedFrom);
-	int64_t lastInputFor_ = -1, lastInput_ = 0, lagsTo_ = 0, lags_ = 0;
-	/* the first frame whose input changed since the last frame with input
-	 * was worked out, -1 for none: an edit, or a frame recorded */
-	int64_t inputsFrom_ = -1;
-	void inputsChangedFrom(int64_t first) { inputsFrom_ = inputsFrom_ < 0 ? first : std::min(inputsFrom_, first); }
-	/* the frames' lengths added up to a frame, in picoseconds */
-	int64_t realTo_ = 0, realPs_ = 0;
+	void updateOverlay(int64_t frame);
+	int64_t lastInputFor_ = -1, lastInput_ = 0, lags_ = 0;
+	/* the frames that changed since the last frame with input was worked
+	 * out, first to last, -1 for none: an edit (to the end: frames put in or
+	 * taken out move the rest), a frame recorded, a frame run */
+	int64_t inputsFrom_ = -1, inputsThrough_ = -1;
+	void inputsChangedFrom(int64_t first, int64_t last)
+	{
+		inputsFrom_ = inputsFrom_ < 0 ? first : std::min(inputsFrom_, first);
+		inputsThrough_ = std::max(inputsThrough_, last);
+	}
+	/* the last frame from first to last with input, -1 for none */
+	int64_t lastInputIn(int64_t first, int64_t last) const;
+	mutable int64_t lastInputLooks_ = 0;
 	/* what a script's emu.setlagcount added to the count, from which frame */
 	int64_t lagOffset_ = 0, lagOffsetFrom_ = INT64_MAX;
 	bool fastHeld_ = false, rewindHeld_ = false;

@@ -8,6 +8,7 @@
  * frame (the game did not read its input). That is the machine's, not the
  * movie's, and is kept here. */
 
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <shared_mutex>
@@ -79,6 +80,14 @@ public:
 	/* the frames' lag flags and lengths not known again, as for a machine
 	 * just opened */
 	void forgetRuns();
+	/* frames 0 to frame - 1 added up, in a few steps whatever the movie's
+	 * length (issue 744: the lag counter counted from frame 0 again each time
+	 * the machine went back, a frame's work as long as the movie): how many
+	 * were lag frames, how many have a length, and the lengths' sum */
+	int64_t lagsBefore(int64_t frame) const;
+	int64_t lengthsBefore(int64_t frame, int64_t &known) const;
+	/* for the tests: how many times one frame's lag flag was read, all told */
+	int64_t lagReadsForTests() const { return lagReads_.load(); }
 
 	/* the machine's thread: the machine whose movie this is, nullptr for
 	 * none - before it frees one */
@@ -97,6 +106,12 @@ private:
 	static constexpr uint8_t kNotRun = 2;
 	std::vector<uint8_t> lags_;
 	std::vector<int64_t> lengths_;
+	/* running sums over them, by blocks of frames: lag frames, frames with
+	 * a length, the lengths */
+	std::vector<int64_t> lagSums_, knownSums_, lengthSums_;
+	void lagsChanged();
+	void lengthsChanged();
+	mutable std::atomic<int64_t> lagReads_{0};
 };
 
 /* a movie's line read against the machine's controller: its buttons, every

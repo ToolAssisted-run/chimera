@@ -365,6 +365,17 @@ foreach seek_case : [['seek past the end', 'seekPastEndStart'], ['seek past the 
   )
 endforeach
 
+# a movie of 300,000 frames: what the window works out each frame does not
+# grow with it (issues 734, 744); a test of its own, as the view models' test
+# is most of its time limit already
+test(
+  'view models, long movie',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=longMovieCounters'],
+  timeout: 300,
+)
+
 # a firmware that takes any file of its size: New Project, the Firmware
 # window and an open that locates the file (user-decided, 2026-12-04); a test
 # of its own, as the view models' test is most of its time limit already
