@@ -287,6 +287,28 @@ Advice earned the hard way:
 - **Upstream's own test suite is a leg.** So is its differential CPU harness if
   it has one: it tests the interpreter you actually ship.
 
+## A Linux program at a fixed address
+
+A core that runs a Linux program as it is (a game's own program, with
+stand-ins for its libraries, as chimera-core-openraven does) must put it
+where it was linked: a 64-bit program usually at 0x400000, a 32-bit one at
+0x8048000. The sandbox's memory starts where the core's image does, so the
+core links itself low (`-Wl,-Ttext-segment=<base>`, or a section of its own
+with `--section-start` for the program's room). miniBox allows it since
+2026-12-07 (its `docs/MACHINE-SPEC.md`, "Memory below 4 GiB"): below 4 GiB the
+memory starts on a 64 KiB boundary, x86-64 cores only, and it may not cover
+0x7ffe0000-0x7fff0000, where Windows keeps a page of its own in every
+process. A core whose program is at 0x400000 therefore has about 2 GiB in
+all, layout included; check-wbx.sh refuses an image that starts off the
+rule, and the host refuses a layout that crosses the page.
+
+Such a core runs on Linux. On Windows the range must also be free in
+Chimera's process when the core starts, which is a proposal under review
+([fixed-addresses.md](fixed-addresses.md)); macOS cannot give it at all.
+Leave the systems it cannot run on out of `runsOn`. A program built with
+the red zone, as every program built for Linux is, needs `"readsDeadStack":
+true` for Windows (see Savestates above).
+
 ## What the package declares
 
 - **`waterbox.config`** - the machine: name, system id, video (buffer capacity

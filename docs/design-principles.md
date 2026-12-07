@@ -20859,3 +20859,47 @@ the view models built for Windows (mingw-w64) compile. Not tried: Windows
 itself, a real crash, the reporter's movie and computer, the window's
 setting by hand (it is built as the "Ask before a seek" setting beside it is,
 and the view models' test drives the property).
+
+## A core's memory may start below 4 GiB (user-decided, 2026-12-07, issues 650 and 652)
+
+Some cores hold a Linux program that was built for a fixed address and
+cannot be moved: Halo: Fireteam Raven's arcade program at 0x400000 (issue
+652, the OpenRaven core), the 32-bit Sega Lindbergh programs at 0x8048000
+(issue 650). The core links itself low to hold it, and the sandbox's memory
+starts where the core's image does. miniBox refused that: a block had to
+start on a 4 GiB boundary, a rule from BizHawk's waterbox, whose blocks
+shared 4 GiB slices. miniBox keeps one block resident, and nothing in it was
+found to depend on the rule.
+
+The owner decided to make it part of miniBox's machine specification
+(miniBox commits 0914d25 and c56f24f, `docs/MACHINE-SPEC.md` section 1
+and "Memory below 4 GiB"):
+
+- below 4 GiB a block may start on any 64 KiB boundary from 64 KiB up
+  (Windows maps a view only on a 64 KiB boundary; Linux maps nothing below
+  64 KiB), for x86-64 guests only (an aarch64 guest reaches its thread
+  pointer slot with adrp, which a low image cannot); at or above 4 GiB the
+  old rule stands; no block may cover the interop area, the thread
+  pointer slot, or 0x7ffe0000-0x7fff0000, where Windows keeps a page of its
+  own in every process (KUSER_SHARED_DATA; found in the Windows VM, below).
+  A low block therefore ends below 0x7ffe0000 or starts above it, on every
+  host, so that an image runs everywhere or nowhere;
+- the host's refusal names the address and the rule, and check-wbx.sh
+  refuses such an image when it is built;
+- additive: an image that loaded before loads and runs the same.
+
+Nothing in Chimera changes: the engine makes the block where the image says.
+Which processes can give the range is the next entry.
+
+Measured (Linux, chimera-dev): miniBox's tests, 35 ok and 8 expected
+failures, among them the whole conformance flow with the guest linked at
+0x80000000, the guest at 0x8040000 (a 32-bit program's place) run with a
+small layout and a state brought back exactly, the same with a 4 GiB arena
+refused over Windows' page, the guest at 0x8048000 refused by the host and by
+check-wbx.sh, and thirteen starts of the rule. Broken on purpose: the 4 GiB
+rule put back fails the low guests and the rule's test; every low start
+allowed fails the refusal's test; without the page's rule the over-the-page
+test and the rule's test fail. The OpenRaven core (its block from 0x3f0000
+to about 0x7724d000) passes its own tests through chimera-run
+(chimera-core-openraven docs/PLAN.md). In the Windows 11 Home VM on
+jaffanator01, the same miniBox tests built with mingw-w64 pass (next entry).
