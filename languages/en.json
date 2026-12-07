@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Branch screenshot size (pixels):",
 		"tastudio_settings.choose_pattern": "Choose pattern",
 		"tastudio_settings.count": "Count:",
+		"tastudio_settings.crash_copy_about": "While a project has unsaved changes, a copy of it is kept to recover after a crash. Inputs, markers and branches are kept as they change, the rest of the project this often. 0 keeps no copy, so a crash loses the unsaved changes. The default is 60; it used to be 5.",
+		"tastudio_settings.crash_copy_every": "Crash copy every",
 		"tastudio_settings.custom": "Custom",
 		"tastudio_settings.defaults": "Defaults",
 		"tastudio_settings.delete": "Delete",

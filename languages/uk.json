@@ -2658,6 +2658,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Розмір знімка гілки (пікселі):",
 		"tastudio_settings.choose_pattern": "Вибрати зразок",
 		"tastudio_settings.count": "Кількість:",
+		"tastudio_settings.crash_copy_about": "Поки в проєкті є незбережені зміни, зберігається його копія для відновлення після збою. Введення, позначки й гілки зберігаються щойно змінюються, решта проєкту — з цією частотою. 0 не зберігає копії, тож збій втрачає незбережені зміни. Типово 60; раніше було 5.",
+		"tastudio_settings.crash_copy_every": "Копія на випадок збою кожні",
 		"tastudio_settings.custom": "Власний",
 		"tastudio_settings.defaults": "Типові",
 		"tastudio_settings.delete": "Видалити",

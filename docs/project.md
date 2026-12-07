@@ -695,19 +695,33 @@ it:
   cannot be replaced, the changes go on into the journal as it is. On Windows
   the files the engine opens are not handed to the programs Chimera starts
   (FFmpeg, the precompile sessions), which once held the journal open.
-- `snapshot.chimeraProject` - the rest of the project as it stands (settings,
-  headers; never the greenzone), and the movie, markers and branches too,
-  rewritten every few seconds while there is unsaved work, and at once when
-  an error is caught. It is written on a thread of its own from a copy of the
-  project, so the machine runs on while it is written (issue 696). The movie
-  and the branches are put in the project again only when they changed since
-  they were last put there, and the copy shares their text with the project
-  instead of copying it, so while they do not change, keeping the copy costs
-  the machine the same for any length of movie (issue 744). While the movie
-  changes (recording), it is still written out as text each time, which
-  takes longer for a longer movie. Letting the folder
-  go, starting a journal, saving the project, and keeping the work after the
-  core stopped wait for a write that is still going.
+- `snapshot.chimeraProject` - the whole project: the rest of the project
+  (settings, headers; never the greenzone) with its movie, markers and
+  branches. It is written at the first copy, then only now and then: each
+  time the journal is started again from the start (it has grown to three
+  times what it started with, or the machine started a new movie), after a
+  whole copy that could not be written, when the work is kept after the core
+  stopped, and every time while there is no journal. A copy kept by Chimera
+  before issue 746 is this file alone beside its journal.
+- `details.chimeraProject` - the rest of the project without its movie and
+  branches, small whatever the movie's length (536 and 846 bytes in the
+  tests here): what each copy after the first writes (issue 746). Before, the whole project was
+  written every five seconds; a movie of a million frames with four branches
+  as long took about five seconds to write each time, longer as the movie
+  grew. Removed when a whole snapshot is written after it.
+
+  The copy is written every so many seconds while there is unsaved work,
+  the first at once: TAStudio Settings > Misc, "Crash copy every ... seconds"
+  (user-decided, 2026-12-07, issue 746: 60 by default, 5 before; 0 keeps no
+  copy and no journal, and the copy this window kept goes). It is written on a
+  thread of its own from a copy of the project, so the machine runs on while it
+  is written (issue 696). The movie and the branches are put in the project
+  only for a whole copy, and only when they changed since they were last put
+  there; the copy shares their text with the project instead of copying it
+  (issue 744). Each file is written beside as `<name>.new` and then put in
+  place, so a crash while one is written leaves the last whole one. Letting the
+  folder go, starting a journal, saving the project, and keeping the work after
+  the core stopped wait for a write that is still going.
 - `session.json` - the process that owns the folder and the project's title, so
   a project open in another running Chimera is never mistaken for a crash.
 
@@ -747,8 +761,12 @@ begun if it was not yet, so changes made the moment before a restart that
 fails are kept too.
 
 Opening a project whose folder outlived its process rebuilds the work first: the
-newer of the snapshot and the saved file, with the journal's inputs, markers and
-branches, written to the backups folder as `<name>.recovered <time>.chimeraProject`.
+newer of the copy's rest of the project (`details.chimeraProject` when it is newer
+than the snapshot, else the snapshot) and the saved file, with the journal's
+inputs, markers and branches, written to the backups folder as
+`<name>.recovered <time>.chimeraProject`. A journal that does not read leaves the
+last whole state: the snapshot, movie and branches and all, or the saved file when
+that is newer. A journal's last line cut short by the crash is not read back.
 The person is then asked whether to open that work in place of the file's (it
 opens unsaved; saving writes it to the project) or the project as last saved
 (the copy stays). Either way the folder is removed once the copy is written,

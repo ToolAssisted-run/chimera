@@ -2568,6 +2568,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "ブランチのスクリーンショットのサイズ (ピクセル):",
 		"tastudio_settings.choose_pattern": "パターンを選ぶ",
 		"tastudio_settings.count": "回数:",
+		"tastudio_settings.crash_copy_about": "プロジェクトに未保存の変更がある間、クラッシュ後に復元できるようにそのコピーを保持します。入力、マーカー、ブランチは変更のたびに保持され、プロジェクトの残りはこの間隔で保持されます。0 にするとコピーを保持せず、クラッシュすると未保存の変更は失われます。既定値は 60 です(以前は 5 でした)。",
+		"tastudio_settings.crash_copy_every": "クラッシュ用コピーの間隔:",
 		"tastudio_settings.custom": "カスタム",
 		"tastudio_settings.defaults": "既定値",
 		"tastudio_settings.delete": "削除",

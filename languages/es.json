@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Tamaño de la captura de la rama (píxeles):",
 		"tastudio_settings.choose_pattern": "Elegir patrón",
 		"tastudio_settings.count": "Cantidad:",
+		"tastudio_settings.crash_copy_about": "Mientras un proyecto tiene cambios sin guardar, se guarda una copia para recuperarlo tras un fallo. Las entradas, los marcadores y las ramas se guardan a medida que cambian; el resto del proyecto, con esta frecuencia. 0 no guarda ninguna copia, así que un fallo pierde los cambios sin guardar. El valor predeterminado es 60; antes era 5.",
+		"tastudio_settings.crash_copy_every": "Copia ante fallos cada",
 		"tastudio_settings.custom": "Personalizado",
 		"tastudio_settings.defaults": "Predeterminados",
 		"tastudio_settings.delete": "Borrar",

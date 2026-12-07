@@ -3477,7 +3477,8 @@ bool customizeOptions(const char *package, const char *rom)
 }
 
 /* Work a crash left behind, as Chimera keeps it: a
- * snapshot every five seconds while there are unsaved changes and a journal
+ * copy every so many seconds while there are unsaved changes (every second
+ * here; crashCopySeconds, issue 746) and a journal
  * the engine writes every change to the movie into as it is made, the
  * markers and branches beside it, all gone when the project is saved or let
  * go; one whose writer no longer runs is rebuilt as a copy among the backups
@@ -3529,6 +3530,7 @@ bool crashRecovery(const char *package, const char *rom)
 	std::string error;
 	session.backupFolder.set((dir / "backup").string());
 	session.recoveryFolder.set((dir / "recovery").string());
+	session.crashCopySeconds.set(1);
 	openGame(session, package, (dir / "walker.testrom").string(), error);
 	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
 	session.recordingMode.set(true);
@@ -3568,13 +3570,23 @@ bool crashRecovery(const char *package, const char *rom)
 		if (p != nullptr) ce_project_free(p);
 		return all;
 	};
+	/* the movie the journal ends on, which a crash now would give back */
+	auto journaled = [](const fs::path &kept) {
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, (kept / "work.journal").string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
 	/* changes not saved: kept at once, and who kept them said */
 	CHECK(advance(20) && session.unsaved.get());
 	CHECK(d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && fs::exists(kept / "session.json") &&
 		fs::exists(kept / "work.journal"); }, 10));
 	CHECK(readFile(kept / "session.json").find("\"processId\": " + std::to_string(currentProcessId())) != std::string::npos);
-	/* the first at the first change, then every five seconds with what came since */
-	CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 20; }, 10));
+	/* the whole project at the first change, then every second the rest of
+	 * it, no movie in it: what came since is the journal's (issue 746) */
+	CHECK(d.until([&] { return journaled(kept) == 20 && fs::exists(kept / "details.chimeraProject"); }, 10));
+	CHECK(lines(kept / "snapshot.chimeraProject") > 0 && lines(kept / "snapshot.chimeraProject") <= 20 &&
+		lines(kept / "details.chimeraProject") == 0);
 #ifndef _WIN32
 	/* the record of who keeps it is put in place whole each time, as the
 	 * snapshot is: another file, never the one there cut short and written
@@ -3586,7 +3598,7 @@ bool crashRecovery(const char *package, const char *rom)
 	const uint64_t recordBefore = fileId(kept / "session.json");
 #endif
 	CHECK(advance(25));
-	CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 25; }, 10));
+	CHECK(d.until([&] { return journaled(kept) == 25; }, 10));
 #ifndef _WIN32
 	CHECK(recordBefore != 0 && d.until([&] { return fileId(kept / "session.json") != recordBefore; }, 10));
 #endif
@@ -3594,7 +3606,11 @@ bool crashRecovery(const char *package, const char *rom)
 	 * runs on, and the last whole one stays in place */
 	hold = true;
 	CHECK(advance(26) && d.until([&] { return held.load(); }, 10));
-	CHECK(advance(27) && held && lines(kept / "snapshot.chimeraProject") == 25);
+	{
+		const fs::file_time_type was = fs::last_write_time(kept / "details.chimeraProject");
+		CHECK(advance(27) && held && fs::last_write_time(kept / "details.chimeraProject") == was &&
+			lines(kept / "details.chimeraProject") == 0);
+	}
 	/* saved while it is being written: the save waits for it, and what it
 	 * wrote is let go with the rest and does not come back */
 	session.run("saveProject", {}, error);
@@ -3610,10 +3626,10 @@ bool crashRecovery(const char *package, const char *rom)
 	 * close took it, its writer a process that has ended. What was done after
 	 * the last snapshot - two frames and a marker - is in the journal */
 	CHECK(advance(30));
-	CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 30; }, 10));
+	CHECK(d.until([&] { return journaled(kept) == 30 && fs::exists(kept / "details.chimeraProject"); }, 10));
 	CHECK(advance(32) && roll.run("addMarker", {int64_t{31}, std::string("late")}, error).has_value());
 	d.until([] { return false; }, 0.2);
-	CHECK(lines(kept / "snapshot.chimeraProject") == 30);
+	CHECK(lines(kept / "snapshot.chimeraProject") < 32 && markers(kept / "snapshot.chimeraProject").empty());
 	auto crashed = [&](const fs::path &aside) {
 		fs::remove_all(aside);
 		copyAsCrashed(kept, aside);
@@ -3663,7 +3679,7 @@ bool crashRecovery(const char *package, const char *rom)
 	session.run("seek", {int64_t{32}}, error);
 	CHECK(d.until([&] { return session.frame.get() == 32; }, 20));
 	CHECK(advance(35));
-	CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 35; }, 10));
+	CHECK(d.until([&] { return journaled(kept) == 35; }, 10));
 	CHECK(crashed(dir / "aside"));
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 20));
@@ -3695,6 +3711,8 @@ bool crashRecovery(const char *package, const char *rom)
 	}
 	fs::last_write_time(kept / "snapshot.chimeraProject", fs::last_write_time(project) - std::chrono::hours(1));
 	fs::last_write_time(kept / "work.journal", fs::last_write_time(project) - std::chrono::hours(1));
+	if (fs::exists(kept / "details.chimeraProject"))
+		fs::last_write_time(kept / "details.chimeraProject", fs::last_write_time(project) - std::chrono::minutes(59));
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
 	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
@@ -3710,6 +3728,284 @@ bool crashRecovery(const char *package, const char *rom)
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	removeTree(dir);
 	return true;
+}
+
+/* The copy kept against a crash, written every so many seconds
+ * (crashCopySeconds; user-decided, 2026-12-07, issue 746): 60 by default, 0
+ * keeps none. Only what changed since the last copy is written: frames put
+ * on the movie's end go into the journal, and each copy is the rest of the
+ * project without its movie and branches (details.chimeraProject); the whole
+ * project (snapshot.chimeraProject) is written at the first copy and now and
+ * then after. Recovered after a crash: after frames put on the end, after
+ * writes cut short, and from a copy kept the way it was before. */
+bool crashCopy(const char *package, const char *rom)
+{
+	const int before = failures;
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-crash-copy-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	auto opened = [](const fs::path &file, auto what) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		const auto out = what(p);
+		if (p != nullptr) ce_project_free(p);
+		return out;
+	};
+	auto lines = [&](const fs::path &file) {
+		return opened(file, [](ce_project *p) {
+			uint64_t len = 0;
+			const char *log = p != nullptr ? ce_project_log_text(p, &len) : nullptr;
+			int64_t n = 0;
+			for (uint64_t i = 0; log != nullptr && i < len; i++) n += log[i] == '|' && (i == 0 || log[i - 1] == '\n') ? 1 : 0;
+			return p != nullptr ? n : int64_t{-1};
+		});
+	};
+	auto branchCount = [&](const fs::path &file) {
+		return opened(file, [](ce_project *p) { return p != nullptr ? ce_project_branch_count(p) : -1; });
+	};
+	auto markers = [&](const fs::path &file) {
+		return opened(file, [](ce_project *p) {
+			std::string all;
+			for (int32_t i = 0; p != nullptr && i < ce_project_marker_count(p); i++)
+				all += std::to_string(ce_project_marker_frame(p, i)) + ":" + ce_project_marker_text(p, i) + ";";
+			return all;
+		});
+	};
+	/* the Greenzone box's choice the copy holds, in TAStudio's part of the project */
+	auto period = [&](const fs::path &file) {
+		return opened(file, [](ce_project *p) {
+			uint64_t len = 0;
+			const char *t = p != nullptr ? ce_project_tastudio_text(p, &len) : nullptr;
+			std::smatch m;
+			const std::string text = t != nullptr ? std::string(t, static_cast<size_t>(len)) : std::string();
+			return std::regex_search(text, m, std::regex("\"GreenzonePeriod\"\\s*:\\s*(\\d+)")) ? std::stoll(m[1].str()) : -1LL;
+		});
+	};
+	auto title = [&](const fs::path &file) {
+		return opened(file, [](ce_project *p) { return std::string(p != nullptr ? ce_project_title(p) : "?"); });
+	};
+	/* a whole copy as Chimera kept it before issue 746: the project, here
+	 * under a title of its own to tell it from the project's file */
+	auto keptBefore = [&](const fs::path &from, const fs::path &to) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(from.string().c_str(), &err);
+		if (p == nullptr) return;
+		ce_project_set_title(p, "Kept before");
+		ce_project_save(p, to.string().c_str(), &err);
+		ce_project_free(p);
+	};
+	auto journaled = [](const fs::path &journal) {
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, journal.string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
+	/* a recovery folder copied with the times its files were written, which
+	 * say which copy is the newer; a write in flight (".new") left out */
+	auto copyKeepingTimes = [](const fs::path &from, const fs::path &to) {
+		std::error_code ec;
+		fs::remove_all(to, ec);
+		fs::create_directories(to, ec);
+		for (const auto &f : fs::directory_iterator(from, ec))
+		{
+			if (!f.is_regular_file(ec) || f.path().extension() == ".new") continue;
+			std::error_code copied;
+			fs::copy_file(f.path(), to / f.path().filename(), fs::copy_options::overwrite_existing, copied);
+			if (!copied) fs::last_write_time(to / f.path().filename(), fs::last_write_time(f.path(), ec), ec);
+		}
+	};
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::atomic<int> writes{0};
+		session.beforeRecoveryWrite = [&] { writes++; };
+		PianoRollViewModel roll(d, inputs, session);
+		std::string error;
+		/* 60 seconds by default; less than 0 is 0, none */
+		CHECK(session.crashCopySeconds.get() == 60);
+		session.crashCopySeconds.set(-3);
+		CHECK(session.crashCopySeconds.get() == 0);
+		session.backupFolder.set((dir / "backup").string());
+		session.recoveryFolder.set((dir / "recovery").string());
+		openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		/* a movie of 20,000 frames of input drawn at random, and two branches as long */
+		const size_t buttons = std::min<size_t>(session.buttonNames().size(), 8);
+		uint64_t seed = 746;
+		auto pressed = [&] {
+			Buttons b;
+			for (size_t i = 0; i < buttons; i++)
+			{
+				seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+				if ((seed >> 61) == 0) b.set(i);
+			}
+			return b;
+		};
+		auto grow = [&](int64_t frames) {
+			const int64_t end = inputs.size();
+			inputs.resize(end + frames);
+			for (int64_t f = end; f < end + frames; f++) inputs.set(f, pressed());
+			session.edited(end);
+		};
+		constexpr int64_t kLength = 20000;
+		grow(kLength);
+		std::vector<SessionViewModel::Branch> branches(2);
+		for (size_t i = 0; i < branches.size(); i++)
+		{
+			branches[i].name = "Branch " + std::to_string(i + 1);
+			branches[i].frame = 100;
+			branches[i].text = inputs.text();
+			branches[i].frames = kLength;
+		}
+		session.setBranches(branches);
+		const fs::path project = dir / "walker.chimeraProject";
+		CHECK(session.run("saveProject", {project.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 60));
+		const fs::path kept = dir / "recovery" / session.projectId.get(), snapshot = kept / "snapshot.chimeraProject",
+					   details = kept / "details.chimeraProject", journal = kept / "work.journal";
+		/* 0: changes not saved, and nothing kept */
+		session.markChanged();
+		d.until([] { return false; }, 2.5);
+		CHECK(session.unsaved.get() && !fs::exists(kept) && writes.load() == 0);
+		/* every second: the whole project at once, beside its journal */
+		session.crashCopySeconds.set(1);
+		CHECK(d.until([&] { return session.keptCopyCostForTests().copies >= 1 && fs::exists(journal) && fs::exists(kept / "session.json"); }, 20));
+		CHECK(lines(snapshot) == kLength && branchCount(snapshot) == 2 && !fs::exists(details));
+		const fs::file_time_type wholeAt = fs::last_write_time(snapshot);
+		const int64_t wholeBytes = static_cast<int64_t>(fs::file_size(snapshot));
+		/* then the rest of the project alone, each time, while the movie grows:
+		 * its new frames are the journal's, and the whole one is not written again */
+		/* and a change to the rest of the project, which only the copies after it hold */
+		CHECK(period(snapshot) == 1);
+		session.greenzonePeriod.set(7);
+		roll.run("addMarker", {int64_t{100}, std::string("late")}, error);
+		const SessionViewModel::KeptCopyCost first = session.keptCopyCostForTests();
+		for (int i = 0; i < 3; i++)
+		{
+			grow(600);
+			const int64_t was = session.keptCopyCostForTests().copies;
+			CHECK(d.until([&] { return session.keptCopyCostForTests().copies > was; }, 20));
+		}
+		const SessionViewModel::KeptCopyCost after = session.keptCopyCostForTests();
+		const int64_t copies = after.copies - first.copies, perCopy = copies > 0 ? (after.bytes - first.bytes) / copies : -1;
+		std::printf("crash copy: the whole copy %lld bytes; then %lld copies of the rest, %lld bytes each, while the movie grew\n",
+			static_cast<long long>(wholeBytes), static_cast<long long>(copies), static_cast<long long>(perCopy));
+		CHECK(copies >= 3 && perCopy > 0 && perCopy * 4 < wholeBytes);
+		CHECK(fs::last_write_time(snapshot) == wholeAt && after.journalBytes == first.journalBytes);
+		CHECK(fs::exists(details) && lines(details) == 0 && branchCount(details) == 0 && period(details) == 7 && period(snapshot) == 1);
+		const int64_t total = kLength + 3 * 600;
+		CHECK(d.until([&] { return journaled(journal) == total; }, 20));
+		/* 60 seconds: one at once, then none for a while */
+		const int was60 = writes.load();
+		session.crashCopySeconds.set(60);
+		d.until([] { return false; }, 0.5);
+		const int at60 = writes.load();
+		d.until([] { return false; }, 2.5);
+		CHECK(at60 > was60 && writes.load() == at60);
+		/* the folder as a crash leaves it: its writer a process that has ended */
+		const fs::path aside = dir / "aside";
+		CHECK(d.until([&] { return session.keptCopyCostForTests().copies > after.copies; }, 20));
+		copyKeepingTimes(kept, aside);
+		{
+			std::string record = readFile(aside / "session.json");
+			const std::string own = "\"processId\": " + std::to_string(currentProcessId());
+			const size_t at = record.find(own);
+			CHECK(at != std::string::npos);
+			if (at != std::string::npos) record.replace(at, own.size(), "\"processId\": 2147483000");
+			const auto t = fs::last_write_time(aside / "session.json");
+			std::ofstream(aside / "session.json", std::ios::binary | std::ios::trunc) << record;
+			fs::last_write_time(aside / "session.json", t);
+		}
+		CHECK(fs::exists(aside / "details.chimeraProject") && fs::last_write_time(aside / "details.chimeraProject") > fs::last_write_time(aside / "snapshot.chimeraProject"));
+		/* 0 again: the copy this window kept goes */
+		session.crashCopySeconds.set(0);
+		CHECK(d.until([&] { return !fs::exists(kept); }, 10));
+		d.until([] { return false; }, 1.5);
+		CHECK(!fs::exists(kept));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		/* The folder put back, spoilt as `spoil` says, and the project opened:
+		 * the copy the work was rebuilt into, the project then opened as saved */
+		auto recovered = [&](const std::function<void()> &spoil) {
+			copyKeepingTimes(aside, kept);
+			spoil();
+			session.run("openProject", {project.string(), std::string(package)}, error);
+			fs::path copy;
+			if (d.until([&] { return !session.recoveredCopy.get().empty(); }, 20)) copy = session.recoveredCopy.get();
+			session.run("recoverWork", {false}, error);
+			d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30);
+			session.run("close", {}, error);
+			d.until([&] { return !session.isOpen.get(); }, 20);
+			std::error_code ec;
+			fs::remove_all(kept, ec);
+			return copy;
+		};
+		auto says = [&](const char *what, const fs::path &copy) {
+			std::printf("crash copy, %s: %lld frames, %d branches, markers [%s]\n", what, static_cast<long long>(lines(copy)),
+				branchCount(copy), markers(copy).c_str());
+		};
+		/* as it was left: every frame the movie grew by, the branches, the marker */
+		{
+			const fs::path copy = recovered([] {});
+			says("as left", copy);
+			CHECK(lines(copy) == total && branchCount(copy) == 2 && markers(copy) == "100:late;" && period(copy) == 7);
+		}
+		/* writes cut short by the crash: the whole copy and the rest half
+		 * written beside, the journal's last record torn, and a journal
+		 * written again from the start half written beside: the last whole
+		 * of each is read, and the torn record is not */
+		{
+			const fs::path copy = recovered([&] {
+				auto half = [](const fs::path &from, const fs::path &to) {
+					const std::string bytes = readFile(from);
+					std::ofstream(to, std::ios::binary | std::ios::trunc) << bytes.substr(0, bytes.size() / 2);
+				};
+				half(kept / "snapshot.chimeraProject", kept / "snapshot.chimeraProject.new");
+				half(kept / "details.chimeraProject", kept / "details.chimeraProject.new");
+				half(kept / "work.journal", kept / "work.journal.new");
+				const auto t = fs::last_write_time(kept / "work.journal");
+				std::ofstream(kept / "work.journal", std::ios::binary | std::ios::app) << "A |..U";
+				fs::last_write_time(kept / "work.journal", t);
+			});
+			says("writes cut short", copy);
+			CHECK(lines(copy) == total && branchCount(copy) == 2 && markers(copy) == "100:late;" && period(copy) == 7);
+		}
+		/* a journal that does not read: the last whole copy, movie, branches and all */
+		{
+			const fs::path copy = recovered([&] {
+				const auto t = fs::last_write_time(kept / "work.journal");
+				std::ofstream(kept / "work.journal", std::ios::binary | std::ios::trunc) << "not a journal\n";
+				fs::last_write_time(kept / "work.journal", t);
+			});
+			says("journal unreadable", copy);
+			CHECK(lines(copy) == kLength && branchCount(copy) == 2 && period(copy) == 1);
+		}
+		/* A copy kept the way it was before: the whole project every time,
+		 * and no rest. With its journal, the journal's work; without, its own */
+		{
+			const fs::path copy = recovered([&] {
+				fs::remove(kept / "details.chimeraProject");
+				keptBefore(project, kept / "snapshot.chimeraProject");
+				fs::last_write_time(kept / "snapshot.chimeraProject", fs::file_time_type::clock::now());
+			});
+			says("kept before, with its journal", copy);
+			CHECK(lines(copy) == total && branchCount(copy) == 2 && markers(copy) == "100:late;" && title(copy) == "Kept before");
+		}
+		{
+			const fs::path copy = recovered([&] {
+				fs::remove(kept / "details.chimeraProject");
+				fs::remove(kept / "work.journal");
+				keptBefore(project, kept / "snapshot.chimeraProject");
+				fs::last_write_time(kept / "snapshot.chimeraProject", fs::file_time_type::clock::now());
+			});
+			says("kept before, no journal", copy);
+			CHECK(lines(copy) == kLength && branchCount(copy) == 2 && title(copy) == "Kept before");
+		}
+	}
+	removeTree(dir);
+	return failures == before;
 }
 
 /* The copy kept against a crash is written on a thread of its own (issue
@@ -3890,6 +4186,8 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 		PianoRollViewModel roll(d, inputs, session);
 		std::string error;
 		session.recoveryFolder.set((dir / "recovery").string());
+		/* the copy kept against a crash every second, not the minute it is by default */
+		session.crashCopySeconds.set(1);
 		openGame(session, package, (dir / "walker.testrom").string(), error);
 		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
 		auto record = [&](int64_t to) {
@@ -3962,8 +4260,9 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 		CHECK(held && fs::exists(kept / "work.journal") && journaled(kept, dir / "aside") == 15);
 		hold = false;
 		CHECK(record(20) && again(reboot) && session.unsaved.get());
+		/* the machine started again has a new journal, and the copy after it is whole */
 		CHECK(d.until([&] { return lines(kept / "snapshot.chimeraProject") == 20; }, 20));
-		d.until([] { return false; }, 6);
+		d.until([] { return false; }, 3);
 		CHECK(lines(kept / "snapshot.chimeraProject") == 20 && journaled(kept, dir / "aside") == 20);
 		/* another project: its own, with nothing changed, and the copy of the one left is let go */
 		CHECK(again([&] { openGame(session, package, (dir / "other" / "other.testrom").string(), error); }));
@@ -17329,11 +17628,13 @@ bool scriptsWaitToDraw(const char *package, const char *rom)
 	return failures == before;
 }
 
-/* The copy kept against a crash, every five seconds while a project has
- * changes not saved: a movie and branches that have not changed since the
- * last copy are not written out and copied into the project again (issue 744:
- * a million frames and sixteen branches as long stopped the machine every
- * few seconds), and a change still reaches the copy */
+/* The copy kept against a crash, every so many seconds while a project has
+ * changes not saved (every second here): a movie and branches that have not
+ * changed since the last copy are not written out and copied into the
+ * project again (issue 744: a million frames and sixteen branches as long
+ * stopped the machine every few seconds). A change to the movie is the
+ * journal's: the copies after the first are the rest of the project alone,
+ * and do not put the movie in the project at all (issue 746) */
 bool longMovieKept(const char *package, const char *rom)
 {
 	const int before = failures;
@@ -17349,6 +17650,7 @@ bool longMovieKept(const char *package, const char *rom)
 		session.beforeRecoveryWrite = [&] { writes++; };
 		std::string error;
 		session.recoveryFolder.set((dir / "recovery").string());
+		session.crashCopySeconds.set(1);
 		openGame(session, package, (dir / "walker.testrom").string(), error);
 		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
 		const auto &names = session.buttonNames();
@@ -17380,21 +17682,16 @@ bool longMovieKept(const char *package, const char *rom)
 		std::printf("long movie: %d copies kept against a crash, the movie or branches put in the project %lld times after the first\n",
 			writes.load(), static_cast<long long>(again));
 		CHECK(again == 0);
-		/* a change to the movie is in the next copy, put in the project once */
+		/* a change to the movie is in the journal, and the copies after it
+		 * do not put the movie in the project */
 		inputs.set(20, down);
 		session.edited(20);
+		const fs::path journal = snapshot.parent_path() / "work.journal";
 		auto keptChange = [&] {
-			const char *err = nullptr;
-			ce_project *kept = ce_project_open(snapshot.string().c_str(), &err);
-			if (kept == nullptr) return false;
-			uint64_t len = 0;
-			const char *text = ce_project_log_text(kept, &len);
 			ce_movie_log *log = ce_movie_log_new();
-			const bool ok = text != nullptr && ce_movie_log_parse(log, text, len) == 0 && ce_movie_log_count(log) == kLength &&
-				ce_project_branch_count(kept) == 4 && ce_movie_log_entry(log, 20) != nullptr &&
-				std::string(ce_movie_log_entry(log, 20)) == std::string(ce_movie_log_entry(log, 10));
+			const bool ok = ce_movie_log_journal_replay(log, journal.string().c_str()) >= 0 && ce_movie_log_count(log) == kLength &&
+				ce_movie_log_entry(log, 20) != nullptr && std::string(ce_movie_log_entry(log, 20)) == std::string(ce_movie_log_entry(log, 10));
 			ce_movie_log_free(log);
-			ce_project_free(kept);
 			return ok;
 		};
 		bool seen = false;
@@ -17404,9 +17701,110 @@ bool longMovieKept(const char *package, const char *rom)
 			seen = keptChange();
 		}
 		CHECK(seen);
-		CHECK(session.projectFillsForTests() - fills == 1);
+		const int written = writes.load();
+		CHECK(d.until([&] { return writes.load() >= written + 2; }, 30));
+		CHECK(session.projectFillsForTests() - fills == 0);
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
+/* What a copy kept against a crash costs while a long movie grows (issue
+ * 746): a movie of a million frames (CHIMERA_COPY_FRAMES for another length)
+ * and four branches as long, and a minute of frames at sixty a second (3,600)
+ * put on its end before each copy. For each copy: the machine's time making
+ * it, the time its own thread took to write it, the bytes of the files that
+ * thread wrote, the bytes of a journal started again from the start, and
+ * what the journal grew by. A measurement, not a check: it runs only by
+ * itself, CHIMERA_TEST_ONLY=crashCopyCost */
+bool crashCopyCost(const char *package, const char *rom)
+{
+	const int before = failures;
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-copy-cost-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.recoveryFolder.set((dir / "recovery").string());
+		/* every five seconds, as before issue 746 */
+		session.crashCopySeconds.set(5);
+		openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		/* input that compresses as a played movie's does, not a pattern: each
+		 * frame's buttons drawn at random, the same each run */
+		const size_t buttons = std::min<size_t>(session.buttonNames().size(), 8);
+		uint64_t seed = 746;
+		auto pressed = [&] {
+			Buttons b;
+			for (size_t i = 0; i < buttons; i++)
+			{
+				seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+				if ((seed >> 61) == 0) b.set(i);   /* one time in eight */
+			}
+			return b;
+		};
+		const char *frames = std::getenv("CHIMERA_COPY_FRAMES");
+		const int64_t length = frames != nullptr ? std::atoll(frames) : 1000000;
+		inputs.resize(length);
+		for (int64_t f = 0; f < length; f++) inputs.set(f, pressed());
+		session.edited(0);
+		std::vector<SessionViewModel::Branch> branches(4);
+		for (size_t i = 0; i < branches.size(); i++)
+		{
+			branches[i].name = "Branch " + std::to_string(i + 1);
+			branches[i].frame = 100;
+			branches[i].text = inputs.text();
+			branches[i].frames = length;
+		}
+		session.setBranches(branches);
+		const fs::path project = dir / "walker.chimeraProject";
+		CHECK(session.run("saveProject", {project.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 120));
+		const fs::path journal = dir / "recovery" / session.projectId.get() / "work.journal";
+		auto sizeOf = [](const fs::path &f) {
+			std::error_code ec;
+			const uintmax_t n = fs::file_size(f, ec);
+			return ec ? int64_t{0} : static_cast<int64_t>(n);
+		};
+		std::printf("crash copy cost: a movie of %lld frames, 4 branches as long, the project file %lld bytes\n",
+			static_cast<long long>(length), static_cast<long long>(sizeOf(project)));
+		session.markChanged();
+		CHECK(d.until([&] { return session.keptCopyCostForTests().copies >= 1; }, 120));
+		SessionViewModel::KeptCopyCost was = session.keptCopyCostForTests();
+		std::printf("crash copy cost: copy 1 (the first): machine %.1f ms, write %.1f ms, %lld bytes written, journal started with %lld bytes\n",
+			was.machineUs / 1000.0, was.writeUs / 1000.0, static_cast<long long>(was.bytes), static_cast<long long>(was.journalBytes));
+		int64_t journalWas = sizeOf(journal);
+		for (int copy = 2; copy <= 9; copy++)
+		{
+			const int64_t end = inputs.size();
+			inputs.resize(end + 3600);
+			for (int64_t f = end; f < end + 3600; f++) inputs.set(f, pressed());
+			session.edited(end);
+			if (!d.until([&] { return session.keptCopyCostForTests().copies > was.copies; }, 120))
+			{
+				CHECK(false);
+				break;
+			}
+			const SessionViewModel::KeptCopyCost now = session.keptCopyCostForTests();
+			const int64_t journalNow = sizeOf(journal);
+			const int64_t restarted = now.journalBytes - was.journalBytes;
+			std::printf("crash copy cost: copy %d, movie %lld frames: machine %.1f ms, write %.1f ms, %lld bytes written, "
+				"journal %s %lld bytes\n",
+				copy, static_cast<long long>(inputs.size()), (now.machineUs - was.machineUs) / 1000.0, (now.writeUs - was.writeUs) / 1000.0,
+				static_cast<long long>(now.bytes - was.bytes), restarted > 0 ? "started again with" : "grew by",
+				static_cast<long long>(restarted > 0 ? restarted : journalNow - journalWas));
+			was = now;
+			journalWas = journalNow;
+		}
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 60));
 	}
 	std::error_code ec;
 	fs::remove_all(dir, ec);
@@ -17531,6 +17929,7 @@ int main(int argc, char **argv)
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
+		else if (name == "crashCopy") ran = crashCopy(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
@@ -17549,6 +17948,7 @@ int main(int argc, char **argv)
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
+		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

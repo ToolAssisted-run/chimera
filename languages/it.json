@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Dimensione dello screenshot del ramo (pixel):",
 		"tastudio_settings.choose_pattern": "Scegli schema",
 		"tastudio_settings.count": "Quantità:",
+		"tastudio_settings.crash_copy_about": "Finché un progetto ha modifiche non salvate, se ne tiene una copia per recuperarlo dopo un crash. Input, marcatori e rami vengono tenuti man mano che cambiano, il resto del progetto con questa frequenza. 0 non tiene alcuna copia, quindi un crash perde le modifiche non salvate. Il valore predefinito è 60; prima era 5.",
+		"tastudio_settings.crash_copy_every": "Copia contro i crash ogni",
 		"tastudio_settings.custom": "Personalizzato",
 		"tastudio_settings.defaults": "Predefiniti",
 		"tastudio_settings.delete": "Elimina",

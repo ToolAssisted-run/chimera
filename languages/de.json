@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Größe des Zweig-Bildschirmfotos (Pixel):",
 		"tastudio_settings.choose_pattern": "Muster wählen",
 		"tastudio_settings.count": "Anzahl:",
+		"tastudio_settings.crash_copy_about": "Solange ein Projekt ungespeicherte Änderungen hat, wird eine Kopie davon aufbewahrt, um es nach einem Absturz wiederherzustellen. Eingaben, Marker und Zweige werden gesichert, sobald sie sich ändern, der Rest des Projekts in diesem Abstand. 0 bewahrt keine Kopie auf, dann gehen bei einem Absturz die ungespeicherten Änderungen verloren. Standard ist 60; früher waren es 5.",
+		"tastudio_settings.crash_copy_every": "Absturzkopie alle",
 		"tastudio_settings.custom": "Eigenes",
 		"tastudio_settings.defaults": "Standard",
 		"tastudio_settings.delete": "Löschen",

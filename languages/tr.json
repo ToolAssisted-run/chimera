@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Dal ekran görüntüsü boyutu (piksel):",
 		"tastudio_settings.choose_pattern": "Desen seç",
 		"tastudio_settings.count": "Sayı:",
+		"tastudio_settings.crash_copy_about": "Bir projede kaydedilmemiş değişiklikler varken, çökmeden sonra kurtarmak için bir kopyası tutulur. Girdiler, işaretçiler ve dallar değiştikçe tutulur, projenin geri kalanı bu sıklıkla. 0 hiç kopya tutmaz; bu durumda bir çökme kaydedilmemiş değişiklikleri kaybettirir. Varsayılan 60; eskiden 5 idi.",
+		"tastudio_settings.crash_copy_every": "Çökme kopyası sıklığı:",
 		"tastudio_settings.custom": "Özel",
 		"tastudio_settings.defaults": "Varsayılanlar",
 		"tastudio_settings.delete": "Sil",

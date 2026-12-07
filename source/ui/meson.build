@@ -376,6 +376,18 @@ test(
   timeout: 300,
 )
 
+# the copy kept against a crash, every so many seconds (0 none) and only what
+# changed since the last, recovered after frames put on the end, after writes
+# cut short and from a copy kept before (user-decided, 2026-12-07, issue 746);
+# a test of its own, as the view models' test is most of its time limit already
+test(
+  'view models, crash copy',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=crashCopy'],
+  timeout: 300,
+)
+
 # a firmware that takes any file of its size: New Project, the Firmware
 # window and an open that locates the file (user-decided, 2026-12-04); a test
 # of its own, as the view models' test is most of its time limit already

@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Ág képernyőképének mérete (pixel):",
 		"tastudio_settings.choose_pattern": "Minta kiválasztása",
 		"tastudio_settings.count": "Szám:",
+		"tastudio_settings.crash_copy_about": "Amíg egy projektnek nem mentett változásai vannak, egy másolatot őrzünk róla, hogy összeomlás után helyreállítható legyen. A bemenetek, a jelölők és az ágak változáskor azonnal megmaradnak, a projekt többi része ilyen gyakran. 0 esetén nincs másolat, így egy összeomlás elveszíti a nem mentett változásokat. Az alapérték 60; korábban 5 volt.",
+		"tastudio_settings.crash_copy_every": "Összeomlás elleni másolat ennyi időnként:",
 		"tastudio_settings.custom": "Egyéni",
 		"tastudio_settings.defaults": "Alapértelmezések",
 		"tastudio_settings.delete": "Törlés",

@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Størrelse på grenens skærmbillede (pixels):",
 		"tastudio_settings.choose_pattern": "Vælg mønster",
 		"tastudio_settings.count": "Antal:",
+		"tastudio_settings.crash_copy_about": "Mens et projekt har ændringer, der ikke er gemt, gemmes en kopi af det, så det kan gendannes efter et nedbrud. Input, markører og grene gemmes, efterhånden som de ændres, resten af projektet så ofte. 0 gemmer ingen kopi, så et nedbrud mister de ændringer, der ikke er gemt. Standarden er 60; tidligere var den 5.",
+		"tastudio_settings.crash_copy_every": "Nedbrudskopi hver",
 		"tastudio_settings.custom": "Brugerdefineret",
 		"tastudio_settings.defaults": "Standard",
 		"tastudio_settings.delete": "Slet",

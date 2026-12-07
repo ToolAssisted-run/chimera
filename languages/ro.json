@@ -2658,6 +2658,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Dimensiunea capturii ramurii (pixeli):",
 		"tastudio_settings.choose_pattern": "Alege modelul",
 		"tastudio_settings.count": "Număr:",
+		"tastudio_settings.crash_copy_about": "Cât timp un proiect are modificări nesalvate, se păstrează o copie a lui pentru recuperare după o blocare. Intrările, marcajele și ramurile sunt păstrate pe măsură ce se schimbă, restul proiectului cu această frecvență. 0 nu păstrează nicio copie, deci o blocare pierde modificările nesalvate. Valoarea implicită este 60; înainte era 5.",
+		"tastudio_settings.crash_copy_every": "Copie pentru blocări la fiecare",
 		"tastudio_settings.custom": "Personalizat",
 		"tastudio_settings.defaults": "Implicite",
 		"tastudio_settings.delete": "Șterge",

@@ -1169,6 +1169,7 @@ int main(int argc, char **argv)
 	config.keep(session, "longSeekAskSeconds");
 	config.keep(session, "autosaveSeconds");
 	config.keep(session, "autosaveAsBackup");
+	config.keep(session, "crashCopySeconds");
 	config.keep(session, "backupOnSave");
 	config.keep(branches, "loadOnDoubleClick");
 	config.keep(branches, "oldControlScheme");

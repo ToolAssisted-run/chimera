@@ -2658,6 +2658,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Rozmiar zrzutu gałęzi (piksele):",
 		"tastudio_settings.choose_pattern": "Wybierz wzór",
 		"tastudio_settings.count": "Liczba:",
+		"tastudio_settings.crash_copy_about": "Dopóki projekt ma niezapisane zmiany, przechowywana jest jego kopia do odzyskania po awarii. Wejścia, znaczniki i gałęzie są zachowywane na bieżąco, gdy się zmieniają, reszta projektu z tą częstotliwością. 0 nie przechowuje kopii, więc awaria traci niezapisane zmiany. Domyślnie 60; wcześniej było 5.",
+		"tastudio_settings.crash_copy_every": "Kopia na wypadek awarii co",
 		"tastudio_settings.custom": "Własne",
 		"tastudio_settings.defaults": "Domyślne",
 		"tastudio_settings.delete": "Usuń",

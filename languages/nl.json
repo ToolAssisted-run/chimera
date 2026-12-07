@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Grootte van schermafbeelding van branch (pixels):",
 		"tastudio_settings.choose_pattern": "Patroon kiezen",
 		"tastudio_settings.count": "Aantal:",
+		"tastudio_settings.crash_copy_about": "Zolang een project niet-opgeslagen wijzigingen heeft, wordt er een kopie van bewaard om het na een crash te herstellen. Invoer, markeringen en branches worden bewaard zodra ze veranderen, de rest van het project zo vaak. 0 bewaart geen kopie, dus een crash verliest de niet-opgeslagen wijzigingen. De standaard is 60; vroeger was het 5.",
+		"tastudio_settings.crash_copy_every": "Crashkopie elke",
 		"tastudio_settings.custom": "Eigen",
 		"tastudio_settings.defaults": "Standaardwaarden",
 		"tastudio_settings.delete": "Verwijderen",

@@ -57,6 +57,7 @@ ApplicationWindow {
     property int rewindStep
     property int rewindStepFast
     property int longSeekAskSeconds
+    property int crashCopySeconds
     property bool markersKeepStates
     property bool markerFramesInGreenzone
     property string patternMode
@@ -76,7 +77,7 @@ ApplicationWindow {
         win.bindMarkers = r.bindMarkers; win.pauseAtEnd = s.pauseAtEnd; win.branchDoubleClick = b.loadOnDoubleClick
         win.branchPreviewSide = b.previewSide; win.oldBranches = b.oldControlScheme; win.copyFrameNumbers = r.copyFrameNumbers
         win.maxUndo = r.maxUndoSteps; win.rewindStep = s.rewindStep; win.rewindStepFast = s.rewindStepFast
-        win.longSeekAskSeconds = s.longSeekAskSeconds
+        win.longSeekAskSeconds = s.longSeekAskSeconds; win.crashCopySeconds = s.crashCopySeconds
         win.markersKeepStates = r.markersKeepStates; win.patternMode = r.patternMode; win.patternKind = r.patternKind
         win.markerFramesInGreenzone = s.markerFramesInGreenzone
         win.patterns = {}
@@ -137,7 +138,7 @@ ApplicationWindow {
         r.copyFrameNumbers = win.copyFrameNumbers; r.maxUndoSteps = win.maxUndo
         s.rewindStep = win.rewindStep; s.rewindStepFast = win.rewindStepFast; r.markersKeepStates = win.markersKeepStates
         s.markerFramesInGreenzone = win.markerFramesInGreenzone
-        s.longSeekAskSeconds = win.longSeekAskSeconds
+        s.longSeekAskSeconds = win.longSeekAskSeconds; s.crashCopySeconds = win.crashCopySeconds
         r.patternMode = win.patternMode; r.patternKind = win.patternKind
         win.close()
     }
@@ -456,6 +457,13 @@ ApplicationWindow {
                     Label { text: qsTrId("tastudio_settings.seconds") }
                 }
                 Label { text: qsTrId("tastudio_settings.a_seek_that_would_replay_for"); wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.bottomMargin: 4 }
+                // how often the copy kept against a crash is written; 0 keeps none (user-decided, 2026-12-07, issue 746)
+                RowLayout {
+                    Label { text: qsTrId("tastudio_settings.crash_copy_every") }
+                    NumberBox { objectName: "crashCopySeconds"; from: 0; to: 86400; value: win.crashCopySeconds; onValueModified: win.crashCopySeconds = value }
+                    Label { text: qsTrId("tastudio_settings.seconds") }
+                }
+                Label { text: qsTrId("tastudio_settings.crash_copy_about"); wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.bottomMargin: 4 }
                 Check { text: qsTrId("tastudio_settings.bind_markers_to_input"); checked: win.bindMarkers; onToggled: win.bindMarkers = checked }
                 Check { text: qsTrId("tastudio_settings.include_frame_numbers_when_copying_input"); checked: win.copyFrameNumbers; onToggled: win.copyFrameNumbers = checked }
                 Check { text: qsTrId("tastudio_settings.automatically_pause_at_end_of_movie"); checked: win.pauseAtEnd; onToggled: win.pauseAtEnd = checked }

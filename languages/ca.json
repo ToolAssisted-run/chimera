@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Mida de la captura de la branca (píxels):",
 		"tastudio_settings.choose_pattern": "Tria el patró",
 		"tastudio_settings.count": "Recompte:",
+		"tastudio_settings.crash_copy_about": "Mentre un projecte té canvis sense desar, se'n guarda una còpia per recuperar-lo després d'una fallada. Les entrades, les marques i les branques es guarden a mesura que canvien; la resta del projecte, amb aquesta freqüència. 0 no en guarda cap, i una fallada perd els canvis sense desar. El valor per defecte és 60; abans era 5.",
+		"tastudio_settings.crash_copy_every": "Còpia per a fallades cada",
 		"tastudio_settings.custom": "Personalitzat",
 		"tastudio_settings.defaults": "Per defecte",
 		"tastudio_settings.delete": "Suprimeix",

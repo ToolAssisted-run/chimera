@@ -2568,6 +2568,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "分支截圖大小（像素）：",
 		"tastudio_settings.choose_pattern": "選擇樣式",
 		"tastudio_settings.count": "次數：",
+		"tastudio_settings.crash_copy_about": "專案有未儲存的變更時，會保留一份副本，以便當機後復原。輸入、標記和分支在變更時即被保留，專案的其餘部分按此間隔保留。0 表示不保留副本，當機時未儲存的變更會遺失。預設值為 60；以前為 5。",
+		"tastudio_settings.crash_copy_every": "當機副本間隔：",
 		"tastudio_settings.custom": "自訂",
 		"tastudio_settings.defaults": "預設值",
 		"tastudio_settings.delete": "刪除",

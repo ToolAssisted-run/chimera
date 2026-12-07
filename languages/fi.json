@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Haaran kuvakaappauksen koko (pikseleinä):",
 		"tastudio_settings.choose_pattern": "Valitse kuvio",
 		"tastudio_settings.count": "Määrä:",
+		"tastudio_settings.crash_copy_about": "Kun projektissa on tallentamattomia muutoksia, siitä pidetään kopiota palautusta varten kaatumisen jälkeen. Syötteet, merkit ja haarat tallentuvat sitä mukaa kuin ne muuttuvat, muu projekti näin usein. 0 ei pidä kopiota, jolloin kaatuminen hävittää tallentamattomat muutokset. Oletus on 60; aiemmin se oli 5.",
+		"tastudio_settings.crash_copy_every": "Kaatumiskopio joka",
 		"tastudio_settings.custom": "Mukautettu",
 		"tastudio_settings.defaults": "Oletukset",
 		"tastudio_settings.delete": "Poista",

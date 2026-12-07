@@ -2568,6 +2568,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Ukuran tangkapan layar cabang (piksel):",
 		"tastudio_settings.choose_pattern": "Pilih pola",
 		"tastudio_settings.count": "Jumlah:",
+		"tastudio_settings.crash_copy_about": "Selama proyek memiliki perubahan yang belum disimpan, salinannya disimpan untuk dipulihkan setelah crash. Input, penanda, dan cabang disimpan saat berubah, sisa proyek sesering ini. 0 tidak menyimpan salinan, sehingga crash menghilangkan perubahan yang belum disimpan. Bawaannya 60; dulu 5.",
+		"tastudio_settings.crash_copy_every": "Salinan saat crash setiap",
 		"tastudio_settings.custom": "Kustom",
 		"tastudio_settings.defaults": "Bawaan",
 		"tastudio_settings.delete": "Hapus",

@@ -966,7 +966,8 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			if (choice == "keepWork")
 				waitOnMachine([this] {
 					finishRecoveryWriteOnMachine();
-					keepRecoveryOnMachine();
+					/* whole: the last copy before the program closes */
+					keepRecoveryOnMachine(true);
 					finishRecoveryWriteOnMachine();
 					keepWorkM_ = true;
 				});
@@ -1197,6 +1198,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("autosaveAsBackup", "the autosave writes a backup (no greenzone) instead of the project's own file",
 		autosaveAsBackup, true);
 	expose("backupOnSave", "every save by hand writes a backup as well", backupOnSave, true);
+	expose("crashCopySeconds", "while a project has changes not saved, a copy of it is kept to recover after a crash, written "
+		"every so many seconds (the first at once; inputs, markers and branches are kept as they change); 0 keeps none "
+		"(issue 746)", crashCopySeconds, true);
 	pauseWatch_ = pauseAtEnd.changed.connect([this] { pauseAtEndM_.store(pauseAtEnd.get()); });
 	rewindWatch_ = rewindStep.changed.connect([this] {
 		if (rewindStep.get() < 1) rewindStep.set(1);
@@ -1212,6 +1216,18 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		autosaveMsM_.store(ms);
 		/* counted again from now */
 		submit([this] { autosaveDue_ = {}; });
+	});
+	crashCopyWatch_ = crashCopySeconds.changed.connect([this] {
+		if (crashCopySeconds.get() < 0) crashCopySeconds.set(0);
+		const int64_t ms = crashCopySeconds.get() * 1000;
+		crashCopyMsM_.store(ms);
+		/* kept at once with the new interval; none at all: the copy this
+		 * window kept goes, as a save would take it, so that no older work is
+		 * offered after a crash as the latest (issue 746) */
+		submit([this, ms] {
+			recoveryDue_ = {};
+			if (ms <= 0 && projectM_ != nullptr) dropRecoveryOnMachine(recoveryDirOf(projectM_));
+		});
 	});
 	expose("cacheFolder", "where what a project can make again is kept (its branches' states), a folder per project", cacheFolder, true);
 	cacheFolderWatch_ = cacheFolder.changed.connect([this] {
@@ -2550,9 +2566,11 @@ void SessionViewModel::loop()
 					autosaveTick = true;
 					break;
 				}
-				/* the work kept against a crash: every five seconds while the
-				 * project has changes not saved, the first at once */
-				const bool keepOn = projectM_ != nullptr && unsavedM_.load() && !recoveryFolderM_.empty() && !projectPathM_.empty();
+				/* the work kept against a crash: every so many seconds while
+				 * the project has changes not saved (crashCopySeconds, issue
+				 * 746), the first at once; none at 0 */
+				const bool keepOn = projectM_ != nullptr && unsavedM_.load() && !recoveryFolderM_.empty() && !projectPathM_.empty() &&
+					crashCopyMsM_.load() > 0;
 				if (!keepOn) recoveryDue_ = {};
 				if (keepOn && recoveryDue_ == Clock::time_point{}) recoveryDue_ = Clock::now();
 				if (keepOn && Clock::now() >= recoveryDue_)
@@ -2686,7 +2704,7 @@ void SessionViewModel::loop()
 		if (keepTick)
 		{
 			keepRecoveryOnMachine();
-			recoveryDue_ = Clock::now() + std::chrono::seconds(5);
+			recoveryDue_ = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(crashCopyMsM_.load(), 1000));
 			continue;
 		}
 		if (journalTick)
@@ -4849,7 +4867,7 @@ void SessionViewModel::journalOnMachine()
 	finishRecoveryWriteOnMachine();   /* both write the record */
 	journalRetryDue_ = Clock::now() + std::chrono::seconds(1);
 	const fs::path dir = recoveryDirOf(projectM_);
-	if (dir.empty() || s_ == nullptr) return;
+	if (dir.empty() || s_ == nullptr || crashCopyMsM_.load() <= 0) return;
 	std::error_code ec;
 	/* another window working on this project keeps its own work here */
 	RecoveryRecord was;
@@ -4871,6 +4889,10 @@ void SessionViewModel::journalOnMachine()
 	image += journaledOrder_ + "\n";
 	const fs::path journal = dir / "work.journal";
 	if (ce_session_movie_journal_open(s_, journal.string().c_str(), image.c_str()) != 0) return;
+	/* the journal starts from the movie as it is now: the copy's next write
+	 * is a whole one, so that its movie is no older than the journal's
+	 * start (issue 746) */
+	fullCopyDueM_.store(true);
 	journalImageBytes_ = fs::file_size(journal, ec);
 	if (ec) journalImageBytes_ = 0;
 	if (!readRecoveryRecord(dir, was)) writeRecoveryRecord(dir, projectPathM_);
@@ -4906,9 +4928,10 @@ void SessionViewModel::journalMarksOnMachine()
 	}
 }
 
-void SessionViewModel::keepRecoveryOnMachine()
+void SessionViewModel::keepRecoveryOnMachine(bool whole)
 {
 	namespace fs = std::filesystem;
+	if (crashCopyMsM_.load() <= 0) return;   /* the person keeps no copy (issue 746) */
 	/* the one before is still being written: this one's turn comes next */
 	if (recoveryWrite_.valid() && recoveryWrite_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
 	finishRecoveryWriteOnMachine();
@@ -4919,44 +4942,94 @@ void SessionViewModel::keepRecoveryOnMachine()
 	RecoveryRecord was;
 	if (readRecoveryRecord(dir, was) && !writtenByThisProcess(was) && writerRunning(was)) return;
 	fs::create_directories(dir, ec);
+	const auto started = Clock::now();
 	/* the journal first, so that no snapshot is without one; written again
 	 * from the start once it has grown well past its last start, as
 	 * Chimera's keeps it short */
 	if (ce_session_movie_journaling(s_) == 0)
+	{
 		journalOnMachine();
+		keptJournalBytesM_ += static_cast<int64_t>(journalImageBytes_);
+	}
 	else if (journalImageBytes_ > 0)
 	{
 		const uintmax_t now = fs::file_size(dir / "work.journal", ec);
-		if (!ec && now > std::max<uintmax_t>(uintmax_t{16} << 20, 3 * journalImageBytes_)) journalOnMachine();
+		if (!ec && now > std::max<uintmax_t>(uintmax_t{16} << 20, 3 * journalImageBytes_))
+		{
+			journalOnMachine();
+			keptJournalBytesM_ += static_cast<int64_t>(journalImageBytes_);
+		}
 	}
-	/* Written on a thread of its own, from a copy: the whole movie is written
-	 * each time, which took longer the longer the movie was, and the machine
-	 * stopped for it every five seconds (issue 696). Beside, then put in
-	 * place: a crash while it is written leaves the last whole one. Whatever
+	/* Only what changed since the last copy is written (user-decided,
+	 * 2026-12-07, issue 746). The journal holds every input, marker and
+	 * branch as it changes, a frame put on the movie's end as one line, so
+	 * the copy written every so many seconds is the rest of the project
+	 * alone, details.chimeraProject: no movie, no branches, small whatever
+	 * the movie's length. The whole project goes into
+	 * snapshot.chimeraProject only now and then: at the first copy, each
+	 * time the journal is started again from the start (it has grown to
+	 * three times what it started with, or the machine started a new
+	 * movie), after a whole one that was not written, when the work is kept
+	 * after the core stopped, and every time while there is no journal, as
+	 * every copy was before. Before, the whole
+	 * movie and every branch were written every five seconds, more each
+	 * time for a growing movie. Each file is written beside and then put in
+	 * place, so a crash while one is written leaves the last whole one; the
+	 * journal's last line cut short is not read back. */
+	const bool journaling = ce_session_movie_journaling(s_) != 0;
+	const bool full = !journaling || fullCopyDueM_.exchange(false) || whole;
+	/* Written on a thread of its own, from a copy (issue 696). Whatever
 	 * takes the folder away or saves the project waits for it first
 	 * (finishRecoveryWriteOnMachine): a file written while the folder is being
 	 * deleted could leave it there, and an older copy put in place after a
 	 * save would be the newer of the two. */
-	prepareProjectOnMachine();
+	prepareProjectOnMachine(full);
 	ce_project *copy = ce_project_copy(projectM_);
-	if (copy == nullptr) return;   /* no memory for it: tried again in five seconds */
-	const auto write = [this, copy, dir, path = projectPathM_] {
+	if (copy == nullptr)
+	{
+		/* no memory for it: tried again at the next */
+		if (full && journaling) fullCopyDueM_.store(true);
+		return;
+	}
+	if (!full)
+	{
+		/* the movie and branches are the journal's: none in this file */
+		ce_project_set_log_text(copy, "", 0);
+		for (int32_t i = ce_project_branch_count(copy) - 1; i >= 0; i--) ce_project_branch_remove(copy, i);
+	}
+	const auto write = [this, copy, dir, full, journaling, path = projectPathM_] {
+		bool written = false;
 		try
 		{
 			if (beforeRecoveryWrite) beforeRecoveryWrite();
-			const fs::path snapshot = dir / "snapshot.chimeraProject", fresh = dir / "snapshot.chimeraProject.new";
+			const auto writing = Clock::now();
+			const char *name = full ? "snapshot.chimeraProject" : "details.chimeraProject";
+			const fs::path target = dir / name, fresh = dir / (std::string(name) + ".new");
 			const char *error = nullptr;
 			std::error_code renamed;
 			if (ce_project_save(copy, fresh.string().c_str(), &error) == 0)
 			{
-				fs::rename(fresh, snapshot, renamed);
-				if (!renamed) writeRecoveryRecord(dir, path);
+				std::error_code sized;
+				const uintmax_t bytes = fs::file_size(fresh, sized);
+				fs::rename(fresh, target, renamed);
+				if (!renamed)
+				{
+					written = true;
+					/* the whole one holds all the rest has, and is the newer */
+					std::error_code removed;
+					if (full) fs::remove(dir / "details.chimeraProject", removed);
+					writeRecoveryRecord(dir, path);
+				}
+				if (!sized) keptBytesM_ += static_cast<int64_t>(bytes);
 			}
+			keptWriteUsM_ += std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - writing).count();
+			keptCopiesM_++;
 		}
 		catch (const std::exception &)
 		{
-			/* no memory, or a path that cannot be made: tried again in five seconds */
+			/* no memory, or a path that cannot be made: tried again at the next */
 		}
+		if (full && journaling && !written) fullCopyDueM_.store(true);
 		ce_project_free(copy);
 	};
 	try
@@ -4967,6 +5040,7 @@ void SessionViewModel::keepRecoveryOnMachine()
 	{
 		write();   /* no thread to be had */
 	}
+	keptMachineUsM_ += std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - started).count();
 }
 
 void SessionViewModel::finishRecoveryWriteOnMachine()
@@ -5003,8 +5077,12 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	/* its writer still runs: another window has this project open (or this
 	 * one, the project opened again over itself) - not a crash */
 	if (hasRecord && writerRunning(r)) return false;
-	const fs::path snapshot = dir / "snapshot.chimeraProject", journal = dir / "work.journal";
+	const fs::path snapshot = dir / "snapshot.chimeraProject", details = dir / "details.chimeraProject", journal = dir / "work.journal";
 	const bool hasSnapshot = fs::is_regular_file(snapshot, ec);
+	/* the rest of the project without its movie and branches, newer than
+	 * the whole snapshot (issue 746); a copy kept before has none */
+	const bool hasDetails = fs::is_regular_file(details, ec) &&
+		(!hasSnapshot || fs::last_write_time(details, ec) > fs::last_write_time(snapshot, ec));
 	/* the engine reads a journal from its ".new" when a rewrite was cut short */
 	const fs::path journalOnDisk = fs::is_regular_file(journal, ec) ? journal : fs::path(journal.string() + ".new");
 	const bool hasJournal = fs::is_regular_file(journalOnDisk, ec);
@@ -5015,7 +5093,8 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		return false;
 	}
 	/* the project saved after the work was last kept holds that work already */
-	const int64_t when = std::max(hasSnapshot ? writtenAt(snapshot) : 0, hasJournal ? writtenAt(journalOnDisk) : 0);
+	const int64_t when = std::max({hasSnapshot ? writtenAt(snapshot) : int64_t{0}, hasDetails ? writtenAt(details) : int64_t{0},
+		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
 	if (hasProject && writtenAt(projectPath) > when)
 	{
@@ -5028,39 +5107,59 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		});
 		return false;
 	};
-	/* rebuilt on whichever is newer, the last snapshot or the project as last
-	 * saved, with the movie, markers and branches the journal ends on, which
-	 * is never older than either */
-	const fs::path base = hasSnapshot && !(hasProject && writtenAt(projectPath) > writtenAt(snapshot)) ? snapshot
-		: hasProject ? fs::path(projectPath) : fs::path();
-	if (base.empty()) return kept(tr("session.no_copy_to_rebuild"));
-	const char *err = nullptr;
-	ce_project *rebuilt = ce_project_open(base.string().c_str(), &err);
-	if (rebuilt == nullptr) return kept(err != nullptr ? err : tr("session.project_would_not_open"));
+	/* The movie, markers and branches the journal ends on, which is never
+	 * older than any copy, put in whichever is newer: the rest of the
+	 * project as last kept, or the project as last saved. A copy kept the
+	 * way it was before issue 746 has only the whole snapshot, which is then
+	 * the rest of the project too. A journal that does not read leaves the
+	 * last whole state: the whole snapshot, movie and all, or the project as
+	 * last saved when that is newer. */
+	ce_movie_log *log = nullptr;
 	if (hasJournal)
 	{
-		ce_movie_log *log = ce_movie_log_new();
-		if (ce_movie_log_journal_replay(log, journal.string().c_str()) >= 0)
-		{
-			/* a journal that never saw the movie's columns keeps the project's */
-			if (ce_movie_log_key(log) == nullptr)
-			{
-				uint64_t len = 0;
-				const char *text = ce_project_log_text(rebuilt, &len);
-				ce_movie_log *saved = ce_movie_log_new();
-				if (text != nullptr && ce_movie_log_parse(saved, text, len) == 0 && ce_movie_log_key(saved) != nullptr)
-					ce_movie_log_set_key(log, ce_movie_log_key(saved));
-				ce_movie_log_free(saved);
-			}
-			uint64_t len = 0;
-			const char *text = ce_movie_log_serialize(log, 0, &len);
-			ce_project_set_log_text(rebuilt, text, len);
-			applyMarkRecords(rebuilt, log);
-		}
-		else
+		log = ce_movie_log_new();
+		if (ce_movie_log_journal_replay(log, journal.string().c_str()) < 0)
 		{
 			std::fprintf(stderr, "[recovery] the journal could not be read (%s); the snapshot's work is used\n", ce_movie_log_last_error(log));
+			ce_movie_log_free(log);
+			log = nullptr;
 		}
+	}
+	const fs::path copyBase = log != nullptr && hasDetails ? details : hasSnapshot ? snapshot : fs::path();
+	const fs::path base = !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
+		: hasProject ? fs::path(projectPath) : fs::path();
+	if (base.empty())
+	{
+		if (log != nullptr) ce_movie_log_free(log);
+		return kept(tr("session.no_copy_to_rebuild"));
+	}
+	const char *err = nullptr;
+	ce_project *rebuilt = ce_project_open(base.string().c_str(), &err);
+	if (rebuilt == nullptr)
+	{
+		if (log != nullptr) ce_movie_log_free(log);
+		return kept(err != nullptr ? err : tr("session.project_would_not_open"));
+	}
+	if (log != nullptr)
+	{
+		/* a journal that never saw the movie's columns keeps the project's:
+		 * the whole snapshot's when the rest is all the copy holds */
+		if (ce_movie_log_key(log) == nullptr)
+		{
+			const fs::path keyFrom = base != details ? base : hasSnapshot ? snapshot : hasProject ? fs::path(projectPath) : fs::path();
+			ce_project *other = keyFrom.empty() || keyFrom == base ? nullptr : ce_project_open(keyFrom.string().c_str(), &err);
+			uint64_t len = 0;
+			const char *text = ce_project_log_text(other != nullptr ? other : rebuilt, &len);
+			ce_movie_log *saved = ce_movie_log_new();
+			if (text != nullptr && ce_movie_log_parse(saved, text, len) == 0 && ce_movie_log_key(saved) != nullptr)
+				ce_movie_log_set_key(log, ce_movie_log_key(saved));
+			ce_movie_log_free(saved);
+			if (other != nullptr) ce_project_free(other);
+		}
+		uint64_t len = 0;
+		const char *text = ce_movie_log_serialize(log, 0, &len);
+		ce_project_set_log_text(rebuilt, text, len);
+		applyMarkRecords(rebuilt, log);
 		ce_movie_log_free(log);
 	}
 	/* rebuilt as a project of its own among the backups, so whatever is
@@ -7154,7 +7253,7 @@ void SessionViewModel::addRecent(const std::string &given)
 	recentProjects.set(list);
 }
 
-void SessionViewModel::prepareProjectOnMachine()
+void SessionViewModel::prepareProjectOnMachine(bool work)
 {
 	/* The movie as the machine keeps it: the engine wrote every line. Put
 	 * in the project again only when it changed since it was last put there,
@@ -7166,7 +7265,7 @@ void SessionViewModel::prepareProjectOnMachine()
 	const int64_t n = ce_session_movie_length(s_);
 	const bool same = preparedForM_ == projectM_;
 	const uint64_t movieNow = ce_session_movie_changes(s_);
-	if (!same || movieNow != preparedMovieM_)
+	if (work && (!same || movieNow != preparedMovieM_))
 	{
 		const std::string log = movieTextOnMachine();
 		ce_project_set_log_text(projectM_, log.data(), log.size());
@@ -7274,7 +7373,7 @@ void SessionViewModel::prepareProjectOnMachine()
 	}
 	for (int32_t i = ce_project_marker_count(projectM_) - 1; i >= 0; i--) ce_project_marker_remove(projectM_, i);
 	for (const Marker &m : markersM_) ce_project_marker_add(projectM_, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
-	if (!same || branchesGenM_ != preparedBranchesM_)
+	if (work && (!same || branchesGenM_ != preparedBranchesM_))
 	{
 		for (int32_t i = ce_project_branch_count(projectM_) - 1; i >= 0; i--) ce_project_branch_remove(projectM_, i);
 		for (const Branch &b : branchesM_)
@@ -7287,7 +7386,8 @@ void SessionViewModel::prepareProjectOnMachine()
 		preparedBranchesM_ = branchesGenM_;
 		projectFillsM_++;
 	}
-	preparedForM_ = projectM_;
+	/* left out, they are put there at the next that takes them */
+	if (work) preparedForM_ = projectM_;
 	gameTimeHeadersOnMachine(projectM_, n);
 }
 

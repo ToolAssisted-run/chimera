@@ -2568,6 +2568,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "브랜치 스크린샷 크기(픽셀):",
 		"tastudio_settings.choose_pattern": "패턴 고르기",
 		"tastudio_settings.count": "개수:",
+		"tastudio_settings.crash_copy_about": "프로젝트에 저장하지 않은 변경 사항이 있는 동안, 충돌 후 복구할 수 있도록 사본을 보관합니다. 입력, 마커, 브랜치는 바뀔 때마다 보관되고, 프로젝트의 나머지는 이 간격으로 보관됩니다. 0이면 사본을 보관하지 않으므로 충돌 시 저장하지 않은 변경 사항을 잃습니다. 기본값은 60이며, 예전에는 5였습니다.",
+		"tastudio_settings.crash_copy_every": "충돌 대비 사본 간격:",
 		"tastudio_settings.custom": "사용자 지정",
 		"tastudio_settings.defaults": "기본값",
 		"tastudio_settings.delete": "삭제",

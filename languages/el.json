@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Μέγεθος στιγμιοτύπου κλάδου (εικονοστοιχεία):",
 		"tastudio_settings.choose_pattern": "Επιλογή μοτίβου",
 		"tastudio_settings.count": "Πλήθος:",
+		"tastudio_settings.crash_copy_about": "Όσο ένα έργο έχει μη αποθηκευμένες αλλαγές, κρατιέται ένα αντίγραφό του για ανάκτηση μετά από κατάρρευση. Οι είσοδοι, τα σημάδια και οι κλάδοι κρατιούνται καθώς αλλάζουν, το υπόλοιπο έργο με αυτή τη συχνότητα. Το 0 δεν κρατά αντίγραφο, οπότε μια κατάρρευση χάνει τις μη αποθηκευμένες αλλαγές. Η προεπιλογή είναι 60· παλαιότερα ήταν 5.",
+		"tastudio_settings.crash_copy_every": "Αντίγραφο για κατάρρευση κάθε",
 		"tastudio_settings.custom": "Προσαρμοσμένο",
 		"tastudio_settings.defaults": "Προεπιλογές",
 		"tastudio_settings.delete": "Διαγραφή",

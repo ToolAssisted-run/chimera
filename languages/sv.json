@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Storlek på grenens skärmbild (pixlar):",
 		"tastudio_settings.choose_pattern": "Välj mönster",
 		"tastudio_settings.count": "Antal:",
+		"tastudio_settings.crash_copy_about": "Medan ett projekt har osparade ändringar sparas en kopia av det för återställning efter en krasch. Indata, markörer och grenar sparas allteftersom de ändras, resten av projektet så här ofta. 0 sparar ingen kopia, så en krasch förlorar de osparade ändringarna. Standard är 60; tidigare var det 5.",
+		"tastudio_settings.crash_copy_every": "Kraschkopia var",
 		"tastudio_settings.custom": "Anpassad",
 		"tastudio_settings.defaults": "Standard",
 		"tastudio_settings.delete": "Ta bort",

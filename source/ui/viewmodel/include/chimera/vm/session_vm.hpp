@@ -371,6 +371,19 @@ public:
 	/* how many times a movie or a list of branches was put in the project, all
 	 * told (a save, the copy kept against a crash; issue 744) */
 	int64_t projectFillsForTests() const { return projectFillsM_.load(); }
+	/* For a measurement: what the copies kept against a crash cost, all told
+	 * (issue 746). The machine's time making them, the time the thread that
+	 * writes them took, the bytes of the files that thread wrote, the bytes
+	 * of the journals started from the start, and how many copies were
+	 * written. */
+	struct KeptCopyCost
+	{
+		int64_t machineUs = 0, writeUs = 0, bytes = 0, journalBytes = 0, copies = 0;
+	};
+	KeptCopyCost keptCopyCostForTests() const
+	{
+		return {keptMachineUsM_.load(), keptWriteUsM_.load(), keptBytesM_.load(), keptJournalBytesM_.load(), keptCopiesM_.load()};
+	}
 	/* What a seek costs: from the frame the machine is on (`at`) to `target`,
 	 * with `stored` the nearest state kept at or before the frame before it
 	 * (and before any edit the machine has not gone back for) and `onTheWay`
@@ -528,6 +541,10 @@ public:
 	Property<int64_t> autosaveSeconds{1800};
 	Property<bool> autosaveAsBackup{false};
 	Property<bool> backupOnSave{false};
+	/* how often the copy kept against a crash is written while a project has
+	 * changes not saved, in seconds; 0 keeps no copy (user-decided,
+	 * 2026-12-07, issue 746: 60 by default, every 5 seconds before) */
+	Property<int64_t> crashCopySeconds{60};
 
 	Picture screen;
 	Signal<> screenChanged;
@@ -1085,8 +1102,13 @@ private:
 	bool recoveredM_ = false;
 	std::string recoveryFolderM_, backupFolderM_, crashFolderM_;
 	std::filesystem::path recoveryDirOf(ce_project *p) const;
-	/* the work kept for a crash, written now (quietly) or let go */
-	void keepRecoveryOnMachine();
+	/* the work kept for a crash, written now (quietly) or let go; `whole`
+	 * writes the whole project into it whatever changed */
+	void keepRecoveryOnMachine(bool whole = false);
+	/* the whole project is written into the copy at the next one: the
+	 * journal was started from the start, or the last whole one was not
+	 * written (issue 746) */
+	std::atomic<bool> fullCopyDueM_{true};
 	void dropRecoveryOnMachine(const std::filesystem::path &dir);
 	/* a crash's work for this project, rebuilt as a copy among the backups;
 	 * the copy's path and the time of its last work, or false for none */
@@ -1121,14 +1143,17 @@ private:
 	/* a backup: written there, the project's own file and greenzone left as they are */
 	/* true when written */
 	bool saveProjectOnMachine(const std::string &path, bool backup = false, bool quiet = false);
-	/* what the machine and the view models hold, put in the project for a save */
-	void prepareProjectOnMachine();
+	/* what the machine and the view models hold, put in the project for a
+	 * save; with `work` false, all but the movie and the branches, which
+	 * the copy kept against a crash then leaves out (issue 746) */
+	void prepareProjectOnMachine(bool work = true);
 	/* what it last put there: for which project, the movie's change stamp
 	 * (ce_session_movie_changes) and the branches' (branchesGenM_, one more
 	 * for every new list of them) */
 	const ce_project *preparedForM_ = nullptr;
 	uint64_t preparedMovieM_ = 0, preparedBranchesM_ = 0, branchesGenM_ = 0;
 	std::atomic<int64_t> projectFillsM_{0};
+	std::atomic<int64_t> keptMachineUsM_{0}, keptWriteUsM_{0}, keptBytesM_{0}, keptJournalBytesM_{0}, keptCopiesM_{0};
 	/* waits for the copy being kept against a crash, if one is being written */
 	void finishRecoveryWriteOnMachine();
 	std::future<void> recoveryWrite_;
@@ -1157,11 +1182,11 @@ private:
 	/* a frame's buttons as the engine reads and writes them, a byte each */
 	std::vector<uint8_t> statesBuf_;
 	Connection recordingWatch_;
-	std::atomic<int64_t> rewindStepM_{1}, rewindStepFastM_{4}, autosaveMsM_{1800000};
+	std::atomic<int64_t> rewindStepM_{1}, rewindStepFastM_{4}, autosaveMsM_{1800000}, crashCopyMsM_{60000};
 	Clock::time_point autosaveDue_{};
 	/* the last frame run was not the movie's end (pausing there is once) */
 	bool doPauseM_ = false;
-	Connection pauseWatch_, rewindWatch_, rewindFastWatch_, autosaveWatch_;
+	Connection pauseWatch_, rewindWatch_, rewindFastWatch_, autosaveWatch_, crashCopyWatch_;
 	/* Chimera's state history check: from frame 0, at each frame the
 	 * history holds, the machine saved, put back from the history and saved
 	 * again, the two compared; the first that differ said, and written to

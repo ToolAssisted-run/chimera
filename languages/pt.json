@@ -2613,6 +2613,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Tamanho da captura da ramificação (pixels):",
 		"tastudio_settings.choose_pattern": "Escolher padrão",
 		"tastudio_settings.count": "Quantidade:",
+		"tastudio_settings.crash_copy_about": "Enquanto um projeto tem alterações não salvas, uma cópia dele é mantida para recuperação após uma falha. Entradas, marcadores e ramificações são mantidos à medida que mudam; o resto do projeto, com esta frequência. 0 não mantém cópia, então uma falha perde as alterações não salvas. O padrão é 60; antes era 5.",
+		"tastudio_settings.crash_copy_every": "Cópia contra falhas a cada",
 		"tastudio_settings.custom": "Personalizado",
 		"tastudio_settings.defaults": "Padrões",
 		"tastudio_settings.delete": "Excluir",

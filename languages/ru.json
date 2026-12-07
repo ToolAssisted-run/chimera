@@ -2658,6 +2658,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Размер снимка ветки (пикселей):",
 		"tastudio_settings.choose_pattern": "Выбрать узор",
 		"tastudio_settings.count": "Количество:",
+		"tastudio_settings.crash_copy_about": "Пока в проекте есть несохранённые изменения, хранится его копия для восстановления после сбоя. Ввод, маркеры и ветки сохраняются по мере изменения, остальная часть проекта — с этой частотой. 0 не хранит копию, и при сбое несохранённые изменения теряются. По умолчанию 60; раньше было 5.",
+		"tastudio_settings.crash_copy_every": "Копия на случай сбоя каждые",
 		"tastudio_settings.custom": "Свой",
 		"tastudio_settings.defaults": "По умолчанию",
 		"tastudio_settings.delete": "Удалить",

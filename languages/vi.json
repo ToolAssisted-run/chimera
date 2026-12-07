@@ -2568,6 +2568,8 @@
 		"tastudio_settings.branch_screenshot_size_pixels": "Kích thước ảnh chụp nhánh (điểm ảnh):",
 		"tastudio_settings.choose_pattern": "Chọn mẫu",
 		"tastudio_settings.count": "Số lượng:",
+		"tastudio_settings.crash_copy_about": "Khi dự án có thay đổi chưa lưu, một bản sao của nó được giữ để khôi phục sau sự cố. Đầu vào, dấu và nhánh được giữ ngay khi thay đổi, phần còn lại của dự án theo tần suất này. 0 không giữ bản sao nào, nên một sự cố sẽ làm mất các thay đổi chưa lưu. Mặc định là 60; trước đây là 5.",
+		"tastudio_settings.crash_copy_every": "Bản sao phòng sự cố mỗi",
 		"tastudio_settings.custom": "Tùy chỉnh",
 		"tastudio_settings.defaults": "Mặc định",
 		"tastudio_settings.delete": "Xóa",

@@ -20755,3 +20755,107 @@ disk scan, the volume and qemu-img check were clean). Keyboard letters
 (issue 405), submenus, the picture's menu and menus at the screen's edges
 were therefore not tried on Windows; on Linux the menu's position, size
 and keys are untouched by the change.
+
+## The copy kept against a crash: how often is a setting, and each copy writes only what changed (user-decided, 2026-12-07, issue 746)
+
+While a project has changes not saved, Chimera keeps a copy of it in case of
+a crash (the recovery folder, docs/project.md, "Recovery"). Issue 744 stopped
+an unchanged movie from being copied again, but a movie that keeps growing -
+a script playing a game for a day - was still written whole every five
+seconds, more each time.
+
+**Decided by the owner (user-decided, 2026-12-07):**
+
+- A setting, TAStudio Settings > Misc, "Crash copy every ... seconds", kept
+  in the person's config like the autosave's. **The default is 60 seconds;
+  it was 5 before**, so by default the rest of the project is kept less
+  often than it was. 0 keeps no copy at all: no journal and no snapshot, and
+  the copy this window had kept goes, so that older work is not offered after
+  a crash as if it were the latest. The first copy is still made at once
+  when a change is made, and again at once when the setting changes. (The
+  issue asked for Misc; the autosave's own setting is on the Autosave tab,
+  so the two are not side by side.)
+- Each copy writes only what changed since the last one, so a growing movie
+  costs about the same each time whatever its length; a crash while a copy is
+  written still leaves one that recovery opens, the last whole state or the
+  new one; and a copy kept the old way still opens.
+
+**How, chosen while building it.** Since 2026-10-24 the recovery folder has
+had a journal (`work.journal`) beside the snapshot: the engine appends every
+change to the movie to it as it is made - a frame put on the end is one line
+- and the markers and branches follow as records of their own. Recovery
+already took the movie, markers and branches from the journal, and the
+snapshot only for the rest of the project. So the movie's appended frames
+were already written only once; what grew was the snapshot, written whole
+every five seconds. Now:
+
+- Every copy after the first writes `details.chimeraProject`: the project
+  without its movie and branches (the copy shares their text, then drops
+  it), 536 and 846 bytes in the tests here, whatever the movie's length.
+- The whole project goes into `snapshot.chimeraProject` only now and then:
+  at the first copy, whenever the journal is started again from the start
+  (it has grown to three times what it started with, or the machine started
+  a new movie), after a whole copy that could not be written, when the work
+  is kept after the core stopped (The core stopped > keep the work), and every
+  time while there is no journal, as before.
+- Each file is written beside as `<name>.new` and then put in place, as the
+  snapshot was; a journal's last line cut short is not read back (as before).
+- Recovery: with a journal that reads, the rest of the project comes from
+  `details.chimeraProject` when it is newer than the snapshot, else from the
+  snapshot (or the saved project when that is newer), and the movie, markers
+  and branches from the journal. With a journal that does not read, the
+  snapshot - the last whole state, movie and branches with it - or the saved
+  project when that is newer. A folder from before has no
+  `details.chimeraProject` and is read exactly as before.
+
+**Measured** on jaffanator01 (the chimera-dev container), the view models'
+`crashCopyCost` (run by itself, `CHIMERA_TEST_ONLY=crashCopyCost`): a movie
+of 1,000,000 frames of input drawn at random (so it compresses as a played
+movie does, not as a pattern) and four branches as long, a copy every five
+seconds for both, and 3,600 frames (a minute at 60 a second) put on the end
+before each of eight copies:
+
+| | before | after |
+| --- | --- | --- |
+| the first copy (whole, and the journal started) | 455 ms on the machine's thread, 5.5 s writing, 5,789,026 bytes | 470 ms, 5.1 s, 5,789,028 bytes |
+| each later copy, machine's thread | 12 to 21 ms | 0.1 to 0.2 ms |
+| each later copy, its writing thread | 4.6 to 5.9 s | 2.0 to 6.9 ms |
+| each later copy, bytes written | 5,793,233 to 5,822,415, growing | 536, the same each time |
+| the journal, per copy | grew by 129,600 bytes | the same |
+
+Before, writing one copy took about as long as the five seconds between
+copies, so a processor was kept busy writing copies all the time.
+
+**Tested.** The view models' test `view models, crash copy` (a test of its
+own): the setting is 60 at first and less than 0 is 0; at 0 a project with
+changes keeps nothing for 2.5 s; at 1 the whole project is kept at once
+(20,000 frames, two branches), then a marker is added and the Greenzone
+box changed (one frame in 7), and while the movie grows by 600 frames three
+times the copies are the rest alone (846 bytes each, against 71,361 for the
+whole one, and holding the new Greenzone choice), the snapshot is not
+written again and the journal not started again, and the journal ends on
+all 21,800 frames; at 60 one copy is made at once and none in the next
+2.5 s; at 0 again the folder goes. Then the folder as a crash left it is
+rebuilt five ways: as it was (21,800 frames, two branches, the marker, the
+Greenzone choice from the rest); with writes cut short (half-written `.new`
+files of the snapshot, the rest and the journal beside, and a torn last
+journal record), the same; with a journal that does not read, the last
+whole copy (20,000 frames, two branches, the Greenzone choice it had); a
+copy kept the old way (the whole project as the snapshot, under a title of
+its own, no rest) with its journal, 21,800 frames, the marker and the
+snapshot's title; and without a journal, 20,000 frames and that title.
+Broken on purpose, each failed: 0 keeping a copy anyway; every copy whole
+again; the rest taken for a journal that does not read; a folder without
+the rest not read with its journal (the first try of this check passed
+broken, as the saved project then stood in for the snapshot; the title is
+what tells them apart); a journal's torn last record read back. The tests that waited for a copy every
+five seconds (the view models' crash recovery, reboot and long-movie tests)
+now set the interval to a second, and check the movie in the journal rather
+than in the snapshot.
+
+The whole round, in the chimera-dev container on jaffanator01: meson test
+105 passed, 0 failed; the witness 130 ok, 0 failed, 1 known; the engine and
+the view models built for Windows (mingw-w64) compile. Not tried: Windows
+itself, a real crash, the reporter's movie and computer, the window's
+setting by hand (it is built as the "Ask before a seek" setting beside it is,
+and the view models' test drives the property).
