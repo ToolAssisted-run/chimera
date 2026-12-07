@@ -256,6 +256,15 @@
       "tested": ""
     },
     {
+      "id": "qemu",
+      "name": "QEMU",
+      "systems": [
+        { "id": "PC", "name": "IBM PC compatible" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-qemu",
+      "tested": ""
+    },
+    {
       "id": "fbneo",
       "name": "FBNeo",
       "systems": [
