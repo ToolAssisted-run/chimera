@@ -939,7 +939,11 @@ if window and changes:
     check("unless overwrite is given", facts("save_project", path=other, overwrite=True).get("saved") == other
           and open(other, "rb").read() != b"theirs")
     facts("seek", frame=10)
-    check("resume lets the machine run", facts("resume") == {"paused": False, "frame": 10})
+    # the answer is read as the machine starts: since the machine no longer waits for the window
+    # at each frame's end (issue 726), it may be a frame or two on already
+    resumed = facts("resume")
+    check("resume lets the machine run", resumed.get("paused") is False and set(resumed) == {"paused", "frame"}
+          and isinstance(resumed.get("frame"), int) and resumed.get("frame") >= 10)
     ran = 10
     for _ in range(100):
         ran = facts("status").get("frame", 10)
