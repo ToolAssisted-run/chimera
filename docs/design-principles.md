@@ -21089,7 +21089,7 @@ Measured (Linux, chimera-dev):
   1 known), and it builds with GCC 14 too. Not tried: Windows and macOS, and
   the real TAStudio window clicked by hand.
 
-## A key combination goes to the window in front, then to the window that owns it (2026-12-08, issue 754)
+## A key combination goes to the window in front, then to the window that owns it (user-decided, 2026-12-08, issue 754)
 
 With TAStudio and the Lua Console open, Ctrl+S pressed in TAStudio opened
 the Lua Console's Save Session As instead of saving the project; pressed
@@ -21104,7 +21104,7 @@ menu of its own, and the reporter expected the project) and the session in
 the Lua Console. A shortcut counts for its window even while it is greyed
 out: Ctrl+S in RAM Search with no file open does nothing, rather than save
 the project, so a key does not change meaning with the state of a menu.
-Chosen by the contributor working on the issue; not yet seen by the owner.
+Decided by the owner on 2026-12-08, the greyed-out case included.
 
 Why it happened: Qt counts a window as active while any window it owns has
 the keyboard, and a tool window's owner is the main window. So with
