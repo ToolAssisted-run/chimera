@@ -1023,8 +1023,12 @@ endif
       dependencies: [qt_test_dep],
       override_options: ['cpp_std=c++20'],
     )
-    # on an X server (Xvfb), where the keyboard moves as on a desktop; skipped without one
-    test('menu prompts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_prompts], timeout: 60)
+    # on an X server (Xvfb), where the keyboard moves as on a desktop; skipped
+    # without one. Linux only: Windows and macOS have no Xvfb, and the
+    # Windows test runner (tools/run-tests.py) counts a skip as a failure
+    if host_machine.system() == 'linux'
+      test('menu prompts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_prompts], timeout: 60)
+    endif
     # a number box's value is a plain number, every digit of which can be
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
     test_spin_box = executable(
