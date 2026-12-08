@@ -2044,6 +2044,13 @@ bool ce_session::greenzoneRestore(int64_t to)
 void ce_session::greenzoneLoaded(int64_t at)
 {
 	lostMachine.clear();   /* a whole machine is back */
+	/* The epoch the next delta is measured by opens BEFORE the core hears of
+	 * the load, so that what it writes on hearing (the QEMU core frees and
+	 * allocates in its heap as it throws its translated code away) is in that
+	 * delta. Opened at the next advance, after StateLoaded, those writes were
+	 * in no delta, and restoring a later frame built a machine that never
+	 * existed: the QEMU core's heap, corrupt (issue 759). */
+	history.landed();
 	if (stateLoaded != nullptr) stateLoaded();
 	if (traceSetEnabled != nullptr)
 	{

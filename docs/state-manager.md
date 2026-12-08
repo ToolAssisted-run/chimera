@@ -558,6 +558,24 @@ knows whether a frame ran since (`beforeAdvance` was called): if one did, the
 machine stood on the frame before the capture when the edit came, and if none
 did, on the capture's own frame.
 
+A third way was found on the QEMU core (issue 759, 2026-12-08): **after a
+restore that the core answers**. A restore ends with the core being told
+(`StateLoaded`), and a core may write the machine there: the QEMU core throws
+its translated code away, which frees and allocates in its heap. The epoch was
+marked at the next advance, after those writes, so they were in no delta, and
+a frame restored later through the deltas played after that restore came back
+without them - half the machine before the load and half the one after. The
+QEMU core's heap was then corrupt, and its malloc crashed a few frames later or
+in the next `StateLoaded`. So the epoch is now marked where a restore lands,
+before the core is told anything (`StateHistory::landed`), whether or not that
+frame is the stretch's last yet: TAStudio and `--edit-from` seek back first and
+edit there second, and the edit is what makes it the last. A delta is still
+only taken from the epoch when its frame is the stretch's last frame; an edit
+behind the machine, or a replay over frames already stored, lets it go as
+before. Witness leg E:state-loaded holds it on the synthetic core, whose
+`StateLoaded` counts the loads it hears of on a page no frame writes (its
+`countLoads` setting).
+
 `CHIMERA_HISTORY_VERIFY=1` checks this on a real core: every stored frame's
 machine is hashed, every restore is hashed again, and a restore that differs is
 named with its chain. The comparison is of the machine rather than of the bytes

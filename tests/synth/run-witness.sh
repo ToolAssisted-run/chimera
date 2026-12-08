@@ -1239,6 +1239,35 @@ PYEOF
 			report "E:state-saving" FAIL "told-at/frames/times: none '$toldNone' every '$toldEvery' fifth '$toldFifth' back '$toldBack' off '$toldOff' (see work/told.*)"
 		fi
 
+		# StateLoaded's writes (issue 759). A core told of a load may write the
+		# machine there - the QEMU core throws its translated code away, and that
+		# frees and allocates in its heap - and those writes belong to the next
+		# delta. The synth, with its countLoads setting, counts the loads it heard
+		# of on a page of its own that no frame writes, and hands the count out
+		# through its Mailbox (byte 24):
+		#   - back on frame 30 (stored: one in five) the count is 1;
+		#   - then the movie is edited at 30 and played to 70 again, so frames
+		#     35 to 70 are stored as deltas from the machine on 30; back on 50,
+		#     the restored machine still holds the count of 1 and hearing of
+		#     this load makes it 2. With the epoch opened after StateLoaded
+		#     rather than before, the restore said 0 and the count ended at 1:
+		#     a machine that never existed, which is how the QEMU core's heap
+		#     was corrupted in issue 759.
+		heard() { # name, then chimera-run's arguments -> "frames-run loads-heard"
+			hname="$1"; shift
+			crun_game "$epkg" "$here/roms/gridWalker.testrom" "$here/movies/gridWalker.win.txt" \
+				--settings '{"countLoads":1}' --dump "Mailbox=$work/heard.$hname.bin" "$@" > "$work/heard.$hname.log" 2>&1
+			printf '%s %s' "$(od -A n -t u4 -j 8 -N 4 "$work/heard.$hname.bin" 2>/dev/null | tr -d ' ')" \
+				"$(od -A n -t u4 -j 24 -N 4 "$work/heard.$hname.bin" 2>/dev/null | tr -d ' ')"
+		}
+		heardBack="$(heard back --greenzone-period 5 --seek 30 --stop-at-seek)"
+		heardAfter="$(heard after --greenzone-period 5 --seek 30 --edit-from "$here/movies/gridWalker.win.txt" --rewind-loop 50,1)"
+		if [ "$heardBack" = "30 1" ] && [ "$heardAfter" = "70 2" ]; then
+			report "E:state-loaded" PASS "what a core writes when told of a load is in the next delta: back on 30 it has heard of 1 load, and on 50, restored through deltas taken after that load, of 2"
+		else
+			report "E:state-loaded" FAIL "frames/loads heard: back '$heardBack' (30 1), after '$heardAfter' (70 2) (see work/heard.*)"
+		fi
+
 		# A tool reads a core's memory without running the core's own code
 		# (engine analysis, 2026-10-18). The synth keeps a page no-access, as
 		# RPCS3's texture cache keeps the pages it watches, and counts in its

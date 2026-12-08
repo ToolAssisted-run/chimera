@@ -388,11 +388,27 @@ ECL_INVISIBLE static int g_garbleFor = -1; /* the setting, once asked */
 ECL_INVISIBLE static int g_garbleLeft;     /* frames still to garble */
 ECL_INVISIBLE static int g_garbleNow;      /* the frame just run is one of them */
 
+/* --- what a core writes when told of a load (issue 759) ---
+ * The QEMU core throws its translated code away in StateLoaded, and that frees
+ * and allocates in its heap: memory a state carries, written after the load
+ * and before the next frame. The synth does the same on a smaller scale with
+ * its countLoads setting: it counts the loads it has heard of in memory a state
+ * carries, on a page of its own that no frame writes, so that only
+ * StateLoaded's write can put it in a delta. Handed out through the Mailbox
+ * (leg E:state-loaded): a frame restored from the history after a load must
+ * still hold that load's count. Off by default, because a machine that
+ * changes on every load is not handed back as it was (the view models' test
+ * of a borrowed machine compares the state before and after). */
+static uint32_t g_loadsHeard[1024] __attribute__((aligned(4096)));
+ECL_INVISIBLE static int g_countLoads = -1;   /* the setting, once asked */
+
 ECL_EXPORT void StateLoaded(void)
 {
 	if (g_garbleFor < 0) g_garbleFor = (int)wbx_setting_long("garbleAfterLoad", 0);
 	g_garbleLeft = g_garbleFor;
 	g_slowNext = g_slowFirst;
+	if (g_countLoads < 0) g_countLoads = (int)wbx_setting_long("countLoads", 0);
+	if (g_countLoads) g_loadsHeard[0]++;
 }
 
 /* --- told before a state is taken (StateSaving; chimera#190) ---
@@ -818,13 +834,13 @@ ECL_EXPORT int GetVideoHeight(void) { return FB_H; }
  * lives in memory that is in no state, and holds the four letters the Letter
  * property reads, followed by the three numbers of the StateSaving note
  * (above), by how many pictures the frontend has read, and by how many times
- * the fault handler ran for the Watched page (above), filled in whenever it
- * is asked for. The pictures read are what tell a frame that was read from
- * one that was only run (leg E:settle-probe, --settle-probe-unseen). Domain
+ * the fault handler ran for the Watched page (above), and by the loads
+ * StateLoaded heard of (above), filled in whenever it is asked for. The
+ * pictures read are what tell a frame that was read from one that was only run (leg E:settle-probe, --settle-probe-unseen). Domain
  * 3, "Watched", is that page, hidden too. */
 #define MD_COUNT 4
 static const char *const md_names[MD_COUNT] = { "RAM", "VRAM", "Mailbox", "Watched" };
-ECL_INVISIBLE static uint8_t g_mailbox[24];
+ECL_INVISIBLE static uint8_t g_mailbox[28];
 
 ECL_EXPORT int GetMemoryDomainCount(void) { return MD_COUNT; }
 
@@ -834,13 +850,15 @@ ECL_EXPORT uint8_t *GetMemoryDomainPtr(int i) {
 	if (i == 0) return synth_get_ram(g_synth);
 	if (i == 1) return (uint8_t *)synth_get_framebuffer(g_synth);
 	if (i == 2) {
-		/* the four letters, then the StateSaving note: when last told, frames run, times told */
+		/* the four letters, then the StateSaving note: when last told, frames run, times told;
+		 * then pictures read, handler runs and the loads StateLoaded heard of */
 		memcpy(g_mailbox, "MAIL", 4);
 		memcpy(g_mailbox + 4, &g_toldAt, 4);
 		memcpy(g_mailbox + 8, &g_framesRun, 4);
 		memcpy(g_mailbox + 12, &g_told, 4);
 		memcpy(g_mailbox + 16, &g_read, 4);
 		memcpy(g_mailbox + 20, &g_handlerRuns, 4);
+		memcpy(g_mailbox + 24, &g_loadsHeard[0], 4);
 		return g_mailbox;
 	}
 	if (i == 3) return g_watchedPage;

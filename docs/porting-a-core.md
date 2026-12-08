@@ -879,7 +879,11 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
   that any restore can regenerate, so the buffer is invisible and this export
   flushes it. Nothing a state needs may live there - only what the machine can
   rebuild from its own memory - or a state loaded in another session runs on
-  a cache of the wrong machine.
+  a cache of the wrong machine. What it writes to memory a state carries
+  while doing so (the QEMU core frees and allocates in its heap as it throws
+  its code away) is part of the machine from then on: the engine marks the
+  next frame's delta before it calls this, so those writes are stored with
+  the frames that follow (issue 759).
 - **`StateSaving()`** - the other end: told before every state the engine
   takes of the machine - a greenzone capture, a savestate, a branch's state
   file - with the machine stopped between frames, and not for a frame the

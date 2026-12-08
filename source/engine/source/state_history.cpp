@@ -1482,6 +1482,31 @@ void StateHistory::beforeAdvance()
 	m_epochFrame = m_machineFrame;
 }
 
+/* The epoch a restore's frame is measured from opens where the machine lands,
+ * before the core hears of the load (issue 759). The QEMU core's StateLoaded
+ * throws its translated code away, and that frees and allocates in its heap:
+ * writes to memory a state carries, made after the restore and before any
+ * frame. With the epoch marked at the next advance they were in no delta, and
+ * a frame restored later through the deltas played after this one came back
+ * without them, half one machine and half another, which the core's malloc
+ * crashed on.
+ *
+ * Marked whether or not the frame is the stretch's last yet: a seek back and
+ * an edit there come in that order (TAStudio, chimera-run's --edit-from), and
+ * the edit is what cuts the stretch back to this frame. A delta is still only
+ * taken from it when it is (capture: m_epochFrame is the last frame), and an
+ * edit behind this frame, or a replay over frames already stored, lets it go
+ * as before. */
+void StateHistory::landed()
+{
+	if (m_capturePeriod == 0 || !enabled() || !deltasAvailable() || m_segments.empty()) return;
+	if (m_machineFrame < 0 || !m_machineStored) return;
+	WbxReturn r{};
+	m_host->wbx_epoch_begin(m_obj, &r);
+	m_epochOpen = r.ok();
+	m_epochFrame = m_machineFrame;
+}
+
 /* The near band's stride, from what capture is costing against what the run is.
  *
  * Moved gently and only every so often: a stride that chases one expensive

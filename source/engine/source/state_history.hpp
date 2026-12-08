@@ -273,6 +273,16 @@ public:
 	 * forced: an epoch has to be open before the machine moves. */
 	void beforeAdvance();
 
+	/* Called the moment a restore has put the machine on a stored frame, and
+	 * before anything is told of it: the core's StateLoaded above all, which
+	 * may write the machine (the QEMU core throws its translated code away,
+	 * and that frees and allocates in its heap), and the trace flag. It marks
+	 * the epoch the next delta from this frame is measured by, so that what is
+	 * written now is in it. Marked at the next advance instead, those writes
+	 * were in no delta, and a later restore through the deltas after this
+	 * frame built a machine that never existed (issue 759). */
+	void landed();
+
 	/* How often a frame is stored (user request, 2026-09-23: TAStudio's
 	 * "Greenzone" box - every frame, one in 32, one in 1000, or off). It picks
 	 * WHICH frames are stored and nothing else: anchors, deltas, bands,

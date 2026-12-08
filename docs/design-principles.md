@@ -21279,3 +21279,70 @@ window was not tried in the Windows virtual machine, nor macOS, nor a
 real graphics card. Other topmost windows (the main window set to stay on
 top, or another program's) would have covered a menu the same way, and
 are covered by the same change.
+
+## What a core writes when told of a restore is kept with the frames after it (2026-12-08, issue 759)
+
+Issue 759: the QEMU core crashed while Windows XP installed, after the
+reporter had gone back in TAStudio and played on; going back to the latest
+safe point crashed it again at once. Both crashes were in QEMU's own code
+(musl's malloc, and the table of translated blocks), reading memory that was
+not what it should have been.
+
+The cause was the engine's history (the greenzone), not the core. When the
+history puts the machine back on a stored frame, it tells the core so
+(`StateLoaded`), and the QEMU core then throws its translated code away,
+which frees and allocates in its heap: writes to memory a state carries. The
+history measured the next frame's delta (the pages a frame changed) from an
+epoch it marked at the next advance, after those writes, so they were in no
+delta. A frame restored later through the deltas played after that restore
+came back without them: half the machine from before the load and half from
+after. Its heap was then corrupt, and malloc crashed on it some frames later,
+or the next `StateLoaded` did. This is the third way a delta could be pushed
+onto a machine it was not measured from (docs/state-manager.md, issue #68 had
+the other two).
+
+What changed: the history marks the epoch where a restore lands, before the
+core is told anything (`StateHistory::landed`, called first in
+`ce_session::greenzoneLoaded`). It is marked whether or not that frame is the
+stretch's last yet, because TAStudio and chimera-run's `--edit-from` go back
+first and edit there second, and the edit is what makes it the last. A delta
+is still taken only when the epoch's frame is the stretch's last frame, so an
+edit behind the machine or a replay over stored frames lets the epoch go as
+before. The synthetic core's `StateLoaded`, with its new `countLoads`
+setting, counts the loads it hears of on a page of its own that no frame
+writes, and its Mailbox hands the count out (byte 24); witness leg
+E:state-loaded reads it. The setting is off by default: a machine that changes
+on every load is not handed back byte for byte, which the view models' test of
+a borrowed machine checks (it failed when the count was always on).
+
+Measured (Linux, chimera-dev on jaffanator01), with the reporter's project,
+the published QEMU package (b5a11d45, sha1 76F40D32) and the same CD image
+and blank disk by hash, at the reporter's settings (500 MHz, 256 MiB, disk
+delay 100 us):
+
+- Played straight, the project runs to its last frame (62926) and 9000 frames
+  past it without a crash, on Linux and on Windows 11 Home in a KVM VM (69000
+  frames, greenzone on, the same pictures at frames 56000 and 62925). Going
+  back with `--rewind-loop` to a frame stored before any restore did not
+  crash either: every one of those restores was of a frame stored before the
+  core had been told of a load.
+- From the state of frame 56000: go back to frame 900 after it (a stored
+  frame), edit there, play to 9000, then go back to 4800 (stored after the
+  first restore). With CHIMERA_HISTORY_VERIFY=1 the history said of that
+  restore "is NOT the machine stored there; 152 of 262961 blocks differ",
+  and the core crashed in malloc (called from QEMU's g_hash_table_insert
+  while translating) before the second pass ended. With the change, the
+  same run checks every restore clean and ends both passes, 287 s.
+- The witness leg's own two runs on the synthetic core: without the change
+  "frames 70, loads heard 1" and the history saying restore 50 "is NOT the
+  machine stored there"; with it "frames 70, loads heard 2" and no wrong
+  restore.
+- Broken on purpose (the call to `landed` taken out): the leg's runs give
+  "frames 70, loads heard 1", which the leg fails; put back, "70 2".
+- The engine's, the view models' and the window's tests pass (meson test,
+  110 of 110), the witness passes (131 ok, 0 failed, 1 known: no
+  decimal-comma locale here), and the engine builds with GCC 14 and for
+  Windows (mingw-w64). Not tried: the window itself on Windows, and the
+  reporter's whole session; the QEMU crash was made on Linux with
+  chimera-run, and the same QEMU run on Windows was not repeated after the
+  change.
