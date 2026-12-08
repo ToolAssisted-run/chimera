@@ -1042,6 +1042,18 @@ endif
     if host_machine.system() == 'linux'
       test('window shortcuts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_window_shortcuts], timeout: 60)
     endif
+    # a tooltip over a menu's row is a window of its own, whole and clear of
+    # the row; a tooltip in a window stays inside it (issue 756). On an X
+    # server (Xvfb), Linux only, as the test above
+    test_menu_tooltips = executable(
+      'test-menu-tooltips',
+      ['qt/tests/test_menu_tooltips.cpp', qt_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    if host_machine.system() == 'linux'
+      test('menu tooltips', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_tooltips], timeout: 60)
+    endif
     # a number box's value is a plain number, every digit of which can be
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
     test_spin_box = executable(

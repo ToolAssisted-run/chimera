@@ -1,0 +1,234 @@
+/* A tooltip over a menu's row shows whole, outside the row (issue 756). A
+ * menu is a window of its own (issue 593), and a tooltip drawn inside that
+ * window was kept within it by Qt: over File > Recent Projects with one
+ * project it covered the row and was cut off at the top and bottom. The
+ * window here has the main window's Recent Projects submenu, with a long path
+ * and its tooltip as Main.qml has them, and a menu of its own with a tooltip
+ * on each row, as a binding box's arrow opens (BindingBox.qml). Each row is
+ * pointed at as a person does, in Chimera's style, and the tooltip must be a
+ * window of its own, opaque (issue 687), clear of the row and of its full
+ * size, and close when the pointer leaves the row. A tooltip in the window
+ * itself stays drawn inside the window, as before. It runs on an X server
+ * (x-server-run.py), where windows are placed as on a desktop. */
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QTest>
+
+#include <cstdio>
+
+namespace {
+
+int failures = 0, checks = 0;
+#define CHECK(c) \
+	do { \
+		checks++; \
+		if (!(c)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); failures++; } \
+	} while (0)
+
+const char *const kWindow = R"QML(
+import QtQuick
+import QtQuick.Controls
+import "qrc:/chimera"
+ApplicationWindow {
+    width: 700; height: 400; visible: true
+    property alias fileMenu: fileMenu
+    property alias recentMenu: recentMenu
+    property alias pickMenu: pickMenu
+    function openPickMenu() { pickMenu.popup(40, 60) }
+    // the tooltip every item shares
+    readonly property ToolTip tip: plain.ToolTip.toolTip
+    menuBar: MenuBar {
+        delegate: MenuBarItem { objectName: "bar:" + text }
+        Menu {
+            id: fileMenu
+            title: "File"
+            delegate: MenuEntry {}
+            Action { text: "New Chimera Project..." }
+            Action { text: "Open Project..." }
+            // as Main.qml's: the path is the row's text and its tooltip
+            Menu {
+                id: recentMenu
+                title: "Recent Projects"
+                MenuItem {
+                    objectName: "recentRow"
+                    text: "D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject"
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: text
+                }
+            }
+            Action { text: "Save Project" }
+            Action { text: "Close Project" }
+        }
+    }
+    // as BindingBox.qml's arrow opens: a menu of its own, a tooltip on each row
+    Menu {
+        id: pickMenu
+        MenuItem { objectName: "pick0"; text: "Escape"; ToolTip.visible: hovered; ToolTip.text: "Binds the Escape key" }
+        MenuItem { objectName: "pick1"; text: "WMouse L"; ToolTip.visible: hovered; ToolTip.text: "Binds the left mouse button" }
+        MenuItem { objectName: "pick2"; text: "WMouse 1"; ToolTip.visible: hovered; ToolTip.text: "Binds the mouse auxiliary button 1" }
+    }
+    // a tooltip in the window itself
+    Button {
+        id: plain
+        objectName: "plain"
+        x: 300; y: 250
+        text: "Plain"
+        ToolTip.visible: hovered
+        ToolTip.text: "A tooltip in the window"
+    }
+}
+)QML";
+
+QPoint middle(QQuickItem *item)
+{
+	return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+}
+
+QRect onScreen(QQuickItem *item)
+{
+	return QRectF(item->mapToGlobal(QPointF(0, 0)), item->size()).toAlignedRect();
+}
+
+/* the row of the menu with this object name */
+QQuickItem *row(QObject *menu, const QString &name)
+{
+	const int count = menu->property("count").toInt();
+	for (int i = 0; i < count; i++)
+	{
+		QQuickItem *item = nullptr;
+		QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+		if (item != nullptr && item->objectName() == name) return item;
+	}
+	return nullptr;
+}
+
+/* the pointer rests on a menu's row: its tooltip opens a window of its own,
+ * opaque, clear of the row, its text whole and on the screen */
+void tipOverRow(QObject *tip, QQuickItem *where, const char *text)
+{
+	std::printf("%s\n", text);
+	QQuickWindow *menuWindow = where->window();
+	CHECK(menuWindow != nullptr);
+	if (menuWindow == nullptr) return;
+	QTest::mouseMove(menuWindow, middle(where));
+	CHECK(QTest::qWaitFor([&] { return tip->property("opened").toBool() && tip->property("text").toString() == QLatin1String(text); }, 3000));
+	auto *box = qobject_cast<QQuickItem *>(tip->property("contentItem").value<QObject *>());
+	CHECK(box != nullptr);
+	if (box == nullptr) return;
+	QQuickWindow *tipWindow = box->window();
+	CHECK(tipWindow != nullptr);
+	if (tipWindow == nullptr) return;
+	const QRect rowRect = onScreen(where), tipRect = onScreen(box->parentItem() != nullptr ? box->parentItem() : box);
+	const double width = tip->property("width").toDouble(), height = tip->property("height").toDouble();
+	const double implicitWidth = tip->property("implicitWidth").toDouble(), implicitHeight = tip->property("implicitHeight").toDouble();
+	std::printf("  row %d,%d %dx%d in menu window %d,%d %dx%d; tooltip %d,%d %dx%d (%.1fx%.1f, wants %.1fx%.1f), %s window\n",
+	            rowRect.x(), rowRect.y(), rowRect.width(), rowRect.height(), menuWindow->x(), menuWindow->y(), menuWindow->width(),
+	            menuWindow->height(), tipRect.x(), tipRect.y(), tipRect.width(), tipRect.height(), width, height, implicitWidth,
+	            implicitHeight, tipWindow == menuWindow ? "the menu's" : "its own");
+	/* a window of its own, a tooltip's, opaque as a menu's (issue 687) */
+	CHECK(tipWindow != menuWindow);
+	CHECK((tipWindow->flags() & Qt::WindowType_Mask) == Qt::ToolTip);
+	std::printf("  tooltip window: colour alpha %d, alpha channel asked %d\n", tipWindow->color().alpha(),
+	            tipWindow->requestedFormat().alphaBufferSize());
+	CHECK(tipWindow->color().alpha() == 255);
+	CHECK(tipWindow->requestedFormat().alphaBufferSize() <= 0);
+	/* clear of the row it is about */
+	CHECK(!tipRect.intersects(rowRect));
+	/* its full size, its text on one line and not cut off, all on the screen */
+	CHECK(width >= implicitWidth - 0.5 && height >= implicitHeight - 0.5);
+	CHECK(box->height() >= box->implicitHeight() - 0.5);
+	CHECK(box->property("lineCount").toInt() == 1);
+	CHECK(tipWindow->width() >= width - 0.5 && tipWindow->height() >= height - 0.5);
+	const QRect screen = tipWindow->screen() != nullptr ? tipWindow->screen()->availableGeometry() : QRect();
+	CHECK(screen.contains(tipWindow->geometry()));
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+	QGuiApplication app(argc, argv);
+	QQuickStyle::setStyle(QStringLiteral("ChimeraStyle"));
+	QQmlApplicationEngine engine;
+	engine.loadData(kWindow);
+	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+	CHECK(window != nullptr);
+	if (window == nullptr) return 1;
+	window->requestActivate();
+	CHECK(QTest::qWaitForWindowActive(window));
+	QObject *fileMenu = window->property("fileMenu").value<QObject *>();
+	QObject *recentMenu = window->property("recentMenu").value<QObject *>();
+	QObject *pickMenu = window->property("pickMenu").value<QObject *>();
+	QObject *tip = window->property("tip").value<QObject *>();
+	auto *barItem = window->findChild<QQuickItem *>(QStringLiteral("bar:File"));
+	auto *plain = window->findChild<QQuickItem *>(QStringLiteral("plain"));
+	CHECK(fileMenu != nullptr && recentMenu != nullptr && pickMenu != nullptr && tip != nullptr && barItem != nullptr && plain != nullptr);
+	if (fileMenu == nullptr || recentMenu == nullptr || pickMenu == nullptr || tip == nullptr || barItem == nullptr || plain == nullptr) return 1;
+
+	/* File, then Recent Projects, opened by the pointer as a person does */
+	QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, middle(barItem));
+	CHECK(QTest::qWaitFor([&] { return fileMenu->property("opened").toBool(); }, 2000));
+	QQuickItem *recentEntry = nullptr;
+	for (int i = 0; i < fileMenu->property("count").toInt() && recentEntry == nullptr; i++)
+	{
+		QQuickItem *item = nullptr;
+		QMetaObject::invokeMethod(fileMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+		if (item != nullptr && item->property("text").toString() == QLatin1String("Recent Projects")) recentEntry = item;
+	}
+	CHECK(recentEntry != nullptr && recentEntry->window() != nullptr);
+	if (recentEntry == nullptr || recentEntry->window() == nullptr) return 1;
+	QTest::mouseMove(recentEntry->window(), middle(recentEntry));
+	QTest::mouseClick(recentEntry->window(), Qt::LeftButton, Qt::NoModifier, middle(recentEntry));
+	CHECK(QTest::qWaitFor([&] { return recentMenu->property("opened").toBool(); }, 2000));
+	QQuickItem *recent = row(recentMenu, QStringLiteral("recentRow"));
+	CHECK(recent != nullptr);
+	if (recent != nullptr)
+	{
+		tipOverRow(tip, recent, "D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject");
+		/* the pointer goes back to the File menu: the tooltip closes, the menus stay */
+		QTest::mouseMove(recentEntry->window(), middle(recentEntry));
+		CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool(); }, 2000));
+		CHECK(fileMenu->property("opened").toBool());
+	}
+	QMetaObject::invokeMethod(fileMenu, "close");
+	CHECK(QTest::qWaitFor([&] { return !fileMenu->property("visible").toBool() && !recentMenu->property("visible").toBool(); }, 2000));
+
+	/* a menu of its own, a tooltip on every row */
+	QMetaObject::invokeMethod(window, "openPickMenu");
+	CHECK(QTest::qWaitFor([&] { return pickMenu->property("opened").toBool(); }, 2000));
+	const struct { const char *name, *text; } picks[] = {
+		{"pick0", "Binds the Escape key"},
+		{"pick1", "Binds the left mouse button"},
+		{"pick2", "Binds the mouse auxiliary button 1"},
+	};
+	for (const auto &p : picks)
+	{
+		QQuickItem *r = row(pickMenu, QString::fromLatin1(p.name));
+		CHECK(r != nullptr);
+		if (r != nullptr) tipOverRow(tip, r, p.text);
+	}
+	/* the pointer leaves the menu: the tooltip closes; a click in the window
+	 * outside the menu still closes the menu */
+	QTest::mouseMove(window, QPoint(600, 350));
+	CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool(); }, 2000));
+	CHECK(pickMenu->property("opened").toBool());
+	QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(600, 350));
+	CHECK(QTest::qWaitFor([&] { return !pickMenu->property("visible").toBool(); }, 2000));
+
+	/* a tooltip in the window itself is drawn inside it, as before */
+	std::printf("A tooltip in the window\n");
+	QTest::mouseMove(window, middle(plain));
+	CHECK(QTest::qWaitFor([&] { return tip->property("opened").toBool() && tip->property("text").toString() == QLatin1String("A tooltip in the window"); }, 3000));
+	auto *box = qobject_cast<QQuickItem *>(tip->property("contentItem").value<QObject *>());
+	CHECK(box != nullptr && box->window() == window);
+	QTest::mouseMove(window, QPoint(600, 350));
+	CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool(); }, 2000));
+
+	std::printf("%d checks, %d failed\n", checks, failures);
+	return failures == 0 ? 0 : 1;
+}

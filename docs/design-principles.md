@@ -21161,3 +21161,55 @@ Measured (Linux, chimera-dev):
   for Windows (mingw-w64 against Qt for Windows). Not tried: Windows and
   macOS (where the menus are the system's), and the real windows pressed by
   hand.
+
+## A tooltip over a menu's row is a window of its own (2026-12-08, issue 756)
+
+File > Recent Projects with one project: the pointer resting on the
+project's row for half a second showed its tooltip (the project's whole
+path) as a dark box over the row itself, its text pushed down and cut off
+at the top and bottom (reported on Windows 11). The binding box's menu of
+special bindings (Escape and the pointer's buttons), the only other menu
+with tooltips on its rows, did the same on its rows.
+
+Why: since issue 593 a menu is a window of its own, only as big as its
+rows. A tooltip is drawn inside the window its item is in, and Qt keeps it
+within that window's edges, 6 pixels in. Fusion puts a tooltip above its
+item; in a window one row high there is no room above, so Qt pushed it down
+over the row and made it as small as the window, and its text, which wraps,
+then needed two lines in a box with room for less than one. Measured on an
+X server before the change: the path's tooltip was 692 x 16 pixels over its
+row, where it needs 702 x 40.
+
+What changed: the style has a tooltip of its own (source/ui/qt/style/
+ToolTip.qml, Fusion's with one change). When the item it is shown for is in
+a popup's own window, as a menu's rows are, the tooltip is a window of its
+own too (Qt's Popup.Window), above the row as anywhere else, whole, and on
+the screen. Its window is opaque, in the tooltip's colour, for the reason a
+menu's is (issue 687: on Windows a transparent window is a layered one,
+drawn another way than the main window). Everywhere else a tooltip is drawn
+inside its window as before: one tooltip is shared by every item, and it
+chooses each time it is shown. Main.qml and BindingBox.qml are unchanged.
+Chosen by the contributor.
+
+Measured (Linux, chimera-dev):
+
+- The window test `menu tooltips`, on an X server (Xvfb) through
+  x-server-run.py: Recent Projects with a long path, as Main.qml has it,
+  opened by the pointer from the File menu, and a menu of its own with a
+  tooltip on each of three rows, as the binding box's. For each row the
+  tooltip is a window of its own, opaque, not over the row, of its full
+  size with its text on one line, and on the screen; it closes when the
+  pointer leaves the row, and a click outside the menu still closes the
+  menu. A tooltip over a button in the window is still drawn inside the
+  window. 76 of 76 checks pass.
+- Broken on purpose (the style's tooltip taken out of its qmldir): 15 of
+  the 76 checks fail. In all four rows the tooltip was drawn inside the
+  menu's window; it covered the row on Recent Projects' only row and on the
+  top row of the other menu, and it was cut short on Recent Projects and
+  on the widest tooltip.
+- The window's, the engine's and the view models' tests (meson test, 111):
+  110 passed; "view models" failed once on a 20-second wait for a project
+  save, with the machine loaded by other jobs, and passed when run again
+  alone. The witness passes (130 ok, 0 failed, 1 known).
+- Not tried: Windows (the report's system) and macOS, where Qt makes the
+  tooltip's window in its own way, and the real File menu by hand.

@@ -257,7 +257,12 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   Qt makes for a menu by default, so that on Windows it is drawn the way
   the main window is, not as a layered window through DirectComposition:
   menus that went invisible after a while, with a real graphics card and a
-  core using it hard, are why (issue 687). A tab
+  core using it hard, are why (issue 687). A tooltip over a menu's row
+  is a window of its own too, opaque as a menu's, shown whole above the
+  row: drawn inside the menu's window, which is only as big as its rows,
+  Qt pushed it over the row it was about and cut it off (File > Recent
+  Projects with one project, issue 756). A tooltip anywhere else is drawn
+  inside its window, as before. A tab
   is as wide as its name (TAStudio Settings' were cut short, issue 452).
   The main window's menu bar items (MenuBarEntry.qml) take their width from
   their menu, not from whether they are visible: full screen hides the bar,
