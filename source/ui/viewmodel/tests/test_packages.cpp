@@ -371,6 +371,17 @@ std::vector<std::string> unknownSettingTypes(const Json &cfg)
 	return out;
 }
 
+/* the kind of OpenGL context a core asks of the GPU bridge (video.glProfile,
+ * user-decided 2026-12-08): absent, "core" or "compatibility" */
+std::vector<std::string> glProfileProblems(const Json &cfg)
+{
+	const Json *video = cfg.find("video");
+	const Json *profile = video != nullptr ? video->find("glProfile") : nullptr;
+	if (profile == nullptr) return {};
+	if (profile->kind == Json::Kind::String && (profile->text == "core" || profile->text == "compatibility")) return {};
+	return {"video.glProfile is '" + profile->text + "', which is neither 'core' nor 'compatibility'"};
+}
+
 /* where a package runs: "runsOn" lists at least one of the six, and
  * nothing else (2026-11-05). Which of them its own CPU is, publish-core.sh
  * checks against its core.wbx. */
@@ -635,6 +646,12 @@ void checkPackages(const std::vector<Package> &all)
 		for (const Package *k : readable)
 			for (const std::string &w : unknownSettingTypes(k->cfg)) wrong.push_back(k->name + ": " + w);
 		report("every setting type is one Chimera knows", wrong);
+	}
+	{
+		std::vector<std::string> wrong;
+		for (const Package *k : readable)
+			for (const std::string &w : glProfileProblems(k->cfg)) wrong.push_back(k->name + ": " + w);
+		report("the OpenGL profile a package asks for is one Chimera knows", wrong);
 	}
 	{
 		std::vector<std::string> wrong;

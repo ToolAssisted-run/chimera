@@ -980,6 +980,14 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
   sandbox, because what it draws persists there and a frame skipped is a
   picture lost - then declare `video.drawEveryFrame` and let it skip the
   readback alone. docs/gpu-bridge.md has the measurements.
+- **`video.glProfile`** - `"compatibility"` for a renderer written for the
+  old OpenGL (immediate mode, the matrix stacks, fixed-function lighting,
+  display lists, the assembly shader programs): the GPU bridge then makes a
+  context of the compatibility profile, 2.1 or later, instead of the core
+  profile, 3.3 or later, which is what a core gets by default (`"core"`).
+  The core's glad must be generated with the compatibility profile for the
+  old entry points to have wrappers. docs/gpu-bridge.md, "The compatibility
+  profile".
 
 ## Publishing it
 

@@ -606,6 +606,7 @@
 			"other": "%n byte"
 		},
 		"engine.changed_before": "movie đã thay đổi trước khung hình mà máy đang ở, và không có trạng thái nào được lưu trước chỗ thay đổi",
+		"engine.config_gl_profile": "video.glProfile của gói là '%1'; giá trị có thể là 'core' hoặc 'compatibility'",
 		"engine.config_no_layout": "waterbox.config thiếu memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config thiếu video/audio/input",
 		"engine.config_not_json": "waterbox.config không phải là JSON đọc được",
@@ -804,6 +805,8 @@
 		"gl.not_current": "trình điều khiển không đặt được ngữ cảnh làm hiện tại",
 		"gl.not_current_win": "trình điều khiển không đặt được một ngữ cảnh làm hiện tại",
 		"gl.too_old": "trình điều khiển cung cấp OpenGL %1, còn ở đây cần 3.3",
+		"gl.profile_held": "một phiên khác đang giữ GPU với loại ngữ cảnh OpenGL kia (cấu hình lõi hoặc cấu hình tương thích)",
+		"gl.too_old_compatibility": "trình điều khiển cung cấp OpenGL %1, còn ở đây cần 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 giữ mọi khung hình và chạy chậm nhất. Số cao hơn chạy nhanh hơn với core nặng.",
 		"greenzone_budgets.a_different_budget_for": "Ngân sách riêng cho %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Greenzone được giữ trong bộ nhớ. Vượt quá mức này thì nó sẽ được thưa bớt; không có gì được ghi xuống đĩa cho đến khi dự án được lưu.",

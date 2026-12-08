@@ -606,6 +606,7 @@
 			"other": "%n バイト"
 		},
 		"engine.changed_before": "マシンが今いるフレームより前で動画が変更されましたが、その変更より前に保存されたステートがありません",
+		"engine.config_gl_profile": "パッケージの video.glProfile は '%1' です。'core' か 'compatibility' にできます",
 		"engine.config_no_layout": "waterbox.config に memoryLayoutMiB[5] がありません",
 		"engine.config_no_video": "waterbox.config に video/audio/input がありません",
 		"engine.config_not_json": "waterbox.config は読み取れる JSON ではありません",
@@ -804,6 +805,8 @@
 		"gl.not_current": "ドライバーがコンテキストを現在のものにできませんでした",
 		"gl.not_current_win": "ドライバーがコンテキストを現在のものにできませんでした",
 		"gl.too_old": "ドライバーは OpenGL %1 を提供していますが、これには 3.3 が必要です",
+		"gl.profile_held": "別のセッションがもう一方の種類の OpenGL コンテキスト (コアプロファイルまたは互換プロファイル) で GPU を使っています",
+		"gl.too_old_compatibility": "ドライバーは OpenGL %1 を提供していますが、これには 2.1 が必要です",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 は全フレームを保持し、最も遅くなります。大きいほど重いコアで速く再生できます。",
 		"greenzone_budgets.a_different_budget_for": "%1 に別の容量を設定",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "グリーンゾーンはメモリーに保持されます。これを超えると間引かれます。プロジェクトを保存するまでディスクには何も書き込まれません。",

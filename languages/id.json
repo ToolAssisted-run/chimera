@@ -606,6 +606,7 @@
 			"other": "%n byte"
 		},
 		"engine.changed_before": "movie berubah sebelum frame tempat mesin berada, dan tidak ada status tersimpan sebelum perubahan itu",
+		"engine.config_gl_profile": "video.glProfile paket adalah '%1'; nilainya boleh 'core' atau 'compatibility'",
 		"engine.config_no_layout": "waterbox.config tidak punya memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config tidak punya video/audio/input",
 		"engine.config_not_json": "waterbox.config tidak dapat dibaca sebagai JSON",
@@ -804,6 +805,8 @@
 		"gl.not_current": "driver tidak dapat mengaktifkan konteks",
 		"gl.not_current_win": "driver tidak dapat mengaktifkan sebuah konteks",
 		"gl.too_old": "driver menawarkan OpenGL %1, dan ini membutuhkan 3.3",
+		"gl.profile_held": "sesi lain memegang GPU dengan jenis konteks OpenGL yang lain (profil inti atau profil kompatibilitas)",
+		"gl.too_old_compatibility": "driver menawarkan OpenGL %1, dan ini membutuhkan 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 menyimpan setiap frame dan diputar paling lambat. Angka lebih tinggi membuatnya diputar lebih cepat pada core yang berat.",
 		"greenzone_budgets.a_different_budget_for": "Batas berbeda untuk %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Sebuah greenzone disimpan di memori. Melebihi batas ini, ia dipangkas; tidak ada yang ditulis ke disk sebelum proyek disimpan.",

@@ -623,6 +623,7 @@
 			"other": "%n byte"
 		},
 		"engine.changed_before": "inspelningen ändrades före bildrutan maskinen står på, och inget sparat tillstånd finns före ändringen",
+		"engine.config_gl_profile": "paketets video.glProfile är '%1'; den kan vara 'core' eller 'compatibility'",
 		"engine.config_no_layout": "waterbox.config saknar memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config saknar video/ljud/indata",
 		"engine.config_not_json": "waterbox.config är inte läsbar JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "drivrutinen kunde inte göra kontexten aktuell",
 		"gl.not_current_win": "drivrutinen kunde inte göra en kontext aktuell",
 		"gl.too_old": "drivrutinen erbjuder OpenGL %1, och det här kräver 3.3",
+		"gl.profile_held": "en annan session håller GPU:n med den andra sortens OpenGL-kontext (kärnprofil eller kompatibilitetsprofil)",
+		"gl.too_old_compatibility": "drivrutinen erbjuder OpenGL %1, och det här kräver 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 behåller varje bildruta och spelar långsammast. Högre spelar snabbare på en tung kärna.",
 		"greenzone_budgets.a_different_budget_for": "En annan budget för %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "En greenzone hålls i minnet. Efter det gallras den; inget skrivs till disk förrän projektet sparas.",

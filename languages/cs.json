@@ -640,6 +640,7 @@
 			"other": "%n bajtů"
 		},
 		"engine.changed_before": "záznam se změnil před snímkem, na kterém stroj stojí, a žádný uložený stav není před změnou",
+		"engine.config_gl_profile": "video.glProfile balíčku je '%1'; může být 'core' nebo 'compatibility'",
 		"engine.config_no_layout": "waterbox.config nemá memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config nemá video/audio/vstup",
 		"engine.config_not_json": "waterbox.config nelze přečíst jako JSON",
@@ -842,6 +843,8 @@
 		"gl.not_current": "ovladač nedokázal nastavit kontext jako aktuální",
 		"gl.not_current_win": "ovladač nedokázal nastavit kontext jako aktuální",
 		"gl.too_old": "ovladač nabízí OpenGL %1, a toto potřebuje 3.3",
+		"gl.profile_held": "jiná relace drží GPU s jiným druhem kontextu OpenGL (základní profil nebo profil kompatibility)",
+		"gl.too_old_compatibility": "ovladač nabízí OpenGL %1, a toto potřebuje 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 uchovává každý snímek a přehrává nejpomaleji. Vyšší číslo přehrává u náročného jádra rychleji.",
 		"greenzone_budgets.a_different_budget_for": "Jiný rozpočet pro %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Greenzone se drží v paměti. Za touto hranicí se prořeďuje; na disk se nic nezapisuje, dokud se projekt neuloží.",

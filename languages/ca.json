@@ -623,6 +623,7 @@
 			"other": "%n bytes"
 		},
 		"engine.changed_before": "la pel·lícula ha canviat abans del fotograma on és la màquina, i no hi ha cap estat desat abans del canvi",
+		"engine.config_gl_profile": "el video.glProfile del paquet és '%1'; pot ser 'core' o 'compatibility'",
 		"engine.config_no_layout": "a waterbox.config li falta memoryLayoutMiB[5]",
 		"engine.config_no_video": "a waterbox.config li falten video/audio/input",
 		"engine.config_not_json": "waterbox.config no és un JSON llegible",
@@ -823,6 +824,8 @@
 		"gl.not_current": "el controlador no ha pogut fer actual el context",
 		"gl.not_current_win": "el controlador no ha pogut fer actual cap context",
 		"gl.too_old": "el controlador ofereix OpenGL %1, i això necessita 3.3",
+		"gl.profile_held": "una altra sessió té la GPU amb l'altre tipus de context OpenGL (perfil central o de compatibilitat)",
+		"gl.too_old_compatibility": "el controlador ofereix OpenGL %1, i això necessita 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 guarda cada fotograma i és la reproducció més lenta. Un valor més alt va més de pressa en un nucli pesant.",
 		"greenzone_budgets.a_different_budget_for": "Un pressupost diferent per a %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "La zona verda es guarda a la memòria. Més enllà d'aquest límit s'aclareix; no s'escriu res al disc fins que es desa el projecte.",

@@ -623,6 +623,7 @@
 			"other": "%n tavua"
 		},
 		"engine.changed_before": "elokuva muuttui ennen kuvaa, jossa kone on, eikä mikään tallennettu tila ole muutosta edeltävältä ajalta",
+		"engine.config_gl_profile": "paketin video.glProfile on '%1'; se voi olla 'core' tai 'compatibility'",
 		"engine.config_no_layout": "waterbox.configista puuttuu memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.configista puuttuu video/ääni/syöte",
 		"engine.config_not_json": "waterbox.config ei ole luettavissa JSON-muodossa",
@@ -823,6 +824,8 @@
 		"gl.not_current": "ajuri ei voinut asettaa kontekstia nykyiseksi",
 		"gl.not_current_win": "ajuri ei voinut asettaa kontekstia nykyiseksi",
 		"gl.too_old": "ajuri tarjoaa OpenGL %1:n, ja tämä tarvitsee 3.3:n",
+		"gl.profile_held": "toinen istunto pitää GPU:ta toisenlaisella OpenGL-kontekstilla (ydinprofiili tai yhteensopivuusprofiili)",
+		"gl.too_old_compatibility": "ajuri tarjoaa OpenGL %1:n, ja tämä tarvitsee 2.1:n",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 säilyttää jokaisen kuvan ja toistaa hitaimmin. Suurempi arvo toistaa nopeammin raskaalla ytimellä.",
 		"greenzone_budgets.a_different_budget_for": "Eri raja kohteelle %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Vihreä vyöhyke pidetään muistissa. Sen ylittyessä sitä harvennetaan; mitään ei kirjoiteta levylle ennen kuin projekti tallennetaan.",

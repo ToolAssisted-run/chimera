@@ -606,6 +606,7 @@
 			"other": "%n 字节"
 		},
 		"engine.changed_before": "录像在机器当前所在帧之前已更改，而更改之前没有已保存的状态",
+		"engine.config_gl_profile": "软件包的 video.glProfile 是“%1”；它可以是“core”或“compatibility”",
 		"engine.config_no_layout": "waterbox.config 缺少 memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config 缺少 video/audio/input",
 		"engine.config_not_json": "waterbox.config 不是可读取的 JSON",
@@ -804,6 +805,8 @@
 		"gl.not_current": "驱动程序无法使上下文成为当前上下文",
 		"gl.not_current_win": "驱动程序无法使某个上下文成为当前上下文",
 		"gl.too_old": "驱动程序提供 OpenGL %1，而此处需要 3.3",
+		"gl.profile_held": "另一个会话正以另一种 OpenGL 上下文（核心配置或兼容配置）占用 GPU",
+		"gl.too_old_compatibility": "驱动程序提供 OpenGL %1，而此处需要 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 表示保留每一帧，播放最慢。数值越大，在重负载核心上播放越快。",
 		"greenzone_budgets.a_different_budget_for": "为 %1 设置不同的预算",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "绿区保存在内存中。超过此值会被稀疏化；保存项目之前不会写入磁盘。",

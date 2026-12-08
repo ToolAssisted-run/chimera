@@ -109,6 +109,10 @@ driver may give exactly what is asked: NVIDIA's, asked for 3.3, made a 3.3
 context. A Windows driver without `WGL_ARB_create_context` keeps the old kind,
 and a driver below 3.3 is refused.
 
+A core whose renderer is written for the old OpenGL asks for the
+compatibility profile instead (`video.glProfile`, user-decided, 2026-12-08):
+"The compatibility profile", below.
+
 When either fails the core draws the way it draws without a GPU - the
 deterministic way - and the session simply does not claim otherwise. A run that
 did get one says so on screen when it starts ("GPU: <driver> - this run is not
@@ -1277,3 +1281,50 @@ lives in the driver's memory, which the minidumps do not hold. A driver's
 C++ exception cannot be caught by code from Chimera's compiler (MinGW's
 `catch (...)` does not catch one; tried), so if the thread is not the cause
 the crash remains, and OpenGL is the way on those machines.
+
+## The compatibility profile (user-decided, 2026-12-08)
+
+The context is the core profile, 3.3 or later, unless the core's package
+says otherwise: `"video": {"glProfile": "compatibility"}` makes it a context
+of the compatibility profile, 2.1 or later, with the whole of the old OpenGL
+- immediate mode, the matrix stacks, fixed-function lighting and texturing,
+client-side arrays, display lists, and the assembly shader programs of
+ARB_vertex_program, ARB_fragment_program, NV_vertex_program and
+NV_fragment_program. `"core"`, or nothing, is the core profile as before. Any
+core may ask; the first that does is the Sega Lindbergh's, whose games are
+OpenGL 2.x programs with NVIDIA's Cg (chimera#650).
+
+- **The context.** Linux and Mesa on a Mac: EGL with the compatibility
+  profile's bit, from 4.6 down to 2.1. Windows: WGL_ARB_create_context with
+  the compatibility bit, from 4.6 down to 2.1, or the old kind of context
+  when the driver has no WGL_ARB_create_context (which is a compatibility
+  one). Apple's own OpenGL: its legacy profile, which is 2.1. A fresh context
+  after a load (renewContext) is made the same way. `chimera gl:` and the
+  run's description say which profile was made.
+- **The entry points.** miniBox's master list has, at its end, every entry
+  point glad's compatibility profile has and its core profile does not, and
+  the four assembly-program extensions' (523 names; miniBox source/gl
+  README.md). Chimera's glad (extern/glad) is made with the compatibility
+  profile, so the host answers all of them; on a core-profile context the
+  driver refuses them, as any call it lacks.
+- **Names.** Display lists and assembly programs are two more kinds of name
+  the guest marks and the host keeps from new objects after a load
+  (reserveNames), as textures and the others were.
+- **One context, one kind.** The context belongs to the session that made it;
+  a second session that asks for the other kind while it is held is refused
+  a GPU ("another session holds the GPU with the other kind of OpenGL
+  context") and draws the way it draws without one.
+- **What a package may say** is checked by the contract tests ("the OpenGL
+  profile a package asks for is one Chimera knows") and by the session, which
+  will not open a package that states another value.
+
+Measured (chimera-dev, Mesa 25.2.8 llvmpipe, 2026-12-08): test_gl_profile
+draws a quad in immediate mode through the dispatcher on each kind of
+context: the core profile leaves the target the blue it was cleared to, the
+compatibility profile (4.5 Compatibility Profile) draws it red; after a load
+the fresh context is of the compatibility profile again, draws the quad
+again, and 40 new display lists and assembly programs never take the
+numbers the core held (32 to 34, and 1); a core-profile session while the
+compatibility context is held is refused. Broken on purpose: the profile
+never asked for, the list names not kept, the program names not kept - each
+fails the test. Nothing of it has been seen on a real card yet.

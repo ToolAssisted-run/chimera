@@ -640,6 +640,7 @@
 			"many": "%n bajtów"
 		},
 		"engine.changed_before": "nagranie zmieniło się przed klatką, na której stoi maszyna, a żaden zapisany stan nie leży przed tą zmianą",
+		"engine.config_gl_profile": "video.glProfile pakietu to '%1'; może to być 'core' lub 'compatibility'",
 		"engine.config_no_layout": "waterbox.config nie ma memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config nie ma video/audio/input",
 		"engine.config_not_json": "waterbox.config nie jest czytelnym JSON-em",
@@ -842,6 +843,8 @@
 		"gl.not_current": "sterownik nie ustawił kontekstu jako bieżącego",
 		"gl.not_current_win": "sterownik nie ustawił kontekstu jako bieżącego",
 		"gl.too_old": "sterownik oferuje OpenGL %1, a potrzeba 3.3",
+		"gl.profile_held": "inna sesja trzyma GPU z innym rodzajem kontekstu OpenGL (profil podstawowy lub zgodności)",
+		"gl.too_old_compatibility": "sterownik oferuje OpenGL %1, a potrzeba 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 zachowuje każdą klatkę i odtwarza najwolniej. Wyższa wartość odtwarza szybciej na ciężkim rdzeniu.",
 		"greenzone_budgets.a_different_budget_for": "Inny budżet dla %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Greenzone jest trzymane w pamięci. Po przekroczeniu budżetu jest przerzedzane; nic nie zapisuje się na dysk, dopóki projekt nie zostanie zapisany.",

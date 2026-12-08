@@ -1019,6 +1019,17 @@ CE_API void ce_gl_release(void);
  * opts out here still rebuilds when a project is reopened - which is the case
  * the rebuild exists for. Default 1: a core that says nothing is unaffected. */
 CE_API void ce_gl_rebuild_on_state_load(int32_t on);
+/* Which profile of OpenGL the bridge's context is made with: 0 the core
+ * profile, 3.3 or later (the default); 1 the compatibility profile, 2.1 or
+ * later, which has the old OpenGL (immediate mode, the matrix stacks, display
+ * lists, assembly shader programs) for a core whose program draws with it.
+ * Set from the core's video.glProfile when a session opens, before the
+ * context is made (user-decided, 2026-12-08). A session that asks for the
+ * other profile while another holds the context is refused a GPU.
+ * ce_gl_compatibility says whether the context there is now is of the
+ * compatibility profile (1) or not (0, or no context). */
+CE_API void ce_gl_profile(int32_t compatibility_profile);
+CE_API int32_t ce_gl_compatibility(void);
 CE_API void *ce_gl_flight_recorder(uint32_t *bytes);
 /* A Vulkan bridge command into the same flight recorder, as opcode +
  * 0x40000000 (the session hands this to miniBox's Vulkan host). */

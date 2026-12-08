@@ -623,6 +623,7 @@
 			"other": "%n byte"
 		},
 		"engine.changed_before": "filmen ændrede sig før det billede, maskinen står på, og ingen gemt tilstand ligger før ændringen",
+		"engine.config_gl_profile": "pakkens video.glProfile er '%1'; den kan være 'core' eller 'compatibility'",
 		"engine.config_no_layout": "waterbox.config mangler memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config mangler video/lyd/input",
 		"engine.config_not_json": "waterbox.config er ikke læsbar JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "driveren ville ikke gøre konteksten aktuel",
 		"gl.not_current_win": "driveren ville ikke gøre en kontekst aktuel",
 		"gl.too_old": "driveren tilbyder OpenGL %1, og dette kræver 3.3",
+		"gl.profile_held": "en anden session har GPU'en med den anden slags OpenGL-kontekst (kerneprofil eller kompatibilitetsprofil)",
+		"gl.too_old_compatibility": "driveren tilbyder OpenGL %1, og dette kræver 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 gemmer hvert billede og afspiller langsomst. Højere tal afspiller hurtigere på en tung kerne.",
 		"greenzone_budgets.a_different_budget_for": "Et andet budget for %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "En greenzone gemmes i hukommelsen. Ud over dette tyndes den ud; intet skrives til disk, før projektet gemmes.",

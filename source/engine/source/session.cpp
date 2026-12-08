@@ -141,6 +141,10 @@ struct SessionConfig
 	 * new context to this core's renderer (issue #43). Absent means true, which
 	 * is what every core did before the question existed. */
 	bool rebuildOnStateLoad = true;
+	/* video.glProfile - "core" (absent: the default) or "compatibility": the
+	 * kind of OpenGL context the GPU bridge makes for this core (user-decided,
+	 * 2026-12-08) */
+	bool glCompatibility = false;
 	std::string defaultsJson; // JSON object: every declared setting at its default
 	std::string settingsJson; // the effective settings, serialized for the guest
 };
@@ -344,6 +348,18 @@ bool parseConfig(const char *json, uint64_t len, const char *overrides, SessionC
 	{
 		const cJSON *rebuild = cJSON_GetObjectItemCaseSensitive(video, "rebuildOnStateLoad");
 		cfg.rebuildOnStateLoad = rebuild == nullptr || cJSON_IsTrue(rebuild);
+	}
+	{
+		const cJSON *profile = cJSON_GetObjectItemCaseSensitive(video, "glProfile");
+		const char *name = cJSON_IsString(profile) ? profile->valuestring : nullptr;
+		if (profile != nullptr && (name == nullptr || (strcmp(name, "core") != 0 && strcmp(name, "compatibility") != 0)))
+		{
+			const std::string said = name != nullptr ? name : "?";
+			cJSON_Delete(root);
+			error = tr("engine.config_gl_profile", {said});
+			return false;
+		}
+		cfg.glCompatibility = name != nullptr && strcmp(name, "compatibility") == 0;
 	}
 	cfg.samplesPerFrame = intOf(audio, "samplesPerFrame");
 	cfg.channels = intOf(audio, "channels", 1);
@@ -562,6 +578,7 @@ extern "C" void ce_gl_release(void);
 extern "C" void ce_gl_audit_frame(int64_t frame);
 extern "C" void ce_gl_state_loaded(int64_t to);
 extern "C" void ce_gl_rebuild_on_state_load(int32_t on);
+extern "C" void ce_gl_profile(int32_t compatibility_profile);
 extern "C" uintptr_t ce_gl_dispatch(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t);
 
 /* The Vulkan bridge's host half is miniBox's own file (source/vk/vk-host.c),
@@ -1562,6 +1579,9 @@ void ce_session::probeOptionalGroups()
 	 * every host that opens this package - the frontend, chimera-run, a gate -
 	 * needs it to hold without being told separately. */
 	ce_gl_rebuild_on_state_load(cfg.rebuildOnStateLoad ? 1 : 0);
+	/* and which kind of context it draws on (video.glProfile), before the
+	 * bridge makes one */
+	ce_gl_profile(cfg.glCompatibility ? 1 : 0);
 
 	// savedata export: all four or nothing. Only the POINTERS are kept - the
 	// file list is dynamic (a game creates files while it runs), so it is

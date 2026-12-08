@@ -623,6 +623,7 @@
 			"other": "%n bytes"
 		},
 		"engine.changed_before": "la película cambió antes del fotograma en que está la máquina, y ningún estado guardado es anterior al cambio",
+		"engine.config_gl_profile": "el video.glProfile del paquete es '%1'; puede ser 'core' o 'compatibility'",
 		"engine.config_no_layout": "a waterbox.config le falta memoryLayoutMiB[5]",
 		"engine.config_no_video": "a waterbox.config le falta video/audio/input",
 		"engine.config_not_json": "waterbox.config no es JSON legible",
@@ -823,6 +824,8 @@
 		"gl.not_current": "el controlador no pudo hacer actual el contexto",
 		"gl.not_current_win": "el controlador no pudo hacer actual un contexto",
 		"gl.too_old": "el controlador ofrece OpenGL %1, y esto necesita la 3.3",
+		"gl.profile_held": "otra sesión tiene la GPU con el otro tipo de contexto OpenGL (perfil básico o de compatibilidad)",
+		"gl.too_old_compatibility": "el controlador ofrece OpenGL %1, y esto necesita la 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 guarda todos los fotogramas y es el más lento. Un número mayor va más rápido en un núcleo pesado.",
 		"greenzone_budgets.a_different_budget_for": "Un presupuesto distinto para %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "La greenzone se guarda en memoria. Pasado esto se aclara; no se escribe nada en disco hasta guardar el proyecto.",

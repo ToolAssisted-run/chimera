@@ -623,6 +623,7 @@
 			"other": "%n bytes"
 		},
 		"engine.changed_before": "de opname is veranderd vóór het frame waarop de machine staat, en er is geen opgeslagen toestand vóór de wijziging",
+		"engine.config_gl_profile": "het video.glProfile van het pakket is '%1'; het kan 'core' of 'compatibility' zijn",
 		"engine.config_no_layout": "waterbox.config mist memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config mist video/audio/invoer",
 		"engine.config_not_json": "waterbox.config is geen leesbare JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "het stuurprogramma kon de context niet actief maken",
 		"gl.not_current_win": "het stuurprogramma kon geen context actief maken",
 		"gl.too_old": "het stuurprogramma biedt OpenGL %1, en dit heeft 3.3 nodig",
+		"gl.profile_held": "een andere sessie houdt de GPU vast met de andere soort OpenGL-context (kernprofiel of compatibiliteitsprofiel)",
+		"gl.too_old_compatibility": "het stuurprogramma biedt OpenGL %1, en dit heeft 2.1 nodig",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 bewaart elk frame en speelt het langzaamst af. Hoger speelt sneller af bij een zware core.",
 		"greenzone_budgets.a_different_budget_for": "Een ander budget voor %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Een greenzone wordt in het geheugen bewaard. Daarboven wordt hij uitgedund; er wordt niets naar de schijf geschreven tot het project wordt opgeslagen.",

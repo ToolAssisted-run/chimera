@@ -640,6 +640,7 @@
 			"many": "%n байт"
 		},
 		"engine.changed_before": "фильм изменился раньше кадра, на котором стоит машина, а сохранённого состояния до изменения нет",
+		"engine.config_gl_profile": "video.glProfile пакета равен '%1'; допустимы 'core' и 'compatibility'",
 		"engine.config_no_layout": "в waterbox.config нет memoryLayoutMiB[5]",
 		"engine.config_no_video": "в waterbox.config нет video/audio/input",
 		"engine.config_not_json": "waterbox.config не читается как JSON",
@@ -842,6 +843,8 @@
 		"gl.not_current": "драйвер не смог сделать контекст текущим",
 		"gl.not_current_win": "драйвер не смог сделать какой-либо контекст текущим",
 		"gl.too_old": "драйвер предлагает OpenGL %1, а нужен 3.3",
+		"gl.profile_held": "другой сеанс держит GPU с другим видом контекста OpenGL (базовый профиль или профиль совместимости)",
+		"gl.too_old_compatibility": "драйвер предлагает OpenGL %1, а нужен 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 хранит каждый кадр и воспроизводится медленнее всего. Больше значение: быстрее на тяжёлом ядре.",
 		"greenzone_budgets.a_different_budget_for": "Другой бюджет для %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Зелёная зона хранится в памяти. Сверх бюджета её прореживают; на диск ничего не записывается, пока проект не сохранён.",

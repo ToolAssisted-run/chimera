@@ -20903,3 +20903,50 @@ test and the rule's test fail. The OpenRaven core (its block from 0x3f0000
 to about 0x7724d000) passes its own tests through chimera-run
 (chimera-core-openraven docs/PLAN.md). In the Windows 11 Home VM on
 jaffanator01, the same miniBox tests built with mingw-w64 pass (next entry).
+
+## A core may ask for the compatibility profile of OpenGL (user-decided, 2026-12-08, issue 650)
+
+The GPU bridge's context was the core profile, 3.3 or later (owner,
+2026-10-19). The Sega Lindbergh's games are OpenGL 2.x programs with NVIDIA's
+Cg: immediate mode, the fixed-function pipeline, display lists and assembly
+shader programs, none of which a core-profile context has. Asked with three
+ways out (the bridge offers the compatibility profile to a core that asks; the
+core turns the old OpenGL into the new itself; Mesa inside the sandbox), the
+owner chose the first: a general declaration any core can use, with nothing
+about any system in Chimera or miniBox.
+
+What it is (docs/gpu-bridge.md, "The compatibility profile"):
+
+- `video.glProfile` in waterbox.config: "core" (absent: the default, as
+  before) or "compatibility". The session reads it and tells the bridge
+  (ce_gl_profile) before the context is made; a package stating another value
+  does not open, and the contract tests say so.
+- The bridge makes a context of that profile on every system (EGL, WGL, CGL's
+  legacy profile, Mesa's EGL on a Mac), 2.1 at the least for the
+  compatibility profile, 3.3 for the core one, and makes a fresh context after
+  a load the same way. A session asking for the other kind while one holds the
+  context is refused a GPU, with the reason.
+- miniBox's master list of entry points has the compatibility profile's 523
+  at its end (append-only, so every built core keeps its numbers), and two
+  more kinds of name in the guest's marks: display lists and assembly
+  programs. Chimera's glad is made again with glad 2.0.5's bundled
+  specification, the same command line with gl:compatibility=4.6 in place of
+  gl:core=4.6 (made with gl:core it is byte for byte the glad there was, so
+  the only change is the compatibility profile's).
+- A fix found on the way: miniBox's generator matched a typedef's return type
+  across lines, and with the compatibility profile's header it took glAccum's
+  return type to be every line from the typedef before it.
+
+Measured (Linux, chimera-dev, Mesa 25.2.8 llvmpipe): test_gl_profile (a quad
+in immediate mode is red only on the compatibility profile; a fresh context
+after a load is the same kind and draws it again; new display lists and
+assembly programs never take a name the core holds; the other kind is refused
+while one is held), and miniBox's test_gl_list (the list's first 1275 names
+frozen; the compatibility profile's entry points generated with the master
+list's opcodes and their name makers marking what they hand out, the guest
+half compiled and run against a stand-in host). Broken on purpose, each was
+seen to fail: the profile never asked for; list names not kept; program names
+not kept; two names of the old list swapped; glGenLists marking the first of
+its range. The engine's, the window's and miniBox's test suites and the
+witness pass; the Windows build compiles. Nothing has been drawn on a real
+card or on Windows yet.

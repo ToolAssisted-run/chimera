@@ -623,6 +623,7 @@
 			"other": "%n Byte"
 		},
 		"engine.changed_before": "der Film wurde vor dem Frame geändert, auf dem die Maschine steht, und vor der Änderung liegt kein gespeicherter Zustand",
+		"engine.config_gl_profile": "video.glProfile des Pakets ist '%1'; es kann 'core' oder 'compatibility' sein",
 		"engine.config_no_layout": "in waterbox.config fehlt memoryLayoutMiB[5]",
 		"engine.config_no_video": "in waterbox.config fehlen video/audio/input",
 		"engine.config_not_json": "waterbox.config ist kein lesbares JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "der Treiber konnte den Kontext nicht aktivieren",
 		"gl.not_current_win": "der Treiber konnte keinen Kontext aktivieren",
 		"gl.too_old": "der Treiber bietet OpenGL %1, benötigt wird 3.3",
+		"gl.profile_held": "eine andere Sitzung hält die GPU mit der anderen Art von OpenGL-Kontext (Kernprofil oder Kompatibilitätsprofil)",
+		"gl.too_old_compatibility": "der Treiber bietet OpenGL %1, benötigt wird 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 behält jeden Frame und spielt am langsamsten. Höher spielt auf einem schweren Core schneller.",
 		"greenzone_budgets.a_different_budget_for": "Ein anderes Budget für %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Eine Greenzone wird im Speicher gehalten. Darüber hinaus wird sie ausgedünnt; nichts wird auf die Platte geschrieben, bis das Projekt gespeichert wird.",

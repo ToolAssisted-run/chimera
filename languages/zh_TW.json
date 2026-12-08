@@ -606,6 +606,7 @@
 			"other": "%n 位元組"
 		},
 		"engine.changed_before": "影片在機器目前所在的影格之前已變更，而且變更之前沒有已儲存的狀態",
+		"engine.config_gl_profile": "套件的 video.glProfile 是「%1」；它可以是「core」或「compatibility」",
 		"engine.config_no_layout": "waterbox.config 缺少 memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config 缺少 video/audio/input",
 		"engine.config_not_json": "waterbox.config 不是可讀取的 JSON",
@@ -804,6 +805,8 @@
 		"gl.not_current": "驅動程式無法將內容設為目前內容",
 		"gl.not_current_win": "驅動程式無法設定目前的內容",
 		"gl.too_old": "驅動程式提供的是 OpenGL %1，而此功能需要 3.3",
+		"gl.profile_held": "另一個工作階段正以另一種 OpenGL 情境（核心設定檔或相容設定檔）占用 GPU",
+		"gl.too_old_compatibility": "驅動程式提供的是 OpenGL %1，而此功能需要 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 會保留每一個影格，播放最慢。較高的數字在負荷重的核心上播放較快。",
 		"greenzone_budgets.a_different_budget_for": "%1 的不同預算",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "綠區保存在記憶體中。超過此上限時會被稀疏化；在專案儲存之前，不會寫入磁碟。",

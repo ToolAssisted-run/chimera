@@ -623,6 +623,7 @@
 			"other": "%n bájt"
 		},
 		"engine.changed_before": "a felvétel a gép aktuális képkockája előtt megváltozott, és a változás előtt nincs tárolt állapot",
+		"engine.config_gl_profile": "a csomag video.glProfile értéke '%1'; lehet 'core' vagy 'compatibility'",
 		"engine.config_no_layout": "a waterbox.config nem tartalmazza a memoryLayoutMiB[5] mezőt",
 		"engine.config_no_video": "a waterbox.config nem tartalmazza a video/audio/input részt",
 		"engine.config_not_json": "a waterbox.config nem olvasható JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "az illesztőprogram nem tette aktuálissá a kontextust",
 		"gl.not_current_win": "az illesztőprogram nem tett aktuálissá egy kontextust",
 		"gl.too_old": "az illesztőprogram OpenGL %1-et kínál, ehhez 3.3 kell",
+		"gl.profile_held": "egy másik munkamenet a másik fajta OpenGL-környezettel foglalja a GPU-t (alapprofil vagy kompatibilitási profil)",
+		"gl.too_old_compatibility": "az illesztőprogram OpenGL %1-et kínál, ehhez 2.1 kell",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "Az 1 minden képkockát megtart, és a leglassabban játszik le. Nagyobb érték gyorsabban játszik le nehéz magon.",
 		"greenzone_budgets.a_different_budget_for": "Eltérő keret: %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "A zöldzóna a memóriában marad. Ezen túl ritkítjuk; a projekt mentéséig semmi sem íródik a lemezre.",

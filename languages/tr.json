@@ -623,6 +623,7 @@
 			"other": "%n bayt"
 		},
 		"engine.changed_before": "film, makinenin üzerinde olduğu kareden önce değişti ve değişiklikten önce kayıtlı bir durum yok",
+		"engine.config_gl_profile": "paketin video.glProfile değeri '%1'; 'core' ya da 'compatibility' olabilir",
 		"engine.config_no_layout": "waterbox.config içinde memoryLayoutMiB[5] eksik",
 		"engine.config_no_video": "waterbox.config içinde video/ses/girdi eksik",
 		"engine.config_not_json": "waterbox.config okunabilir bir JSON değil",
@@ -823,6 +824,8 @@
 		"gl.not_current": "sürücü bağlamı geçerli yapamadı",
 		"gl.not_current_win": "sürücü bir bağlamı geçerli yapamadı",
 		"gl.too_old": "sürücü OpenGL %1 sunuyor, bunun için 3.3 gerekiyor",
+		"gl.profile_held": "başka bir oturum GPU'yu diğer türde bir OpenGL bağlamıyla tutuyor (çekirdek profil ya da uyumluluk profili)",
+		"gl.too_old_compatibility": "sürücü OpenGL %1 sunuyor, bunun için 2.1 gerekiyor",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1, her kareyi tutar ve en yavaş oynatır. Daha yüksek değer, ağır bir çekirdekte daha hızlı oynatır.",
 		"greenzone_budgets.a_different_budget_for": "%1 için farklı bir bütçe",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Yeşil bölge bellekte tutulur. Bu sınırdan sonra seyrekleştirilir; proje kaydedilene kadar diske hiçbir şey yazılmaz.",

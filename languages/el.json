@@ -623,6 +623,7 @@
 			"other": "%n bytes"
 		},
 		"engine.changed_before": "η ταινία άλλαξε πριν από το καρέ στο οποίο βρίσκεται η μηχανή, και δεν υπάρχει αποθηκευμένη κατάσταση πριν από την αλλαγή",
+		"engine.config_gl_profile": "το video.glProfile του πακέτου είναι '%1'· μπορεί να είναι 'core' ή 'compatibility'",
 		"engine.config_no_layout": "Στο waterbox.config λείπει το memoryLayoutMiB[5]",
 		"engine.config_no_video": "Στο waterbox.config λείπουν τα video/audio/input",
 		"engine.config_not_json": "Το waterbox.config δεν είναι αναγνώσιμο JSON",
@@ -823,6 +824,8 @@
 		"gl.not_current": "Το πρόγραμμα οδήγησης δεν έκανε το περιβάλλον τρέχον",
 		"gl.not_current_win": "Το πρόγραμμα οδήγησης δεν έκανε ένα περιβάλλον τρέχον",
 		"gl.too_old": "Το πρόγραμμα οδήγησης προσφέρει OpenGL %1, και αυτό χρειάζεται το 3.3",
+		"gl.profile_held": "μια άλλη συνεδρία κρατά την GPU με το άλλο είδος περιβάλλοντος OpenGL (βασικό προφίλ ή προφίλ συμβατότητας)",
+		"gl.too_old_compatibility": "Το πρόγραμμα οδήγησης προσφέρει OpenGL %1, και αυτό χρειάζεται το 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "Το 1 κρατά κάθε καρέ και παίζει πιο αργά. Μεγαλύτερος αριθμός παίζει πιο γρήγορα σε βαρύ πυρήνα.",
 		"greenzone_budgets.a_different_budget_for": "Διαφορετικός προϋπολογισμός για το %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Ένα greenzone κρατιέται στη μνήμη. Πέρα από αυτό αραιώνεται· τίποτα δεν γράφεται στον δίσκο μέχρι να αποθηκευτεί το έργο.",

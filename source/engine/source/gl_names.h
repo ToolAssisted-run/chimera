@@ -24,6 +24,9 @@ enum CeGlNameKind
 {
 	kNameTexture, kNameBuffer, kNameFramebuffer, kNameRenderbuffer, kNameSampler,
 	kNameQuery, kNameVertexArray, kNamePipeline, kNameTransformFeedback, kNameProgram,
+	/* the compatibility profile's (2026-12-08): display lists, and assembly
+	 * programs (ARB and NV share one namespace) */
+	kNameList, kNameAsmProgram,
 	kNameKinds
 };
 

@@ -606,6 +606,7 @@
 			"other": "%n바이트"
 		},
 		"engine.changed_before": "무비가 머신이 있는 프레임 앞에서 바뀌었는데, 바뀌기 전에 저장된 상태가 없습니다",
+		"engine.config_gl_profile": "패키지의 video.glProfile이 '%1'입니다. 'core' 또는 'compatibility'일 수 있습니다",
 		"engine.config_no_layout": "waterbox.config에 memoryLayoutMiB[5]가 없습니다",
 		"engine.config_no_video": "waterbox.config에 video/audio/input이 없습니다",
 		"engine.config_not_json": "waterbox.config를 JSON으로 읽을 수 없습니다",
@@ -804,6 +805,8 @@
 		"gl.not_current": "드라이버가 컨텍스트를 현재 상태로 만들지 못했습니다",
 		"gl.not_current_win": "드라이버가 컨텍스트를 현재 상태로 만들지 못했습니다",
 		"gl.too_old": "드라이버는 OpenGL %1을(를) 제공하지만, 이 기능은 3.3이 필요합니다",
+		"gl.profile_held": "다른 세션이 다른 종류의 OpenGL 컨텍스트(코어 프로필 또는 호환성 프로필)로 GPU를 사용하고 있습니다",
+		"gl.too_old_compatibility": "드라이버는 OpenGL %1을(를) 제공하지만, 이 기능은 2.1이 필요합니다",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1은 모든 프레임을 보관하며 가장 느리게 재생합니다. 값이 클수록 무거운 코어에서 빠르게 재생합니다.",
 		"greenzone_budgets.a_different_budget_for": "%1의 다른 한도",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "그린존은 메모리에 보관됩니다. 한도를 넘으면 듬성듬성 줄이며, 프로젝트를 저장하기 전에는 디스크에 아무것도 쓰지 않습니다.",

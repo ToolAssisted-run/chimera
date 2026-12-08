@@ -640,6 +640,7 @@
 			"other": "%n de octeți"
 		},
 		"engine.changed_before": "filmul s-a schimbat înaintea cadrului pe care se află mașina, iar nicio stare salvată nu este înainte de schimbare",
+		"engine.config_gl_profile": "video.glProfile al pachetului este '%1'; poate fi 'core' sau 'compatibility'",
 		"engine.config_no_layout": "waterbox.config nu are memoryLayoutMiB[5]",
 		"engine.config_no_video": "waterbox.config nu are video/audio/input",
 		"engine.config_not_json": "waterbox.config nu poate fi citit ca JSON",
@@ -842,6 +843,8 @@
 		"gl.not_current": "driverul nu a putut face contextul cel curent",
 		"gl.not_current_win": "driverul nu a putut face un context cel curent",
 		"gl.too_old": "driverul oferă OpenGL %1, iar aceasta are nevoie de 3.3",
+		"gl.profile_held": "o altă sesiune ține GPU-ul cu celălalt tip de context OpenGL (profil de bază sau de compatibilitate)",
+		"gl.too_old_compatibility": "driverul oferă OpenGL %1, iar aceasta are nevoie de 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 păstrează fiecare cadru și redă cel mai lent. Un număr mai mare redă mai repede pe un core greu.",
 		"greenzone_budgets.a_different_budget_for": "Un buget diferit pentru %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Un greenzone se păstrează în memorie. Peste această limită este rărit; nimic nu se scrie pe disc până când proiectul este salvat.",

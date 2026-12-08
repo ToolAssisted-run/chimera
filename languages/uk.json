@@ -640,6 +640,7 @@
 			"many": "%n байтів"
 		},
 		"engine.changed_before": "фільм змінився до кадру, на якому стоїть машина, а жоден збережений стан не лежить раніше за цю зміну",
+		"engine.config_gl_profile": "video.glProfile пакета дорівнює '%1'; допустимі 'core' і 'compatibility'",
 		"engine.config_no_layout": "у waterbox.config немає memoryLayoutMiB[5]",
 		"engine.config_no_video": "у waterbox.config немає video/audio/input",
 		"engine.config_not_json": "waterbox.config не можна прочитати як JSON",
@@ -842,6 +843,8 @@
 		"gl.not_current": "драйвер не зміг зробити контекст поточним",
 		"gl.not_current_win": "драйвер не зміг зробити контекст поточним",
 		"gl.too_old": "драйвер пропонує OpenGL %1, а потрібен 3.3",
+		"gl.profile_held": "інший сеанс тримає GPU з іншим видом контексту OpenGL (базовий профіль або профіль сумісності)",
+		"gl.too_old_compatibility": "драйвер пропонує OpenGL %1, а потрібен 2.1",
 		"greenzone_budgets.1_keeps_every_frame_and_plays": "1 зберігає кожен кадр і відтворюється найповільніше. Більше значення відтворюється швидше на важкому ядрі.",
 		"greenzone_budgets.a_different_budget_for": "Інший бюджет для %1",
 		"greenzone_budgets.a_greenzone_is_kept_in_memory": "Greenzone зберігається в пам'яті. Коли її більше, ніж дозволено, її проріджують; на диск нічого не записується, доки проєкт не збережено.",
