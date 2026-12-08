@@ -2826,6 +2826,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Fără semn",
-		"zstd.missing_symbols": "libzstd nu are simbolurile așteptate"
+		"zstd.missing_symbols": "libzstd nu are simbolurile așteptate",
+		"engine.memory_taken": "Acest nucleu are nevoie numai pentru el de memoria de la %1 la %2, iar altceva din această rulare a Chimera folosește deja o parte din ea: %3",
+		"engine.restart_not_started": "Chimera nu a putut fi pornit din nou (eroare de sistem %1).",
+		"engine.restart_memory_not_kept": "Chimera a fost pornit din nou, dar memoria nu a putut fi păstrată pentru el (eroare de sistem %1), așa că a fost închis.",
+		"main.start_chimera_again": "Porniți din nou Chimera?",
+		"main.start_again_keeping_memory": "Chimera poate porni din nou, poate păstra acea memorie liberă din primul moment și poate deschide proiectul acolo. Porniți din nou acum?"
 	}
 }

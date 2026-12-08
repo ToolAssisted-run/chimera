@@ -1100,9 +1100,30 @@ ApplicationWindow {
         objectName: "saveFailedDialog"
         buttons: MessageDialog.Ok
     }
+    // a project whose core must have memory something else holds: Chimera
+    // can start again with it kept from its first moment, and open the project there
+    MessageDialog {
+        id: restartKeepingMemoryDialog
+        objectName: "restartKeepingMemoryDialog"
+        title: qsTrId("main.start_chimera_again")
+        buttons: MessageDialog.Ok | MessageDialog.Cancel
+        onButtonClicked: (button, role) => {
+            if (button === MessageDialog.Ok && root.session.run("restartKeepingMemory")) root.quitProgram()
+            else if (button !== MessageDialog.Ok) root.session.run("declineRestart")
+            else {
+                openFailedDialog.text = root.session.status
+                openFailedDialog.open()
+            }
+        }
+    }
     Connections {
         target: root.session
         function onOpenFailuresChanged() {
+            if (root.session.restartOffered) {
+                restartKeepingMemoryDialog.text = root.session.status + "\n\n" + qsTrId("main.start_again_keeping_memory")
+                restartKeepingMemoryDialog.open()
+                return
+            }
             openFailedDialog.text = root.session.status
             openFailedDialog.open()
         }

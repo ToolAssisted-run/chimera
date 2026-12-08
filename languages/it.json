@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Senza segno",
-		"zstd.missing_symbols": "libzstd non ha i simboli attesi"
+		"zstd.missing_symbols": "libzstd non ha i simboli attesi",
+		"engine.memory_taken": "Questo core ha bisogno della memoria da %1 a %2 tutta per sé, e qualcos'altro in questa esecuzione di Chimera ne usa già una parte: %3",
+		"engine.restart_not_started": "Non è stato possibile riavviare Chimera (errore di sistema %1).",
+		"engine.restart_memory_not_kept": "Chimera è stato riavviato, ma non è stato possibile riservargli la memoria (errore di sistema %1), quindi è stato chiuso.",
+		"main.start_chimera_again": "Riavviare Chimera?",
+		"main.start_again_keeping_memory": "Chimera può riavviarsi, tenere libera quella memoria fin dal primo istante e aprire lì il progetto. Riavviare adesso?"
 	}
 }

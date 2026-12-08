@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Uden fortegn",
-		"zstd.missing_symbols": "libzstd mangler de forventede symboler"
+		"zstd.missing_symbols": "libzstd mangler de forventede symboler",
+		"engine.memory_taken": "Denne kerne skal have hukommelsen fra %1 til %2 for sig selv, og noget andet i denne kørsel af Chimera bruger allerede en del af den: %3",
+		"engine.restart_not_started": "Chimera kunne ikke startes igen (systemfejl %1).",
+		"engine.restart_memory_not_kept": "Chimera blev startet igen, men hukommelsen kunne ikke holdes til den (systemfejl %1), så den blev lukket.",
+		"main.start_chimera_again": "Start Chimera igen?",
+		"main.start_again_keeping_memory": "Chimera kan starte igen, holde den hukommelse fri fra første øjeblik og åbne projektet der. Start igen nu?"
 	}
 }

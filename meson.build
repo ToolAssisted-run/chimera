@@ -243,6 +243,7 @@ minibox_host_src = files(
   minibox_host / 'context.c',
   minibox_host / 'elf.c',
   minibox_host / 'fs.c',
+  minibox_host / 'kept.c',
   minibox_host / 'host.c',
   minibox_host / 'threading.c',
   minibox_host / 'cinterface.c',
@@ -309,6 +310,7 @@ shared_library(
 engine_inc = include_directories('source/engine/include')
 engine_src = files(
   'source/engine/source/engine.cpp',
+  'source/engine/source/fixed_memory.cpp',
   'source/engine/source/cache_bridge.cpp',
   'source/engine/source/movie_log.cpp',
   'source/engine/source/state_container.cpp',

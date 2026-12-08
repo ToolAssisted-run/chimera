@@ -2730,6 +2730,11 @@
 		"watch.size_qword": "四字",
 		"watch.size_word": "字",
 		"watch.unsigned": "无符号",
-		"zstd.missing_symbols": "libzstd 缺少预期的符号"
+		"zstd.missing_symbols": "libzstd 缺少预期的符号",
+		"engine.memory_taken": "此核心需要独占从 %1 到 %2 的内存，而本次运行的 Chimera 中已有其他东西占用了其中一部分：%3",
+		"engine.restart_not_started": "无法重新启动 Chimera（系统错误 %1）。",
+		"engine.restart_memory_not_kept": "Chimera 已重新启动，但无法为它保留这段内存（系统错误 %1），因此已将其关闭。",
+		"main.start_chimera_again": "重新启动 Chimera？",
+		"main.start_again_keeping_memory": "Chimera 可以重新启动，从启动的第一刻起保留这段内存，并在那里打开项目。现在重新启动吗？"
 	}
 }

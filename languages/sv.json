@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Utan tecken",
-		"zstd.missing_symbols": "libzstd saknar väntade symboler"
+		"zstd.missing_symbols": "libzstd saknar väntade symboler",
+		"engine.memory_taken": "Den här kärnan behöver minnet från %1 till %2 för sig själv, och något annat i den här körningen av Chimera använder redan en del av det: %3",
+		"engine.restart_not_started": "Chimera kunde inte startas om (systemfel %1).",
+		"engine.restart_memory_not_kept": "Chimera startades om, men minnet kunde inte hållas ledigt åt den (systemfel %1), så den stängdes.",
+		"main.start_chimera_again": "Starta om Chimera?",
+		"main.start_again_keeping_memory": "Chimera kan starta om, hålla det minnet ledigt från första stund och öppna projektet där. Starta om nu?"
 	}
 }

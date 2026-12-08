@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Χωρίς πρόσημο",
-		"zstd.missing_symbols": "Η libzstd δεν έχει τα αναμενόμενα σύμβολα"
+		"zstd.missing_symbols": "Η libzstd δεν έχει τα αναμενόμενα σύμβολα",
+		"engine.memory_taken": "Αυτός ο πυρήνας χρειάζεται για τον εαυτό του τη μνήμη από %1 έως %2, και κάτι άλλο σε αυτή την εκτέλεση του Chimera χρησιμοποιεί ήδη μέρος της: %3",
+		"engine.restart_not_started": "Το Chimera δεν μπόρεσε να ξεκινήσει ξανά (σφάλμα συστήματος %1).",
+		"engine.restart_memory_not_kept": "Το Chimera ξεκίνησε ξανά, αλλά η μνήμη δεν μπόρεσε να κρατηθεί γι' αυτό (σφάλμα συστήματος %1), οπότε έκλεισε.",
+		"main.start_chimera_again": "Να ξεκινήσει ξανά το Chimera;",
+		"main.start_again_keeping_memory": "Το Chimera μπορεί να ξεκινήσει ξανά, να κρατήσει αυτή τη μνήμη ελεύθερη από την πρώτη στιγμή και να ανοίξει εκεί το έργο. Να ξεκινήσει ξανά τώρα;"
 	}
 }

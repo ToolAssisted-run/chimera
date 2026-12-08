@@ -53,7 +53,11 @@ HeadlessRun::HeadlessRun(bool enabled, vm::SessionViewModel &session, QObject *p
 	});
 	/* a project that cannot open (no core for it, its firmware missing...): why, and the run ends */
 	failedWatch_ = session_.openFailures.changed.connect([this] {
-		blocked(QStringLiteral("Cannot open the project"), QString::fromStdString(session_.status.get()));
+		/* the memory its core must have was held: the window asks whether to start again keeping it */
+		if (session_.restartOffered.get())
+			blocked(QStringLiteral("Start Chimera again?"), QString::fromStdString(session_.status.get()));
+		else
+			blocked(QStringLiteral("Cannot open the project"), QString::fromStdString(session_.status.get()));
 	});
 	/* a movie that cannot be played stops the machine with nobody to see why: said, and the
 	 * run ends as when the core stops, rather than waiting for ever */

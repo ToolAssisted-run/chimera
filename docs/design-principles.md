@@ -20903,3 +20903,84 @@ test and the rule's test fail. The OpenRaven core (its block from 0x3f0000
 to about 0x7724d000) passes its own tests through chimera-run
 (chimera-core-openraven docs/PLAN.md). In the Windows 11 Home VM on
 jaffanator01, the same miniBox tests built with mingw-w64 pass (next entry).
+
+## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
+
+A core that holds a program built for a fixed address needs its memory
+there, and on Windows that range must be free in Chimera's process when the
+project opens: a heap, a thread's stack or a driver's mapping may be there.
+The owner decided (user-decided, 2026-12-08): Chimera first tries to place
+such a core's memory where it is; if something else in the process holds
+part of it, Chimera says what, and offers to start again with the range kept
+from the new process's first moment; a range kept at every start stays an
+option, off by default. The design is [fixed-addresses.md](fixed-addresses.md):
+
+- **miniBox** (`source/host/kept.c` and each system's part): `wbx_keep_range`
+  (a reservation made now, or one made already taken over: a parent's in a
+  child it started suspended, on Windows), `wbx_range_holders` (whether a
+  range can be had, and what holds it: each region with its module or file),
+  `wbx_layout_range` (the range an image's memory takes with a layout, as the
+  host makes it). A guest whose range is held is refused with what holds it
+  before its block is mapped; before, the mapping failed fatally ("slice
+  busy"). Linux keeps a range too (a reservation of address space), so that
+  every system runs the same code and the tests run on Linux.
+- **The engine** (`fixed_memory.cpp`): `ce_process_start`, called first in
+  the window's and chimera-run's main (chimera-mcp runs no core), keeps
+  `--keep-range` and `CHIMERA_KEEP_RANGE`; a session asks the sandbox before
+  it makes a core whose memory is below 4 GiB, and fails with a message that
+  names the range and what holds it (`ce_open_failed_for_memory`);
+  `ce_restart_keeping_memory` starts the program again with `--keep-range`
+  (on Windows suspended, the range reserved in it with VirtualAllocEx before
+  any of its code runs; on Linux the new process keeps it first). A program
+  started with `--keep-range` is never offered the restart again, so nothing
+  loops.
+- **The view model**: `restartOffered` after such a failed open, and
+  `restartKeepingMemory` (the options Chimera was started with, the project,
+  its core) and `declineRestart`. **The window** asks "Start Chimera again?"
+  with the message, and quits once the new Chimera has started; a start that
+  failed says why. Texts in every language table.
+- **chimera-run**: `--keep-range`, and `--restart-if-taken`.
+- For the tests, `CHIMERA_HOLD_RANGE_FOR_TEST` holds a range as something
+  else in the process would, after what was kept at the start.
+
+Nothing in Chimera or miniBox names a core: the range comes from the core's
+image and layout.
+
+macOS reserves the first 4 GiB of every 64-bit program (`__PAGEZERO`), so
+such a core cannot run there at all (miniBox refuses it). Linking Chimera with
+a smaller `__PAGEZERO` could lift this later; it is not done.
+
+Measured, 2026-12-07 and 2026-12-08:
+
+- In a fresh chimera-run.exe in the Windows VM, the only thing held from
+  64 KiB to 8 GiB was Windows' own page at 0x7ffe0000 (which is why miniBox
+  refuses a block over it): both 0x10000-0x7ffe0000 and
+  0x7fff0000-0x200000000 could be kept. miniBox's tests of memory below
+  4 GiB, built with mingw-w64, pass there (2026-12-07).
+- Linux (chimera-dev): miniBox `conformance-keep`; Chimera `view models,
+  held memory` and `kept memory` (the open says what holds the memory;
+  chimera-run with `--restart-if-taken` starts again, the new process keeps
+  the range from its first moment, what held it in the first process cannot
+  hold it in the new one, and the movie plays to the same memory as with
+  nothing held; `--keep-range` the same; the window, headless, asks to start
+  again). Broken on purpose, each told apart: the block not letting a kept
+  range go; a kept range said to be held; the memory not asked about before
+  the core is made; started again without keeping the range; no restart
+  offered; the question not asked in the window (6 of 6).
+- Windows 11 Home in the KVM VM on jaffanator01 (no GPU), with this round's
+  chimera-run.exe and the window (chimera.exe, built with mingw-w64 against
+  a Qt 6.12.0 mingw build), the synthetic core linked low: miniBox's
+  run_guest --keep passes, a reservation made already taken over; held,
+  chimera-run says what holds the memory ("0x10100000-0x10110000 private");
+  with --restart-if-taken it starts itself again suspended, the range
+  reserved in the new process before it runs, which takes it over, and the
+  movie plays to the same memory as on Linux; --keep-range the same; the
+  window, held and headless, asks "Start Chimera again?" with the message;
+  in a fresh chimera.exe 0x10000-0x7ffe0000 could be kept. The VM's health
+  before and after (HEALTH=OK), Windows' disk scan (NoErrorsFound), C:'s
+  header and qemu-img check clean around each session.
+- Not tried: the restart clicked in the window (a run nobody watches ends at
+  the question; the window's answer calls the view model's command, tested
+  on Linux, which calls the engine's restart, tried on Windows through
+  chimera-run); a machine with a GPU driver loaded; a range held by
+  something real rather than the tests' stand-in.

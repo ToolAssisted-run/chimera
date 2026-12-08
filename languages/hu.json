@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Előjel nélküli",
-		"zstd.missing_symbols": "a libzstd nem tartalmazza a várt szimbólumokat"
+		"zstd.missing_symbols": "a libzstd nem tartalmazza a várt szimbólumokat",
+		"engine.memory_taken": "Ennek a magnak a %1 és %2 közötti memória kizárólag magának kell, és a Chimera ezen futásában valami más már használja egy részét: %3",
+		"engine.restart_not_started": "A Chimera programot nem sikerült újraindítani (rendszerhiba: %1).",
+		"engine.restart_memory_not_kept": "A Chimera újraindult, de a memóriát nem sikerült megtartani neki (rendszerhiba: %1), ezért bezárult.",
+		"main.start_chimera_again": "Újraindítja a Chimera programot?",
+		"main.start_again_keeping_memory": "A Chimera újraindulhat, az első pillanattól szabadon tarthatja azt a memóriát, és ott megnyithatja a projektet. Újraindítja most?"
 	}
 }

@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Ohne Vorzeichen",
-		"zstd.missing_symbols": "libzstd fehlen erwartete Symbole"
+		"zstd.missing_symbols": "libzstd fehlen erwartete Symbole",
+		"engine.memory_taken": "Dieser Core braucht den Speicher von %1 bis %2 für sich allein, und etwas anderes in diesem Lauf von Chimera belegt bereits einen Teil davon: %3",
+		"engine.restart_not_started": "Chimera konnte nicht neu gestartet werden (Systemfehler %1).",
+		"engine.restart_memory_not_kept": "Chimera wurde neu gestartet, aber der Speicher konnte nicht dafür freigehalten werden (Systemfehler %1), deshalb wurde es geschlossen.",
+		"main.start_chimera_again": "Chimera neu starten?",
+		"main.start_again_keeping_memory": "Chimera kann neu starten, diesen Speicher vom ersten Augenblick an freihalten und das Projekt dort öffnen. Jetzt neu starten?"
 	}
 }

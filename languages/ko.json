@@ -2730,6 +2730,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "부호 없음",
-		"zstd.missing_symbols": "libzstd에 필요한 심볼이 없습니다"
+		"zstd.missing_symbols": "libzstd에 필요한 심볼이 없습니다",
+		"engine.memory_taken": "이 코어는 %1부터 %2까지의 메모리를 혼자 써야 하는데, 이번 Chimera 실행에서 다른 무언가가 이미 그 일부를 쓰고 있습니다: %3",
+		"engine.restart_not_started": "Chimera를 다시 시작할 수 없었습니다(시스템 오류 %1).",
+		"engine.restart_memory_not_kept": "Chimera를 다시 시작했지만 그 메모리를 확보할 수 없어서(시스템 오류 %1) 닫았습니다.",
+		"main.start_chimera_again": "Chimera를 다시 시작할까요?",
+		"main.start_again_keeping_memory": "Chimera를 다시 시작하면 처음부터 그 메모리를 비워 두고 거기서 프로젝트를 열 수 있습니다. 지금 다시 시작할까요?"
 	}
 }

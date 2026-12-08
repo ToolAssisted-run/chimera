@@ -2,6 +2,7 @@ work/
 roms/*.testrom
 native/synth-run
 package-box/synth.wbx
+package-box/synth-low.wbx
 package-box/synth-run-box
 package-box/*.o
 package-box/bin/

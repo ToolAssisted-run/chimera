@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Sense signe",
-		"zstd.missing_symbols": "a libzstd li falten símbols esperats"
+		"zstd.missing_symbols": "a libzstd li falten símbols esperats",
+		"engine.memory_taken": "Aquest nucli necessita per a ell sol la memòria de %1 a %2, i alguna altra cosa en aquesta execució de Chimera ja n'utilitza una part: %3",
+		"engine.restart_not_started": "No s'ha pogut tornar a iniciar Chimera (error del sistema %1).",
+		"engine.restart_memory_not_kept": "Chimera s'ha tornat a iniciar, però no s'hi ha pogut reservar la memòria (error del sistema %1), així que s'ha tancat.",
+		"main.start_chimera_again": "Voleu tornar a iniciar Chimera?",
+		"main.start_again_keeping_memory": "Chimera es pot tornar a iniciar, mantenir aquesta memòria lliure des del primer moment i obrir-hi el projecte. Voleu tornar a iniciar-lo ara?"
 	}
 }

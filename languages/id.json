@@ -2730,6 +2730,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Tanpa Tanda",
-		"zstd.missing_symbols": "libzstd tidak memiliki simbol yang dibutuhkan"
+		"zstd.missing_symbols": "libzstd tidak memiliki simbol yang dibutuhkan",
+		"engine.memory_taken": "Core ini membutuhkan memori dari %1 sampai %2 untuk dirinya sendiri, dan sesuatu yang lain dalam jalannya Chimera ini sudah memakai sebagiannya: %3",
+		"engine.restart_not_started": "Chimera tidak dapat dimulai lagi (kesalahan sistem %1).",
+		"engine.restart_memory_not_kept": "Chimera sudah dimulai lagi, tetapi memorinya tidak dapat disimpan untuknya (kesalahan sistem %1), jadi Chimera ditutup.",
+		"main.start_chimera_again": "Mulai Chimera lagi?",
+		"main.start_again_keeping_memory": "Chimera dapat dimulai lagi, menjaga memori itu tetap bebas sejak saat pertama, dan membuka proyek di sana. Mulai lagi sekarang?"
 	}
 }

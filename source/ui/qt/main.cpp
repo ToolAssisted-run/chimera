@@ -283,6 +283,9 @@ int main(int argc, char **argv)
 #ifdef _WIN32
 	SetUnhandledExceptionFilter(crashNote);
 #endif
+	/* first: ranges kept for a core's memory (--keep-range, CHIMERA_KEEP_RANGE;
+	 * docs/fixed-addresses.md), before Qt or a driver can take them */
+	ce_process_start(&argc, argv);
 	/* the build, said before Qt starts: it needs no display, and none may be there */
 	for (int i = 1; i < argc; i++)
 		if (std::strcmp(argv[i], "--version") == 0)
@@ -383,8 +386,10 @@ int main(int argc, char **argv)
 	/* Chimera's --mcp-server and --mcp-allow-changes: the server started for a run nobody clicks in */
 	QCommandLineOption mcpServerOpt(QStringLiteral("mcp-server"), QStringLiteral("start the MCP server (Tools > MCP Server...) at once"));
 	QCommandLineOption mcpChangesOpt(QStringLiteral("mcp-allow-changes"), QStringLiteral("with --mcp-server: the agent may make changes, for this run"));
-	args.addOptions({fillOpt, playOpt, measureOpt, scrollOpt, shotOpt, luaOpt, mmfOpt, userdataOpt, describeOpt, schemeOpt, showOpt, mcpServerOpt,
-		mcpChangesOpt, projectOpt, coreOpt, configOpt, firmwareOpt, fullscreenOpt, chromelessOpt, luaConsoleOpt, versionOpt, headlessOpt});
+	const QList<QCommandLineOption> allOptions{fillOpt, playOpt, measureOpt, scrollOpt, shotOpt, luaOpt, mmfOpt, userdataOpt, describeOpt,
+		schemeOpt, showOpt, mcpServerOpt, mcpChangesOpt, projectOpt, coreOpt, configOpt, firmwareOpt, fullscreenOpt, chromelessOpt,
+		luaConsoleOpt, versionOpt, headlessOpt};
+	args.addOptions(allOptions);
 	args.process(app);
 	/* what is opened: a project (named alone, or with --project) and its core
 	 * package (named after it, or with --core), or a game, which starts New
@@ -464,6 +469,27 @@ int main(int argc, char **argv)
 	QtDispatcher dispatcher(&app);
 	vm::InputLog inputs;
 	vm::SessionViewModel session(dispatcher, inputs);
+	/* what Chimera starts again with, to keep a core's memory: every option it
+	 * was given but the project and its core, which the restart names */
+	{
+		std::vector<std::string> again;
+		for (const QCommandLineOption &o : allOptions)
+		{
+			const QString name = o.names().constFirst();
+			if (name == QStringLiteral("project") || name == QStringLiteral("core") || !args.isSet(o)) continue;
+			if (o.valueName().isEmpty())
+			{
+				again.push_back("--" + name.toStdString());
+				continue;
+			}
+			for (const QString &v : args.values(o))
+			{
+				again.push_back("--" + name.toStdString());
+				again.push_back(v.toStdString());
+			}
+		}
+		vm::SessionViewModel::setRestartArguments(std::move(again));
+	}
 	qt::HeadlessRun headlessRun(headless, session);
 	vm::PianoRollViewModel pianoRoll(dispatcher, inputs, session);
 	vm::RamSearchViewModel ramSearch(dispatcher, session);

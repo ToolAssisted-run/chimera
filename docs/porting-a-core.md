@@ -303,8 +303,9 @@ all, layout included; check-wbx.sh refuses an image that starts off the
 rule, and the host refuses a layout that crosses the page.
 
 Such a core runs on Linux. On Windows the range must also be free in
-Chimera's process when the core starts, which is a proposal under review
-([fixed-addresses.md](fixed-addresses.md)); macOS cannot give it at all.
+Chimera's process when the project opens; when it is not, Chimera says what
+holds it and offers to start again with it kept from its first moment
+([fixed-addresses.md](fixed-addresses.md)). macOS cannot give it at all.
 Leave the systems it cannot run on out of `runsOn`. A program built with
 the red zone, as every program built for Linux is, needs `"readsDeadStack":
 true` for Windows (see Savestates above).

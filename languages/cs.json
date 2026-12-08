@@ -2826,6 +2826,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Bez znaménka",
-		"zstd.missing_symbols": "libzstd postrádá očekávané symboly"
+		"zstd.missing_symbols": "libzstd postrádá očekávané symboly",
+		"engine.memory_taken": "Toto jádro potřebuje paměť od %1 do %2 jen pro sebe a část z ní už v tomto běhu programu Chimera používá něco jiného: %3",
+		"engine.restart_not_started": "Program Chimera se nepodařilo znovu spustit (systémová chyba %1).",
+		"engine.restart_memory_not_kept": "Chimera se znovu spustila, ale paměť pro ni nešlo podržet (systémová chyba %1), proto byla zavřena.",
+		"main.start_chimera_again": "Spustit program Chimera znovu?",
+		"main.start_again_keeping_memory": "Chimera se může spustit znovu, ponechat tu paměť volnou od prvního okamžiku a otevřít v ní projekt. Spustit znovu teď?"
 	}
 }

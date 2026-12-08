@@ -2778,6 +2778,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Zonder teken",
-		"zstd.missing_symbols": "libzstd mist verwachte symbolen"
+		"zstd.missing_symbols": "libzstd mist verwachte symbolen",
+		"engine.memory_taken": "Deze core heeft het geheugen van %1 tot %2 voor zichzelf nodig, en iets anders in deze run van Chimera gebruikt er al een deel van: %3",
+		"engine.restart_not_started": "Chimera kon niet opnieuw worden gestart (systeemfout %1).",
+		"engine.restart_memory_not_kept": "Chimera is opnieuw gestart, maar het geheugen kon er niet voor worden vrijgehouden (systeemfout %1), dus is het gesloten.",
+		"main.start_chimera_again": "Chimera opnieuw starten?",
+		"main.start_again_keeping_memory": "Chimera kan opnieuw starten, dat geheugen vanaf het eerste moment vrijhouden en het project daar openen. Nu opnieuw starten?"
 	}
 }

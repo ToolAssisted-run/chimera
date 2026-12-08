@@ -2826,6 +2826,11 @@
 		"watch.size_qword": "Учетверене слово",
 		"watch.size_word": "Слово",
 		"watch.unsigned": "Без знака",
-		"zstd.missing_symbols": "libzstd не має очікуваних символів"
+		"zstd.missing_symbols": "libzstd не має очікуваних символів",
+		"engine.memory_taken": "Цьому ядру потрібна лише для себе пам'ять від %1 до %2, а щось інше в цьому запуску Chimera вже займає її частину: %3",
+		"engine.restart_not_started": "Не вдалося знову запустити Chimera (системна помилка %1).",
+		"engine.restart_memory_not_kept": "Chimera запущено знову, але пам'ять для неї зберегти не вдалося (системна помилка %1), тому її закрито.",
+		"main.start_chimera_again": "Запустити Chimera знову?",
+		"main.start_again_keeping_memory": "Chimera може запуститися знову, з першої миті тримати цю пам'ять вільною і відкрити там проєкт. Запустити знову зараз?"
 	}
 }

@@ -49,6 +49,44 @@ CE_API uint32_t ce_abi_version(void);
  * Static string, never invalidated. */
 CE_API const char *ce_build_info(void);
 
+/* A core whose memory must be at a fixed address (docs/fixed-addresses.md,
+ * user-decided 2026-12-08). Its memory starts low, and that range must be
+ * free in the process when the core starts.
+ *
+ * ce_process_start: called first thing in a program's main, before anything
+ * else can take memory. It keeps each range given as --keep-range
+ * <start>-<end> (taken out of argv) or in CHIMERA_KEEP_RANGE (ranges apart by
+ * commas), and says on standard error what it kept. A range kept is given to
+ * a core whose memory falls in it, and to nothing else. (For the tests:
+ * CHIMERA_HOLD_RANGE_FOR_TEST=<start>-<end> then holds a range as something
+ * else in the process would.) ce_kept_at_start: how many it kept;
+ * ce_started_keeping_memory: how many --keep-range it was given (a program
+ * started again to keep a core's memory was given one, kept or not, and is
+ * not started again for it: nothing loops).
+ *
+ * ce_keep_address_range: keep one range now. 1 kept; 0 not, with the
+ * sandbox's reason (and what holds the range) in why.
+ *
+ * ce_open_failed_for_memory: 1 when the last open of a session on this
+ * thread failed because the memory its core must have is held by something
+ * else in this process, with that range; its error said what holds it.
+ *
+ * ce_restart_keeping_memory: start this program again with these arguments
+ * (its own path and --keep-range <the range> before them), the range kept in
+ * the new process from its first moment: on Windows reserved in it before
+ * any of its code runs. With wait, returns when it has ended, its exit code
+ * in *exit_code. 1 started; 0 not, why in why (a text for a person).
+ * ce_can_restart_keeping_memory: 0 where that cannot help (macOS keeps the
+ * first 4 GiB of every program for itself). */
+CE_API void ce_process_start(int *argc, char **argv);
+CE_API int32_t ce_kept_at_start(void);
+CE_API int32_t ce_started_keeping_memory(void);
+CE_API int ce_keep_address_range(uint64_t start, uint64_t size, char *why, uint32_t whyLen);
+CE_API int32_t ce_open_failed_for_memory(uint64_t *start, uint64_t *size);
+CE_API int32_t ce_can_restart_keeping_memory(void);
+CE_API int32_t ce_restart_keeping_memory(uint64_t start, uint64_t size, const char *const *args, int32_t count,
+	int32_t wait, int32_t *exit_code, char *why, uint32_t whyLen);
+
 /* ---- do this build and this state understand each other? (issue #115) ----
  *
  * Three answers to one question, weakest first. The first two are for a person

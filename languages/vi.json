@@ -2730,6 +2730,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Không dấu",
-		"zstd.missing_symbols": "libzstd thiếu các ký hiệu cần thiết"
+		"zstd.missing_symbols": "libzstd thiếu các ký hiệu cần thiết",
+		"engine.memory_taken": "Lõi này cần riêng vùng bộ nhớ từ %1 đến %2, và một thứ khác trong lần chạy Chimera này đã dùng một phần của nó: %3",
+		"engine.restart_not_started": "Không thể khởi động lại Chimera (lỗi hệ thống %1).",
+		"engine.restart_memory_not_kept": "Chimera đã được khởi động lại, nhưng không giữ được bộ nhớ cho nó (lỗi hệ thống %1), nên nó đã được đóng.",
+		"main.start_chimera_again": "Khởi động lại Chimera?",
+		"main.start_again_keeping_memory": "Chimera có thể khởi động lại, giữ vùng bộ nhớ đó trống ngay từ khoảnh khắc đầu tiên và mở dự án ở đó. Khởi động lại ngay bây giờ?"
 	}
 }
