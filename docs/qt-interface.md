@@ -262,7 +262,12 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   row: drawn inside the menu's window, which is only as big as its rows,
   Qt pushed it over the row it was about and cut it off (File > Recent
   Projects with one project, issue 756). A tooltip anywhere else is drawn
-  inside its window, as before. A tab
+  inside its window, as before. A menu's window, and a tooltip's, is
+  raised over every other window each time it opens: Qt makes it once and
+  then hides and shows it, and on Windows it came back behind a window
+  set to stay on top (TAStudio's Settings > Stay on Top) that had been
+  clicked since, showing only where it reached past that window (issue
+  755). A tab
   is as wide as its name (TAStudio Settings' were cut short, issue 452).
   The main window's menu bar items (MenuBarEntry.qml) take their width from
   their menu, not from whether they are visible: full screen hides the bar,

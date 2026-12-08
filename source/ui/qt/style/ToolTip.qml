@@ -10,7 +10,9 @@
 //   the top and bottom (issue 756). As a window of its own it shows whole,
 //   above the row, as a tooltip does in any other window. That window is
 //   opaque, as a menu's is (issue 687, see drawOpaque). Everywhere else the
-//   tooltip is drawn inside its window, as before.
+//   tooltip is drawn inside its window, as before;
+// - as a window of its own, raised over every other window each time it
+//   shows, as a menu's is (issue 755, see style/Menu.qml).
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
@@ -51,6 +53,14 @@ T.ToolTip {
     function drawOpaque(w) {
         if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip && w.color.a < 1)
             w.color = control.palette.toolTipBase
+    }
+
+    /* Qt shows its window again where it last stood among the system's
+     * windows; a menu raised since would cover it (issue 755) */
+    onOpened: {
+        const w = control.contentItem ? control.contentItem.Window.window : null
+        if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip)
+            w.raise()
     }
 
     contentItem: Text {

@@ -21213,3 +21213,69 @@ Measured (Linux, chimera-dev):
   alone. The witness passes (130 ok, 0 failed, 1 known).
 - Not tried: Windows (the report's system) and macOS, where Qt makes the
   tooltip's window in its own way, and the real File menu by hand.
+
+## A menu opens in front of the window it was opened from, every time (2026-12-08, issue 755)
+
+TAStudio's right-click menu on the frame numbers sometimes opened behind
+TAStudio's window: only the part of the menu reaching past TAStudio's edge
+could be seen (reported on Windows 11, with a Lua script's dialog open, and
+not reproduced by the reporter). The screenshot has the menu in front of
+another program's window but behind TAStudio.
+
+Why, read in Qt 6.12.0's source and measured on Windows: a menu is a window
+of its own (issue 593), made the first time the menu opens and then only
+hidden and shown again. On Windows Qt makes a menu's window "topmost" (a
+system class of windows kept in front of all ordinary windows) when it
+makes it, and shows it again with ShowWindow(SW_SHOWNOACTIVATE), which
+leaves it where it stood among the system's windows. A window set to stay
+on top (Settings > Stay on Top in TAStudio and the other tool windows) is
+topmost too, and clicking it brings it to the front of the topmost windows,
+in front of the menu's hidden window. The menu then opened behind it. An
+ordinary window is never in front of a topmost one, which is why the menu
+was in front of the other program and why it happens only with Stay on Top.
+In the probe below, the menu's hidden window was in front of TAStudio
+again each time the dialog took the keyboard, and behind it again once
+TAStudio was clicked; that may be why it came and went for the reporter,
+but it is not proved.
+
+Measured in the Windows 11 virtual machine on jaffanator01 (software
+drawing), with a probe made with Qt 6.12.0 for Windows and Chimera's style
+(not committed): a TAStudio-like window owned by the main window, its menu,
+and a dialog like a Lua script's, each brought to the front by a real
+click, the order of the windows read with EnumWindows after each step.
+With the style before this change, the menu opened behind TAStudio in 3 of
+4 openings with Stay on Top set from the start, in 2 of 4 when it was set
+during the run, and in 0 of 4 without it. With this change, in 0 of 12.
+
+What changed: the style's menu (style/Menu.qml) raises its own window each
+time it opens, and the style's tooltip (style/ToolTip.qml) its own window
+each time it shows, which on Windows puts each in front of every other
+window, topmost ones included. A submenu opens after its menu and a
+tooltip after both, so they stay in that order. A menu drawn inside the
+window is not touched. Chosen by the contributor.
+
+Also measured (Linux, chimera-dev):
+
+- The window test `menu stacking`, on an X server (Xvfb), reads the order
+  of the windows from the X server: a TAStudio-like window with a menu, a
+  submenu and a row with a tooltip, and a script's dialog. Three times
+  over, the dialog and then TAStudio are brought to the front, and the
+  menu, its submenu and the tooltip must open as the frontmost windows, in
+  that order. Xvfb has no window manager, so the test brings a window to
+  the front itself; Qt on X11 also shows a menu's window again where it
+  stood. 45 of 45 checks pass, three runs.
+- Broken on purpose: without the menu's raise, 6 of 45 fail (the menu,
+  the submenu and the tooltip behind TAStudio in rounds 2 and 3); without
+  the tooltip's raise, 2 fail (the tooltip behind the menu).
+- The window's, the engine's and the view models' tests pass (meson test,
+  112 of 112), the witness passes (130 ok, 0 failed, 1 known), and the
+  window and its tests build with GCC 14 too, where the four menu tests
+  pass.
+
+Not proved: that this is what the reporter saw. It fits the screenshot
+(the menu in front of another program's window, behind TAStudio's) only
+if TAStudio was set to stay on top, which is not known. The real TAStudio
+window was not tried in the Windows virtual machine, nor macOS, nor a
+real graphics card. Other topmost windows (the main window set to stay on
+top, or another program's) would have covered a menu the same way, and
+are covered by the same change.

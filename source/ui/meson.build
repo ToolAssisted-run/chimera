@@ -1054,6 +1054,20 @@ endif
     if host_machine.system() == 'linux'
       test('menu tooltips', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_tooltips], timeout: 60)
     endif
+    # a menu, its submenu and a row's tooltip open in front of the window
+    # they open from, also after another window and that one were brought to
+    # the front (issue 755). On an X server (Xvfb), whose order of windows it
+    # reads with xcb: Linux only, where xcb's headers are
+    xcb_dep = dependency('xcb', required: false)
+    if host_machine.system() == 'linux' and xcb_dep.found()
+      test_menu_stacking = executable(
+        'test-menu-stacking',
+        ['qt/tests/test_menu_stacking.cpp', qt_rcc],
+        dependencies: [qt_test_dep, xcb_dep],
+        override_options: ['cpp_std=c++20'],
+      )
+      test('menu stacking', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_stacking], timeout: 60)
+    endif
     # a number box's value is a plain number, every digit of which can be
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
     test_spin_box = executable(

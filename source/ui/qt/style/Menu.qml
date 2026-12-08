@@ -14,7 +14,8 @@
 //   desktop's menus are (issue 449), and, as a window, closed by a click on
 //   its name in the menu bar (see onOpened);
 // - as a window, an opaque one, drawn the way the window it opens from is
-//   (issue 687, see drawOpaque);
+//   (issue 687, see drawOpaque), raised over every other window each time
+//   it opens (issue 755, see onOpened);
 // - when its rows do not all fit, which as a window means taller than the
 //   screen, a strip at the top and the bottom with an arrow, bright while
 //   there are rows past that end, that scrolls the rows while the pointer
@@ -65,6 +66,15 @@ T.Menu {
         /* the menu's own window, while it is one: once closed, its rows are
          * in no window, and the keyboard's return below needs it */
         control.ownWindow = control.contentItem ? control.contentItem.Window.window : null
+        /* Raised over every other window each time it opens (issue 755). Qt
+         * makes the window once and then only hides and shows it, and a
+         * window shown again comes back where it last stood among the
+         * system's windows (on Windows, Qt shows it without changing that
+         * order). A window brought to the front since, as TAStudio is when
+         * it is clicked after another window, then covered the menu, which
+         * showed only where it reached past that window. */
+        if (control.ownWindow && control.ownWindow !== control.T.ApplicationWindow.window)
+            control.ownWindow.raise()
         /* A menu bar's menu has Qt's rule "close on a press outside the bar
          * item", so that a press on the item does not close a menu the item's
          * click would then open again. As a window of its own, the menu gets
