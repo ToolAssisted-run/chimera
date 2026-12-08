@@ -1579,9 +1579,6 @@ void ce_session::probeOptionalGroups()
 	 * every host that opens this package - the frontend, chimera-run, a gate -
 	 * needs it to hold without being told separately. */
 	ce_gl_rebuild_on_state_load(cfg.rebuildOnStateLoad ? 1 : 0);
-	/* and which kind of context it draws on (video.glProfile), before the
-	 * bridge makes one */
-	ce_gl_profile(cfg.glCompatibility ? 1 : 0);
 
 	// savedata export: all four or nothing. Only the POINTERS are kept - the
 	// file list is dynamic (a game creates files while it runs), so it is
@@ -2515,6 +2512,9 @@ static ce_session *openSession(
 	}
 	else if (ce_gl_requested() != 0)
 	{
+		/* the kind of context this core draws on (video.glProfile), told
+		 * before the bridge makes one */
+		ce_gl_profile(s->cfg.glCompatibility ? 1 : 0);
 		std::string ignored;
 		auto setBridge = reinterpret_cast<void (*)(uint64_t)>(
 			s->proc("SetGpuBridge", 1, false, ignored));
