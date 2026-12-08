@@ -3607,8 +3607,9 @@ bool crashRecovery(const char *package, const char *rom)
 	hold = true;
 	CHECK(advance(26) && d.until([&] { return held.load(); }, 10));
 	{
-		const fs::file_time_type was = fs::last_write_time(kept / "details.chimeraProject");
-		CHECK(advance(27) && held && fs::last_write_time(kept / "details.chimeraProject") == was &&
+		std::error_code before, after;
+		const fs::file_time_type was = fs::last_write_time(kept / "details.chimeraProject", before);
+		CHECK(advance(27) && held && fs::last_write_time(kept / "details.chimeraProject", after) == was && !before && !after &&
 			lines(kept / "details.chimeraProject") == 0);
 	}
 	/* saved while it is being written: the save waits for it, and what it
@@ -3630,9 +3631,16 @@ bool crashRecovery(const char *package, const char *rom)
 	CHECK(advance(32) && roll.run("addMarker", {int64_t{31}, std::string("late")}, error).has_value());
 	d.until([] { return false; }, 0.2);
 	CHECK(lines(kept / "snapshot.chimeraProject") < 32 && markers(kept / "snapshot.chimeraProject").empty());
+	/* The crash is the folder copied as it is at that moment. The journal
+	 * is started at once and the whole project (snapshot.chimeraProject) is
+	 * written after it on a thread of its own, so a copy taken too soon has
+	 * no snapshot (issue 746). The steps below put this copy back expecting
+	 * a snapshot in it: each waits for one before the crash, and a copy
+	 * without one fails here rather than further on. */
 	auto crashed = [&](const fs::path &aside) {
 		fs::remove_all(aside);
 		copyAsCrashed(kept, aside);
+		const bool whole = fs::exists(aside / "snapshot.chimeraProject");
 		session.run("close", {}, error);
 		const bool closed = d.until([&] { return !session.isOpen.get(); }, 20);
 		const bool letGo = !fs::exists(kept);
@@ -3643,7 +3651,7 @@ bool crashRecovery(const char *package, const char *rom)
 		if (at == std::string::npos) return false;
 		record.replace(at, own.size(), "\"processId\": 2147483000");
 		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << record;
-		return closed && letGo;
+		return whole && closed && letGo;
 	};
 	CHECK(crashed(dir / "aside"));
 	/* the project opened again: the work rebuilt among the backups, offered, the open waiting */
@@ -3679,7 +3687,7 @@ bool crashRecovery(const char *package, const char *rom)
 	session.run("seek", {int64_t{32}}, error);
 	CHECK(d.until([&] { return session.frame.get() == 32; }, 20));
 	CHECK(advance(35));
-	CHECK(d.until([&] { return journaled(kept) == 35; }, 10));
+	CHECK(d.until([&] { return journaled(kept) == 35 && fs::exists(kept / "snapshot.chimeraProject"); }, 10));
 	CHECK(crashed(dir / "aside"));
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 20));
@@ -3709,10 +3717,16 @@ bool crashRecovery(const char *package, const char *rom)
 		if (at != std::string::npos) record.replace(at, own.size(), "\"processId\": 2147483000");
 		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << record;
 	}
-	fs::last_write_time(kept / "snapshot.chimeraProject", fs::last_write_time(project) - std::chrono::hours(1));
-	fs::last_write_time(kept / "work.journal", fs::last_write_time(project) - std::chrono::hours(1));
-	if (fs::exists(kept / "details.chimeraProject"))
-		fs::last_write_time(kept / "details.chimeraProject", fs::last_write_time(project) - std::chrono::minutes(59));
+	{
+		/* a missing file fails the check here instead of throwing */
+		std::error_code saved, snapshotSet, journalSet, detailsSet;
+		const fs::file_time_type savedAt = fs::last_write_time(project, saved);
+		fs::last_write_time(kept / "snapshot.chimeraProject", savedAt - std::chrono::hours(1), snapshotSet);
+		fs::last_write_time(kept / "work.journal", savedAt - std::chrono::hours(1), journalSet);
+		if (fs::exists(kept / "details.chimeraProject"))
+			fs::last_write_time(kept / "details.chimeraProject", savedAt - std::chrono::minutes(59), detailsSet);
+		CHECK(!saved && !snapshotSet && !journalSet && !detailsSet);
+	}
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
 	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
