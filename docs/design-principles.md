@@ -21031,3 +21031,60 @@ Measured, 2026-12-07 and 2026-12-08:
   on Linux, which calls the engine's restart, tried on Windows through
   chimera-run); a machine with a GPU driver loaded; a range held by
   something real rather than the tests' stand-in.
+
+## A box in a window opened from a menu is ready to type in (user-decided, 2026-12-08, issue 747)
+
+A small window that asks for a number or a line of text, opened by a button
+or a hotkey, had its box ready to type in: the box had the keyboard, its text
+selected, and Enter was OK. Opened from a right-click menu (the piano roll's
+Insert # of Frames, Clone # Times and Set Marker with Text; the Branches
+list's Add with Text and Update with Text; the Markers list's Edit Text) the
+box did not have the keyboard and had to be clicked first. The owner decided
+that a window opened from a menu behaves as one opened by a button: its box
+has the keyboard with its whole text selected.
+
+Why it happened: a menu's row opens the window before the menu closes, and
+the window gave its box the keyboard as soon as it opened. Qt, closing the
+menu just after, gave the keyboard back to the window behind it (the content
+of TAStudio's window, so the piano roll or the list that had it). A button
+closes no menu, so nothing took the keyboard back. Measured with a log of the
+box's keyboard on an X server: the box had it, then lost it between the
+menu's aboutToHide and its closed, with no QML on the stack (Qt's own
+closing).
+
+What changed: `FieldDialog.qml`, a dialog with a `field` property, gives that
+field the keyboard and selects its whole text once the click that opened it
+is done (Qt.callLater from its opened signal), after anything a closing menu
+does. Every window of TAStudio's and the main window's that asks for a
+number or text is made from it: TextPrompt (a branch's or a marker's text),
+NumberPrompt (Insert # Frames, Clone # Times, Auto-hold's value), TAStudio's
+Go to Frame and a marker's frame (Edit Frame, also in the Markers list's
+menu), and the main window's Go to Frame and Autofire (also in its menus).
+The keyboard step was before in each of them, done right away. The tool
+windows that ask for something in a window of their own (the Hex Editor's
+and RAM Search's Go To, RAM Watch's separator) are not dialogs over a window
+a menu closes back into, and were left as they are.
+
+Measured (Linux, chimera-dev):
+
+- The window test `menu prompts`: a window shaped like TAStudio's, with the
+  roll holding the keyboard, opens each of the six rows, and the Markers
+  list's Edit Frame, by a real right-click and a real click on the row, in
+  Chimera's style (a menu is a window of its own); the box has the keyboard
+  with its whole text selected, typing replaces it, and Enter does the row's
+  work (7 of 7). It runs on an X server, Xvfb, through x-server-run.py: Qt's
+  offscreen platform, which the other window tests use, did not show the
+  problem (there the box kept the keyboard before the change too), and on
+  Xvfb it did (7 of 7 rows left the keyboard on the roll). Where there is no
+  Xvfb the test is skipped; Linux CI now installs Xvfb and the X libraries
+  Qt needs for it (tools/ci-chimera.sh).
+- Broken on purpose: FieldDialog giving the keyboard right away, as before,
+  and all 7 rows fail.
+- `tastudio menu prompts` reads the QML: TAStudio's rows above open windows
+  made from FieldDialog, and no window of TAStudio's or the main window's
+  with a box is a plain Dialog. On main's QML it fails 5 times (the two Go
+  to Frame windows, the marker's frame, Autofire, and the Edit Frame row).
+- The window's, the engine's and the view models' tests pass (meson test,
+  110 of 110, "menu prompts" on Xvfb), the witness passes (130 ok, 0 failed,
+  1 known), and it builds with GCC 14 too. Not tried: Windows and macOS, and
+  the real TAStudio window clicked by hand.

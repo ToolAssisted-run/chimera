@@ -68,6 +68,7 @@
     <file>LuaConsole.qml</file>
     <file>WindowOptions.qml</file>
     <file>TAStudio.qml</file>
+    <file>FieldDialog.qml</file>
     <file>TextPrompt.qml</file>
     <file>NumberPrompt.qml</file>
     <file>LongSeek.qml</file>

@@ -833,6 +833,9 @@ endif
     # TAStudio's Branches and Markers panels each have a Delete button for
     # the rows picked in their list (issue 692)
     test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])
+    # TAStudio's menu rows that ask for a number or text open dialogs made
+    # from FieldDialog, and no dialog with a field is a plain one (issue 747)
+    test('tastudio menu prompts', find_program('python3'), args: [files('qt/tests/tastudio-menu-prompts.py'), meson.current_source_dir() / 'qt'])
     # every list's rows end where its scroll bar begins, read from the QML (issue 724)
     test('list rows qml', find_program('python3'), args: [files('qt/tests/list-rows.py'), meson.current_source_dir() / 'qt'])
     # a button clicked ends the editing of a box: a number typed is its value
@@ -1012,6 +1015,16 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('number prompt', test_number_prompt, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic'], timeout: 60)
+    # a dialog with a field, opened from a right-click menu, has its field
+    # ready to type in, its text selected, and Enter is OK (issue 747)
+    test_menu_prompts = executable(
+      'test-menu-prompts',
+      ['qt/tests/test_menu_prompts.cpp', qt_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    # on an X server (Xvfb), where the keyboard moves as on a desktop; skipped without one
+    test('menu prompts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_prompts], timeout: 60)
     # a number box's value is a plain number, every digit of which can be
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
     test_spin_box = executable(

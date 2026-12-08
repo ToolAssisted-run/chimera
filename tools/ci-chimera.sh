@@ -22,7 +22,9 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
 	meson ninja-build build-essential cmake nasm pkg-config python3 python3-venv \
 	libgl1-mesa-dev libegl-dev libx11-dev libxext-dev libasound2-dev \
-	libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3
+	libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3 \
+	xvfb libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+	libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1
 
 # Qt's archives name the CPU twice: the host the download is for, and the
 # build it holds (whose folder name drops the linux_)

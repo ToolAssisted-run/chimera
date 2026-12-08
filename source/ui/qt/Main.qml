@@ -880,12 +880,12 @@ ApplicationWindow {
         Action { text: qsTrId("main.load_config"); icon.source: "qrc:/chimera/menu/LoadConfig.png"; onTriggered: root.configFiles.run("load") }
     }
 
-    Dialog {
+    // (its first box has the keyboard, its number selected, from a menu too: FieldDialog, issue 747)
+    FieldDialog {
         id: autofireDialog
         title: qsTrId("main.autofire_configuration")
         anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        field: fireOn
         onAboutToShow: { fireOn.value = root.session.autofireOn; fireOff.value = root.session.autofireOff; fireLag.checked = root.session.autofireSkipsLag }
         // as Chimera's: "Pattern: N on, N off", and whether lag frames are taken into account (they do not move the pattern)
         ColumnLayout {
@@ -901,13 +901,13 @@ ApplicationWindow {
         onAccepted: { root.session.autofireOn = fireOn.value; root.session.autofireOff = fireOff.value; root.session.autofireSkipsLag = fireLag.checked }
     }
     // Chimera's Go to Frame: the machine paused, a frame index typed
-    Dialog {
+    // (its box has the keyboard once it is shown: FieldDialog, issues 621, 747)
+    FieldDialog {
         id: seekDialog
         title: qsTrId("main.go_to_frame")
         anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onAboutToShow: { root.session.run("pause"); seekTo.text = ""; seekTo.forceActiveFocus() }
+        field: seekTo
+        onAboutToShow: { root.session.run("pause"); seekTo.text = "" }
         ColumnLayout {
             Label { text: qsTrId("main.jump_seek_to_frame_index") }
             TextField {

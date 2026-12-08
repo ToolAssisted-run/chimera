@@ -1140,15 +1140,13 @@ ApplicationWindow {
         onAccepted: tas.pianoRoll.run("insertFrames", [Math.min(editMenu.at, tas.pianoRoll.frameCount), insertDialog.value])
     }
     // Chimera's Go to Frame: the machine paused, a frame index typed
-    Dialog {
+    // (its box has the keyboard once it is shown: FieldDialog, issues 621, 747)
+    FieldDialog {
         id: seekDialog
         title: qsTrId("tastudio.go_to_frame")
         anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        field: seekTo
         onAboutToShow: { tas.session.run("pause"); seekTo.text = "" }
-        // the box takes the keyboard once the dialog is shown (before, it was not yet visible, issue 621)
-        onOpened: seekTo.forceActiveFocus()
         ColumnLayout {
             Label { text: qsTrId("tastudio.jump_seek_to_frame_index") }
             TextField {
@@ -1170,14 +1168,14 @@ ApplicationWindow {
         onAccepted: tas.pianoRoll.run("addMarker", [markerDialog.frame, markerDialog.text])
     }
     // Chimera's Edit Marker Frame: the marker to another frame, not onto one that has a marker
-    Dialog {
+    // (its box has the keyboard, the frame selected, from the Markers list's menu too: FieldDialog, issue 747)
+    FieldDialog {
         id: markerFrameDialog
         property int frame: 0
         function openFor(f) { markerFrameDialog.frame = f; markerFrameText.text = String(f); markerFrameDialog.open() }
         title: qsTrId("tastudio.marker_for_frame").arg(markerFrameDialog.frame)
-        standardButtons: Dialog.Ok | Dialog.Cancel
         anchors.centerIn: parent
-        modal: true
+        field: markerFrameText
         ColumnLayout {
             Label { text: qsTrId("tastudio.enter_a_frame_number") }
             TextField {
@@ -1187,7 +1185,6 @@ ApplicationWindow {
                 onAccepted: markerFrameDialog.accept()
             }
         }
-        onOpened: { markerFrameText.forceActiveFocus(); markerFrameText.selectAll() }
         onAccepted: if (markerFrameText.text !== "") tas.pianoRoll.run("moveMarker", [markerFrameDialog.frame, parseInt(markerFrameText.text)])
     }
     NumberPrompt {

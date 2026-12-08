@@ -471,9 +471,23 @@ picking began, as the window of Chimera's TAStudio did. A drag that goes
 past the top or bottom of the roll, on a cell, a frame number or the thin
 column, scrolls the rows on while it is held, faster the further the pointer
 is past, and goes on setting what it reaches. The middle button plays or
-pauses, as the Play/Pause button's tooltip says (issue 621). A window the
-roll's hotkeys open (Go to Frame, Insert # Frames, Clone # Times, Auto-hold's
-value) has the keyboard at once, its box ready to type in (issue 621).
+pauses, as the Play/Pause button's tooltip says (issue 621). A small
+window that asks for a number or a line of text has its box ready to type
+in when it opens, whether a button, a hotkey or a right-click menu opened
+it: the box has the keyboard with its whole text selected, so what is typed
+replaces that text, and Enter is OK (issue 621; from a menu too,
+user-decided, 2026-12-08, issue 747). These are TAStudio's Go to Frame,
+Insert # Frames, Clone # Times, Auto-hold's value, a branch's or a marker's
+text and a marker's frame, and the main window's Go to Frame and Autofire
+(whose first box has the keyboard; Enter there is the box's own). They are
+made from `FieldDialog.qml`, which gives the box the keyboard only once the
+click that opened the window is done: a menu's row opens the window before
+the menu closes, and Qt, closing the menu, gave the keyboard back to what
+had it before (the piano roll, a list), so the box had to be clicked first.
+The window test `menu prompts` opens each from a right-click menu on an X
+server (Xvfb; skipped where there is none, since Qt's offscreen platform did
+not show the problem), and `tastudio menu prompts` checks that TAStudio's
+rows open these windows and that no window with a box is made another way.
 The roll has no columns for a player nothing is bound to, whatever the core declares (issue 622): no key, gamepad button or analog control bound for the player in Controller Config, and its columns are left out, not hidden; binding one adds them all. The movie keeps every control. There is no exception: input the movie has for an unbound player stays in the movie without columns, and with nothing bound at all no player has columns (owner, 2026-11-20). Only a control the machine has counts: a key on a control of a device that is not plugged in (the core's IsButtonActive and IsAxisActive) binds nothing here. The `unboundColumns` property lists them for scripts and the MCP server. TAStudio's Edit menu shows each item's keys beside it, as the main window's A control the core says the machine lacks has no column at all (issue 635, owner, 2026-11-21): a button or analog control of a device that is not plugged in (the core's IsButtonActive and IsAxisActive say no) is not hidden, it is not there. The roll's columns, the Columns menu's rows and groups, each input roll's columns, the patterns' rows, the macros' columns and the boxes in Config > Controllers leave it out, and a column's place in the roll is its place among the controls the machine has (the `columns` and `patterns` lists, `press` and `drag` go by it; `pickedColumn` says the picked analog control's). The rule has no exception: what the movie holds for such a control stays in the movie file untouched, but the window does not show it, and no edit of the window writes there (a paste, Clear, a frame recorded; the MCP server's own `set_input` still can). A name in a project's hidden columns that has no column stays in the project and shifts nothing, since columns are kept by name. A core that does not say which controls the machine has keeps every column.
 menus do, Copy, Cut and Paste with the fixed keys they use (issue 625). A double click on a frame number opens the person's marker there
 to edit its text, or sets a marker with no text where there is none

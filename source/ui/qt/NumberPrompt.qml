@@ -1,22 +1,20 @@
 // A dialog asking for a whole number, with the number's box ready to type
-// in when it opens (issue 621: a window opened by a hotkey, such as Ctrl+G,
-// did not have the keyboard, and the box had to be clicked first), and Enter
-// as OK. TAStudio's Insert # Frames, Clone # Times and Auto-hold's value.
-// Layout and bindings only.
+// in when it opens, its number all selected: from a hotkey such as Ctrl+G
+// (issue 621: the window did not give it the keyboard, and the box had to be
+// clicked first) or a menu's row (FieldDialog, issue 747). Enter is OK.
+// TAStudio's Insert # Frames, Clone # Times and Auto-hold's value. Layout
+// and bindings only.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+FieldDialog {
     id: prompt
     property string question: ""
     property alias from: box.from
     property alias to: box.to
     property alias value: box.value
-    modal: true
-    // a popup's content has the keyboard only when the popup asks for it
-    focus: true
-    standardButtons: Dialog.Ok | Dialog.Cancel
+    field: box
     // opens with the number to start from
     function openWith(start) { prompt.value = start; prompt.open() }
     ColumnLayout {
@@ -30,5 +28,4 @@ Dialog {
             Keys.onEnterPressed: { box.focus = false; prompt.accept() }
         }
     }
-    onOpened: { box.forceActiveFocus(); box.contentItem.selectAll() }
 }
