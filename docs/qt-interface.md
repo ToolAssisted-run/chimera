@@ -352,6 +352,23 @@ none of them. Lua scripts reach the same view models by the same names;
 the list of names (`--describe`) is what an MCP server's tools would be
 made from.
 
+A key combination such as Ctrl+S goes to a shortcut of the window in
+front, the one with the keyboard (issue 754). When that window has no
+shortcut on the combination, it goes to the window that owns it: the main
+window owns TAStudio and the other tool windows, and a menu or a dialog
+belongs to the window it opened over. So Ctrl+S saves the project in the
+main window and in TAStudio, the Lua session in the Lua Console, and the
+watch list in RAM Watch; Ctrl+O in TAStudio does nothing, as neither
+TAStudio nor the main window has a shortcut on it. A shortcut counts for
+its window even while it is greyed out: Ctrl+S in RAM Search with no file
+open does nothing, and does not save the project. Every other window's
+shortcut on that combination waits until its own window is in front.
+`qt/shortcut_owners.cpp` holds the rule for every window, so a window's
+QML declares its shortcuts as before (an Action's `shortcut`, a
+`Shortcut`) and nothing more. A window that floats from the main window
+is owned by none, so the main window's shortcuts do not reach it, as
+before.
+
 The main window is Chimera's: its menus are Chimera's, in its order
 (File, System, View, Config, Tools, Emulator, Help), with System,
 Emulator and the status bar there only while a machine runs. The Emulator

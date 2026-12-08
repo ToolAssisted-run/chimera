@@ -21088,3 +21088,76 @@ Measured (Linux, chimera-dev):
   110 of 110, "menu prompts" on Xvfb), the witness passes (130 ok, 0 failed,
   1 known), and it builds with GCC 14 too. Not tried: Windows and macOS, and
   the real TAStudio window clicked by hand.
+
+## A key combination goes to the window in front, then to the window that owns it (2026-12-08, issue 754)
+
+With TAStudio and the Lua Console open, Ctrl+S pressed in TAStudio opened
+the Lua Console's Save Session As instead of saving the project; pressed
+again, it saved the project. The rule now, for every window: a key
+combination goes to a shortcut of the window in front (the one with the
+keyboard). When that window has no shortcut on it, it goes to the window
+that owns it (the main window owns TAStudio and the other tool windows; a
+menu or a dialog belongs to the window it opened over), and so on up. Every
+other window's shortcut on it waits until its own window is in front. So
+Ctrl+S and Ctrl+Shift+S save the project in TAStudio (TAStudio has no File
+menu of its own, and the reporter expected the project) and the session in
+the Lua Console. A shortcut counts for its window even while it is greyed
+out: Ctrl+S in RAM Search with no file open does nothing, rather than save
+the project, so a key does not change meaning with the state of a menu.
+Chosen by the contributor working on the issue; not yet seen by the owner.
+
+Why it happened: Qt counts a window as active while any window it owns has
+the keyboard, and a tool window's owner is the main window. So with
+TAStudio in front, the main window and every open tool window were all
+"active", and every one of their shortcuts on Ctrl+S matched: the main
+window's Save Project, the Lua Console's Save Session, RAM Watch's and RAM
+Search's Save. Qt runs shortcuts that match together one at a time, the
+next one at each press. Sixteen combinations were declared by more than
+one of the six windows (main, TAStudio, Lua Console, RAM Search, RAM
+Watch, Hex Editor): Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N, Ctrl+F, Ctrl+E,
+Ctrl+I, Ctrl+D, Ctrl+P, Ctrl+W, Ctrl+Z, Ctrl+Y, Ctrl+A, Ctrl+G, Ctrl+C and
+Ctrl+V. Ctrl+O in TAStudio opened the Lua Console's Open Script, and
+Ctrl+C in RAM Watch copied TAStudio's frames instead of the watches. The
+small windows' Enter and Escape shortcuts (About, New Project, Project
+Files, a core's tool) matched the same way while another window was in
+front; they now wait too (read in the code, not tried).
+
+What changed: `qt/shortcut_owners.cpp`, made once in `main.cpp`. Each time
+the keyboard moves to another window it goes through every window's
+Actions and Shortcuts (hidden windows too), finds for each key combination
+the nearest window, from the one in front up through its owners, that has
+a shortcut on it, and takes the keys off every other shortcut on that
+combination; they are given back when their window is in front again, so
+a menu shows its keys while it can be opened. Shortcuts that work in every
+window (Qt.ApplicationShortcut) are left alone. No QML changed: a window
+declares its shortcuts as before. Not done: a window that floats from the
+main window is owned by none, so the main window's shortcuts do not reach
+it, as before.
+
+Measured (Linux, chimera-dev):
+
+- The window test `window shortcuts`, on an X server (Xvfb) through
+  x-server-run.py, Linux only, as `menu prompts`: a main window owning
+  windows shaped like TAStudio, the Lua Console, RAM Search, RAM Watch and
+  the Hex Editor, with the shortcuts those windows have on the keys they
+  share. Each window is brought to the front and a combination pressed
+  twice; both presses must do the front window's work (or the main
+  window's, or nothing). 29 combinations in five windows, then the Hex Editor
+  shown while TAStudio is in front: 106 of 106 checks pass.
+- Without the change (Qt alone, as on main): 43 of 106 fail. Ctrl+S
+  pressed twice in TAStudio saved the project, then the Lua session;
+  TAStudio's Ctrl+O opened the Lua Console's Open Script.
+- Broken on purpose (the owning window not looked at): 9 fail, as
+  TAStudio's Ctrl+S and Ctrl+Shift+S and RAM Search's Ctrl+Shift+S did
+  nothing.
+- The cost, in the real program (an empty main window with all its tool
+  windows made, Xvfb, jaffanator01): one look over every window finds 264
+  shortcuts among 42,309 objects in 48 windows, and takes 6 ms (14 ms the
+  first time). It runs each time the keyboard moves to another window,
+  which includes a menu opening, as a menu is a window of its own.
+- The window's, the engine's and the view models' tests pass (meson test,
+  111 of 111, "window shortcuts" on Xvfb), the witness passes (130 ok, 0
+  failed, 1 known), it builds with GCC 14 too, and the new files compile
+  for Windows (mingw-w64 against Qt for Windows). Not tried: Windows and
+  macOS (where the menus are the system's), and the real windows pressed by
+  hand.

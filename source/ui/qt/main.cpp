@@ -135,6 +135,7 @@
 #endif
 #include "key_names.hpp"
 #include "menu_letters.hpp"
+#include "shortcut_owners.hpp"
 #include "picture_item.hpp"
 #include "piano_roll_item.hpp"
 #include "qml_view_model.hpp"
@@ -1274,6 +1275,9 @@ int main(int argc, char **argv)
 	/* a key held on a button clicks it once (issue 494) */
 	qt::HeldKeyClicksOnce heldKeyClicksOnce;
 	app.installEventFilter(&heldKeyClicksOnce);
+	/* a key combination goes to the shortcut of the window with the keyboard,
+	 * or of the window that owns it, not to every open window's in turn (issue 754) */
+	qt::ShortcutOwners shortcutOwners;
 	qt::ThemeColors themeColors;
 	qt::QmlViewModel helpQml(help);
 	/* Tools > MCP Server...: an AI agent working on the open project (docs/mcp-server.md) */

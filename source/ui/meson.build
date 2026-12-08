@@ -501,6 +501,7 @@ if qt_dep.found()
     'qt/key_names.cpp',
     'qt/key_filter.cpp',
     'qt/menu_letters.cpp',
+    'qt/shortcut_owners.cpp',
     'qt/single_instance.cpp',
     'qt/theme_palette.cpp',
     'qt/translations.cpp',
@@ -1028,6 +1029,18 @@ endif
     # Windows test runner (tools/run-tests.py) counts a skip as a failure
     if host_machine.system() == 'linux'
       test('menu prompts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_prompts], timeout: 60)
+    endif
+    # a key combination goes to the shortcut of the window in front, or the
+    # main window's, not to every open window's in turn (issue 754); on an X
+    # server, where the keyboard moves between windows as on a desktop
+    test_window_shortcuts = executable(
+      'test-window-shortcuts',
+      ['qt/tests/test_window_shortcuts.cpp', 'qt/shortcut_owners.cpp', qt_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    if host_machine.system() == 'linux'
+      test('window shortcuts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_window_shortcuts], timeout: 60)
     endif
     # a number box's value is a plain number, every digit of which can be
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
