@@ -336,6 +336,27 @@ synth_saves = custom_target(
   build_always_stale: true,
   build_by_default: false,
 )
+# the synthetic core linked low, at 0x10000000: a core whose memory must be at
+# a fixed address (docs/fixed-addresses.md); x86-64 only, as such a core is
+synth_low = custom_target(
+  'synth-low',
+  output: 'synth-low.chimeraCore',
+  command: [find_program('python3'), files('viewmodel/tests/low-package.py'),
+    repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/package-box/synth-low.wbx', '@OUTPUT@'],
+  build_always_stale: true,
+  build_by_default: false,
+)
+if host_machine.cpu_family() == 'x86_64'
+  # its memory held by something else: the open says what holds it, and
+  # Chimera offers to start again with it kept (user-decided, 2026-12-08)
+  test(
+    'view models, held memory',
+    test_vm,
+    args: [synth_low, repo_root / 'tests/synth/roms/gridWalker.testrom'],
+    env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=heldMemory'],
+    timeout: 120,
+  )
+endif
 test(
   'view models',
   test_vm,
@@ -634,6 +655,19 @@ if qt_dep.found()
   )
   # a restart with changes not saved asks first, as closing does; a script's
   # reboot is not asked about (user-decided, 2026-12-02)
+  # a core's memory held: chimera-run says what holds it, starts again
+  # keeping it and runs as without; the window asks to start again
+  # (docs/fixed-addresses.md, user-decided 2026-12-08)
+  if host_machine.cpu_family() == 'x86_64' and host_machine.system() == 'linux'
+    test(
+      'kept memory',
+      find_program('python3'),
+      args: [files('qt/tests/kept-memory.py'), chimera_run.full_path(), chimera_qt, meson.current_build_dir() / 'kept-memory-test',
+        synth_low, repo_root / 'tests/synth/roms/gridWalker.testrom', repo_root / 'tests/synth/movies/gridWalker.win.txt',
+        meson.current_source_dir() / 'qt'],
+      timeout: 300,
+    )
+  endif
   test(
     'restart question',
     find_program('python3'),

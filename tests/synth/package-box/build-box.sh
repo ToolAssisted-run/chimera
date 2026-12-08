@@ -32,6 +32,14 @@ $musl_gcc -o "$here/synth.wbx" $cflags -static -no-pie -Wl,--eh-frame-hdr,-O2 \
 # in a word of memory, and miniBox refuses an image that still reads TPIDR_EL0
 python3 "$mb/source/guest/wbx-tp-rewrite.py" "$here/synth.wbx"
 echo "built synth.wbx"
+# the same core linked at 0x10000000, below 4 GiB: a core whose memory must be
+# at a fixed address, for the tests of keeping it (docs/fixed-addresses.md).
+# x86-64 only, as such a core is (miniBox MACHINE-SPEC, "Memory below 4 GiB")
+if [ "$(uname -m)" = x86_64 ]; then
+	$musl_gcc -o "$here/synth-low.wbx" $cflags -static -no-pie -Wl,--eh-frame-hdr,-O2 \
+		-T "$mb/source/guest/linkscript.T" -Wl,-Ttext-segment=0x10000000 "$here/synth_wbx.o" "$here/synthcore.o" "$emulibc_o" -lgcc
+	echo "built synth-low.wbx"
+fi
 
 # tester: links the miniBox host (headers live in source/host after the flatten)
 host_lib="$mbuild/source/host/libminiboxhost.so"

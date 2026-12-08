@@ -2733,6 +2733,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "符号なし",
-		"zstd.missing_symbols": "libzstd に必要なシンボルがありません"
+		"zstd.missing_symbols": "libzstd に必要なシンボルがありません",
+		"engine.memory_taken": "このコアは %1 から %2 までのメモリーを専用で必要としますが、この Chimera の実行中に別のものがすでにその一部を使っています: %3",
+		"engine.restart_not_started": "Chimera を再起動できませんでした (システムエラー %1)。",
+		"engine.restart_memory_not_kept": "Chimera は再起動しましたが、メモリーを確保できなかったため (システムエラー %1)、終了しました。",
+		"main.start_chimera_again": "Chimera を再起動しますか？",
+		"main.start_again_keeping_memory": "Chimera を再起動し、起動した瞬間からそのメモリーを空けておき、そこでプロジェクトを開けます。今すぐ再起動しますか？"
 	}
 }

@@ -2781,6 +2781,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Etumerkitön",
-		"zstd.missing_symbols": "libzstd-kirjastosta puuttuu odotettuja symboleja"
+		"zstd.missing_symbols": "libzstd-kirjastosta puuttuu odotettuja symboleja",
+		"engine.memory_taken": "Tämä ydin tarvitsee muistin %1–%2 yksin itselleen, ja jokin muu tässä Chimera-ohjelman ajossa käyttää jo osaa siitä: %3",
+		"engine.restart_not_started": "Chimera-ohjelmaa ei voitu käynnistää uudelleen (järjestelmävirhe %1).",
+		"engine.restart_memory_not_kept": "Chimera käynnistettiin uudelleen, mutta muistia ei voitu pitää sille (järjestelmävirhe %1), joten se suljettiin.",
+		"main.start_chimera_again": "Käynnistetäänkö Chimera uudelleen?",
+		"main.start_again_keeping_memory": "Chimera voi käynnistyä uudelleen, pitää sen muistin vapaana ensimmäisestä hetkestä alkaen ja avata projektin siellä. Käynnistetäänkö uudelleen nyt?"
 	}
 }

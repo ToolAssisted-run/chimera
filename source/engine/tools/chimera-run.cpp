@@ -20,6 +20,13 @@
  *   chimera-run --run-tool <id> <package> [--input <name>=<path>]... [--output <name>=<path>]...
  *       [--tool-options <json>]
  *
+ * Any of them may be given --keep-range <start>-<end> (or CHIMERA_KEEP_RANGE):
+ * that address range is kept from the program's first moment for a core whose
+ * memory must be there (docs/fixed-addresses.md). With --restart-if-taken, a
+ * project whose core's memory is held by something else starts chimera-run
+ * again with it kept, as the window offers to, waits for it and ends with its
+ * exit code.
+ *
  * --new-project makes a project and runs nothing (newProject, below), and
  * --run-tool runs one of a core's own tools (runTool, below).
  *
@@ -780,6 +787,10 @@ int main(int argc, char **argv)
 		argv = utf8Argv.data();
 	}
 #endif
+	/* first: ranges kept for a core's memory (--keep-range, CHIMERA_KEEP_RANGE;
+	 * docs/fixed-addresses.md), before anything else can take them */
+	ce_process_start(&argc, argv);
+	const std::vector<std::string> startArgs(argv + 1, argv + argc);
 	if (argc > 1 && std::strcmp(argv[1], "--new-project") == 0) return newProject(std::vector<std::string>(argv + 2, argv + argc));
 	if (argc > 1 && std::strcmp(argv[1], "--run-tool") == 0) return runTool(std::vector<std::string>(argv + 2, argv + argc));
 	const char *packagePath = nullptr;
@@ -861,6 +872,7 @@ int main(int argc, char **argv)
 	std::vector<std::string> fileDirs;
 	bool allowCoreMismatch = false;
 	bool wantGpu = false;
+	bool restartIfTaken = false;  /* --restart-if-taken: a core's memory held, start again keeping it */
 	std::string cacheDir;
 	bool suggest = false;
 	/* --precompile I/N[/game]: a compile session's share, 0 sessions for none */
@@ -993,6 +1005,7 @@ int main(int argc, char **argv)
 		else if (arg == "--files" && i + 1 < argc) fileDirs.push_back(argv[++i]);
 		else if (arg == "--allow-core-mismatch") allowCoreMismatch = true;
 		else if (arg == "--gpu") wantGpu = true;
+		else if (arg == "--restart-if-taken") restartIfTaken = true;
 		else if (arg == "--cache-dir" && i + 1 < argc) cacheDir = argv[++i];   /* a compile cache, as the frontend keeps one */
 		else if (arg == "--locale-from-environment")
 		{
@@ -1263,6 +1276,23 @@ int main(int argc, char **argv)
 		packagePath, project, nullptr,
 		fwIds.data(), fwData.data(), fwLens.data(), static_cast<int32_t>(fwIds.size()),
 		allowCoreMismatch ? CE_OPEN_ALLOW_CORE_MISMATCH : 0u, &error);
+	uint64_t takenStart = 0, takenSize = 0;
+	if (session == nullptr && restartIfTaken && ce_open_failed_for_memory(&takenStart, &takenSize) && ce_started_keeping_memory() == 0
+		&& ce_can_restart_keeping_memory())
+	{
+		/* what the window offers a person: started again, the range kept from
+		 * the new process's first moment, the same command run there */
+		std::fprintf(stderr, "chimera-run: %s\n", error != nullptr ? error : "");
+		std::fprintf(stderr, "chimera-run: starting again with 0x%llx-0x%llx kept\n", (unsigned long long)takenStart,
+			(unsigned long long)(takenStart + takenSize));
+		std::vector<const char *> again;
+		for (const std::string &a : startArgs) again.push_back(a.c_str());
+		char why[1024];
+		int32_t code = 0;
+		if (!ce_restart_keeping_memory(takenStart, takenSize, again.data(), static_cast<int32_t>(again.size()), 1, &code, why, sizeof why))
+			return fail(metaPath, why);
+		return code;
+	}
 	if (session == nullptr) return fail(metaPath, error != nullptr ? error : "session open failed");
 
 	if (drawEveryFrame) ce_session_draw_every_frame(session, 1);

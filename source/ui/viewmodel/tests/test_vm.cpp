@@ -13892,6 +13892,106 @@ std::vector<uint8_t> ramOfRows(const char *package, const char *rom, const std::
 	return known[key] = session.readDomain("RAM");
 }
 
+/* A core whose memory must be at a fixed address (the synthetic core linked
+ * at 0x10000000), that memory held by something else in the process: the
+ * project does not open, the status says what holds the memory, and Chimera
+ * offers to start again with it kept. Started again, it is given the options
+ * it was started with, the project and the core; declined, nothing starts.
+ * The memory let go, the project opens and nothing is offered
+ * (docs/fixed-addresses.md, user-decided 2026-12-08). */
+bool heldMemory(const char *package, const char *rom)
+{
+	const int before = failures;
+	namespace fs = std::filesystem;
+	if (fs::file_size(package) == 0)
+	{
+		std::printf("heldMemory: SKIP, no package of a core linked low (tests/synth/build-package.sh)\n");
+		return true;
+	}
+#ifdef _WIN32
+	/* (Windows: tried through chimera-run and the window in the Windows VM,
+	 * docs/fixed-addresses.md; this test holds the memory with Linux's mmap) */
+	std::printf("heldMemory: SKIP on Windows\n");
+	return true;
+#else
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-held-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	/* a page of the core's memory, held as a heap or a driver's mapping would */
+	const uintptr_t at = 0x10100000u, size = 0x10000u;
+	void *p = mmap(reinterpret_cast<void *>(at), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | 0x100000 /* MAP_FIXED_NOREPLACE */, -1, 0);
+	const bool held = p == reinterpret_cast<void *>(at);
+	CHECK(held);
+	const fs::path project = dir / "walker.chimeraProject";
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		uint64_t gotStart = 0, gotSize = 0;
+		std::vector<std::string> gotArgs;
+		int launched = 0;
+		session.setRestartLauncher([&](uint64_t s, uint64_t z, const std::vector<std::string> &args, std::string &) {
+			gotStart = s;
+			gotSize = z;
+			gotArgs = args;
+			launched++;
+			return true;
+		});
+		SessionViewModel::setRestartArguments({"--config", (dir / "settings.json").string()});
+		std::string error;
+		int64_t failed = session.openFailures.get();
+		openGame(session, package, (dir / "walker.testrom").string(), error, project);
+		CHECK(d.until([&] { return session.openFailures.get() > failed; }, 60));
+		CHECK(!session.isOpen.get());
+		CHECK(session.restartOffered.get());
+		const std::string said = session.status.get();
+		CHECK(said.find("0x10000000") != std::string::npos && said.find("0x10100000") != std::string::npos);
+		std::printf("  held: \"%s\"\n", said.c_str());
+		/* started again: the options, the project and its core */
+		const std::optional<Value> started = session.run("restartKeepingMemory", {}, error);
+		CHECK(started && std::get<bool>(*started));
+		CHECK(launched == 1 && gotStart == 0x10000000u && gotSize > 0 && gotStart + gotSize < 0x7ffe0000u);
+		const std::vector<std::string> want{"--config", (dir / "settings.json").string(), "--project", project.string(), "--core", package};
+		CHECK(gotArgs == want);
+		CHECK(!session.restartOffered.get());
+		/* not offered twice for one open */
+		CHECK(!session.run("restartKeepingMemory", {}, error).has_value() || launched == 1);
+		/* declined: nothing starts */
+		failed = session.openFailures.get();
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.openFailures.get() > failed; }, 60));
+		CHECK(session.restartOffered.get());
+		session.run("declineRestart", {}, error);
+		CHECK(!session.restartOffered.get() && launched == 1);
+		/* a start that did not happen says why */
+		failed = session.openFailures.get();
+		session.setRestartLauncher([](uint64_t, uint64_t, const std::vector<std::string> &, std::string &why) {
+			why = "it could not";
+			return false;
+		});
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.openFailures.get() > failed; }, 60));
+		const std::optional<Value> notStarted = session.run("restartKeepingMemory", {}, error);
+		CHECK(notStarted && !std::get<bool>(*notStarted) && session.status.get() == "it could not");
+	}
+	munmap(reinterpret_cast<void *>(at), size);
+	{
+		/* let go: it opens, and nothing is offered */
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		CHECK(!session.restartOffered.get());
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	removeTree(dir);
+	return failures == before;
+#endif
+}
+
 /* With Turbo seek off, a seek past the movie's end first goes to the nearest
  * stored state and plays from there. That first part adds no frame to the
  * movie: from a state at the very end it added an empty one, played without
@@ -17926,6 +18026,7 @@ int main(int argc, char **argv)
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
+		else if (name == "heldMemory") ran = heldMemory(argv[1], argv[2]);
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);

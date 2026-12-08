@@ -2781,6 +2781,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Sem sinal",
-		"zstd.missing_symbols": "o libzstd não tem os símbolos esperados"
+		"zstd.missing_symbols": "o libzstd não tem os símbolos esperados",
+		"engine.memory_taken": "Este núcleo precisa só para si da memória de %1 a %2, e outra coisa nesta execução do Chimera já usa parte dela: %3",
+		"engine.restart_not_started": "Não foi possível reiniciar o Chimera (erro do sistema %1).",
+		"engine.restart_memory_not_kept": "O Chimera foi reiniciado, mas não foi possível reservar-lhe a memória (erro do sistema %1), por isso foi fechado.",
+		"main.start_chimera_again": "Reiniciar o Chimera?",
+		"main.start_again_keeping_memory": "O Chimera pode reiniciar, manter essa memória livre desde o primeiro momento e abrir lá o projeto. Reiniciar agora?"
 	}
 }

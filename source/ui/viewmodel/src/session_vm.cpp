@@ -291,6 +291,41 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("unplayableMovies", "how many times the movie could not be played; the status says why", unplayableMovies);
 	expose("projectId", "the open project's id (its cache folder's name), \"\" for none", projectId);
 	expose("resolvingFiles", "a project is waiting for its files to be found (the projectFiles rows)", resolvingFiles);
+	expose("restartOffered", "the project did not open because the memory its core must have is held by something else in "
+		"this process (the status says what); Chimera can start again with it kept (restartKeepingMemory)", restartOffered);
+	command("restartKeepingMemory", "starts Chimera again with the memory the project's core must have kept from its first "
+		"moment, and the project to open there; true when it started (the window then quits), false with the status saying why",
+		{}, [this](const Args &, std::string &) -> Value {
+			if (!restartOffered.get()) return false;
+			std::vector<std::string> args = restartArguments();
+			args.push_back("--project");
+			args.push_back(restartPending_.project);
+			if (!restartPending_.package.empty())
+			{
+				args.push_back("--core");
+				args.push_back(restartPending_.package);
+			}
+			std::string why;
+			bool started = false;
+			if (restartLauncher_)
+				started = restartLauncher_(restartPending_.start, restartPending_.size, args, why);
+			else
+			{
+				std::vector<const char *> list;
+				for (const std::string &a : args) list.push_back(a.c_str());
+				char said[1024] = "";
+				started = ce_restart_keeping_memory(restartPending_.start, restartPending_.size, list.data(),
+					static_cast<int32_t>(list.size()), 0, nullptr, said, sizeof said) != 0;
+				why = said;
+			}
+			restartOffered.set(false);
+			if (!started) status.set(why.empty() ? tr("common.no_reason") : why);
+			return started;
+		}, &restartOffered);
+	command("declineRestart", "leaves the project unopened, and starts nothing again", {}, [this](const Args &, std::string &) -> Value {
+		restartOffered.set(false);
+		return {};
+	}, &restartOffered);
 	rows("projectFiles", "the waiting project's files: name, slot, status (0 found, 1 not found, 2 not the recorded bytes), "
 		"statusText, sha1 (recorded), actualSha1", projectFileRows_);
 	command("locateProjectFile", "points a waiting project's file at a file on disk; its hash decides", {"index", "path"},
@@ -6553,6 +6588,17 @@ void SessionViewModel::dropPendingOpenOnMachine()
 	});
 }
 
+namespace {
+std::vector<std::string> &restartArgumentsKept()
+{
+	static std::vector<std::string> args;
+	return args;
+}
+} // namespace
+
+void SessionViewModel::setRestartArguments(std::vector<std::string> args) { restartArgumentsKept() = std::move(args); }
+std::vector<std::string> SessionViewModel::restartArguments() { return restartArgumentsKept(); }
+
 void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &path, const std::string &packageGiven, bool keepInputs,
 	ce_project *reuse, const std::string &kept, uint64_t keptRerecords, uint32_t extraFlags)
 {
@@ -6708,9 +6754,20 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 	if (s == nullptr)
 	{
 		ce_project_free(p);
+		/* the memory its core must have was held: Chimera can start again
+		 * keeping it (docs/fixed-addresses.md), once, and not from a run that
+		 * kept memory at its start already */
+		uint64_t takenStart = 0, takenSize = 0;
+		const bool offer = ce_open_failed_for_memory(&takenStart, &takenSize) != 0 && ce_can_restart_keeping_memory() != 0
+			&& ce_started_keeping_memory() == 0;
+		later([this, offer, takenStart, takenSize, path, packageGiven] {
+			restartPending_ = RestartPending{takenStart, takenSize, path, packageGiven};
+			restartOffered.set(offer);
+		});
 		fail(tr("session.machine_not_opened", {error != nullptr ? error : tr("common.no_reason")}));
 		return;
 	}
+	later([this] { restartOffered.set(false); });
 	openFlagsM_ = flags;
 
 	/* the movie: the project's, given to the machine, which keeps it from

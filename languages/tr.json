@@ -2781,6 +2781,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "İşaretsiz",
-		"zstd.missing_symbols": "libzstd beklenen simgeleri içermiyor"
+		"zstd.missing_symbols": "libzstd beklenen simgeleri içermiyor",
+		"engine.memory_taken": "Bu çekirdek %1 ile %2 arasındaki belleğin tamamını kendisi için istiyor ve Chimera'nın bu çalışmasında başka bir şey zaten bir kısmını kullanıyor: %3",
+		"engine.restart_not_started": "Chimera yeniden başlatılamadı (sistem hatası %1).",
+		"engine.restart_memory_not_kept": "Chimera yeniden başlatıldı, ancak bellek onun için ayrılamadı (sistem hatası %1), bu yüzden kapatıldı.",
+		"main.start_chimera_again": "Chimera yeniden başlatılsın mı?",
+		"main.start_again_keeping_memory": "Chimera yeniden başlayabilir, o belleği ilk andan itibaren boş tutabilir ve projeyi orada açabilir. Şimdi yeniden başlatılsın mı?"
 	}
 }

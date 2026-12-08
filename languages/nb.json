@@ -2781,6 +2781,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Uten fortegn",
-		"zstd.missing_symbols": "libzstd mangler forventede symboler"
+		"zstd.missing_symbols": "libzstd mangler forventede symboler",
+		"engine.memory_taken": "Denne kjernen trenger minnet fra %1 til %2 for seg selv, og noe annet i denne kjøringen av Chimera bruker allerede en del av det: %3",
+		"engine.restart_not_started": "Chimera kunne ikke startes på nytt (systemfeil %1).",
+		"engine.restart_memory_not_kept": "Chimera ble startet på nytt, men minnet kunne ikke holdes av til den (systemfeil %1), så den ble lukket.",
+		"main.start_chimera_again": "Starte Chimera på nytt?",
+		"main.start_again_keeping_memory": "Chimera kan starte på nytt, holde det minnet ledig fra første øyeblikk og åpne prosjektet der. Starte på nytt nå?"
 	}
 }

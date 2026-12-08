@@ -2829,6 +2829,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Bez znaku",
-		"zstd.missing_symbols": "libzstd nie ma oczekiwanych symboli"
+		"zstd.missing_symbols": "libzstd nie ma oczekiwanych symboli",
+		"engine.memory_taken": "Ten rdzeń potrzebuje pamięci od %1 do %2 wyłącznie dla siebie, a coś innego w tym uruchomieniu programu Chimera już używa jej części: %3",
+		"engine.restart_not_started": "Nie udało się ponownie uruchomić programu Chimera (błąd systemu %1).",
+		"engine.restart_memory_not_kept": "Chimera została uruchomiona ponownie, ale nie udało się zachować dla niej pamięci (błąd systemu %1), więc została zamknięta.",
+		"main.start_chimera_again": "Uruchomić program Chimera ponownie?",
+		"main.start_again_keeping_memory": "Chimera może uruchomić się ponownie, od pierwszej chwili trzymać tę pamięć wolną i otworzyć tam projekt. Uruchomić ponownie teraz?"
 	}
 }

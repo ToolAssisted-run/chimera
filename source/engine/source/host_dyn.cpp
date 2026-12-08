@@ -101,6 +101,12 @@ void loadOnce()
 	if (!g_ok || !bind(g_api.wbx_set_output_file, "wbx_set_output_file")) g_api.wbx_set_output_file = nullptr;
 	if (!g_ok || !bind(g_api.wbx_set_clock_start, "wbx_set_clock_start")) g_api.wbx_set_clock_start = nullptr;
 	if (!g_ok || !bind(g_api.wbx_set_compare_writes, "wbx_set_compare_writes")) g_api.wbx_set_compare_writes = nullptr;
+	if (!g_ok || !bind(g_api.wbx_keep_range, "wbx_keep_range")) g_api.wbx_keep_range = nullptr;
+	if (!g_ok || !(bind(g_api.wbx_range_holders, "wbx_range_holders") && bind(g_api.wbx_layout_range, "wbx_layout_range")))
+	{
+		g_api.wbx_range_holders = nullptr;
+		g_api.wbx_layout_range = nullptr;
+	}
 	/* a core's tools, as a pair: writing without closing is no use */
 	if (!g_ok || !(bind(g_api.wbx_mount_file_path_writable, "wbx_mount_file_path_writable")
 			&& bind(g_api.wbx_unmount_file, "wbx_unmount_file")))

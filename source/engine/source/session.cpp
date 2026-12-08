@@ -2209,6 +2209,7 @@ static ce_session *openSession(
 	const uint64_t *extra_lens, const char *const *extra_paths, int32_t extra_count,
 	const char **error_out)
 {
+	chimera::clearFixedMemoryTaken();
 	auto fail = [&](std::string message) -> ce_session *
 	{
 		*g_openError = std::move(message);
@@ -2301,6 +2302,14 @@ static ce_session *openSession(
 	entry = ce_package_entry(pkg, "core.wbx", &len);
 	if (entry == nullptr) return abort(tr("engine.no_wbx"));
 	s->streams.push_back({ entry, len });
+	/* a core whose memory must be at a fixed address: asked before it is
+	 * made, so that the refusal says what holds the range and the frontend
+	 * can start again keeping it (docs/fixed-addresses.md, 2026-12-08) */
+	if (const std::string taken = chimera::fixedMemoryTaken(host, entry, len, layout); !taken.empty())
+	{
+		doneWith(s->streams.back());
+		return abort(taken);
+	}
 	/* for this host alone: the setting is the process's, read as it is made */
 	if (host->wbx_set_compare_writes != nullptr) host->wbx_set_compare_writes(s->cfg.readsDeadStack);
 	host->wbx_create_host(&layout, "core.wbx", streamRead, reinterpret_cast<uintptr_t>(&s->streams.back()), &r);

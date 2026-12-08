@@ -488,6 +488,20 @@ public:
 	/* a project waiting for its files to be found: its files are the
 	 * "projectFiles" rows, located one by one or by scanning a folder */
 	Property<bool> resolvingFiles{false};
+	/* The project did not open because the memory its core must have (a core
+	 * whose memory is at a fixed address) is held by something else in this
+	 * process; status says by what. Chimera can start again with that memory
+	 * kept from its first moment and open the project there
+	 * (restartKeepingMemory; docs/fixed-addresses.md, user-decided 2026-12-08). */
+	Property<bool> restartOffered{false};
+	/* What Chimera was started with, but the project and its core: what it
+	 * starts again with (the window gives them as it starts) */
+	static void setRestartArguments(std::vector<std::string> args);
+	static std::vector<std::string> restartArguments();
+	/* for the tests: what starts Chimera again, in place of the engine's
+	 * ce_restart_keeping_memory (start, size, arguments; false and why when it did not) */
+	using RestartLauncher = std::function<bool(uint64_t start, uint64_t size, const std::vector<std::string> &args, std::string &why)>;
+	void setRestartLauncher(RestartLauncher launcher) { restartLauncher_ = std::move(launcher); }
 	/* Work a crash left behind: while a project
 	 * has unsaved changes it is kept every five seconds in recoveryFolder,
 	 * a folder per project, and let go when it is saved or closed cleanly.
@@ -999,6 +1013,13 @@ public:
 	int64_t clockOnMachine() const;
 
 private:
+	/* the open the restart is offered for (window thread) */
+	struct RestartPending
+	{
+		uint64_t start = 0, size = 0;
+		std::string project, package;
+	} restartPending_;
+	RestartLauncher restartLauncher_;
 	using Clock = std::chrono::steady_clock;
 
 	void submit(std::function<void()> job);

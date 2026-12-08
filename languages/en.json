@@ -2781,6 +2781,11 @@
 		"watch.size_qword": "QWord",
 		"watch.size_word": "Word",
 		"watch.unsigned": "Unsigned",
-		"zstd.missing_symbols": "libzstd is missing expected symbols"
+		"zstd.missing_symbols": "libzstd is missing expected symbols",
+		"engine.memory_taken": "This core needs the memory from %1 to %2 for itself, and something else in this run of Chimera already uses part of it: %3",
+		"engine.restart_not_started": "Chimera could not be started again (system error %1).",
+		"engine.restart_memory_not_kept": "Chimera was started again, but the memory could not be kept for it (system error %1), so it was closed.",
+		"main.start_chimera_again": "Start Chimera again?",
+		"main.start_again_keeping_memory": "Chimera can start again, keep that memory free from its first moment, and open the project there. Start again now?"
 	}
 }
