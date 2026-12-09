@@ -278,6 +278,12 @@ static qt::PianoRollItem *firstRoll()
 #ifdef CHIMERA_QT_LIBRARY
 extern "C" __declspec(dllexport) int chimera_qt_main(int argc, char **argv)
 #else
+/* what the render thread last asked for its cores (issue 773), per thread: a
+ * thread Qt makes anew asks again. At file scope, as a thread_local inside
+ * main cannot be: main is exported from the window's DLL on Windows, and
+ * clang refuses a dllexport thread_local (llvm-mingw, windows arm64) */
+namespace { thread_local int g_renderCoresAsked = -1; }
+
 int main(int argc, char **argv)
 #endif
 {
@@ -1760,10 +1766,9 @@ int main(int argc, char **argv)
 		window->update();
 	});
 	QObject::connect(window, &QQuickWindow::beforeRendering, window, [renderCores] {
-		static thread_local int asked = -1;
 		const int wanted = renderCores->load();
-		if (wanted == asked) return;
-		asked = wanted;
+		if (wanted == g_renderCoresAsked) return;
+		g_renderCoresAsked = wanted;
 		ce_thread_performance_cores(wanted);
 	}, Qt::DirectConnection);
 	/* each picture shown: the vsync throttle's tick, and the next one asked for while it is on */
