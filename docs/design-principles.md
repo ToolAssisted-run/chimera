@@ -21606,3 +21606,68 @@ what a machine computes, and a movie's playback, is the same.
   the witness passes (131 ok, 0 failed, 1 known), Chimera builds with GCC
   14 too (its view models tests pass there), and the Windows build
   compiles, the engine with this call included.
+
+## The MCP server's status calls do not slow the machine down (2026-12-09, issue 774)
+
+**What was asked.** With the MCP server started, the machine's loop wakes
+every 16 ms to look for a call, and a call is answered on the machine's
+thread between two frames. In one run, with an agent calling `status`
+while a demanding core played, the reporter saw 21.95 frames a second
+against 25.3 to 25.6 without calls, and said themselves that it was one
+run with nothing held the same.
+
+**What was measured.** The window with no screen played the synthetic
+core for 15 to 20 seconds a run (`--play --measure`), with the server off,
+started with no calls, or started with a test agent (a script speaking to
+`chimera-mcp`, as an agent's program does) calling `status` at a fixed
+rate the whole time. Two loads:
+
+- "Heavy", standing in for the reporter's core: a Lua function after each
+  frame does a fixed amount of work on the machine's thread, so a frame
+  takes about 31 ms there (32 frames a second at most) and the machine
+  cannot keep up with 100% speed, as in the report.
+- "Light": the synthetic core alone, unthrottled (thousands of frames a
+  second), where any time a call takes from the machine shows most.
+
+First on jaffanator01 with nothing held (3 rounds, each setting once a
+round), then with the window held to 8 processors and the agent to 2 others
+(4 rounds), both with the machine to these runs alone (no other test job).
+
+| Heavy load, frames a second | not held (3 runs) | held to 8 processors (4 runs) |
+| --- | --- | --- |
+| server off | 25.7, 34.0, 26.9 | 16.45, 16.24, 16.46, 16.47 |
+| server on, no calls | 32.1, 26.7, 34.3 | 16.45, 16.38, 16.46, 16.41 |
+| 2 status calls a second | 34.1, 31.0, 27.5 | 16.34, 16.41, 16.48, 16.44 |
+| 20 asked a second (16 to 20 answered) | 22.0, 34.0, 30.5 | 16.30, 16.50, 16.40, 16.45 |
+
+(Held to 8 processors, the same Lua work takes longer, about 61 ms a frame;
+the processors there run slower or are shared with their other halves.)
+
+- The 16 ms wake costs nothing measurable: server on with no calls is
+  16.43 frames a second on average against 16.41 with it off.
+- Status calls at 2 and 20 a second cost nothing measurable either (16.42
+  and 16.41). A call waits for the frame running to end, so on a 61 ms
+  frame it is answered in 34 ms on average at 2 a second and 61 ms at 20 a
+  second, and no more than about one is answered a frame.
+- Not held to processors, the same settings ranged from 22 to 34 frames a
+  second, run to run, with or without calls: one run of 21.95 against
+  runs of 25.5 is within what this machine does with nothing changed. The
+  report's gap is most likely that.
+- Light load, unthrottled: the runs were too uneven to show a cost (held:
+  off 3552, 3602, 3345, 3482; on with no calls 3305, 2906, 4075, 2913; at
+  188 calls a second 3832, 2839, 2770, 3074). At 188 calls a second the
+  average is about 10% lower than with the server off, but no lower than
+  the server on with no calls, which costs nothing in the heavy load; if
+  it is a cost, it is under half a millisecond a call, which at the rates
+  an agent calls (a few a second) is under 0.1% of the machine's time.
+
+**What changed.** Nothing in the code: there was nothing to fix at the
+rates an agent calls `status`. Answering `status` from facts the window
+keeps, without the machine's thread, would also make the answer describe a
+frame other than the one the machine is on, which the agent relies on.
+
+Not measured: Windows, a hybrid processor, and the reporter's core; the
+runs were on jaffanator01 (Linux, an AMD processor of 256 threads), in the
+window with no screen and Qt's software drawing. The first runs used the
+build of 345eaddd, the runs held to processors that of the next commit
+(issue 773), whose change does nothing on Linux.
