@@ -118,6 +118,8 @@ WMouse M
 WMouse R
 WMouse 1
 WMouse 2
+WMouse WheelUp
+WMouse WheelDown
 Tab
 Equals
 Minus

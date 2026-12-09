@@ -1318,6 +1318,11 @@ ApplicationWindow {
         PicturePointer {
             anchors.fill: parent
             onNoted: (at, buttons) => pictureArea.notePointer(at, buttons)
+            // for Lua's input.getmouse, and a notch a one-frame press of what the wheel is bound to
+            onWheeled: (delta) => {
+                root.hostInput.mouseWheel = root.hostInput.mouseWheel + delta
+                root.session.run("wheel", [delta])
+            }
         }
         HoverHandler {
             // full screen, the pointer hidden after two seconds still, as Chimera's (moving it more than 5 pixels shows it)
@@ -1337,10 +1342,6 @@ ApplicationWindow {
             running: true
             repeat: true
             onTriggered: if (root.visibility === Window.FullScreen && root.display.autohideMouseFullscreen) root.cursorHidden = true
-        }
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: (event) => root.hostInput.mouseWheel = root.hostInput.mouseWheel + event.angleDelta.y
         }
         // a right click: the window's menu, as Chimera's, unless the right button holds one of the
         // machine's buttons (Shift held opens it anyway)

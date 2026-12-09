@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Atribuie butonul din mijloc al mouse-ului",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Atribuie butonul auxiliar 1 al mouse-ului",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Atribuie butonul auxiliar 2 al mouse-ului",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Atribuie rotița mouse-ului rotită în jos: fiecare treaptă apasă un cadru",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Atribuie rotița mouse-ului rotită în sus: fiecare treaptă apasă un cadru",
 		"binding_box.binds_the_right_mouse_button": "Atribuie butonul drept al mouse-ului",
 		"binding_box.click_here_for_special_tricky_bindings": "Apasă aici pentru atribuiri speciale",
 		"binding_box.current_binding": "Atribuirea curentă: %1",

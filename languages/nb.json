@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Binder midtre museknapp",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Binder museknapp for tilleggsknapp 1",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Binder museknapp for tilleggsknapp 2",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Binder musehjulet rullet ned: hvert hakk trykker i én bilderute",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Binder musehjulet rullet opp: hvert hakk trykker i én bilderute",
 		"binding_box.binds_the_right_mouse_button": "Binder høyre museknapp",
 		"binding_box.click_here_for_special_tricky_bindings": "Klikk her for spesielle, kompliserte tilordninger",
 		"binding_box.current_binding": "Nåværende tilordning: %1",

@@ -21385,3 +21385,78 @@ With TAStudio and the Lua Console moved aside, or the click on a part of the
 main window they did not cover, the middle button captured the mouse and
 nothing stopped. A test that clicks the picture under Xvfb has to place the
 other windows itself.
+
+## The mouse wheel can be bound to a machine's control (user-decided, 2026-12-09, issue 757)
+
+Issue 757 was about the mouse in UZDoom, whose own bindings take the next
+weapon with the wheel turned down and the previous one with it turned up.
+Chimera had no name for the wheel: only Lua's `input.getmouse()` saw it.
+Decided by the owner (2026-12-09): the wheel can be bound, for any core, as
+`WMouse WheelUp` and `WMouse WheelDown`, a one-frame press per notch.
+
+**What a notch does.** Each notch turned over the picture presses whatever
+`WMouse WheelUp` (away from the person) or `WMouse WheelDown` is bound to
+for one frame. Two notches are two presses with a frame let go between them,
+because a game that acts when a button goes down (UZDoom's Next Weapon does)
+would see one long press as one. Notches turned faster than that wait their
+turn, at most 35 of them (a second of UZDoom), so a fast spin does not press
+for minutes. A trackpad's small steps add up to notches, and what is short
+of one waits for the next step. Up and down are counted apart, so a notch
+each way presses both buttons on the same frame. The wheel is read on the
+frames the person plays, as keys are: with TAStudio's recording mode on, the
+press goes into the movie as a key's press does, and a frame replayed from
+the movie keeps what the movie has. An analog control's key box (the key
+pushing it to either end) takes the wheel too: the control is pushed for
+that one frame. The choice of a frame let go between notches, the 35-notch
+limit and the analog key boxes were made while building it, not by the
+owner.
+
+**Where it can be bound.** In Controller Config, the arrow beside a
+button's box and beside an analog control's key boxes lists the wheel's two
+directions after the pointer's buttons. An autofire box does not offer them
+(a one-frame press has nothing to repeat), and neither does Configure
+Hotkeys: hotkeys are not sent the wheel. The contract tests
+(`test-packages`) accept the two names in a package's default bindings.
+
+**Capture.** A wheel binding alone does not count as "bound to the mouse",
+so it does not let Capture Mouse capture. Capture hides the pointer and
+keeps it over the picture so that its movement can go on past the edges;
+the wheel needs neither, as it is read whenever the pointer is over the
+picture, captured or not. A core that binds only the wheel would otherwise
+take the pointer away from the menus for nothing. Decided while building
+it, as the owner asked ("decide, and say why"); not the owner's own choice.
+
+**The tests.**
+
+- The view models test binds the wheel on the synthetic core (up to one
+  button, down to another, down to the dial's key too) and plays frames
+  with recording on: two notches up record the button pressed, let go,
+  pressed, let go; a notch each way at once presses both buttons on one
+  frame and pushes the dial to 100; 60 and 30 (a trackpad's steps) press
+  nothing, and 30 more press once; with the package's bindings again a
+  notch presses nothing. An autofire box refuses the wheel, and a wheel
+  binding leaves "bound to the mouse" false. With no frame let go between
+  notches it fails ("U.0 U.0 ..." for two notches).
+- The window's `picture pointer` test sends wheel events over the picture,
+  as the platform does: a notch up, a notch down and a trackpad's step are
+  said (120, -120, 15) and a sideways turn is not. With the wheel not said,
+  it fails.
+- The `binding box` test makes a box as Configure Hotkeys does and one as
+  Controller Config does: the first offers Escape and the pointer's five
+  buttons, the second those and the wheel's two directions. With the wheel
+  left out of the list, it fails.
+- The `package rules` test (the contract tests' own checks) accepts the two
+  names in a binding; with them left out of its list, it fails.
+- In the real window under Xvfb (an X server with no screen), with
+  UZDoom's package binding the wheel: three notches down, sent through the
+  X server's test extension over the picture, recorded Next Weapon on three
+  frames, each alone (frames 193, 196 and 199), and chimera-run replaying
+  the saved project reached the window's Game State.
+- All 113 of the engine's, view models' and window's tests pass
+  (`meson test`; the `texts` test, which finds words written into the code,
+  needed the two names in its list of identifiers), the witness passes (130
+  ok, 0 failed, 1 known), and Chimera builds with GCC 14 too.
+
+Not tested: Windows and macOS (a wheel's events there come through the
+same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
+where up and down are as the system gives them.

@@ -478,7 +478,8 @@ const std::set<std::string> mouseAxes = {"WMouse X", "WMouse Y", "RMouse X", "RM
 
 std::set<std::string> keyAndMouseButtons()
 {
-	std::set<std::string> names = {"Shift", "Ctrl", "Alt", "WMouse L", "WMouse M", "WMouse R", "WMouse 1", "WMouse 2"};
+	std::set<std::string> names = {"Shift", "Ctrl", "Alt", "WMouse L", "WMouse M", "WMouse R", "WMouse 1", "WMouse 2",
+		"WMouse WheelUp", "WMouse WheelDown"};
 	for (const KeyCode &k : windowsKeys) names.insert(k.name);
 	for (const KeyCode &k : windowsLayoutKeys) names.insert(k.name);
 	for (const KeyCode &k : linuxKeys) names.insert(k.name);
@@ -1204,6 +1205,9 @@ void selfChecks()
 		const std::set<std::string> keys = keyAndMouseButtons();
 		expect(keys.count("Number1") && keys.count("Enter") && keys.count("Shift") && keys.count("WMouse L") && !keys.count("D1") && !keys.count("Return"),
 			"the key names are the window's (Number1, Enter; not D1, Return)");
+		/* the wheel, a notch a one-frame press (issue 757); it is no axis */
+		expect(keys.count("WMouse WheelUp") && keys.count("WMouse WheelDown") && !keys.count("WMouse Wheel") && !mouseAxes.count("WMouse WheelUp"),
+			"the wheel's two directions are names a binding may use");
 	}
 	report("the rules, on packages made up here", wrong);
 }

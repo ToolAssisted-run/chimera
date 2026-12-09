@@ -84,10 +84,12 @@ bool hasKey(const std::vector<std::string> &keys, const std::string &key)
 	return std::any_of(keys.begin(), keys.end(), [&](const std::string &k) { return trimmed(k) == key; });
 }
 
-/* the inputs a box takes only from its menu of special bindings, as Chimera's */
-bool special(const std::string &key)
+/* the inputs a box takes only from its menu of special bindings, as Chimera's, and the wheel
+ * (a notch a one-frame press; not an autofire key's, issue 757) */
+bool special(const std::string &key, bool wheel)
 {
-	return key == "Escape" || key == "WMouse L" || key == "WMouse M" || key == "WMouse R" || key == "WMouse 1" || key == "WMouse 2";
+	return key == "Escape" || key == "WMouse L" || key == "WMouse M" || key == "WMouse R" || key == "WMouse 1" || key == "WMouse 2" ||
+		(wheel && (key == "WMouse WheelUp" || key == "WMouse WheelDown"));
 }
 
 bool sameBind(const AnalogBind &a, const AnalogBind &b)
@@ -175,7 +177,7 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 				return autoTab.get();
 			}
 			/* never bound, and the inputs only the menu gives */
-			if (key.empty() || key == "Alt+F4" || special(key)) return false;
+			if (key.empty() || key == "Alt+F4" || special(key, true)) return false;
 			std::vector<std::string> now = pieces(keys);
 			if (!hasKey(now, key))
 			{
@@ -187,13 +189,14 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 			return autoTab.get();
 		});
 	command("special", "one of the bindings a key cannot give, added to a box: Escape, WMouse L, WMouse M, WMouse R, WMouse 1, "
-		"WMouse 2. True when the next box takes the next key", {"table", "index", "name"},
+		"WMouse 2, and but for an autofire box WMouse WheelUp and WMouse WheelDown (a notch of the wheel a one-frame press). "
+		"True when the next box takes the next key", {"table", "index", "name"},
 		[this](const Args &a, std::string &error) -> Value {
 			Table t = Normal;
 			size_t i = 0;
 			std::string name;
 			if (!table(a, t, error) || !index(a, 1, t, i, error) || !arg(a, 2, name, error)) return {};
-			if (!special(name))
+			if (!special(name, t != Autofire))
 			{
 				error = tr("hotkeys.not_special", {name});
 				return {};

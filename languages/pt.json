@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Atribui o botão do meio do mouse",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Atribui o botão auxiliar 1 do mouse",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Atribui o botão auxiliar 2 do mouse",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Atribui a roda do mouse girada para baixo: cada passo pressiona por um quadro",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Atribui a roda do mouse girada para cima: cada passo pressiona por um quadro",
 		"binding_box.binds_the_right_mouse_button": "Atribui o botão direito do mouse",
 		"binding_box.click_here_for_special_tricky_bindings": "Clique aqui para atribuições especiais",
 		"binding_box.current_binding": "Atribuição atual: %1",

@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "A középső egérgombhoz rendeli",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Az egér 1. kiegészítő gombjához rendeli",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Az egér 2. kiegészítő gombjához rendeli",
+		"binding_box.binds_the_mouse_wheel_turned_down": "A lefelé görgetett egérgörgőhöz rendeli: minden lépés egy képkockányi lenyomás",
+		"binding_box.binds_the_mouse_wheel_turned_up": "A felfelé görgetett egérgörgőhöz rendeli: minden lépés egy képkockányi lenyomás",
 		"binding_box.binds_the_right_mouse_button": "A jobb egérgombhoz rendeli",
 		"binding_box.click_here_for_special_tricky_bindings": "Kattintson ide a speciális, bonyolult hozzárendelésekért",
 		"binding_box.current_binding": "Jelenlegi hozzárendelés: %1",

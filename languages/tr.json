@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Orta fare düğmesine atar",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Fare yardımcı düğme 1'e atar",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Fare yardımcı düğme 2'ye atar",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Aşağı çevrilen fare tekerleğine atar: her çentik bir kare boyunca basar",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Yukarı çevrilen fare tekerleğine atar: her çentik bir kare boyunca basar",
 		"binding_box.binds_the_right_mouse_button": "Sağ fare düğmesine atar",
 		"binding_box.click_here_for_special_tricky_bindings": "Özel ve zor atamalar için buraya tıklayın",
 		"binding_box.current_binding": "Geçerli atama: %1",

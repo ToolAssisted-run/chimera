@@ -115,7 +115,9 @@ these files, each of which a published core has:
   `X1 LeftThumbX Axis`; a plain joystick's as `J1 B1`, `J1 X Axis`; a key
   as `Number1`, `Enter`, `KeypadMultiply`, `Shift` (a default setup sends
   either Shift as `Shift`, so a binding to `LeftShift` needs `Shift` beside
-  it); the mouse as `WMouse L` and, for an axis, `WMouse X` (its place) or
+  it); the mouse as `WMouse L`, its wheel as `WMouse WheelUp` and
+  `WMouse WheelDown` (each notch a press of one frame, with a frame let go
+  between two notches) and, for an axis, `WMouse X` (its place) or
   `RMouse X` (its movement). A name nothing sends binds nothing, and the
   contract tests `KeybindsNameGamepadInputsChimeraSends` and
   `KeybindsNameKeysAndMouseInputsChimeraSends` refuse it, as they refuse

@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Αντιστοιχίζει το μεσαίο κουμπί του ποντικιού",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Αντιστοιχίζει το βοηθητικό κουμπί 1 του ποντικιού",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Αντιστοιχίζει το βοηθητικό κουμπί 2 του ποντικιού",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Αντιστοιχίζει τη ροδέλα του ποντικιού προς τα κάτω: κάθε βήμα πατά για ένα καρέ",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Αντιστοιχίζει τη ροδέλα του ποντικιού προς τα πάνω: κάθε βήμα πατά για ένα καρέ",
 		"binding_box.binds_the_right_mouse_button": "Αντιστοιχίζει το δεξί κουμπί του ποντικιού",
 		"binding_box.click_here_for_special_tricky_bindings": "Κάντε κλικ εδώ για ειδικές, δύσκολες αντιστοιχίσεις",
 		"binding_box.current_binding": "Τρέχουσα αντιστοίχιση: %1",

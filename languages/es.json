@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Asigna el botón central del ratón",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Asigna el botón auxiliar 1 del ratón",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Asigna el botón auxiliar 2 del ratón",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Asigna la rueda del ratón girada hacia abajo: cada paso pulsa durante un fotograma",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Asigna la rueda del ratón girada hacia arriba: cada paso pulsa durante un fotograma",
 		"binding_box.binds_the_right_mouse_button": "Asigna el botón derecho del ratón",
 		"binding_box.click_here_for_special_tricky_bindings": "Haz clic aquí para asignaciones especiales",
 		"binding_box.current_binding": "Asignación actual: %1",

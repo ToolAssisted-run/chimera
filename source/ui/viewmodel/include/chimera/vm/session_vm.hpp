@@ -1755,6 +1755,13 @@ private:
 	std::atomic<int> pointerXM_{0}, pointerYM_{0};
 	/* how far the pointer moved since the last frame read it (Chimera's RMouse X and Y) */
 	std::atomic<int> movedXM_{0}, movedYM_{0};
+	/* the wheel's notches not yet pressed (WMouse WheelUp, WheelDown), whether the last frame
+	 * pressed one, and what is short of a notch (the window's) */
+	static constexpr const char *kWheelUp = "WMouse WheelUp", *kWheelDown = "WMouse WheelDown";
+	static constexpr int kWheelWaiting = 35;
+	std::atomic<int> wheelUpM_{0}, wheelDownM_{0};
+	bool wheelUpOnM_ = false, wheelDownOnM_ = false;
+	int64_t wheelRest_ = 0;
 	/* how hard that movement pushes, in percent */
 	std::atomic<int> mouseSensitivityM_{100};
 	Clock::time_point catchDue_{};

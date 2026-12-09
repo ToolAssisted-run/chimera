@@ -1,6 +1,7 @@
 // A box a binding is made in, as Chimera does: the keys
 // bound, and an arrow for the bindings a key cannot give (Escape, the
-// pointer's buttons). While it has the focus it takes the next key or
+// pointer's buttons, and for a machine's control the wheel turned up or
+// down, a notch a one-frame press: issue 757). While it has the focus it takes the next key or
 // gamepad input pressed: a key when it is let go, as Chimera's (so Ctrl
 // alone, or Ctrl+S, can be bound), Escape at once. Controller Config and
 // Configure Hotkeys use it.
@@ -18,6 +19,20 @@ RowLayout {
     // a key or gamepad input pressed, and a special binding picked: true when the next box takes the next
     property var press: (name) => false
     property var special: (name) => false
+    // the wheel's two directions in the menu too: a machine's control's box, but not an autofire one's or a hotkey's
+    property bool wheel: false
+    // the bindings a key cannot give, in the arrow's menu
+    readonly property var specials: [
+        { name: "Escape", tip: qsTrId("binding_box.binds_the_escape_key") },
+        { name: "WMouse L", tip: qsTrId("binding_box.binds_the_left_mouse_button") },
+        { name: "WMouse M", tip: qsTrId("binding_box.binds_the_middle_mouse_button") },
+        { name: "WMouse R", tip: qsTrId("binding_box.binds_the_right_mouse_button") },
+        { name: "WMouse 1", tip: qsTrId("binding_box.binds_the_mouse_auxiliary_button_1") },
+        { name: "WMouse 2", tip: qsTrId("binding_box.binds_the_mouse_auxiliary_button_2") }
+    ].concat(box.wheel ? [
+        { name: "WMouse WheelUp", tip: qsTrId("binding_box.binds_the_mouse_wheel_turned_up") },
+        { name: "WMouse WheelDown", tip: qsTrId("binding_box.binds_the_mouse_wheel_turned_down") }
+    ] : [])
     // goes on to the next box, for Auto Tab
     property var next: null
     property var themeColor: (role, fallback) => fallback
@@ -108,14 +123,7 @@ RowLayout {
                 delegate: MenuEntry {}
                 onClosed: destroy()
                 Repeater {
-                    model: [
-                        { name: "Escape", tip: qsTrId("binding_box.binds_the_escape_key") },
-                        { name: "WMouse L", tip: qsTrId("binding_box.binds_the_left_mouse_button") },
-                        { name: "WMouse M", tip: qsTrId("binding_box.binds_the_middle_mouse_button") },
-                        { name: "WMouse R", tip: qsTrId("binding_box.binds_the_right_mouse_button") },
-                        { name: "WMouse 1", tip: qsTrId("binding_box.binds_the_mouse_auxiliary_button_1") },
-                        { name: "WMouse 2", tip: qsTrId("binding_box.binds_the_mouse_auxiliary_button_2") }
-                    ]
+                    model: box.specials
                     delegate: MenuItem {
                         required property var modelData
                         text: modelData.name

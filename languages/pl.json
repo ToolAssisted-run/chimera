@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Przypisuje środkowy przycisk myszy",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Przypisuje dodatkowy przycisk myszy 1",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Przypisuje dodatkowy przycisk myszy 2",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Przypisuje kółko myszy obrócone w dół: każdy ząbek naciska na jedną klatkę",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Przypisuje kółko myszy obrócone w górę: każdy ząbek naciska na jedną klatkę",
 		"binding_box.binds_the_right_mouse_button": "Przypisuje prawy przycisk myszy",
 		"binding_box.click_here_for_special_tricky_bindings": "Kliknij tutaj, aby ustawić specjalne, trudne przypisania",
 		"binding_box.current_binding": "Obecne przypisanie: %1",

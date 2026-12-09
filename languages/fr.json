@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Attribue le bouton du milieu de la souris",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Attribue le bouton auxiliaire 1 de la souris",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Attribue le bouton auxiliaire 2 de la souris",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Attribue la molette de la souris tournée vers le bas : chaque cran appuie pendant une image",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Attribue la molette de la souris tournée vers le haut : chaque cran appuie pendant une image",
 		"binding_box.binds_the_right_mouse_button": "Attribue le bouton droit de la souris",
 		"binding_box.click_here_for_special_tricky_bindings": "Cliquez ici pour les attributions spéciales",
 		"binding_box.current_binding": "Attribution actuelle : %1",

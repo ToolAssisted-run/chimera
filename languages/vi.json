@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Gán cho nút chuột giữa",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Gán cho nút phụ 1 của chuột",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Gán cho nút phụ 2 của chuột",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Gán cho con lăn chuột cuộn xuống: mỗi nấc nhấn trong một khung hình",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Gán cho con lăn chuột cuộn lên: mỗi nấc nhấn trong một khung hình",
 		"binding_box.binds_the_right_mouse_button": "Gán cho nút chuột phải",
 		"binding_box.click_here_for_special_tricky_bindings": "Nhấn vào đây để xem các cách gán đặc biệt, phức tạp",
 		"binding_box.current_binding": "Gán hiện tại: %1",

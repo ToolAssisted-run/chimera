@@ -20,6 +20,7 @@
 #include <random>
 #include <iterator>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #include "chimera/engine.h"
@@ -1945,6 +1946,24 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			if (!arg(a, 0, dx, error) || !arg(a, 1, dy, error)) return {};
 			movedXM_.fetch_add(static_cast<int>(std::clamp<int64_t>(dx, -100000, 100000)));
 			movedYM_.fetch_add(static_cast<int>(std::clamp<int64_t>(dy, -100000, 100000)));
+			return {};
+		});
+	command("wheel", "the wheel turned over the picture, in Qt's eighths of a degree (120 a notch; up is away from the "
+		"person): each whole notch a one-frame press of what \"WMouse WheelUp\" or \"WMouse WheelDown\" is bound to",
+		{"delta"}, [this](const Args &a, std::string &error) -> Value {
+			int64_t delta = 0;
+			if (!arg(a, 0, delta, error)) return {};
+			/* a trackpad's small steps add up to notches; what is left waits for the next */
+			wheelRest_ += std::clamp<int64_t>(delta, -1200000, 1200000);
+			const int64_t notches = wheelRest_ / 120;
+			wheelRest_ -= notches * 120;
+			/* at most a second's worth waits: a fast spin does not press for minutes */
+			auto add = [](std::atomic<int> &waiting, int64_t n) {
+				int was = waiting.load();
+				while (!waiting.compare_exchange_weak(was, static_cast<int>(std::min<int64_t>(was + n, kWheelWaiting)))) {}
+			};
+			if (notches > 0) add(wheelUpM_, notches);
+			if (notches < 0) add(wheelDownM_, -notches);
 			return {};
 		});
 	command("close", "closes the machine", {}, [this](const Args &, std::string &) -> Value {
@@ -8319,6 +8338,22 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 			firingKeys.each([&](size_t b) {
 				if (keyPeriod > 0 && (f - autofireStartM_[b]) % keyPeriod < keyOn) held.set(b);
 			});
+			/* the wheel (issue 757): a notch presses what WMouse WheelUp or WheelDown is bound to for one frame,
+			 * a frame let go between two notches so a game that acts on a press sees each; an analog
+			 * control's key on the wheel pushes it for that frame */
+			for (auto [waiting, pressed, name] : {std::tuple<std::atomic<int> *, bool *, const char *>{&wheelUpM_, &wheelUpOnM_, kWheelUp},
+					{&wheelDownM_, &wheelDownOnM_, kWheelDown}})
+			{
+				if (*pressed) *pressed = false;
+				else if (waiting->load() > 0)
+				{
+					waiting->fetch_sub(1);
+					*pressed = true;
+					for (int b : bindingsM_.buttonsOf(name))
+						if (b >= 0) held.set(static_cast<size_t>(b));
+					keys.push_back(name);
+				}
+			}
 			keysThisFrameM_ = std::move(keys);
 		}
 		/* what autohold holds, and what autofire presses this frame */

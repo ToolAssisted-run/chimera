@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Assigna el botó central del ratolí",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Assigna el botó auxiliar 1 del ratolí",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Assigna el botó auxiliar 2 del ratolí",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Assigna la roda del ratolí girada avall: cada pas prem durant un fotograma",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Assigna la roda del ratolí girada amunt: cada pas prem durant un fotograma",
 		"binding_box.binds_the_right_mouse_button": "Assigna el botó dret del ratolí",
 		"binding_box.click_here_for_special_tricky_bindings": "Feu clic aquí per a assignacions especials i complicades",
 		"binding_box.current_binding": "Assignació actual: %1",

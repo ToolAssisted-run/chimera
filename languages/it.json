@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "Assegna il tasto centrale del mouse",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "Assegna il tasto ausiliario 1 del mouse",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "Assegna il tasto ausiliario 2 del mouse",
+		"binding_box.binds_the_mouse_wheel_turned_down": "Assegna la rotellina del mouse girata in giù: ogni scatto preme per un fotogramma",
+		"binding_box.binds_the_mouse_wheel_turned_up": "Assegna la rotellina del mouse girata in su: ogni scatto preme per un fotogramma",
 		"binding_box.binds_the_right_mouse_button": "Assegna il tasto destro del mouse",
 		"binding_box.click_here_for_special_tricky_bindings": "Fai clic qui per le assegnazioni speciali",
 		"binding_box.current_binding": "Assegnazione attuale: %1",

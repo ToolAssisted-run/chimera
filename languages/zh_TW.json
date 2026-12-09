@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "綁定滑鼠中鍵",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "綁定滑鼠側鍵 1",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "綁定滑鼠側鍵 2",
+		"binding_box.binds_the_mouse_wheel_turned_down": "綁定滑鼠滾輪向下：每格按下一個畫格",
+		"binding_box.binds_the_mouse_wheel_turned_up": "綁定滑鼠滾輪向上：每格按下一個畫格",
 		"binding_box.binds_the_right_mouse_button": "綁定滑鼠右鍵",
 		"binding_box.click_here_for_special_tricky_bindings": "點此設定特殊的進階綁定",
 		"binding_box.current_binding": "目前綁定：%1",

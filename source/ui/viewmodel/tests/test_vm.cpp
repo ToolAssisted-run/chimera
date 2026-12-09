@@ -9436,6 +9436,44 @@ bool pianoRollAxes(const char *slotsPackage, const char *rom)
 		controls.run("save", {}, error);
 		CHECK(controls.savedAnalog.get() == "{}" && session.analogBinds()[0].positive.empty());
 	}
+	/* the wheel bound (issue 757): a notch is a one-frame press, a frame let go
+	 * between two notches, and the movie keeps it as it keeps a key */
+	{
+		CHECK(controls.run("special", {std::string("normal"), int64_t{0}, std::string("WMouse WheelUp")}, error).has_value());
+		CHECK(controls.run("special", {std::string("normal"), int64_t{1}, std::string("WMouse WheelDown")}, error).has_value());
+		CHECK(!controls.run("special", {std::string("autofire"), int64_t{0}, std::string("WMouse WheelUp")}, error) &&
+			error == "WMouse WheelUp is not a special binding");
+		CHECK(controls.run("special", {std::string("positive"), int64_t{0}, std::string("WMouse WheelDown")}, error).has_value());
+		controls.run("setAnalog", {int64_t{0}, std::string("mult"), 1.0}, error);
+		controls.run("save", {}, error);
+		/* a wheel binding is no reason to capture the pointer: Capture Mouse is for its movement */
+		CHECK(!session.mouseBound.get());
+		/* each frame's two buttons and the dial, as the movie has them, over n frames from the end */
+		auto turned = [&](const std::vector<int64_t> &deltas, int n) {
+			const int64_t end = inputs.size();
+			session.run("seek", {end}, error);
+			d.until([&] { return session.frame.get() == end; }, 20);
+			session.recordingMode.set(true);
+			for (int64_t delta : deltas) session.run("wheel", {delta}, error);
+			for (int i = 0; i < n; i++) session.run("frameAdvance", {}, error);
+			d.until([&] { return session.frame.get() == end + n; }, 20);
+			std::string out;
+			for (int64_t f = end; f < end + n; f++)
+				out += std::string((inputs.at(f).low() & 1) ? "U" : ".") + ((inputs.at(f).low() >> 1 & 1) ? "D" : ".") +
+					std::to_string(dial(f)) + " ";
+			return out;
+		};
+		/* two notches up: pressed, let go, pressed, let go */
+		CHECK(turned({240}, 5) == "U.0 ..0 U.0 ..0 ..0 ");
+		/* a notch down, and a notch up turned at once: each its own button, on the same frame; the dial's key pushes it */
+		CHECK(turned({-120, 120}, 3) == "UD100 ..0 ..0 ");
+		/* a trackpad's small steps add up to a notch, and what is short of one waits */
+		CHECK(turned({60, 30}, 2) == "..0 ..0 ");
+		CHECK(turned({30}, 2) == "U.0 ..0 ");
+		controls.run("loadDefaults", {}, error);
+		controls.run("save", {}, error);
+		CHECK(turned({120}, 2) == "..0 ..0 ");
+	}
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	return true;

@@ -3,7 +3,9 @@
  * a window's shortcut on that key notwithstanding. A shortcut on Escape took
  * it, so Escape no longer emptied a box (issue 431); one on Ctrl+S would take
  * Ctrl+S from a box binding it. Real keys, through Qt's test module, named by
- * the window's own key namer. */
+ * the window's own key namer. The arrow's menu of what a key cannot give has
+ * the wheel's two directions for a machine's control's box, and not for a
+ * hotkey's (issue 757). */
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -53,6 +55,27 @@ ApplicationWindow {
 }
 )";
 
+/* two boxes as Configure Hotkeys and Controller Config make them */
+const char *const kBoxes = R"(
+import QtQuick
+import QtQuick.Controls
+import "qrc:/chimera"
+ApplicationWindow {
+    width: 300; height: 120; visible: true
+    QtObject {
+        id: session
+        property string caughtPad: ""
+        property string padFaces: ""
+        function run(name) { return undefined }
+    }
+    function names(box) { return box.specials.map((s) => s.name).join(",") }
+    property string hotkey: names(hotkeyBox)
+    property string control: names(controlBox)
+    BindingBox { id: hotkeyBox; keys: ""; session: session; keyNamer: namer; combination: true }
+    BindingBox { id: controlBox; y: 40; keys: ""; session: session; keyNamer: namer; wheel: true }
+}
+)";
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -91,6 +114,19 @@ int main(int argc, char **argv)
 	std::printf("taken: %s, shortcuts: %d\n", qPrintable(taken), window->property("shortcuts").toInt());
 	CHECK(taken == QStringLiteral("A,Escape,Ctrl+S"));
 	CHECK(window->property("shortcuts").toInt() == 0);
+
+	/* the arrow's menu: the wheel for a machine's control, not for a hotkey */
+	engine.loadData(kBoxes);
+	auto *boxes = qobject_cast<QQuickWindow *>(engine.rootObjects().value(1));
+	CHECK(boxes != nullptr);
+	if (boxes != nullptr)
+	{
+		const QString plain = QStringLiteral("Escape,WMouse L,WMouse M,WMouse R,WMouse 1,WMouse 2");
+		std::printf("hotkey box: %s\ncontrol box: %s\n", qPrintable(boxes->property("hotkey").toString()),
+			qPrintable(boxes->property("control").toString()));
+		CHECK(boxes->property("hotkey").toString() == plain);
+		CHECK(boxes->property("control").toString() == plain + QStringLiteral(",WMouse WheelUp,WMouse WheelDown"));
+	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;

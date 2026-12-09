@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "マウスの中ボタンを割り当て",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "マウスの補助ボタン 1 を割り当て",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "マウスの補助ボタン 2 を割り当て",
+		"binding_box.binds_the_mouse_wheel_turned_down": "マウスホイールの下回転を割り当て: 1 ノッチごとに 1 フレーム押します",
+		"binding_box.binds_the_mouse_wheel_turned_up": "マウスホイールの上回転を割り当て: 1 ノッチごとに 1 フレーム押します",
 		"binding_box.binds_the_right_mouse_button": "マウスの右ボタンを割り当て",
 		"binding_box.click_here_for_special_tricky_bindings": "特殊な割り当てはここをクリック",
 		"binding_box.current_binding": "現在の割り当て: %1",

@@ -16,6 +16,8 @@
 		"binding_box.binds_the_middle_mouse_button": "가운데 마우스 버튼에 연결합니다",
 		"binding_box.binds_the_mouse_auxiliary_button_1": "마우스 보조 버튼 1에 연결합니다",
 		"binding_box.binds_the_mouse_auxiliary_button_2": "마우스 보조 버튼 2에 연결합니다",
+		"binding_box.binds_the_mouse_wheel_turned_down": "마우스 휠을 아래로 돌리기에 연결합니다: 한 칸마다 한 프레임 누릅니다",
+		"binding_box.binds_the_mouse_wheel_turned_up": "마우스 휠을 위로 돌리기에 연결합니다: 한 칸마다 한 프레임 누릅니다",
 		"binding_box.binds_the_right_mouse_button": "오른쪽 마우스 버튼에 연결합니다",
 		"binding_box.click_here_for_special_tricky_bindings": "특수한 연결 방법은 여기를 클릭하세요",
 		"binding_box.current_binding": "현재 연결: %1",

@@ -155,6 +155,7 @@ ApplicationWindow {
                         themeColor: win.themeColor
                         press: (name) => win.controls.run("press", [panel.table, entry.index, name])
                         special: (name) => win.controls.run("special", [panel.table, entry.index, name])
+                        wheel: panel.table !== "autofire"
                         next: () => panel.focusAfter(entry.index)
                     }
                     Label {
@@ -239,6 +240,7 @@ ApplicationWindow {
                         keys: bind.positive; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
                         press: (name) => win.controls.run("press", ["positive", bind.index, name])
                         special: (name) => win.controls.run("special", ["positive", bind.index, name])
+                        wheel: true
                         Layout.preferredWidth: 150
                     }
                     Label { text: bind.axis + "+"; Layout.preferredWidth: apanel.nameWidth }
@@ -255,6 +257,7 @@ ApplicationWindow {
                         keys: bind.negative; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
                         press: (name) => win.controls.run("press", ["negative", bind.index, name])
                         special: (name) => win.controls.run("special", ["negative", bind.index, name])
+                        wheel: true
                         Layout.preferredWidth: 150
                     }
                     Label { text: bind.axis + "-"; Layout.preferredWidth: apanel.nameWidth }
