@@ -172,12 +172,12 @@ ApplicationWindow {
                 title: qsTrId("hex_editor.memory_domains")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuEntry {
+                    delegate: ChoiceEntry {
                         required property string modelData
                         text: modelData
-                        checkable: true
-                        checked: win.vm.domain === modelData
-                        onTriggered: win.vm.domain = modelData
+                        value: modelData
+                        chosen: win.vm.domain
+                        onPicked: (v) => win.vm.domain = v
                     }
                     onObjectAdded: (index, object) => domainMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => domainMenu.removeItem(object)
@@ -186,9 +186,9 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("hex_editor.data_size")
-                MenuEntry { text: qsTrId("common.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
-                MenuEntry { text: qsTrId("common.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
-                MenuEntry { text: qsTrId("common.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
+                ChoiceEntry { text: qsTrId("common.1_byte"); value: 1; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
+                ChoiceEntry { text: qsTrId("common.2_byte"); value: 2; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
+                ChoiceEntry { text: qsTrId("common.4_byte"); value: 4; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
             }
             MenuEntry { text: qsTrId("hex_editor.big_endian"); checkable: true; checked: win.vm.bigEndian; onTriggered: win.vm.bigEndian = checked }
             MenuDivider {}

@@ -630,89 +630,30 @@ ApplicationWindow {
                     title: qsTrId("main.language_menu"); icon.source: "qrc:/chimera/menu/Language.png"
                     Instantiator {
                         model: root.customize.languages.split("\n")
-                        delegate: MenuItem {
+                        delegate: ChoiceEntry {
                             required property string modelData
-                            readonly property string code: modelData.split("\t")[0]
                             text: modelData.split("\t")[1]
-                            checkable: true
-                            checked: root.customize.language === code
-                            onTriggered: root.customize.language = code
+                            value: modelData.split("\t")[0]
+                            chosen: root.customize.language
+                            onPicked: (v) => root.customize.language = v
                         }
                         onObjectAdded: (index, object) => languageMenu.insertItem(index, object)
                         onObjectRemoved: (index, object) => languageMenu.removeItem(object)
                     }
                 }
                 MenuDivider {}
-                Menu {
+                SpeedSkipMenu {
                     delegate: keyedMenuItem
-                    title: qsTrId("main.speed_skip"); icon.source: "qrc:/chimera/menu/SpeedSkip.png"
-                    // one of the three, or none: each ticked turns the others off, as Chimera's
-                    Action {
-                        text: qsTrId("main.clock_throttle"); checkable: true; checked: root.session.throttle === "clock"
-                        onTriggered: root.session.throttle = root.session.throttle === "clock" ? "" : "clock"
-                    }
-                    Action {
-                        text: qsTrId("main.audio_throttle"); checkable: true; checked: root.session.throttle === "audio"; enabled: root.session.soundOn
-                        onTriggered: root.session.throttle = root.session.throttle === "audio" ? "" : "audio"
-                    }
-                    Action {
-                        text: qsTrId("main.vsync_throttle"); checkable: true; checked: root.session.throttle === "vsync"
-                        onTriggered: {
-                            root.session.throttle = root.session.throttle === "vsync" ? "" : "vsync"
-                            // the throttle needs the window at the screen's refresh
-                            if (root.session.throttle === "vsync" && !root.session.vsyncEnabled) {
-                                root.session.vsyncEnabled = true
-                                root.note(qsTrId("main.display_vsync_is_set_to_on"))
-                            }
-                        }
-                    }
-                    MenuDivider {}
-                    Action {
-                        text: qsTrId("main.vsync_enabled"); checkable: true; checked: root.session.vsyncEnabled
-                        onTriggered: {
-                            root.session.vsyncEnabled = checked
-                            root.note(qsTrId("main.display_vsync_is_set_to_from").arg(checked ? qsTrId("main.on") : qsTrId("main.off")))
-                        }
-                    }
-                    MenuDivider {}
-                    Action {
-                        property string hotkey: "Toggle Throttle"
-                        text: qsTrId("main.unthrottled"); checkable: true; checked: root.session.unthrottled
-                        onTriggered: root.session.unthrottled = checked
-                    }
-                    // the frame skip's one setting left (owner, 2026-10-24)
-                    Menu {
-                        delegate: MenuEntry {}
-                        id: fastDrawMenu
-                        title: qsTrId("main.turbo_unthrottled_draws")
-                        Instantiator {
-                            model: 10
-                            delegate: MenuItem {
-                                required property int index
-                                text: index === 0 ? qsTrId("main.every_frame") : qsTrId("main.1_in").arg(index + 1)
-                                checkable: true
-                                checked: root.session.fastDrawOneIn === index + 1
-                                onTriggered: root.session.fastDrawOneIn = index + 1
-                            }
-                            onObjectAdded: (index, object) => fastDrawMenu.insertItem(index, object)
-                            onObjectRemoved: (index, object) => fastDrawMenu.removeItem(object)
-                        }
-                    }
-                    MenuDivider {}
-                    Action { text: qsTrId("main.speed_50"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 50; onTriggered: root.session.speedPercent = 50 }
-                    Action { text: qsTrId("main.speed_75"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 75; onTriggered: root.session.speedPercent = 75 }
-                    Action { text: qsTrId("main.speed_100"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 100; onTriggered: root.session.speedPercent = 100 }
-                    Action { text: qsTrId("main.speed_150"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 150; onTriggered: root.session.speedPercent = 150 }
-                    Action { text: qsTrId("main.speed_200"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 200; onTriggered: root.session.speedPercent = 200 }
-                    Action { text: qsTrId("main.speed_400"); enabled: root.session.throttle === "clock"; checkable: true; checked: root.session.speedPercent === 400; onTriggered: root.session.speedPercent = 400 }
+                    session: root.session
+                    onNote: (text) => root.note(text)
                 }
                 // for a key that is a hotkey and a button
                 Menu {
                     delegate: keyedMenuItem
                     title: qsTrId("main.key_priority"); icon.source: "qrc:/chimera/menu/KeyPriority.png"
-                    Action { text: qsTrId("main.both_hotkeys_and_controllers"); checkable: true; checked: root.hotkeys.keyPriority === 0; onTriggered: root.hotkeys.keyPriority = 0 }
-                    Action { text: qsTrId("main.input_overrides_hotkeys"); checkable: true; checked: root.hotkeys.keyPriority === 1; onTriggered: root.hotkeys.keyPriority = 1 }
-                    Action { text: qsTrId("main.hotkeys_override_input"); checkable: true; checked: root.hotkeys.keyPriority === 2; onTriggered: root.hotkeys.keyPriority = 2 }
+                    ChoiceAction { text: qsTrId("main.both_hotkeys_and_controllers"); value: 0; chosen: root.hotkeys.keyPriority; onPicked: (v) => root.hotkeys.keyPriority = v }
+                    ChoiceAction { text: qsTrId("main.input_overrides_hotkeys"); value: 1; chosen: root.hotkeys.keyPriority; onPicked: (v) => root.hotkeys.keyPriority = v }
+                    ChoiceAction { text: qsTrId("main.hotkeys_override_input"); value: 2; chosen: root.hotkeys.keyPriority; onPicked: (v) => root.hotkeys.keyPriority = v }
                 }
                 MenuDivider {}
                 Action { text: qsTrId("main.save_config"); icon.source: "qrc:/chimera/menu/SaveConfig.png"; onTriggered: root.configFiles.run("save") }

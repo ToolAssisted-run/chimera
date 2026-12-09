@@ -936,6 +936,20 @@ endif
     )
     test('menu rows', test_menu_rows,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # a menu's choice clicked while ticked stays ticked: Speed/Skip's speeds
+    # (issue 767), Turbo/Unthrottled Draws and the tool windows' choices,
+    # over the program's view models; no choice row in the window's QML
+    # written so that a click unticks it
+    test_menu_choices = executable(
+      'test-menu-choices',
+      ['qt/tests/test_menu_choices.cpp', 'qt/qml_view_model.cpp', 'qt/menu_letters.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('menu choices', test_menu_choices, args: [meson.current_source_dir() / 'qt'],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # tool windows keep room for what they hold: RAM Search's side whole at the
     # window's least size (issue 742), the Cache Manager's list as wide as its
     # columns and left where it was scrolled to (issue 743)

@@ -21569,3 +21569,69 @@ Measured (Linux, chimera-dev, Qt's offscreen platform):
 - Not tried: Windows (the report's system) and macOS, the dialogs other than
   Export Core Log's and the long seek's opened in the real program, and a
   real graphics card.
+
+## A choice in a menu clicked while it is ticked stays ticked (2026-12-09, issue 767)
+
+Config > Speed/Skip with 400% ticked: clicking 400% again left no speed
+ticked. Exactly one speed should always be ticked while the clock throttle
+is on, and clicking the one ticked should keep it.
+
+Why: every row that is one choice among a few was a plain checkable menu
+row, ticked by a comparison (`checked: speedPercent === 400`) and setting
+the value when clicked. A click on a checkable row first turns its tick
+over, then runs what the row does. On a row not ticked, that set a new
+value, and every row's comparison ran again. On the row already ticked,
+the value did not change, so nothing ran the comparison again and the row
+stayed unticked; the speed itself was still 400%. A second click ticked it
+again.
+
+The same mistake was in every menu of choices in the window: Key Priority,
+Language, Turbo/Unthrottled Draws, RAM Search's Mode, Memory Domains, Size,
+Display Type and Define Previous Value, RAM Watch's Default Domain, Define
+Previous Value and On Double-Clicking a Watch, and the Hex Editor's Memory
+Domains and Data Size. Window Size already put its tick back when clicked
+(issue 142), and the tick boxes and radio buttons of the dialogs are not
+affected: a radio button clicked while ticked stays ticked.
+
+What changed: two small parts, ChoiceAction.qml (a menu action) and
+ChoiceEntry.qml (a menu row, for rows an Instantiator makes), take the
+value the row stands for and the value chosen now, tick themselves when the
+two are equal, and when clicked tell the window the value and tie their tick
+back to the comparison, which ticks the row again at once. Every row listed
+above is one of these now. Speed/Skip moved from Main.qml into a file of
+its own, SpeedSkipMenu.qml, so that a test can open the real menu over the
+session, as EmulatorMenu.qml is. The three throttle rows still turn the
+throttle off when the one ticked is clicked (one throttle or none, as
+Chimera's), and now set the throttle from their own tick, which says the
+same thing in a way the test below can tell apart from a choice. Chosen by
+the contributor.
+
+Measured (Linux, chimera-dev on jaffanator01):
+
+- The new window test `menu choices` opens the program's own menus over
+  the view models it uses: Speed/Skip (at 400%), its Turbo/Unthrottled
+  Draws, RAM Search's Mode, Size, Display Type and Define Previous Value,
+  RAM Watch's Define Previous Value and On Double-Clicking a Watch, and the
+  Hex Editor's Data Size. In each it clicks the ticked row twice with the
+  mouse, reopening the menu each time, then another row, then the first
+  again, and checks the tick each time; the Clock Throttle row clicked
+  while ticked turns the throttle off and clicked again turns it back on.
+  It then reads every QML file of the window: a checkable Action or menu
+  row ticked by a comparison with `===` that neither ties its tick back
+  nor sets the value from its tick fails it. 114 of 114 checks pass.
+- Broken on purpose (the line that ties the tick back taken out of both
+  parts): 10 checks fail, one in each of the ten menus, each with "clicked
+  again: nothing ticked", and the second click ticks the row again, as the
+  report says. The QML of main (2504693e) read by the same test: 32 rows
+  found: the choice rows listed above, less the four of Mode and On
+  Double-Clicking a Watch, which were ticked by a yes-or-no setting itself
+  and not by a comparison, so the reading does not catch them (the clicks
+  do); and the three throttle rows, which were not wrong.
+- The engine's, the view models' and the window's tests pass (meson test,
+  114 of 114, with the change for issue 768 beside this one), the witness
+  passes (131 ok, 0 failed, 1 known), and the new test passes built with
+  GCC 14.
+- Not tried: Memory Domains, Key Priority and Language by clicks (Memory
+  Domains has no rows without a game; the other two are in Main.qml, which
+  this test does not open), only by the reading of the QML; Windows and
+  macOS.
