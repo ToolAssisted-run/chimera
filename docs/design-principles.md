@@ -21894,3 +21894,56 @@ given a black image instead, it fails ("0 red bands, 0 green"). It and
 the window's other tests pass, through Qt's software renderer. Not tried: a graphics card's renderer (Direct3D, OpenGL,
 Metal), where the texture is uploaded from the image a little later, and
 Windows; nor was the window's frame timed.
+
+## The kept-pictures helper packs with room it keeps (2026-12-09, issue 772)
+
+Issue 772 (a profile on Windows 11 with a core drawing 1920x1080 at 25 to
+30 frames a second): the helper thread that packs kept pictures (zstd level
+1) took about 23 ms a picture, so it was busy nearly all the time, took a
+whole core, and a frame whose picture found three still waiting kept none.
+The reporter listed ways out: a smaller copy, every Nth picture, skipping a
+picture equal to the one before, zstd's faster levels, a lower priority.
+
+What was measured, on Linux (chimera-dev on jaffanator01, under other
+people's load, so the times move between runs; a 1920x1080 frame of a game
+and `test_kept_pictures`' own 1080p picture, the best of seven):
+
+- Level 1 as the helper did it: 13.7 to 22.1 ms for the game's frame
+  (2,118 KiB packed) and 17.4 to 35.9 ms for the test's picture (5,767
+  KiB), by how busy the machine was.
+- Of that, the helper's own memory: each picture made new room for the
+  packed bytes (zstd's bound, 8 MB at 1080p), a new zstd context, and a
+  second copy to shrink the room to its size. With glibc as it is that
+  costs 0.2 to 0.5 ms; with every block of 1 MB or more fresh from the
+  system, as on Windows, the game's frame took 30.4 to 31.6 ms against
+  23.3 to 25.0 ms with room and a context kept, and the test's picture
+  40.3 to 40.5 ms against 32.8 to 33.2 ms: a fifth of the packing.
+- zstd's faster levels: level -3 packs the game's frame in about 0.65 of
+  the time but 25% larger (2,647 KiB); -5 in about 0.55, 38% larger.
+- Four bands of a picture packed at once on four threads: half the time
+  to wait for (11.7 against 22.1 ms), the same work.
+- Telling a picture from the one before: 0.16 ms (the memory hot).
+- At 30 pictures a second (`test_kept_pictures`' new line), the helper
+  kept 60 of 60 on a quiet machine and as few as 45 of 60 with every block
+  fresh and the machine busy. With the change below, the commit before and
+  this in turns with fresh blocks: 47 to 56 of 60 before, 58 to 60 after.
+
+What changed: the helper packs into room and a zstd context it keeps from
+one picture to the next (`CeKeptPictures::Packer`), freed with the pictures
+(`clear()`, after the helper has stopped); the packed bytes are copied out
+at their size once. What is kept is the same picture, bit for bit: zstd
+packs it at level 1 as before, in one pass. That is the part of the
+reporter's list that changes nothing anyone sees.
+
+Left as a choice, put to the owner with the numbers above: a faster level
+(pictures kept larger, so fewer fit the budget), packing on more threads
+(the helper is one thread by design, work_thread.hpp), skipping a picture
+equal to the last (helps only frames that repeat), or keeping fewer or
+smaller pictures. The reporter's 22.7 ms is the test's own line on their
+Linux machine, close to what is measured here; their profile on Windows
+ran with a video encode beside Chimera (about 7.5 cores busy), and how
+much that slowed the helper was not measured.
+
+`test_kept_pictures` counts the helper's room among the blocks made: one
+room for any number of pictures of a size. With a new room made for every
+picture, it fails. Not measured: Windows itself.

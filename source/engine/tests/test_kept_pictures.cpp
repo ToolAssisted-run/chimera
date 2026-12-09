@@ -175,11 +175,12 @@ void aPictureIsCopiedIntoABlockAlreadyMade()
 	CeKeptPictures kept;
 	kept.budget(256u << 20);
 	const auto small = picture(4, 320, 240, true), large = picture(5, 640, 480, true);
+	/* two blocks a size: the copy, and the room the helper packs it into (issue 772) */
 	for (int64_t f = 0; f < 20; f++) assert(keepNow(kept, f, small, 320, 240));
-	assert(kept.count() == 20 && kept.blocksMade() == 1);
-	assert(keepNow(kept, 20, large, 640, 480) && kept.blocksMade() == 2);
+	assert(kept.count() == 20 && kept.blocksMade() == 2);
+	assert(keepNow(kept, 20, large, 640, 480) && kept.blocksMade() == 4);
 	for (int64_t f = 21; f < 30; f++) assert(keepNow(kept, f, f % 2 == 0 ? small : large, f % 2 == 0 ? 320 : 640, f % 2 == 0 ? 240 : 480));
-	assert(kept.blocksMade() == 2);
+	assert(kept.blocksMade() == 4);
 	/* and what was copied into an old block is the new picture, bit for bit */
 	std::vector<uint32_t> out(large.size());
 	int32_t w = 0, h = 0;
@@ -187,7 +188,7 @@ void aPictureIsCopiedIntoABlockAlreadyMade()
 	assert(kept.show(29, out.data(), out.size(), &w, &h) && w == 640 && std::memcmp(out.data(), large.data(), large.size() * 4) == 0);
 	kept.budget(0);
 	kept.budget(256u << 20);
-	assert(keepNow(kept, 0, small, 320, 240) && kept.blocksMade() == 3);
+	assert(keepNow(kept, 0, small, 320, 240) && kept.blocksMade() == 6);
 }
 
 void whatAFrameCosts()

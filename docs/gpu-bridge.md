@@ -1033,7 +1033,12 @@ Keeping a picture costs the frame a copy of it; a helper thread packs the
 copy. The copy goes into a block the helper is done with, not a new one
 each frame: a new 8 MB block for a 1080p picture is memory the copy faults
 in page by page, and on Windows it comes straight from the system every
-time (issue 770).
+time (issue 770). The helper likewise packs into room and a zstd context it
+keeps from one picture to the next (issue 772). Packing a 1080p picture
+still takes the helper 14 to 35 ms (level 1, on jaffanator01, by how busy
+it is), so a game drawing 1080p at 30 frames a second keeps it busy much
+of the time, and a frame whose picture finds three still waiting keeps
+none.
 
 How long a renderer is wrong is measured, not presumed: `chimera-run
 --settle-probe <frame>,<count>` on the card in question, with

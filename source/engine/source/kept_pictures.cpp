@@ -55,8 +55,39 @@ void CeKeptPictures::clear()
 	m_byFrame.clear();
 	m_byUse.clear();
 	m_bytes = 0;
+	m_helper.drain(); /* the helper stopped: its room is this thread's to free */
+	m_packer->room = std::vector<uint8_t>();
 	std::lock_guard<std::mutex> hold(m_outbox->lock);
 	m_outbox->spare.clear();
+}
+
+CeKeptPictures::Packer::~Packer()
+{
+	if (stream != nullptr && z != nullptr) z->freeCStream(stream);
+}
+
+size_t CeKeptPictures::Packer::pack(const chimera::ZstdApi *api, const void *src, size_t n)
+{
+	z = api;
+	const size_t bound = z->compressBound(n);
+	if (room.size() < bound)
+	{
+		room = std::vector<uint8_t>(); /* not copied into the larger one */
+		room.resize(bound);
+		made++;
+	}
+	if (z->createCStream != nullptr && stream == nullptr) stream = z->createCStream();
+	if (stream != nullptr && z->isError(z->initCStream(stream, 1)) == 0)
+	{
+		/* all of it at once into room enough: zstd packs it in one pass, as
+		 * ZSTD_compress does, with the context it had */
+		chimera::ZstdApi::Buffer in{ src, n, 0 };
+		chimera::ZstdApi::OutBuffer out{ room.data(), room.size(), 0 };
+		const size_t left = z->compressStream2(stream, &out, &in, 2 /* ZSTD_e_end */);
+		return z->isError(left) == 0 && left == 0 ? out.pos : 0;
+	}
+	const size_t packed = z->compress(room.data(), room.size(), src, n, 1);
+	return z->isError(packed) == 0 ? packed : 0;
 }
 
 void CeKeptPictures::touch(int64_t frame, Picture &p)
@@ -123,21 +154,16 @@ bool CeKeptPictures::keep(int64_t frame, const uint32_t *bgra, int32_t w, int32_
 	block.assign(bgra, bgra + pixels);
 	auto copy = std::make_shared<std::vector<uint32_t>>(std::move(block));
 	m_packing.insert(frame);
-	m_helper.post([z, copy, outbox, frame, w, h, raw]() {
+	std::shared_ptr<Packer> packer = m_packer;
+	m_helper.post([z, copy, outbox, packer, frame, w, h, raw]() {
 		Packed r;
 		r.frame = frame;
 		r.w = w;
 		r.h = h;
 		try
 		{
-			std::vector<uint8_t> room(z->compressBound(raw));
-			const size_t packed = z->compress(room.data(), room.size(), copy->data(), raw, 1);
-			if (z->isError(packed) == 0 && packed != 0)
-			{
-				room.resize(packed);
-				room.shrink_to_fit();
-				r.bytes = std::move(room);
-			}
+			const size_t packed = packer->pack(z, copy->data(), raw);
+			if (packed != 0) r.bytes.assign(packer->room.begin(), packer->room.begin() + static_cast<std::ptrdiff_t>(packed));
 		}
 		catch (const std::bad_alloc &)
 		{
