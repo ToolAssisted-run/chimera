@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Cambia priorità tasti - Rimuovi le opzioni di priorità mista",
 		"customize.lshift_and_rshift_with_shift": "LShift e RShift con Shift",
 		"customize.merge_l_r_modifier_keys_e": "Unisci i tasti modificatori S+D, es. Shift invece di LShift e RShift",
+		"customize.on_a_processor_with_performance_and": "Su un processore con core ad alte prestazioni e core ad alta efficienza, a Windows e macOS viene chiesto di eseguire l'emulazione e l'immagine sui core ad alte prestazioni.",
 		"customize.rewrite_keybinds_now": "Riscrivere ora le assegnazioni?",
 		"customize.run_lua_scripts_when_turboing": "Esegui gli script Lua durante il turbo",
+		"customize.run_on_the_processors_performance_cores": "Esegui sui core ad alte prestazioni del processore",
 		"customize.shift_with_lshift": "Shift con LShift",
 		"customize.single_instance_mode": "Modalità istanza singola",
 		"customize.start_in_fullscreen": "Avvia a schermo intero",
@@ -2311,11 +2313,19 @@
 			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto è %1 fotogramma. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?",
 			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto sono %1 fotogrammi. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto è %1 fotogramma.\n\nCaricarlo ora?",
+			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto sono %1 fotogrammi.\n\nCaricarlo ora?"
+		},
 		"session.long_seek_cancelled": "Ricerca del fotogramma %1 annullata: di nuovo al fotogramma %2",
 		"session.long_seek_not_back": "La ricerca del fotogramma %1 si è fermata al fotogramma %2. Non è stato possibile riportare la macchina com'era: %3",
 		"session.long_seek_question": {
 			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?",
 			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?",
+			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), questa ricerca richiederebbe circa %1, perché lungo la strada non viene disegnato alcun fotogramma.",
 		"session.long_seek_turbo_note": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), una ricerca come questa è molto più veloce, perché lungo la strada non viene disegnato alcun fotogramma.",

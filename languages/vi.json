@@ -408,8 +408,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Chuyển đổi ưu tiên phím - Xóa các tùy chọn ưu tiên phím hỗn hợp",
 		"customize.lshift_and_rshift_with_shift": "LShift và RShift cùng với Shift",
 		"customize.merge_l_r_modifier_keys_e": "Gộp phím bổ trợ trái và phải, ví dụ Shift thay vì LShift và RShift",
+		"customize.on_a_processor_with_performance_and": "Trên bộ xử lý có nhân hiệu năng và nhân tiết kiệm điện, Windows và macOS được yêu cầu chạy phần giả lập và hình ảnh trên các nhân hiệu năng.",
 		"customize.rewrite_keybinds_now": "Viết lại các gán phím ngay bây giờ?",
 		"customize.run_lua_scripts_when_turboing": "Chạy script Lua khi dùng turbo",
+		"customize.run_on_the_processors_performance_cores": "Chạy trên các nhân hiệu năng của bộ xử lý",
 		"customize.shift_with_lshift": "Shift cùng với LShift",
 		"customize.single_instance_mode": "Chế độ chỉ một phiên bản",
 		"customize.start_in_fullscreen": "Khởi động ở toàn màn hình",
@@ -2269,10 +2271,16 @@
 		"session.long_branch_question": {
 			"other": "Nhánh này không có trạng thái nào tải được, nên tải nó sẽ phát lại phim của nó từ khung %3 đến khung %2. Tổng cộng là %1 khung. Ở %4 fps, việc này mất khoảng %5.\n\nTải ngay?"
 		},
+		"session.long_branch_question_untimed": {
+			"other": "Nhánh này không có trạng thái nào tải được, nên tải nó sẽ phát lại phim của nó từ khung %3 đến khung %2. Tổng cộng là %1 khung.\n\nTải ngay?"
+		},
 		"session.long_seek_cancelled": "Đã hủy chuyển đến khung %1: trở lại khung %2",
 		"session.long_seek_not_back": "Việc chuyển đến khung %1 đã dừng ở khung %2. Không thể đưa máy về như cũ: %3",
 		"session.long_seek_question": {
 			"other": "Chuyển đến khung %2 sẽ phát lại %1 khung từ khung %3, vì không có gì gần hơn được lưu. Ở %4 fps, việc này mất khoảng %5.%6\n\nChuyển đến đó ngay?"
+		},
+		"session.long_seek_question_untimed": {
+			"other": "Chuyển đến khung %2 sẽ phát lại %1 khung từ khung %3, vì không có gì gần hơn được lưu.\n\nChuyển đến đó ngay?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), lần chuyển này sẽ mất khoảng %1, vì không vẽ khung nào trên đường đi.",
 		"session.long_seek_turbo_note": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), một lần chuyển như thế này nhanh hơn nhiều, vì không vẽ khung nào trên đường đi.",

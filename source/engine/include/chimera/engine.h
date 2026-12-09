@@ -2695,6 +2695,19 @@ CE_API int32_t ce_compile_session_begins(void);
 CE_API const char *ce_host_cpu_name(void);
 CE_API uint64_t ce_host_memory_total(void);
 
+/* ---- a busy thread on the performance cores (chimera issue 773) -----------
+ * On a processor with performance and efficiency cores, the thread that
+ * calls asks the system to prefer the performance cores for it (on 1), or
+ * leaves the choice to the system again (on 0). Scheduling only: what the
+ * machine computes is the same. No thread is tied to a core.
+ * Windows: the thread, and the whole process (so the threads a core starts
+ * too), taken out of power throttling (EcoQoS): Windows 11 gives such a
+ * thread high QoS and prefers performance cores for it. macOS: the thread's
+ * QoS class user-interactive (back to the one it had for 0). Linux: nothing.
+ * 1 when the system took it, 0 when this system has nothing to ask (Linux),
+ * -1 when it refused (a Windows older than 10 1709). */
+CE_API int32_t ce_thread_performance_cores(int32_t on);
+
 /* ---- Chimera's languages (docs/translations.md) -----------------------------
  * Every text Chimera shows is a key in a language table, one file per
  * language, English among them (owner, 2026-10-28), in the languages folder

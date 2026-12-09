@@ -408,8 +408,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "キー優先度の切り替え - 混在する優先度の選択肢を除く",
 		"customize.lshift_and_rshift_with_shift": "LShift と RShift を Shift に",
 		"customize.merge_l_r_modifier_keys_e": "左右の修飾キーをまとめる (LShift と RShift の代わりに Shift など)",
+		"customize.on_a_processor_with_performance_and": "高性能コアと高効率コアを持つプロセッサーでは、エミュレーションと画面の処理を高性能コアで実行するよう Windows と macOS に求めます。",
 		"customize.rewrite_keybinds_now": "今すぐキー割り当てを書き換えますか?",
 		"customize.run_lua_scripts_when_turboing": "ターボ中に Lua スクリプトを実行する",
+		"customize.run_on_the_processors_performance_cores": "プロセッサーの高性能コアで実行する",
 		"customize.shift_with_lshift": "Shift を LShift に",
 		"customize.single_instance_mode": "単一インスタンスモード",
 		"customize.start_in_fullscreen": "フルスクリーンで起動",
@@ -2269,10 +2271,16 @@
 		"session.long_branch_question": {
 			"other": "このブランチには読み込めるステートがないため、読み込むとそのムービーをフレーム %3 からフレーム %2 まで再生し直します。合計 %1 フレームです。%4 fps で約 %5 かかります。\n\n今すぐ読み込みますか？"
 		},
+		"session.long_branch_question_untimed": {
+			"other": "このブランチには読み込めるステートがないため、読み込むとそのムービーをフレーム %3 からフレーム %2 まで再生し直します。合計 %1 フレームです。\n\n今すぐ読み込みますか？"
+		},
 		"session.long_seek_cancelled": "フレーム %1 へのシークを取り消しました: フレーム %2 に戻りました",
 		"session.long_seek_not_back": "フレーム %1 へのシークはフレーム %2 で止まりました。マシンを元の状態に戻せませんでした: %3",
 		"session.long_seek_question": {
 			"other": "フレーム %2 へ移動するには、それより近い保存がないため、フレーム %3 から %1 フレームを再生し直します。%4 fps で約 %5 かかります。%6\n\n今すぐ移動しますか？"
+		},
+		"session.long_seek_question_untimed": {
+			"other": "フレーム %2 へ移動するには、それより近い保存がないため、フレーム %3 から %1 フレームを再生し直します。\n\n今すぐ移動しますか？"
 		},
 		"session.long_seek_turbo_estimate": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このシークは約 %1 で済みます。",
 		"session.long_seek_turbo_note": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このようなシークはずっと速くなります。",

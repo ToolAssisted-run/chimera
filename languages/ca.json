@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Commutació de la prioritat de tecla: elimina les opcions de prioritat de tecla barrejada",
 		"customize.lshift_and_rshift_with_shift": "LShift i RShift amb Shift",
 		"customize.merge_l_r_modifier_keys_e": "Fusiona les tecles modificadores esquerra i dreta, p. ex. Shift en lloc de LShift i RShift",
+		"customize.on_a_processor_with_performance_and": "En un processador amb nuclis de rendiment i d'eficiència, es demana a Windows i macOS que executin l'emulació i la imatge als nuclis de rendiment.",
 		"customize.rewrite_keybinds_now": "Voleu reescriure ara les assignacions de tecles?",
 		"customize.run_lua_scripts_when_turboing": "Executa els scripts de Lua quan s'usa el turbo",
+		"customize.run_on_the_processors_performance_cores": "Executar als nuclis de rendiment del processador",
 		"customize.shift_with_lshift": "Shift amb LShift",
 		"customize.single_instance_mode": "Mode d'una sola instància",
 		"customize.start_in_fullscreen": "Inicia a pantalla completa",
@@ -2311,11 +2313,19 @@
 			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. És %1 fotograma en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?",
 			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. Són %1 fotogrames en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. És %1 fotograma en total.\n\nLa vols carregar ara?",
+			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. Són %1 fotogrames en total.\n\nLa vols carregar ara?"
+		},
 		"session.long_seek_cancelled": "S'ha cancel·lat el salt al fotograma %1: de nou al fotograma %2",
 		"session.long_seek_not_back": "El salt al fotograma %1 s'ha aturat al fotograma %2. No s'ha pogut tornar la màquina a com era: %3",
 		"session.long_seek_question": {
 			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?",
 			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?",
+			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), aquest salt trigaria uns %1, perquè no es dibuixa cap fotograma pel camí.",
 		"session.long_seek_turbo_note": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), un salt com aquest és molt més ràpid, perquè no es dibuixa cap fotograma pel camí.",

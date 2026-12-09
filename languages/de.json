@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Tastenpriorität umschalten - Optionen für gemischte Priorität entfernen",
 		"customize.lshift_and_rshift_with_shift": "LShift und RShift durch Shift",
 		"customize.merge_l_r_modifier_keys_e": "L+R-Modifikatortasten zusammenführen, z. B. Shift statt LShift und RShift",
+		"customize.on_a_processor_with_performance_and": "Auf einem Prozessor mit Leistungs- und Effizienzkernen werden Windows und macOS gebeten, die Emulation und das Bild auf den Leistungskernen auszuführen.",
 		"customize.rewrite_keybinds_now": "Tastenbelegungen jetzt umschreiben?",
 		"customize.run_lua_scripts_when_turboing": "Lua-Skripte während Turbo ausführen",
+		"customize.run_on_the_processors_performance_cores": "Auf den Leistungskernen des Prozessors ausführen",
 		"customize.shift_with_lshift": "Shift durch LShift",
 		"customize.single_instance_mode": "Einzelinstanz-Modus",
 		"customize.start_in_fullscreen": "Im Vollbild starten",
@@ -2311,11 +2313,19 @@
 			"one": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das ist insgesamt %1 Frame. Bei %4 fps dauert das etwa %5.\n\nJetzt laden?",
 			"other": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das sind insgesamt %1 Frames. Bei %4 fps dauert das etwa %5.\n\nJetzt laden?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das ist insgesamt %1 Frame.\n\nJetzt laden?",
+			"other": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das sind insgesamt %1 Frames.\n\nJetzt laden?"
+		},
 		"session.long_seek_cancelled": "Sprung zu Frame %1 abgebrochen: zurück auf Frame %2",
 		"session.long_seek_not_back": "Der Sprung zu Frame %1 hielt auf Frame %2. Die Maschine konnte nicht wiederhergestellt werden: %3",
 		"session.long_seek_question": {
 			"one": "Der Sprung zu Frame %2 spielt %1 Frame ab Frame %3 erneut ab, da nichts Näheres gespeichert ist. Bei %4 fps dauert das etwa %5.%6\n\nJetzt dorthin springen?",
 			"other": "Der Sprung zu Frame %2 spielt %1 Frames ab Frame %3 erneut ab, da nichts Näheres gespeichert ist. Bei %4 fps dauert das etwa %5.%6\n\nJetzt dorthin springen?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Der Sprung zu Frame %2 spielt %1 Frame ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?",
+			"other": "Der Sprung zu Frame %2 spielt %1 Frames ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) würde dieser Sprung etwa %1 dauern, da unterwegs kein Frame gezeichnet wird.",
 		"session.long_seek_turbo_note": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) geht ein Sprung wie dieser viel schneller, da unterwegs kein Frame gezeichnet wird.",

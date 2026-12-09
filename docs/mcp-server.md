@@ -636,7 +636,10 @@ not load anyone's code (owner, 2026-12-09), so:
   issue 731: it used to look sixty times a second, which cost a program
   that calls once a frame up to 16 ms a call); the engine answers the calls it can itself and hands the others to
   the interface. So every call runs on the thread that runs the machine,
-  between two frames, never beside it. One call runs at a time. A call that
+  between two frames, never beside it. One call runs at a time. While the
+  server is started the loop looks for a call 60 times a second; that, and
+  `status` called 2 or 20 times a second while a demanding machine plays,
+  were measured to cost no frames (issue 774, docs/design-principles.md). A call that
   arrives while another runs waits for it; when the one running has run for
   10 seconds (a `capture_series` of many frames), the call waiting is
   answered at once that Chimera did not run it and which call it is still

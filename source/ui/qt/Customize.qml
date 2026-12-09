@@ -41,7 +41,8 @@ ApplicationWindow {
             startFullscreen: win.vm.startFullscreen, skipLagFrames: win.session.skipLagFrames,
             luaDuringTurbo: win.vm.luaDuringTurbo, noMixedPriority: win.hotkeys.noMixedPriority,
             alternateLayouts: win.vm.alternateLayouts, mergeModifiers: win.vm.mergeModifiers,
-            singleInstance: win.vm.singleInstance, gameCubeAdapter: win.vm.gameCubeAdapter
+            singleInstance: win.vm.singleInstance, gameCubeAdapter: win.vm.gameCubeAdapter,
+            performanceCores: win.session.performanceCores
         }
     }
     function pick(name, value) {
@@ -63,6 +64,7 @@ ApplicationWindow {
         win.vm.mergeModifiers = p.mergeModifiers
         win.vm.singleInstance = p.singleInstance
         win.vm.gameCubeAdapter = p.gameCubeAdapter
+        win.session.performanceCores = p.performanceCores
     }
     // OK, as Chimera's: a change to merging the modifier keys first asks
     // whether the keys bound are rewritten for it (Cancel keeps the window open)
@@ -156,6 +158,9 @@ ApplicationWindow {
                     Note { text: qsTrId("customize.when_enabled_the_frame_advance_button") }
                     Box { setting: "luaDuringTurbo"; text: qsTrId("customize.run_lua_scripts_when_turboing"); Layout.topMargin: 8 }
                     Box { setting: "noMixedPriority"; text: qsTrId("customize.key_priority_toggle_remove_mixed_key"); Layout.topMargin: 8 }
+                    // the machine's thread and the picture's kept off the efficiency cores (issue 773)
+                    Box { setting: "performanceCores"; text: qsTrId("customize.run_on_the_processors_performance_cores"); Layout.topMargin: 8 }
+                    Note { text: qsTrId("customize.on_a_processor_with_performance_and") }
                     Item { Layout.fillHeight: true }
                 }
             }
