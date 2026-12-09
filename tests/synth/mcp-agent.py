@@ -369,6 +369,88 @@ if images:
           half.get("blank") is False and half.get("dominant_colour") == "#%02X%02X%02X" % tuple(commonest)
           and abs(half.get("coverage", -1) - colours[commonest] / (width * height)) < 0.002)
 
+# the picture as raw pixels (issue 731): the same as the screenshot's, as text and through shared memory
+def shared_block(name):
+    """The block a get_pixels names, read whole: opened by its name as each system
+    opens shared memory (shm_open on Linux and macOS, a named mapping on Windows;
+    macOS keeps no /dev/shm), and left for the server, which removes it."""
+    from multiprocessing import shared_memory
+    try:
+        shm = shared_memory.SharedMemory(name=name, track=False)
+    except TypeError:
+        # before Python 3.13 an attached block is tracked and removed at exit
+        shm = shared_memory.SharedMemory(name=name)
+        try:
+            from multiprocessing import resource_tracker
+            resource_tracker.unregister(shm._name, "shared_memory")
+        except Exception:
+            pass
+    try:
+        data = bytes(shm.buf)
+    finally:
+        shm.close()
+    # Windows rounds a mapping up to its page size: the header says the block's own size
+    size = struct.unpack("<I", data[12:16])[0] if len(data) >= 16 else len(data)
+    return data[:size] if 0 < size <= len(data) else data
+
+
+def block_picture(data):
+    """(sequence, frame, width, height, stride, format, pixels) of a get_pixels block, by its header."""
+    magic, header, size, sequence, frame, width, height, stride, fmt, length = struct.unpack("<8sIIQqIII4sI", data[:52])
+    if magic != b"CHIMPIX1" or size != len(data):
+        return None
+    return sequence, frame, width, height, stride, fmt.decode(), data[header:header + length]
+
+
+got = facts("get_pixels")
+raw = base64.b64decode(got.get("data", ""))
+check("get_pixels gives the picture's size, its stride and rgba: %s" % {k: v for k, v in got.items() if k != "data"},
+      got.get("width") == status["picture"]["width"] and got.get("height") == status["picture"]["height"]
+      and got.get("stride") == got.get("width", 0) * 4 and got.get("format") == "rgba" and got.get("transport") == "base64"
+      and got.get("frame") == status.get("frame") and len(raw) == got.get("stride", 0) * got.get("height", 0))
+if images:
+    check("get_pixels is the screenshot's picture, pixel for pixel, alpha 255",
+          b"".join(raw[i:i + 3] for i in range(0, len(raw), 4)) == pixels and set(raw[3::4]) == {255})
+bgra = base64.b64decode(facts("get_pixels", format="bgra").get("data", ""))
+check("get_pixels in bgra is the same pixels, blue first",
+      len(bgra) == len(raw) and bgra[0::4] == raw[2::4] and bgra[1::4] == raw[1::4] and bgra[2::4] == raw[0::4])
+part = facts("get_pixels", region={"x": 3, "y": 5, "width": 10, "height": 7})
+stride = got.get("stride", 0)
+check("get_pixels sends a region only, row by row",
+      (part.get("width"), part.get("height"), part.get("stride")) == (10, 7, 40) and base64.b64decode(part.get("data", ""))
+      == b"".join(raw[(5 + y) * stride + 12:(5 + y) * stride + 52] for y in range(7)))
+error, text, _ = call("get_pixels", region={"x": got.get("width", 0) - 2, "y": 0, "width": 5, "height": 1})
+check("a region past the picture's edge is refused", error and "'region'" in text)
+error, text, _ = call("get_pixels", transport="pipe")
+check("a transport there is not is refused, naming the two: %s" % text[:80], error and "shared_memory" in text)
+shared = facts("get_pixels", transport="shared_memory")
+block = shared_block(shared.get("name", "none")) if shared.get("name") else b""
+seen = block_picture(block) if block else None
+check("get_pixels through shared memory names the block and its size, and sends no pixels: %s" % shared,
+      "data" not in shared and shared.get("transport") == "shared_memory" and shared.get("size") == len(block)
+      and shared.get("offset") == 64 and shared.get("sequence", 1) % 2 == 0)
+check("the block holds the picture whole, said in its header: %r" % (seen[:6] if seen else None,),
+      seen is not None and seen[:6] == (shared.get("sequence"), status.get("frame"), got.get("width"), got.get("height"), stride, "RGBA")
+      and seen[6] == raw)
+again = facts("get_pixels", transport="shared_memory", format="bgra")
+seen = block_picture(shared_block(again.get("name", "none"))) if again.get("name") else None
+check("the next picture goes in the same block, its sequence 2 on, in the order asked",
+      again.get("name") == shared.get("name") and again.get("sequence") == shared.get("sequence", 0) + 2
+      and seen is not None and seen[0] == again.get("sequence") and seen[5] == "BGRA" and seen[6] == bgra)
+# follow: every answer that lands on a frame carries the picture (status here, and seek below)
+followed = facts("get_pixels", transport="shared_memory", follow=True)
+carried = facts("status").get("pixels", {})
+check("with follow, status carries the picture, written again: %s" % carried,
+      followed.get("follow") is True and carried.get("name") == shared.get("name")
+      and carried.get("sequence") == followed.get("sequence", 0) + 2 and carried.get("frame") == status.get("frame"))
+check("follow false ends it", facts("get_pixels", follow=False).get("follow") is False and "pixels" not in facts("status"))
+# drawing over the picture is the window's (issue 731)
+if local:
+    check("draw, for a window, is not listed where there is none", "draw" not in tools)
+elif not window:
+    error, text, _ = call("draw", shapes=[{"kind": "pixel", "x": 1, "y": 1}])
+    check("draw says it needs the window: %s" % text[:80], error and "window" in text)
+
 if holder:
     # the tools the movie's holder runs
     markers = facts("list_markers").get("markers")
@@ -506,6 +588,34 @@ if holder and changes:
     check("set_buttons with a list of axis values is refused", error and "objects" in text)
     error, text, _ = call("set_buttons", frame=0)
     check("set_buttons with nothing named is refused", error and "at least one" in text)
+    # each frame's controls by name (issue 731): what set_buttons writes, one call for many frames
+    named = facts("set_input", frame=5, inputs=[{"buttons": ["P1 A"]}, {}, {"buttons": ["P1 Up", "P1 Start"]}])
+    edited = all_input()
+    check("set_input with 'inputs' writes each frame's buttons, every other released",
+          named.get("count") == 3 and [list(line.replace("|", "")) for line in edited[5:8]]
+          == [list("....A..."), list("........"), list("U......S")] and edited[:5] == movie[:5] and edited[8:] == movie[8:])
+    facts("undo")
+    check("and one undo takes it back", all_input() == movie)
+    error, text, _ = call("set_input", frame=5, inputs=[{"buttons": ["P1 A"]}, {"buttons": ["No Such Button"]}])
+    check("an 'inputs' frame with a button that does not exist is refused, naming the frame and the button",
+          error and "Frame 2" in text and "No Such Button" in text)
+    error, text, _ = call("set_input", frame=5, inputs=[{"axes": {"No Such Stick": 3}}])
+    check("and one with an axis that does not exist", error and "No Such Stick" in text)
+    error, text, _ = call("set_input", frame=5, entries=[movie[0]], inputs=[{}])
+    check("'entries' and 'inputs' together are refused", error and "not both" in text)
+    error, text, _ = call("set_input", frame=5, inputs=[{"buttons": ["P1 A"], "hold": 3}])
+    check("an 'inputs' frame with something else in it is refused", error and "'hold'" in text)
+    check("the refused inputs changed nothing", all_input() == movie)
+    # a bot's step in one call (issue 731): seek carries the picture of the frame it lands on
+    facts("get_pixels", transport="shared_memory", follow=True)
+    landed = facts("seek", frame=20)
+    carried = landed.get("pixels", {})
+    seen = block_picture(shared_block(carried.get("name", "none"))) if carried.get("name") else None
+    now = base64.b64decode(facts("get_pixels").get("data", ""))
+    check("with follow, seek carries the picture of the frame it lands on: %s" % carried,
+          landed.get("frame") == 20 and carried.get("frame") == 20 and seen is not None and seen[0] == carried.get("sequence")
+          and seen[1] == 20 and seen[6] == now and now != raw)
+    facts("get_pixels", follow=False)
     error, text, _ = call("insert_frames", frame=last + 9)
     check("insert_frames past the movie's end is refused", error and str(last) in text)
     # two billion frames past the end were added one empty line at a time,
@@ -1047,6 +1157,45 @@ if window and changes:
         check("screenshot with_lua gives a picture: %s" % text[:160], False)
     facts("lua_script", path=box, stop=True)
     facts("run_lua", code="client.SetGameExtraPadding(0, 0, 0, 0)")
+    # the agent's own drawing over the picture (issue 731), as a script's is drawn: for one frame, or kept
+    green, blue, red = "#00FF00", 0xFF0000FF, "#FFFF0000"
+    drew = facts("draw", shapes=[{"kind": "rect", "x": 20, "y": 20, "width": 10, "height": 10, "color": "", "fill": green},
+                                 {"kind": "pixel", "x": 40, "y": 40, "color": blue},
+                                 {"kind": "line", "x": 50, "y": 12, "x2": 60, "y2": 12, "color": red},
+                                 {"kind": "text", "x": 2, "y": 50, "text": "bot", "size": 10}])
+    check("draw answers what it drew, for the frame the machine is on: %s" % drew,
+          drew.get("drawn") == 4 and drew.get("this_frame") == 4 and drew.get("kept") == 0)
+    kept = facts("draw", shapes=[{"kind": "box", "x": 70, "y": 30, "x2": 79, "y2": 39, "color": "", "fill": blue}], keep=True)
+    check("draw keeps a shape asked to: %s" % kept, kept.get("kept") == 1 and kept.get("this_frame") == 4)
+    error, text, _ = call("draw", shapes=[{"kind": "rect", "x": 1, "y": 1, "width": 2, "height": 2, "color": "green"}])
+    check("a colour that is not one is refused, saying what one is", error and "#RRGGBB" in text)
+    error, text, _ = call("draw", shapes=[{"kind": "star", "x": 1, "y": 1}])
+    check("a shape there is not is refused, naming those there are", error and "pixel" in text)
+
+    def shown_colour(at):
+        """The colour of a game pixel in the picture as the window shows it, or None without one."""
+        error, text, content = call("screenshot", layers="with_lua")
+        shown = [c for c in content if c["type"] == "image"]
+        if error or not shown:
+            return None
+        said = json.loads(next((c["text"] for c in content if c["type"] == "text"), "{}") or "{}")
+        sw, sh, spixels = png_pixels(base64.b64decode(shown[0]["data"]))
+        x, y = at[0] + said.get("padding", {}).get("left", 0), at[1] + said.get("padding", {}).get("top", 0)
+        return "#%02X%02X%02X" % tuple(spixels[(y * sw + x) * 3:(y * sw + x) * 3 + 3])
+
+    if os.environ.get("MCP_TEST_HEADLESS") != "1":
+        game = {(p["x"], p["y"]): p["colour"] for p in facts("screenshot", pixels=[[25, 25], [40, 40], [75, 35]], image=False).get("pixels", [])}
+        check("draw's shapes are drawn over the picture in the window, the game's own picture without them",
+              shown_colour((25, 25)) == "#00FF00" and shown_colour((40, 40)) == "#0000FF" and shown_colour((75, 35)) == "#0000FF"
+              and game.get((25, 25)) != "#00FF00" and game.get((40, 40)) != "#0000FF")
+        play(1)
+        after = (shown_colour((25, 25)), shown_colour((75, 35)), facts("status").get("frame"), drew.get("frame"))
+        check("on the next frame the frame's shapes are gone and the kept one is not: %r" % (after,),
+              after[0] not in ("#00FF00", None) and after[1] == "#0000FF")
+        cleared = facts("draw", clear=True)
+        check("clear takes away the kept ones too", cleared.get("kept") == 0 and shown_colour((75, 35)) not in ("#0000FF", None))
+    else:
+        facts("draw", clear=True)
     facts("add_marker", frame=3, text="added after saving")
     error, text, _ = call("close_tastudio")
     check("a project with unsaved changes is not closed", error and "discard_unsaved" in text and facts("status").get("machine_open") is True)

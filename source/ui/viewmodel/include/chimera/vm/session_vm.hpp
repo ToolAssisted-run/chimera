@@ -1012,6 +1012,8 @@ public:
 	using McpHost = std::function<void(uint64_t id, std::string tool, std::string arguments)>;
 	void setMcpHost(McpHost host) { mcpHost_ = std::move(host); }
 	void mcpServing(bool on);
+	/* what the engine calls when a call comes in: the machine's thread woken (issue 731) */
+	static void mcpCallCame(void *self);
 	void mcpAnswer(uint64_t id, std::string text, bool isError);
 	/* answers with whether the machine is paused and its frame, once the jobs before are done */
 	void mcpAnswerRunState(uint64_t id);

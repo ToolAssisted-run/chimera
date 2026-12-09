@@ -15,6 +15,8 @@ GuiOverlayViewModel::GuiOverlayViewModel(Dispatcher &dispatcher) : ViewModel("gu
 	expose("shapes", "what scripts drew over the picture this frame, as JSON: rect, line, ellipse and text in the "
 		"machine's pixels, screentext in the window's", shapes, true);
 	expose("message", "the last message a script asked to show", message);
+	expose("agentShapes", "what an agent drew over the picture through the MCP server (issue 731), as JSON in the form of "
+		"shapes, drawn over them", agentShapes);
 	command("addMessage", "a message shown over the picture a moment, as the window's own are", {"text"},
 		[this](const Args &a, std::string &error) -> Value {
 			std::string text;
@@ -24,6 +26,16 @@ GuiOverlayViewModel::GuiOverlayViewModel(Dispatcher &dispatcher) : ViewModel("gu
 			message.set(text);
 			return {};
 		});
+}
+
+std::string GuiOverlayViewModel::allShapes() const
+{
+	const std::string &lua = shapes.get(), &agent = agentShapes.get();
+	const auto empty = [](const std::string &list) { return list.find_first_not_of(" \t\r\n[]") == std::string::npos; };
+	if (empty(agent)) return lua;
+	if (empty(lua)) return agent;
+	/* two JSON lists made one: the first's closing bracket and the second's opening one go */
+	return lua.substr(0, lua.find_last_of(']')) + "," + agent.substr(agent.find('[') + 1);
 }
 
 RegistersViewModel::RegistersViewModel(Dispatcher &dispatcher, SessionViewModel &session) : ViewModel("registers", dispatcher), session_(session)

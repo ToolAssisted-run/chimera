@@ -20,6 +20,7 @@
 #include "chimera/vm/lua_console_vm.hpp"
 #include "chimera/vm/new_project_vm.hpp"
 #include "chimera/vm/piano_roll_vm.hpp"
+#include "chimera/vm/script_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "chimera/vm/view_model.hpp"
 
@@ -45,6 +46,8 @@ public:
 	 * window shows it, answered to this call by the window's program; none
 	 * where no window is shown */
 	std::function<void(uint64_t)> shownPicture;
+	/* where draw's shapes go (issue 731): over what Lua scripts draw */
+	GuiOverlayViewModel *overlay = nullptr;
 
 	/* "stopped", "waiting" (no agent connected) or "connected" */
 	Property<std::string> state{"stopped"};
@@ -127,6 +130,13 @@ private:
 	/* the tools of other windows': create_project, lua_functions, run_lua, lua_script */
 	void createProject(uint64_t id, const json::Json &arguments);
 	void luaTool(const std::string &tool, const json::Json &arguments, const std::function<void(const std::string &, bool)> &answer);
+	/* draw (issue 731): the shapes the engine checked, kept until cleared or
+	 * for the frame they were drawn on, and given to the overlay */
+	std::vector<std::string> agentKept_, agentFrame_;
+	int64_t agentFrameAt_ = -1;
+	Connection agentFrameWatch_;
+	std::string draw(const json::Json &step);
+	void showAgentShapes();
 };
 
 } // namespace chimera::vm

@@ -5,6 +5,7 @@
  */
 
 #include "mcp.hpp"
+#include "mcp_pixels.hpp"
 
 #include "chimera/engine.h"
 #include "file_io.hpp"
@@ -60,6 +61,13 @@ const char kNoArguments[] = "{\"type\":\"object\",\"properties\":{},\"additional
 	"\"display\":{\"type\":\"string\",\"enum\":[\"unsigned\",\"signed\",\"float\"],\"description\":\"How the values are read: unsigned when left out; float for a 4- or 8-byte search.\"}," \
 	"\"signed\":{\"type\":\"boolean\",\"description\":\"The same as display signed.\"}"
 
+/* One frame's input by name (issue 731): set_input's and try_input's 'inputs' */
+#define MCP_NAMED_INPUT \
+	"{\"type\":\"object\",\"properties\":{" \
+	"\"buttons\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"The buttons pressed on this frame, by the names controls gives.\"}," \
+	"\"axes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"},\"description\":\"Analog controls (sticks, triggers, mouse axes, ...) by name to value, between the min and max controls gives.\"}" \
+	"},\"additionalProperties\":false}"
+
 #define MCP_ADDRESS "\"address\":{\"type\":[\"integer\",\"string\"],\"description\":\"A number, or hex text such as \\\"0x2E329\\\".\"}"
 
 
@@ -74,7 +82,8 @@ const McpTool kTools[] = {
 	  false, false },
 	{ "controls",
 	  "The machine's buttons and axes by name, in the order of the columns of a movie's input lines, "
-	  "with each axis's rest value. 'active' is false for a control this machine does not have plugged in.",
+	  "with each axis's rest value and, where its package declares them, the lowest and highest value it takes (min, max). "
+	  "'active' is false for a control this machine does not have plugged in.",
 	  kNoArguments, false, false },
 	{ "get_input",
 	  "The movie's input for a range of frames, one line a frame, as the movie file holds it. "
@@ -106,6 +115,24 @@ const McpTool kTools[] = {
 	  "\"layers\":{\"type\":\"string\",\"enum\":[\"game\",\"with_lua\"],\"description\":\"game (the usual): the machine's picture. with_lua: "
 	  "the picture as the window shows it, with the padding and everything Lua scripts draw, at the game's own scale; the answer gives the "
 	  "padding on each side, so a pixel can be turned back into the game's. With the window only; region, pixels and image are for game.\"}"
+	  "},\"additionalProperties\":false}",
+	  false, false },
+	{ "get_pixels",
+	  "The picture of the frame the machine is on as raw pixels, for a program that looks at every frame (a bot): width, "
+	  "height, stride (bytes a row) and format, four bytes a pixel, rows from the top, alpha always 255. With 'transport' "
+	  "base64 (the usual) the pixels are in 'data'. With 'transport' shared_memory they are written into a block of shared "
+	  "memory on this computer, and the answer names it ('name', 'size') and gives where the rows start ('offset') and "
+	  "'sequence', which the block's header carries too once the picture is whole: no pixel travels as JSON. "
+	  "'region' sends only a part. With 'follow' true every later answer that lands on a frame (status, seek, "
+	  "advance_until, load_branch) also writes the picture as asked here and carries it in 'pixels', so one call advances "
+	  "and grabs; 'follow' false ends that. docs/mcp-server.md describes the block's header.",
+	  "{\"type\":\"object\",\"properties\":{"
+	  "\"transport\":{\"type\":\"string\",\"enum\":[\"base64\",\"shared_memory\"],\"description\":\"base64 when left out.\"},"
+	  "\"format\":{\"type\":\"string\",\"enum\":[\"rgba\",\"bgra\"],\"description\":\"The order of each pixel's four bytes. rgba when left out.\"},"
+	  "\"region\":{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\",\"minimum\":0},\"y\":{\"type\":\"integer\",\"minimum\":0},"
+	  "\"width\":{\"type\":\"integer\",\"minimum\":1},\"height\":{\"type\":\"integer\",\"minimum\":1}},"
+	  "\"required\":[\"x\",\"y\",\"width\",\"height\"],\"additionalProperties\":false,\"description\":\"Only this part of the picture, in its own pixels.\"},"
+	  "\"follow\":{\"type\":\"boolean\",\"description\":\"true: every answer that lands on a frame carries the picture too, as this call asks for it; false: no longer.\"}"
 	  "},\"additionalProperties\":false}",
 	  false, false },
 	{ "list_memory",
@@ -233,6 +260,30 @@ const McpTool kTools[] = {
 	  "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":1000,\"description\":\"200 when left out.\"}"
 	  "},\"additionalProperties\":false}",
 	  false, true, false, true },
+	{ "draw",
+	  "Draws over the picture in the window, as a Lua script's gui functions do: text, lines, rectangles (filled or not), "
+	  "boxes by their corners, ellipses and pixels, in the machine's pixels from the picture's top left. For the person "
+	  "watching only: nothing drawn is part of the machine, the movie or the game's picture (get_pixels and screenshot "
+	  "do not have it; screenshot with layers with_lua does). What is drawn goes when the machine moves to another frame, "
+	  "as a script's drawing does, unless 'keep' is true; then it stays until 'clear'. A colour is \"#RRGGBB\", "
+	  "\"#AARRGGBB\", a number 0xAARRGGBB, or \"\" for none. 'clear' alone takes away all the agent has drawn.",
+	  "{\"type\":\"object\",\"properties\":{"
+	  "\"shapes\":{\"type\":\"array\",\"maxItems\":10000,\"items\":{\"type\":\"object\",\"properties\":{"
+	  "\"kind\":{\"type\":\"string\",\"enum\":[\"text\",\"line\",\"rect\",\"box\",\"ellipse\",\"pixel\"]},"
+	  "\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},"
+	  "\"x2\":{\"type\":\"number\",\"description\":\"line and box: the other end, the other corner.\"},"
+	  "\"y2\":{\"type\":\"number\"},"
+	  "\"width\":{\"type\":\"number\",\"description\":\"rect and ellipse.\"},\"height\":{\"type\":\"number\"},"
+	  "\"text\":{\"type\":\"string\"},"
+	  "\"size\":{\"type\":\"integer\",\"minimum\":4,\"maximum\":200,\"description\":\"text: its height in pixels. 12 when left out.\"},"
+	  "\"color\":{\"type\":[\"string\",\"integer\"],\"description\":\"The line, the text or the pixel. White when left out.\"},"
+	  "\"fill\":{\"type\":[\"string\",\"integer\"],\"description\":\"rect, box and ellipse: the inside. None when left out.\"},"
+	  "\"background\":{\"type\":[\"string\",\"integer\"],\"description\":\"text: an outline around the letters. None when left out.\"}"
+	  "},\"required\":[\"kind\",\"x\",\"y\"],\"additionalProperties\":false}},"
+	  "\"keep\":{\"type\":\"boolean\",\"description\":\"Kept when the machine moves to another frame, until cleared. false when left out.\"},"
+	  "\"clear\":{\"type\":\"boolean\",\"description\":\"Take away everything the agent drew before, first. false when left out.\"}"
+	  "},\"additionalProperties\":false}",
+	  false, true, false, true },
 	{ "pause",
 	  "Pauses the machine, as System > Pause does, and answers the frame it is on. A machine that is already paused stays so.",
 	  kNoArguments, false, true },
@@ -289,12 +340,13 @@ const McpTool kTools[] = {
 	  "Tries input without changing the movie: plays 'frames' frames from the frame the machine is on with input given "
 	  "here, which is never written into the movie, reads what is asked for, then puts the machine back exactly where it "
 	  "was. The movie, its length, its saved states and the playback position are not touched. Input: 'entries' (lines as "
-	  "get_input gives them, one a frame, the last one held for the rest), or 'buttons' held every frame and 'axes'; none "
-	  "is no button pressed. 'read' names memory values or properties as watch does, read after the last frame (and "
+	  "get_input gives them, one a frame, the last one held for the rest), or 'inputs' (each frame's controls by name, "
+	  "the last held for the rest), or 'buttons' held every frame and 'axes'; none is no button pressed. 'read' names memory values or properties as watch does, read after the last frame (and "
 	  "after every frame with 'each_frame'); 'picture' adds the last frame's picture.",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"frames\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":3600},"
 	  "\"entries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":3600},"
+	  "\"inputs\":{\"type\":\"array\",\"items\":" MCP_NAMED_INPUT ",\"minItems\":1,\"maxItems\":3600},"
 	  "\"buttons\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Buttons held every frame, by the names controls gives.\"},"
 	  "\"axes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"},\"description\":\"Axis name to value, every frame.\"},"
 	  "\"read\":{\"type\":\"array\",\"maxItems\":32,\"items\":{\"type\":\"object\",\"properties\":{"
@@ -353,12 +405,15 @@ const McpTool kTools[] = {
 	  "Replaces the movie's input from a frame on, one line a frame in the form get_input returns. "
 	  "Frames past the movie's end are added. It is one step in the undo history. At most 1000 frames a call. "
 	  "With 'with_polled', the answer also has one value a line written in 'polled', as get_input's (null until the machine "
-	  "runs the frame with its new input), and in 'polled_before', what it was just before (false: the core called it a lag frame).",
+	  "runs the frame with its new input), and in 'polled_before', what it was just before (false: the core called it a lag frame). "
+	  "'inputs' gives each frame's controls by name instead of 'entries': the buttons pressed and the analog controls' values "
+	  "(sticks, triggers, mouse axes); every control not named is released, or at rest.",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The first frame to replace.\"},"
 	  "\"entries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"minItems\":1,\"maxItems\":1000},"
+	  "\"inputs\":{\"type\":\"array\",\"items\":" MCP_NAMED_INPUT ",\"minItems\":1,\"maxItems\":1000,\"description\":\"In place of entries: one a frame.\"},"
 	  "\"with_polled\":{\"type\":\"boolean\",\"description\":\"true: the answer also has 'polled' and 'polled_before'. false when left out.\"}"
-	  "},\"required\":[\"frame\",\"entries\"],\"additionalProperties\":false}",
+	  "},\"required\":[\"frame\"],\"additionalProperties\":false}",
 	  true, true },
 	{ "set_buttons",
 	  "Presses or releases buttons, and sets axes, over a range of frames, by the names 'controls' gives. "
@@ -367,7 +422,7 @@ const McpTool kTools[] = {
 	  "\"frame\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"The first frame.\"},"
 	  "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10000,\"description\":\"How many frames. 1 when left out.\"},"
 	  "\"buttons\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"boolean\"},\"description\":\"Button name to pressed (true) or released (false).\"},"
-	  "\"axes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"},\"description\":\"Axis name to value.\"}"
+	  "\"axes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"},\"description\":\"Analog control (stick, trigger, mouse axis) name to value, between the min and max controls gives.\"}"
 	  "},\"required\":[\"frame\"],\"additionalProperties\":false}",
 	  true, true },
 	{ "press_buttons",
@@ -622,7 +677,7 @@ struct McpToolGroup
 };
 const McpToolGroup kToolGroups[] = {
 	{ "status", "status" }, { "server_info", "status" }, { "controls", "status" }, { "screenshot", "status" },
-	{ "capture_series", "status" }, { "pause", "status" }, { "resume", "status" },
+	{ "get_pixels", "status" }, { "draw", "status" }, { "capture_series", "status" }, { "pause", "status" }, { "resume", "status" },
 	{ "get_input", "movie" }, { "set_input", "movie" }, { "set_buttons", "movie" }, { "press_buttons", "movie" },
 	{ "insert_frames", "movie" }, { "delete_frames", "movie" }, { "undo", "movie" }, { "seek", "movie" },
 	{ "advance_until", "movie" }, { "try_input", "movie" },
@@ -1829,7 +1884,27 @@ struct Service
 	/* the engine's own tool running now, on the machine's thread, and since when */
 	std::string engineTool;
 	std::chrono::steady_clock::time_point engineSince;
+	/* get_pixels (issue 731): the shared memory the pictures are written to,
+	 * the sequence of the last one written, and, while 'follow' is on, how
+	 * every answer that lands on a frame is to carry the picture. The
+	 * machine's thread's, as the machine is; they last until the server stops. */
+	std::unique_ptr<SharedBlock> pixelBlock;
+	uint64_t pixelSequence = 0;
+	bool pixelsFollow = false;
+	PixelAsk pixelsAsk;
 };
+
+/* ce_mcp_on_call's: who is woken when a call comes in, under a lock of its
+ * own, held while it is called (issue 731) */
+std::mutex g_wakeLock;
+void (*g_wake)(void *) = nullptr;
+void *g_wakeContext = nullptr;
+
+void wakeFrontend()
+{
+	std::lock_guard<std::mutex> hold(g_wakeLock);
+	if (g_wake != nullptr) g_wake(g_wakeContext);
+}
 
 /* a call that waits while another has run this long is answered "busy" once
  * it has waited the second (issue 693); tests shorten them */
@@ -2016,6 +2091,7 @@ void pipeThread(Service *sv)
 		 * while the server is started */
 		const PipeEvent event = sv->pipe.wait(4, line);
 		std::vector<Service::Outgoing> toSend;
+		bool queued = false;
 		{
 			std::lock_guard<std::mutex> hold(sv->lock);
 			if (event == PipeEvent::Connected)
@@ -2112,6 +2188,7 @@ void pipeThread(Service *sv)
 					call.at = std::chrono::steady_clock::now();
 					sv->waiting.push_back(std::move(call));
 					sv->pending++;
+					queued = true;
 				}
 				else if (cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(message, "cancel")))
 					cancelCall(*sv, static_cast<uint64_t>(cJSON_GetObjectItemCaseSensitive(message, "cancel")->valuedouble));
@@ -2121,6 +2198,8 @@ void pipeThread(Service *sv)
 			toSend.assign(sv->outgoing.begin(), sv->outgoing.end());
 			sv->outgoing.clear();
 		}
+		/* the frontend's loop looks now, not at its next pass (issue 731) */
+		if (queued) wakeFrontend();
 		for (size_t i = 0; i < toSend.size(); i++)
 		{
 			const Service::Outgoing &out = toSend[i];
@@ -2223,6 +2302,13 @@ McpResult toolControls(ce_session *s, const ce_movie_log *log)
 		cJSON *item = cJSON_CreateObject();
 		cJSON_AddStringToObject(item, "name", ce_session_axis_name(s, i));
 		cJSON_AddNumberToObject(item, "rest", ce_session_axis_neutral(s, i));
+		/* the values it takes, as its package declares them (issue 731) */
+		int32_t low = 0, high = 0;
+		if (sessionAxisRange(s, i, low, high) && low < high)
+		{
+			cJSON_AddNumberToObject(item, "min", low);
+			cJSON_AddNumberToObject(item, "max", high);
+		}
 		cJSON_AddBoolToObject(item, "active", ce_session_axis_active(s, i) != 0);
 		cJSON_AddItemToArray(axes, item);
 	}
@@ -2260,7 +2346,9 @@ int64_t linesWritten(const std::string &tool, const std::string &arguments, int6
 	cJSON *parsed = cJSON_Parse(arguments.c_str());
 	const cJSON *at = cJSON_GetObjectItemCaseSensitive(parsed, "frame");
 	frame = cJSON_IsNumber(at) ? static_cast<int64_t>(at->valuedouble) : 0;
-	const int64_t count = wantsPolled(parsed) ? cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(parsed, "entries")) : 0;
+	const cJSON *lines = cJSON_GetObjectItemCaseSensitive(parsed, "entries");
+	if (lines == nullptr) lines = cJSON_GetObjectItemCaseSensitive(parsed, "inputs");
+	const int64_t count = wantsPolled(parsed) ? cJSON_GetArraySize(lines) : 0;
 	cJSON_Delete(parsed);
 	return count;
 }
@@ -3246,6 +3334,55 @@ std::string withWatches(Service &sv, ce_session *s, const std::string &text)
 	return out;
 }
 
+/* Adds "pixels" to an answer that is a JSON object while get_pixels' follow
+ * is on (issue 731): the picture of the frame the answer lands on, written as
+ * that call asked. Anything else is left as it is. */
+std::string withPixels(Service &sv, ce_session *s, int64_t frame, const std::string &text)
+{
+	if (s == nullptr || !sv.pixelsFollow) return text;
+	cJSON *object = cJSON_Parse(text.c_str());
+	if (!cJSON_IsObject(object))
+	{
+		cJSON_Delete(object);
+		return text;
+	}
+	cJSON *pixels = cJSON_CreateObject();
+	std::string why;
+	if (!mcpPixelsInto(s, frame >= 0 ? frame : ce_session_frame(s), sv.pixelsAsk, sv.pixelBlock, sv.pixelSequence, pixels, why))
+	{
+		cJSON_Delete(pixels);
+		pixels = cJSON_CreateObject();
+		cJSON_AddStringToObject(pixels, "error", why.c_str());
+	}
+	cJSON_AddItemToObject(object, "pixels", pixels);
+	std::string out = printJson(object);
+	cJSON_Delete(object);
+	return out;
+}
+
+/* get_pixels (issue 731) */
+McpResult toolGetPixels(Service &sv, ce_session *s, int64_t frame, const cJSON *arguments)
+{
+	PixelAsk ask;
+	std::string why;
+	if (!mcpReadPixelAsk(arguments, ask, why)) return mcpError(why);
+	const cJSON *follow = cJSON_GetObjectItemCaseSensitive(arguments, "follow");
+	if (follow != nullptr && !cJSON_IsBool(follow)) return mcpError("'follow' is true or false.");
+	cJSON *out = cJSON_CreateObject();
+	if (!mcpPixelsInto(s, frame >= 0 ? frame : ce_session_frame(s), ask, sv.pixelBlock, sv.pixelSequence, out, why))
+	{
+		cJSON_Delete(out);
+		return mcpError(why);
+	}
+	if (follow != nullptr)
+	{
+		sv.pixelsFollow = cJSON_IsTrue(follow);
+		sv.pixelsAsk = ask;
+	}
+	cJSON_AddBoolToObject(out, "follow", sv.pixelsFollow);
+	return textResult(out);
+}
+
 McpResult toolWatch(Service &sv, ce_session *s, const cJSON *arguments)
 {
 	const cJSON *list = cJSON_GetObjectItemCaseSensitive(arguments, "watches");
@@ -3392,6 +3529,106 @@ size_t buttonNamed(ce_session *s, const char *name)
 	return buttonCount;
 }
 
+/* An axis of this machine by its name, among those plugged in; the count of
+ * axes when there is none. */
+size_t axisNamed(ce_session *s, const char *name)
+{
+	const size_t axisCount = static_cast<size_t>(ce_session_axis_count(s));
+	for (size_t i = 0; name != nullptr && i < axisCount; i++)
+	{
+		if (std::strcmp(name, ce_session_axis_name(s, static_cast<int64_t>(i))) == 0)
+			return ce_session_axis_active(s, static_cast<int64_t>(i)) != 0 ? i : axisCount;
+	}
+	return axisCount;
+}
+
+/* Whether a value an agent gives an axis can be one (issue 731): a whole
+ * number between the lowest and highest its package declares ('controls'
+ * gives them), and, for every axis, one a movie's line can hold - five
+ * characters, -9999 to 99999. A wider value made a line of another shape,
+ * which was then refused or read wrong. */
+bool axisValueGood(ce_session *s, size_t index, const cJSON *value, int32_t &out, std::string &why)
+{
+	const char *name = ce_session_axis_name(s, static_cast<int64_t>(index));
+	if (!cJSON_IsNumber(value) || value->valuedouble != static_cast<double>(static_cast<int64_t>(value->valuedouble)))
+	{
+		why = std::string("The axis '") + name + "' must be a whole number.";
+		return false;
+	}
+	int32_t low = 0, high = 0;
+	sessionAxisRange(s, static_cast<int64_t>(index), low, high);
+	if (low >= high)
+	{
+		low = -9999;
+		high = 99999;
+	}
+	low = std::max(low, -9999);
+	high = std::min(high, 99999);
+	if (value->valuedouble < low || value->valuedouble > high)
+	{
+		why = std::string("The axis '") + name + "' takes " + std::to_string(low) + " to " + std::to_string(high) + ".";
+		return false;
+	}
+	out = static_cast<int32_t>(value->valuedouble);
+	return true;
+}
+
+/* One frame's input given by name (issue 731): {"buttons": [names pressed],
+ * "axes": {name: value}}. Every control not named is released, or at rest. */
+bool readNamedInput(ce_session *s, const cJSON *item, std::vector<uint8_t> &states, std::vector<int32_t> &axes, std::string &why)
+{
+	const size_t buttonCount = static_cast<size_t>(ce_session_button_count(s));
+	const size_t axisCount = static_cast<size_t>(ce_session_axis_count(s));
+	states.assign(buttonCount, 0);
+	axes.assign(axisCount, 0);
+	for (size_t a = 0; a < axisCount; a++) axes[a] = ce_session_axis_neutral(s, static_cast<int64_t>(a));
+	if (!cJSON_IsObject(item))
+	{
+		why = "it is not an object such as {\"buttons\": [\"P1 A\"], \"axes\": {\"P1 X\": 128}}.";
+		return false;
+	}
+	const cJSON *buttons = cJSON_GetObjectItemCaseSensitive(item, "buttons");
+	const cJSON *named = cJSON_GetObjectItemCaseSensitive(item, "axes");
+	if (buttons != nullptr && !cJSON_IsArray(buttons))
+	{
+		why = "'buttons' is a list of the names of the buttons pressed.";
+		return false;
+	}
+	if (named != nullptr && !cJSON_IsObject(named))
+	{
+		why = "'axes' is an object from axis names to values, such as {\"P1 X\": 128}.";
+		return false;
+	}
+	for (const cJSON *child = item->child; child != nullptr; child = child->next)
+		if (std::strcmp(child->string, "buttons") != 0 && std::strcmp(child->string, "axes") != 0)
+		{
+			why = std::string("'") + child->string + "' is not 'buttons' or 'axes'.";
+			return false;
+		}
+	const cJSON *name = nullptr;
+	cJSON_ArrayForEach(name, buttons)
+	{
+		const size_t b = cJSON_IsString(name) ? buttonNamed(s, name->valuestring) : buttonCount;
+		if (b >= buttonCount)
+		{
+			why = std::string("there is no button called '") + (cJSON_IsString(name) ? name->valuestring : "?") + "'. 'controls' names them.";
+			return false;
+		}
+		states[b] = 1;
+	}
+	cJSON_ArrayForEach(name, named)
+	{
+		const size_t a = axisNamed(s, name->string);
+		if (a >= axisCount)
+		{
+			why = std::string("there is no axis called '") + name->string + "'. 'controls' names them.";
+			return false;
+		}
+		if (!axisValueGood(s, a, name, axes[a], why)) return false;
+	}
+	return true;
+}
+
 /* The most frames press_buttons writes in one step. */
 const int64_t kMostPressFrames = 100000;
 
@@ -3429,13 +3666,58 @@ bool prepareEdit(ce_session *s, const ce_movie_log *log, bool engineHolds, int64
 			cJSON_AddStringToObject(step, "label", labelled(inserting ? "insert frames" : "delete frames", frame, count).c_str());
 		}
 	}
+	else if (tool == "set_input" && cJSON_GetObjectItemCaseSensitive(arguments, "inputs") != nullptr)
+	{
+		/* each frame's controls by name (issue 731): the lines they make,
+		 * every control not named released or at rest */
+		const cJSON *inputs = cJSON_GetObjectItemCaseSensitive(arguments, "inputs");
+		count = cJSON_IsArray(inputs) ? cJSON_GetArraySize(inputs) : 0;
+		if (cJSON_GetObjectItemCaseSensitive(arguments, "entries") != nullptr) why = "Give 'entries' or 'inputs', not both.";
+		else if (!integerArgument(arguments, "frame", 0, INT32_MAX - 2000, -1, frame) || frame < 0) why = "'frame' must be a frame number, 0 or more.";
+		else if (frame > length + kMostPastEnd) why = pastEndRefusal(length);
+		else if (count < 1 || count > 1000) why = "'inputs' must be between 1 and 1000 frames' input.";
+		else if (cJSON_GetObjectItemCaseSensitive(arguments, "with_polled") != nullptr &&
+			!cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(arguments, "with_polled")))
+			why = "'with_polled' is true or false.";
+		std::vector<std::vector<uint8_t>> states;
+		std::vector<std::vector<int32_t>> values;
+		const cJSON *item = nullptr;
+		cJSON_ArrayForEach(item, (why.empty() ? inputs : nullptr))
+		{
+			states.emplace_back();
+			values.emplace_back();
+			if (readNamedInput(s, item, states.back(), values.back(), why)) continue;
+			why = "Frame " + std::to_string(states.size()) + " of 'inputs': " + why;
+			break;
+		}
+		if (why.empty())
+		{
+			/* the controls the movie's columns must have: every one pressed or moved on any frame */
+			std::vector<uint8_t> pressed(static_cast<size_t>(ce_session_button_count(s)), 0);
+			std::vector<int32_t> moved(static_cast<size_t>(ce_session_axis_count(s)));
+			for (size_t a = 0; a < moved.size(); a++) moved[a] = ce_session_axis_neutral(s, static_cast<int64_t>(a));
+			for (size_t f = 0; f < states.size(); f++)
+			{
+				for (size_t b = 0; b < pressed.size(); b++) pressed[b] = pressed[b] | states[f][b];
+				for (size_t a = 0; a < moved.size(); a++) if (values[f][a] != ce_session_axis_neutral(s, static_cast<int64_t>(a))) moved[a] = values[f][a];
+			}
+			changedLines(s, log, engineHolds, frame, count, pressed, moved,
+				[&](int64_t at, uint8_t *st, int32_t *ax)
+				{
+					const size_t i = static_cast<size_t>(at - frame);
+					std::copy(states[i].begin(), states[i].end(), st);
+					std::copy(values[i].begin(), values[i].end(), ax);
+				}, step, why);
+			cJSON_AddStringToObject(step, "label", labelled("set input", frame, count).c_str());
+		}
+	}
 	else if (tool == "set_input")
 	{
 		const cJSON *entries = cJSON_GetObjectItemCaseSensitive(arguments, "entries");
 		count = cJSON_IsArray(entries) ? cJSON_GetArraySize(entries) : 0;
 		if (!integerArgument(arguments, "frame", 0, INT32_MAX - 2000, -1, frame) || frame < 0) why = "'frame' must be a frame number, 0 or more.";
 		else if (frame > length + kMostPastEnd) why = pastEndRefusal(length);
-		else if (count < 1 || count > 1000) why = "'entries' must be between 1 and 1000 lines of input, as get_input returns them.";
+		else if (count < 1 || count > 1000) why = "'entries' (or 'inputs') must be between 1 and 1000 lines of input, as get_input returns them.";
 		else if (cJSON_GetObjectItemCaseSensitive(arguments, "with_polled") != nullptr &&
 			!cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(arguments, "with_polled")))
 			why = "'with_polled' is true or false.";
@@ -3577,13 +3859,8 @@ bool prepareEdit(ce_session *s, const ce_movie_log *log, bool engineHolds, int64
 			}
 			if (index == axisCount || ce_session_axis_active(s, static_cast<int64_t>(index)) == 0)
 				why = std::string("There is no axis called '") + asked->string + "'. 'controls' names them.";
-			else if (!cJSON_IsNumber(asked) || asked->valuedouble != static_cast<double>(static_cast<int32_t>(asked->valuedouble)))
-				why = std::string("The axis '") + asked->string + "' must be a whole number.";
-			else
-			{
+			else if (axisValueGood(s, index, asked, axisValue[index], why))
 				axisAsked[index] = true;
-				axisValue[index] = static_cast<int32_t>(asked->valuedouble);
-			}
 			any = true;
 			if (!why.empty()) break;
 		}
@@ -3703,6 +3980,169 @@ bool prepareCapture(ce_session *s, const ce_movie_log *log, int64_t frameNow, st
 	cJSON_AddStringToObject(step, "name", plan.name.c_str());
 	cJSON_AddBoolToObject(step, "images", plan.images);
 	cJSON_AddNumberToObject(step, "frames_per_second", plan.framesPerSecond);
+	argumentsJson = printJson(step);
+	cJSON_Delete(step);
+	return true;
+}
+
+/* draw (issue 731): the agent's shapes, checked and written as the window
+ * draws a Lua script's (Shapes.js, overlay_painter.cpp): {"shapes": [...],
+ * "keep", "clear", "frame"}, the frame being the one they were drawn on. */
+bool colourArgument(const cJSON *item, const char *fallback, std::string &out)
+{
+	if (item == nullptr || cJSON_IsNull(item))
+	{
+		out = fallback;
+		return true;
+	}
+	char text[16];
+	if (cJSON_IsNumber(item))
+	{
+		const double v = item->valuedouble;
+		if (v < 0 || v > 4294967295.0 || v != static_cast<double>(static_cast<uint32_t>(v))) return false;
+		std::snprintf(text, sizeof text, "#%08X", static_cast<unsigned>(v));
+		out = text;
+		return true;
+	}
+	if (!cJSON_IsString(item)) return false;
+	const std::string given = item->valuestring;
+	/* "" for none: a rectangle filled with no line around it */
+	if (given.empty())
+	{
+		out.clear();
+		return true;
+	}
+	if ((given.size() != 7 && given.size() != 9) || given[0] != '#') return false;
+	uint64_t value = 0;
+	if (!mcpParseInteger("0x" + given.substr(1), value)) return false;
+	if (given.size() == 7) value |= 0xFF000000u;
+	std::snprintf(text, sizeof text, "#%08X", static_cast<unsigned>(value));
+	out = text;
+	return true;
+}
+
+bool prepareDraw(ce_session *s, int64_t frameNow, std::string &argumentsJson, McpResult &refusal)
+{
+	cJSON *arguments = cJSON_Parse(argumentsJson.c_str());
+	std::string why;
+	const cJSON *shapes = cJSON_GetObjectItemCaseSensitive(arguments, "shapes");
+	const cJSON *keep = cJSON_GetObjectItemCaseSensitive(arguments, "keep");
+	const cJSON *clear = cJSON_GetObjectItemCaseSensitive(arguments, "clear");
+	cJSON *step = cJSON_CreateObject();
+	cJSON *drawn = cJSON_AddArrayToObject(step, "shapes");
+	if (shapes != nullptr && (!cJSON_IsArray(shapes) || cJSON_GetArraySize(shapes) > 10000)) why = "'shapes' is a list of at most 10000 shapes.";
+	else if (keep != nullptr && !cJSON_IsBool(keep)) why = "'keep' is true or false.";
+	else if (clear != nullptr && !cJSON_IsBool(clear)) why = "'clear' is true or false.";
+	else if (shapes == nullptr && !cJSON_IsTrue(clear)) why = "Give 'shapes' to draw, or 'clear' true to take away what was drawn.";
+	int number = 0;
+	const cJSON *shape = nullptr;
+	cJSON_ArrayForEach(shape, (why.empty() ? shapes : nullptr))
+	{
+		number++;
+		const std::string which = "Shape " + std::to_string(number);
+		const cJSON *kindItem = cJSON_GetObjectItemCaseSensitive(shape, "kind");
+		const std::string kind = cJSON_IsString(kindItem) ? kindItem->valuestring : "";
+		/* a coordinate or a size: a number, within reason */
+		auto place = [&](const char *name, bool needed, double &value) {
+			const cJSON *v = cJSON_GetObjectItemCaseSensitive(shape, name);
+			if (v == nullptr && !needed) return true;
+			if (!cJSON_IsNumber(v) || !(v->valuedouble > -1e6 && v->valuedouble < 1e6))
+			{
+				why = which + ": '" + name + "' must be a number" + (needed ? " (it is needed for " + kind + ")" : "") + ".";
+				return false;
+			}
+			value = v->valuedouble;
+			return true;
+		};
+		double x = 0, y = 0, x2 = 0, y2 = 0, w = 0, h = 0;
+		std::string colour, fill, back;
+		if (!cJSON_IsObject(shape)) { why = which + " is not an object."; break; }
+		if (kind != "text" && kind != "line" && kind != "rect" && kind != "box" && kind != "ellipse" && kind != "pixel")
+		{
+			why = which + ": 'kind' is text, line, rect, box, ellipse or pixel.";
+			break;
+		}
+		if (!place("x", true, x) || !place("y", true, y)) break;
+		if (!colourArgument(cJSON_GetObjectItemCaseSensitive(shape, "color"), "#FFFFFFFF", colour)
+			|| !colourArgument(cJSON_GetObjectItemCaseSensitive(shape, "fill"), "", fill)
+			|| !colourArgument(cJSON_GetObjectItemCaseSensitive(shape, "background"), "", back))
+		{
+			why = which + ": a colour is \"#RRGGBB\", \"#AARRGGBB\", a number 0xAARRGGBB, or \"\" for none.";
+			break;
+		}
+		cJSON *out = cJSON_CreateObject();
+		cJSON_AddItemToArray(drawn, out);
+		if (kind == "line" || kind == "box")
+		{
+			if (!place("x2", true, x2) || !place("y2", true, y2)) break;
+			if (kind == "line")
+			{
+				cJSON_AddStringToObject(out, "k", "line");
+				cJSON_AddNumberToObject(out, "x", x);
+				cJSON_AddNumberToObject(out, "y", y);
+				cJSON_AddNumberToObject(out, "x2", x2);
+				cJSON_AddNumberToObject(out, "y2", y2);
+				cJSON_AddStringToObject(out, "line", colour.c_str());
+				continue;
+			}
+			/* a box by its corners, as gui.drawBox */
+			w = std::fabs(x2 - x);
+			h = std::fabs(y2 - y);
+			x = std::min(x, x2);
+			y = std::min(y, y2);
+		}
+		if (kind == "rect" || kind == "ellipse")
+		{
+			if (!place("width", true, w) || !place("height", true, h)) break;
+			if (w < 0 || h < 0) { why = which + ": 'width' and 'height' are 0 or more."; break; }
+		}
+		if (kind == "pixel")
+		{
+			cJSON_AddStringToObject(out, "k", "rect");
+			cJSON_AddNumberToObject(out, "x", x);
+			cJSON_AddNumberToObject(out, "y", y);
+			cJSON_AddNumberToObject(out, "w", 1);
+			cJSON_AddNumberToObject(out, "h", 1);
+			cJSON_AddStringToObject(out, "line", "");
+			cJSON_AddStringToObject(out, "fill", colour.c_str());
+			continue;
+		}
+		if (kind == "text")
+		{
+			const cJSON *text = cJSON_GetObjectItemCaseSensitive(shape, "text");
+			int64_t size = 0;
+			if (!cJSON_IsString(text)) { why = which + ": 'text' is the text to draw."; break; }
+			if (!integerArgument(shape, "size", 4, 200, 12, size)) { why = which + ": 'size' is between 4 and 200."; break; }
+			cJSON_AddStringToObject(out, "k", "text");
+			cJSON_AddNumberToObject(out, "x", x);
+			cJSON_AddNumberToObject(out, "y", y);
+			cJSON_AddStringToObject(out, "text", mcpValidUtf8(text->valuestring).c_str());
+			cJSON_AddStringToObject(out, "color", colour.c_str());
+			cJSON_AddStringToObject(out, "back", back.c_str());
+			cJSON_AddNumberToObject(out, "size", static_cast<double>(size));
+			cJSON_AddBoolToObject(out, "outline", true);
+			continue;
+		}
+		/* rect, box and ellipse */
+		cJSON_AddStringToObject(out, "k", kind == "ellipse" ? "ellipse" : "rect");
+		cJSON_AddNumberToObject(out, "x", x);
+		cJSON_AddNumberToObject(out, "y", y);
+		cJSON_AddNumberToObject(out, "w", w);
+		cJSON_AddNumberToObject(out, "h", h);
+		cJSON_AddStringToObject(out, "line", colour.c_str());
+		cJSON_AddStringToObject(out, "fill", fill.c_str());
+	}
+	const bool keeps = cJSON_IsTrue(keep), clears = cJSON_IsTrue(clear);
+	cJSON_Delete(arguments);
+	if (!why.empty())
+	{
+		cJSON_Delete(step);
+		refusal = mcpError(why);
+		return false;
+	}
+	cJSON_AddBoolToObject(step, "keep", keeps);
+	cJSON_AddBoolToObject(step, "clear", clears);
+	cJSON_AddNumberToObject(step, "frame", static_cast<double>(frameNow >= 0 ? frameNow : s != nullptr ? ce_session_frame(s) : -1));
 	argumentsJson = printJson(step);
 	cJSON_Delete(step);
 	return true;
@@ -4394,6 +4834,19 @@ McpResult toolTryInput(Service &sv, ce_session *s, const cJSON *arguments)
 		states.push_back(std::move(st));
 		axes.push_back(std::move(ax));
 	}
+	const cJSON *inputs = cJSON_GetObjectItemCaseSensitive(arguments, "inputs");
+	if (inputs != nullptr && (entries != nullptr || !cJSON_IsArray(inputs) || cJSON_GetArraySize(inputs) < 1 || cJSON_GetArraySize(inputs) > 3600))
+		return mcpError("'inputs' is a list of 1 to 3600 frames' input, given instead of 'entries'.");
+	const cJSON *named = nullptr;
+	cJSON_ArrayForEach(named, inputs)
+	{
+		std::vector<uint8_t> st;
+		std::vector<int32_t> ax;
+		std::string why;
+		if (!readNamedInput(s, named, st, ax, why)) return mcpError("Frame " + std::to_string(states.size() + 1) + " of 'inputs': " + why);
+		states.push_back(std::move(st));
+		axes.push_back(std::move(ax));
+	}
 	if (states.empty())
 	{
 		std::vector<uint8_t> st(buttonCount);
@@ -4412,8 +4865,9 @@ McpResult toolTryInput(Service &sv, ce_session *s, const cJSON *arguments)
 			size_t a = axisCount;
 			for (size_t i = 0; i < axisCount; i++)
 				if (axis->string != nullptr && std::strcmp(axis->string, ce_session_axis_name(s, static_cast<int64_t>(i))) == 0) a = i;
-			if (a >= axisCount || !cJSON_IsNumber(axis)) return mcpError(std::string("There is no axis called '") + (axis->string != nullptr ? axis->string : "?") + "' (controls lists them).");
-			ax[a] = static_cast<int32_t>(axis->valuedouble);
+			if (a >= axisCount) return mcpError(std::string("There is no axis called '") + (axis->string != nullptr ? axis->string : "?") + "' (controls lists them).");
+			std::string why;
+			if (!axisValueGood(s, a, axis, ax[a], why)) return mcpError(why);
 		}
 		states.push_back(std::move(st));
 		axes.push_back(std::move(ax));
@@ -4530,11 +4984,11 @@ McpResult runEngineTool(Service &sv, const std::string &tool, ce_session *s, con
 		/* where there is no window the machine is the agent's own to change */
 		McpResult result = toolStatus(s, log, frame, hostStatus, sv.allowChanges.load() || g_local, sv.wroteMemoryAt,
 			cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(arguments, "controls")));
-		if (s != nullptr && !sv.watches.empty())
+		if (s != nullptr && (!sv.watches.empty() || sv.pixelsFollow) && !result.isError)
 		{
 			cJSON *content = cJSON_Parse(result.content.c_str());
 			const cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(content, 0), "text");
-			if (cJSON_IsString(text)) result.content = mcpTextContent(withWatches(sv, s, text->valuestring));
+			if (cJSON_IsString(text)) result.content = mcpTextContent(withPixels(sv, s, frame, withWatches(sv, s, text->valuestring)));
 			cJSON_Delete(content);
 		}
 		return result;
@@ -4564,6 +5018,7 @@ McpResult runEngineTool(Service &sv, const std::string &tool, ce_session *s, con
 				"Without 'layers', screenshot gives the machine's picture.");
 		return toolScreenshot(s, frame, arguments);
 	}
+	if (tool == "get_pixels") return toolGetPixels(sv, s, frame, arguments);
 	if (tool == "list_memory") return toolListMemory(s);
 	if (tool == "read_memory") return toolReadMemory(s, arguments);
 	if (tool == "registers") return toolRegisters(s, arguments);
@@ -4806,11 +5261,11 @@ McpResult mcpRunDirect(const std::string &tool, const std::string &argumentsJson
 		if (cJSON_IsString(text)) result.content = mcpTextContent(withPolled(s, tool, argumentsJson, before, text->valuestring));
 		cJSON_Delete(content);
 	}
-	if (!result.isError && carriesWatches(tool) && s != nullptr && !sv.watches.empty())
+	if (!result.isError && carriesWatches(tool) && s != nullptr && (!sv.watches.empty() || sv.pixelsFollow))
 	{
 		cJSON *content = cJSON_Parse(result.content.c_str());
 		const cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(content, 0), "text");
-		if (cJSON_IsString(text)) result.content = mcpTextContent(withWatches(sv, s, text->valuestring));
+		if (cJSON_IsString(text)) result.content = mcpTextContent(withPixels(sv, s, -1, withWatches(sv, s, text->valuestring)));
 		cJSON_Delete(content);
 	}
 	std::lock_guard<std::mutex> hold(sv.lock);
@@ -4891,6 +5346,9 @@ void ce_mcp_stop(void)
 	chimera::dropSearch(sv);
 	sv.watches.clear();
 	sv.conditionSet = false;
+	/* the shared memory of get_pixels goes with the server (issue 731) */
+	sv.pixelBlock.reset();
+	sv.pixelsFollow = false;
 	chimera::addLog(sv, "the server was stopped");
 }
 
@@ -5031,6 +5489,13 @@ const char *ce_mcp_tools(void)
 
 int32_t ce_mcp_pending(void) { return service().pending.load() > 0 ? 1 : 0; }
 
+void ce_mcp_on_call(void (*wake)(void *context), void *context)
+{
+	std::lock_guard<std::mutex> hold(chimera::g_wakeLock);
+	chimera::g_wake = wake;
+	chimera::g_wakeContext = context;
+}
+
 int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, const char *host_status_json,
 	uint64_t *id_out, const char **tool_out, const char **arguments_out)
 {
@@ -5132,6 +5597,11 @@ int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, co
 					chimera::finish(sv, call, refusal);
 					continue;
 				}
+				if (call.tool == "draw" && !chimera::prepareDraw(s, frame, *heldArguments, refusal))
+				{
+					chimera::finish(sv, call, refusal);
+					continue;
+				}
 				call.prepared = *heldArguments;
 				call.polledBefore = chimera::polledBefore(s, call.tool, call.arguments);
 				call.started = std::chrono::steady_clock::now();
@@ -5223,7 +5693,8 @@ void ce_mcp_answer(ce_session *s, uint64_t id, const char *text, int32_t is_erro
 			+ (answer.empty() ? std::string(".") : ". " + answer);
 		is_error = 1;
 	}
-	if (is_error == 0 && chimera::carriesWatches(found->second.tool)) answer = chimera::withWatches(sv, s, answer);
+	if (is_error == 0 && chimera::carriesWatches(found->second.tool))
+		answer = chimera::withPixels(sv, s, -1, chimera::withWatches(sv, s, answer));
 	if (is_error == 0)
 		answer = chimera::withPolled(s, found->second.tool, found->second.arguments, found->second.polledBefore, answer);
 	result.content = chimera::mcpTextContent(answer);

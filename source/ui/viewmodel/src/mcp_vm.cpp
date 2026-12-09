@@ -133,6 +133,10 @@ McpViewModel::McpViewModel(Dispatcher &dispatcher, SessionViewModel &session, Pi
 		{
 			ce_mcp_stop();
 			session_.mcpServing(false);
+			/* what the agent drew goes with the server (issue 731) */
+			agentKept_.clear();
+			agentFrame_.clear();
+			showAgentShapes();
 		}
 		refresh();
 		return {};
@@ -173,6 +177,12 @@ McpViewModel::McpViewModel(Dispatcher &dispatcher, SessionViewModel &session, Pi
 	/* the person's choice, remembered; it applies at once, started or not (issue 732) */
 	toolsWatch_ = toolsOff.changed.connect([this] { readTools(); });
 	session_.setMcpHost([this](uint64_t id, std::string tool, std::string arguments) { host(id, tool, arguments); });
+	/* what the agent drew for one frame goes when the machine is on another, as a script's does */
+	agentFrameWatch_ = session_.frame.changed.connect([this] {
+		if (agentFrame_.empty() || session_.frame.get() == agentFrameAt_) return;
+		agentFrame_.clear();
+		showAgentShapes();
+	});
 	readTools();
 	refresh();
 }
@@ -564,6 +574,54 @@ void McpViewModel::luaTool(const std::string &tool, const Json &arguments, const
 	answer(json::write(out), false);
 }
 
+void McpViewModel::showAgentShapes()
+{
+	if (overlay == nullptr) return;
+	std::string list = "[";
+	for (const std::vector<std::string> *part : {&agentKept_, &agentFrame_})
+		for (const std::string &shape : *part) list += (list.size() > 1 ? "," : "") + shape;
+	overlay->agentShapes.set(list + "]");
+}
+
+std::string McpViewModel::draw(const Json &step)
+{
+	/* the most kept at once: a bot that keeps a shape every frame loses its oldest */
+	constexpr size_t kMostKept = 10000;
+	if (flagOf(step, "clear"))
+	{
+		agentKept_.clear();
+		agentFrame_.clear();
+	}
+	const int64_t none = -1;
+	int64_t frame = -1;
+	number(step, "frame", -1, INT64_MAX, &none, frame);
+	/* shapes of a frame the machine has left are gone */
+	if (frame != agentFrameAt_) agentFrame_.clear();
+	agentFrameAt_ = frame;
+	const bool keep = flagOf(step, "keep");
+	size_t drawn = 0, dropped = 0;
+	if (const Json *shapes = step.find("shapes"))
+		for (const Json &shape : shapes->items)
+		{
+			(keep ? agentKept_ : agentFrame_).push_back(json::write(shape));
+			drawn++;
+		}
+	for (std::vector<std::string> *part : {&agentKept_, &agentFrame_})
+		if (part->size() > kMostKept)
+		{
+			dropped += part->size() - kMostKept;
+			part->erase(part->begin(), part->begin() + static_cast<std::ptrdiff_t>(part->size() - kMostKept));
+		}
+	showAgentShapes();
+	Json out = object();
+	add(out, "drawn", Json::integer(static_cast<long long>(drawn)));
+	add(out, "kept", Json::integer(static_cast<long long>(agentKept_.size())));
+	add(out, "this_frame", Json::integer(static_cast<long long>(agentFrame_.size())));
+	add(out, "frame", Json::integer(frame));
+	if (dropped > 0) add(out, "dropped_oldest", Json::integer(static_cast<long long>(dropped)));
+	return json::write(out);
+}
+
 void McpViewModel::answerAfter(std::function<void()> then)
 {
 	/* after the jobs the window's last commands queued for the machine, and what they told the window */
@@ -664,6 +722,12 @@ void McpViewModel::host(uint64_t id, const std::string &tool, const std::string 
 		});
 	}
 	if (tool == "create_project") return createProject(id, arguments);
+	/* drawing over the picture (issue 731), with a project open or not */
+	if (tool == "draw")
+	{
+		if (overlay == nullptr) return refuse(tr("mcp.window_cannot_be_asked"));
+		return answer(draw(arguments), false);
+	}
 	if (tool == "lua_functions" || tool == "run_lua" || tool == "lua_script" || tool == "lua_console" || tool == "lua_scripts")
 		return luaTool(tool, arguments, answer);
 	if (!movie) return refuse(tr("session.no_project_in_chimera"));
