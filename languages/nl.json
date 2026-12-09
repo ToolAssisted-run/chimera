@@ -2311,11 +2311,19 @@
 			"one": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat is in totaal %1 frame. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?",
 			"other": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat zijn in totaal %1 frames. Bij %4 fps duurt dat ongeveer %5.\n\nNu laden?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat is in totaal %1 frame.\n\nNu laden?",
+			"other": "Deze vertakking heeft geen toestand die geladen kan worden, dus laden speelt de film opnieuw af van frame %3 tot frame %2. Dat zijn in totaal %1 frames.\n\nNu laden?"
+		},
 		"session.long_seek_cancelled": "Zoeken naar frame %1 geannuleerd: terug op frame %2",
 		"session.long_seek_not_back": "Het zoeken naar frame %1 stopte op frame %2. De machine kon niet worden teruggezet zoals ze was: %3",
 		"session.long_seek_question": {
 			"one": "Naar frame %2 gaan speelt %1 frame opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.%6\n\nNu daarheen gaan?",
 			"other": "Naar frame %2 gaan speelt %1 frames opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is. Bij %4 fps duurt dat ongeveer %5.%6\n\nNu daarheen gaan?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Naar frame %2 gaan speelt %1 frame opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is.\n\nNu daarheen gaan?",
+			"other": "Naar frame %2 gaan speelt %1 frames opnieuw af vanaf frame %3, omdat er niets dichterbij bewaard is.\n\nNu daarheen gaan?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nSnel zoeken staat uit. Met snel zoeken aan (in het vak Afspelen van TAStudio) zou dit zoeken ongeveer %1 duren, omdat onderweg geen frame wordt getekend.",
 		"session.long_seek_turbo_note": "\n\nSnel zoeken staat uit. Met snel zoeken aan (in het vak Afspelen van TAStudio) gaat zoeken zoals dit veel sneller, omdat onderweg geen frame wordt getekend.",

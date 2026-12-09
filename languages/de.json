@@ -2311,11 +2311,19 @@
 			"one": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das ist insgesamt %1 Frame. Bei %4 fps dauert das etwa %5.\n\nJetzt laden?",
 			"other": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das sind insgesamt %1 Frames. Bei %4 fps dauert das etwa %5.\n\nJetzt laden?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das ist insgesamt %1 Frame.\n\nJetzt laden?",
+			"other": "Dieser Zweig hat keinen ladbaren Zustand, daher spielt das Laden seinen Film von Frame %3 bis Frame %2 erneut ab. Das sind insgesamt %1 Frames.\n\nJetzt laden?"
+		},
 		"session.long_seek_cancelled": "Sprung zu Frame %1 abgebrochen: zurück auf Frame %2",
 		"session.long_seek_not_back": "Der Sprung zu Frame %1 hielt auf Frame %2. Die Maschine konnte nicht wiederhergestellt werden: %3",
 		"session.long_seek_question": {
 			"one": "Der Sprung zu Frame %2 spielt %1 Frame ab Frame %3 erneut ab, da nichts Näheres gespeichert ist. Bei %4 fps dauert das etwa %5.%6\n\nJetzt dorthin springen?",
 			"other": "Der Sprung zu Frame %2 spielt %1 Frames ab Frame %3 erneut ab, da nichts Näheres gespeichert ist. Bei %4 fps dauert das etwa %5.%6\n\nJetzt dorthin springen?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Der Sprung zu Frame %2 spielt %1 Frame ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?",
+			"other": "Der Sprung zu Frame %2 spielt %1 Frames ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) würde dieser Sprung etwa %1 dauern, da unterwegs kein Frame gezeichnet wird.",
 		"session.long_seek_turbo_note": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) geht ein Sprung wie dieser viel schneller, da unterwegs kein Frame gezeichnet wird.",

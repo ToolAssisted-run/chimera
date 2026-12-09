@@ -2311,11 +2311,19 @@
 			"one": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. É %1 quadro no total. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?",
 			"other": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. São %1 quadros no total. A %4 fps, isso leva cerca de %5.\n\nCarregar agora?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. É %1 quadro no total.\n\nCarregar agora?",
+			"other": "Esta ramificação não tem um estado que possa ser carregado, então carregá-la reproduz de novo o seu filme do quadro %3 ao quadro %2. São %1 quadros no total.\n\nCarregar agora?"
+		},
 		"session.long_seek_cancelled": "Busca do quadro %1 cancelada: de volta ao quadro %2",
 		"session.long_seek_not_back": "A busca do quadro %1 parou no quadro %2. Não foi possível devolver a máquina ao que era: %3",
 		"session.long_seek_question": {
 			"one": "Ir ao quadro %2 reproduz de novo %1 quadro a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.%6\n\nIr agora?",
 			"other": "Ir ao quadro %2 reproduz de novo %1 quadros a partir do quadro %3, pois nada mais próximo está guardado. A %4 fps, isso leva cerca de %5.%6\n\nIr agora?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Ir ao quadro %2 reproduz de novo %1 quadro a partir do quadro %3, pois nada mais próximo está guardado.\n\nIr agora?",
+			"other": "Ir ao quadro %2 reproduz de novo %1 quadros a partir do quadro %3, pois nada mais próximo está guardado.\n\nIr agora?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), esta busca levaria cerca de %1, pois nenhum quadro é desenhado pelo caminho.",
 		"session.long_seek_turbo_note": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), uma busca como esta é muito mais rápida, pois nenhum quadro é desenhado pelo caminho.",

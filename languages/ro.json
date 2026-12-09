@@ -2353,12 +2353,22 @@
 			"few": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?",
 			"other": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 de cadre. La %4 fps, durează aproximativ %5.\n\nO încarci acum?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total este %1 cadru.\n\nO încarci acum?",
+			"few": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 cadre.\n\nO încarci acum?",
+			"other": "Această ramură nu are o stare care să poată fi încărcată, așa că încărcarea ei rulează din nou filmul de la cadrul %3 la cadrul %2. În total sunt %1 de cadre.\n\nO încarci acum?"
+		},
 		"session.long_seek_cancelled": "Saltul la cadrul %1 a fost anulat: înapoi la cadrul %2",
 		"session.long_seek_not_back": "Saltul la cadrul %1 s-a oprit la cadrul %2. Mașina nu a putut fi readusă cum era: %3",
 		"session.long_seek_question": {
 			"one": "Mersul la cadrul %2 rulează din nou %1 cadru de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?",
 			"few": "Mersul la cadrul %2 rulează din nou %1 cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?",
 			"other": "Mersul la cadrul %2 rulează din nou %1 de cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape. La %4 fps, durează aproximativ %5.%6\n\nMergi acolo acum?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Mersul la cadrul %2 rulează din nou %1 cadru de la cadrul %3, deoarece nu este păstrat nimic mai aproape.\n\nMergi acolo acum?",
+			"few": "Mersul la cadrul %2 rulează din nou %1 cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape.\n\nMergi acolo acum?",
+			"other": "Mersul la cadrul %2 rulează din nou %1 de cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape.\n\nMergi acolo acum?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), această căutare ar dura aproximativ %1, deoarece pe drum nu se desenează niciun cadru.",
 		"session.long_seek_turbo_note": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), o căutare ca aceasta este mult mai rapidă, deoarece pe drum nu se desenează niciun cadru.",

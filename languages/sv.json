@@ -2311,11 +2311,19 @@
 			"one": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildruta totalt. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?",
 			"other": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildrutor totalt. Vid %4 bps tar det ungefär %5.\n\nLäsa in den nu?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildruta totalt.\n\nLäsa in den nu?",
+			"other": "Den här grenen har inget tillstånd som kan läsas in, så att läsa in den spelar om dess film från bildruta %3 till bildruta %2. Det är %1 bildrutor totalt.\n\nLäsa in den nu?"
+		},
 		"session.long_seek_cancelled": "Sökningen till bildruta %1 avbröts: tillbaka på bildruta %2",
 		"session.long_seek_not_back": "Sökningen till bildruta %1 stannade på bildruta %2. Maskinen kunde inte återställas som den var: %3",
 		"session.long_seek_question": {
 			"one": "Att gå till bildruta %2 spelar om %1 bildruta från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.%6\n\nGå dit nu?",
 			"other": "Att gå till bildruta %2 spelar om %1 bildrutor från bildruta %3, eftersom inget närmare är sparat. Vid %4 bps tar det ungefär %5.%6\n\nGå dit nu?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Att gå till bildruta %2 spelar om %1 bildruta från bildruta %3, eftersom inget närmare är sparat.\n\nGå dit nu?",
+			"other": "Att gå till bildruta %2 spelar om %1 bildrutor från bildruta %3, eftersom inget närmare är sparat.\n\nGå dit nu?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) skulle den här sökningen ta ungefär %1, eftersom ingen bildruta ritas på vägen.",
 		"session.long_seek_turbo_note": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) går en sökning som den här mycket snabbare, eftersom ingen bildruta ritas på vägen.",

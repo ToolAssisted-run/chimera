@@ -2311,11 +2311,19 @@
 			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?",
 			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare.\n\nŞimdi yüklensin mi?",
+			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare.\n\nŞimdi yüklensin mi?"
+		},
 		"session.long_seek_cancelled": "%1. kareye gitme iptal edildi: %2. kareye geri dönüldü",
 		"session.long_seek_not_back": "%1. kareye gitme %2. karede durdu. Makine eski haline getirilemedi: %3",
 		"session.long_seek_question": {
 			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?",
 			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor.\n\nŞimdi gidilsin mi?",
+			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor.\n\nŞimdi gidilsin mi?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) bu arama yaklaşık %1 sürerdi, çünkü yol boyunca hiçbir kare çizilmez.",
 		"session.long_seek_turbo_note": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) böyle bir arama çok daha hızlıdır, çünkü yol boyunca hiçbir kare çizilmez.",

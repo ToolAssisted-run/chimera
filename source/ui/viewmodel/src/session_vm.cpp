@@ -3367,6 +3367,26 @@ std::string SessionViewModel::turboNote(bool turbo, double replayFps, int64_t fr
 	return tr("session.long_seek_turbo_note");
 }
 
+std::string SessionViewModel::seekQuestion(bool branch, bool turbo, double replayFps, int64_t target, int64_t from, int64_t frames,
+	double fps, double seconds)
+{
+	/* A branch's load and a turbo seek replay with nothing drawn, at the
+	 * speed the engine measures for replays. Before the machine has replayed
+	 * anything this session nothing says how fast that is, and the estimate
+	 * falls back to the machine's own rate (60 fps), many times slower than a
+	 * replay goes: the question then gives no speed and no time rather than
+	 * that one (issue 739). Played (Turbo seek off) it goes at the speed asked
+	 * for, which is known. */
+	if ((branch || turbo) && replayFps <= 0)
+		return branch ? tr("session.long_branch_question_untimed", frames, {countText(frames), countText(target), countText(from)})
+					  : tr("session.long_seek_question_untimed", frames, {countText(frames), countText(target), countText(from)});
+	if (branch)
+		return tr("session.long_branch_question", frames, {countText(frames), countText(target), countText(from),
+			countText(std::llround(fps)), durationText(seconds)});
+	return tr("session.long_seek_question", frames, {countText(frames), countText(target), countText(from),
+		countText(std::llround(fps)), durationText(seconds), turboNote(turbo, replayFps, frames)});
+}
+
 SessionViewModel::SeekPlan SessionViewModel::planSeekOnMachine(int64_t target, bool turbo, int64_t parts) const
 {
 	SeekPlan p;
@@ -3416,9 +3436,8 @@ void SessionViewModel::seekAskingOnMachine(int64_t target)
 	/* asked, and nothing moves until it is answered: the machine runs on if it was running */
 	Asked asked;
 	asked.target = target;
-	askOnMachine(std::move(asked), tr("session.long_seek_question", plan.frames, {countText(plan.frames), countText(target),
-		countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds),
-		turboNote(turboSeekM_.load(), ce_session_measured_fps(s_, 0), plan.frames)}), plan);
+	askOnMachine(std::move(asked), seekQuestion(false, turboSeekM_.load(), ce_session_measured_fps(s_, 0), target, plan.from,
+		plan.frames, plan.fps, plan.seconds), plan);
 }
 
 void SessionViewModel::askOnMachine(Asked asked, const std::string &question, const SeekPlan &plan)
@@ -5634,8 +5653,8 @@ void SessionViewModel::askBranchLoad(Branch b, std::function<void()> go)
 		Asked asked;
 		asked.target = b.frame;
 		asked.go = go;
-		askOnMachine(std::move(asked), tr("session.long_branch_question", plan.frames, {countText(plan.frames), countText(plan.target),
-			countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds)}), plan);
+		askOnMachine(std::move(asked), seekQuestion(true, true, ce_session_measured_fps(s_, 0), plan.target, plan.from, plan.frames,
+			plan.fps, plan.seconds), plan);
 	});
 }
 

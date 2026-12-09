@@ -21781,3 +21781,46 @@ on jaffanator01; with the handling taken out the test fails on both, and on
 Linux the test process is killed by SIGTRAP as Chimera was. Chimera's meson
 test (116 of 116) and the witness (131 ok, 0 failed, 1 known) pass with the
 new miniBox. Not tried: the QEMU core itself, aarch64, and macOS.
+
+## A replay with nothing drawn gives no time in its question until one has been measured (2026-12-09, issue 739)
+
+Issue 739's follow-up. A branch whose state cannot be loaded replays its
+movie to load it, and a load that would take long asks first, with how
+long. That replay draws nothing, as a seek with Turbo seek does, so it goes
+at the replay speed the engine measures (`ce_session_measured_fps`, frames
+run without their picture), and the question already used that speed once
+there was one. Before the machine has replayed anything in the session,
+there is none: the estimate falls back to the speed of frames run with their
+picture, or to the machine's own rate, and the question said "At 60 fps
+that takes about ...". The reporter's branch, 1,099,041 frames, was said to
+take about 5 hours; the replay then ran at 454 frames a second, about 40
+minutes. A seek with Turbo seek on (the default since issue 738) asked the
+same way.
+
+Now such a question gives no speed and no time until a replay speed is
+measured, as the long seek's Turbo seek note already does (2026-12-07): "...
+That is 1,099,041 frames in all." and then "Load it now?". Once the machine
+has replayed frames this session, the speed and the time are given as
+before, from that speed. A seek with Turbo seek off plays every frame at the
+speed asked for, which is known, and keeps its time. Whether the question is
+asked at all is decided as before, from the same estimate, so a load can
+still be asked about that would have been quick; that is unchanged here.
+Chosen by the contributor, following the rule the owner set for the note.
+
+The two texts without a time ("session.long_branch_question_untimed",
+"session.long_seek_question_untimed") are the existing questions with their
+sentence about the speed taken out, in all 26 language tables.
+
+Tested: a new view-model test, `longSeekQuestionSpeed`, builds the questions
+(`SessionViewModel::seekQuestion`) with numbers: the reporter's branch with
+no replay measured (no time) and with replays at 454 frames a second ("At
+454 fps that takes about 40m 21s"); one frame; a turbo seek of 96,900 frames
+with none measured (no time) and at 2,000 a second (48s); a played seek of
+6,000 frames at 60 a second (1m 40s) with the Turbo seek note, untimed and
+at 1,000 a second (6s). Broken on purpose (the question timed with no
+replay measured), it fails three checks, the first saying "At 60 fps that
+takes about 5h 5m" for the reporter's branch. The long seek test's branch
+question, asked after replays, still gives its time. On Linux in the build
+container (2026-12-09): meson test 116 of 116, the witness 131 ok, 0 failed,
+1 known; GCC 14 builds and its view-models test passes; the Windows build
+compiles. Not tried in the window by hand, nor on Windows or macOS.

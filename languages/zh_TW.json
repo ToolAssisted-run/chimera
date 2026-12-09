@@ -2269,10 +2269,16 @@
 		"session.long_branch_question": {
 			"other": "此分支沒有可載入的狀態，因此載入它需要將其影片從影格 %3 重新播放到影格 %2。總共 %1 個影格。以 %4 fps 計算約需 %5。\n\n現在載入嗎？"
 		},
+		"session.long_branch_question_untimed": {
+			"other": "此分支沒有可載入的狀態，因此載入它需要將其影片從影格 %3 重新播放到影格 %2。總共 %1 個影格。\n\n現在載入嗎？"
+		},
 		"session.long_seek_cancelled": "已取消前往影格 %1：已回到影格 %2",
 		"session.long_seek_not_back": "前往影格 %1 在影格 %2 停止。無法將機器恢復原樣：%3",
 		"session.long_seek_question": {
 			"other": "前往影格 %2 需要從影格 %3 起重新播放 %1 個影格，因為沒有更近的保存。以 %4 fps 計算約需 %5。%6\n\n現在前往嗎？"
+		},
+		"session.long_seek_question_untimed": {
+			"other": "前往影格 %2 需要從影格 %3 起重新播放 %1 個影格，因為沒有更近的保存。\n\n現在前往嗎？"
 		},
 		"session.long_seek_turbo_estimate": "\n\n急速跳轉已關閉。開啟急速跳轉後（在 TAStudio 的播放框中），這次跳轉約需 %1，因為途中不繪製任何影格。",
 		"session.long_seek_turbo_note": "\n\n急速跳轉已關閉。開啟急速跳轉後（在 TAStudio 的播放框中），這樣的跳轉會快得多，因為途中不繪製任何影格。",

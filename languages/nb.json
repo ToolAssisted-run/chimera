@@ -2311,11 +2311,19 @@
 			"one": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilde i alt. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?",
 			"other": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilder i alt. Ved %4 b/s tar det omtrent %5.\n\nLaste den nå?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilde i alt.\n\nLaste den nå?",
+			"other": "Denne grenen har ingen tilstand som kan lastes, så lasting spiller av filmen på nytt fra bilde %3 til bilde %2. Det er %1 bilder i alt.\n\nLaste den nå?"
+		},
 		"session.long_seek_cancelled": "Søk til bilde %1 avbrutt: tilbake på bilde %2",
 		"session.long_seek_not_back": "Søket til bilde %1 stoppet på bilde %2. Maskinen kunne ikke settes tilbake slik den var: %3",
 		"session.long_seek_question": {
 			"one": "Å gå til bilde %2 spiller av %1 bilde på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.%6\n\nGå dit nå?",
 			"other": "Å gå til bilde %2 spiller av %1 bilder på nytt fra bilde %3, siden ingenting nærmere er lagret. Ved %4 b/s tar det omtrent %5.%6\n\nGå dit nå?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Å gå til bilde %2 spiller av %1 bilde på nytt fra bilde %3, siden ingenting nærmere er lagret.\n\nGå dit nå?",
+			"other": "Å gå til bilde %2 spiller av %1 bilder på nytt fra bilde %3, siden ingenting nærmere er lagret.\n\nGå dit nå?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) ville dette søket ta omtrent %1, siden ingen bilder tegnes underveis.",
 		"session.long_seek_turbo_note": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) går et søk som dette mye raskere, siden ingen bilder tegnes underveis.",
