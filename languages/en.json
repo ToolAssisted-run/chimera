@@ -1311,7 +1311,7 @@
 		"main.new_project": "New Project",
 		"main.no": "No",
 		"main.no_movie_active": "No movie active",
-		"main.nothing_bound_to_mouse_not_capturing": "Nothing bound to mouse, not capturing cursor",
+		"main.nothing_bound_to_mouse_not_capturing": "Nothing is bound to the mouse, so the cursor is not captured. Bind an analog control to the mouse in Config > Controllers > Analog Controls.",
 		"main.off": "off",
 		"main.on": "on",
 		"main.on_2": "on,",

@@ -1311,7 +1311,7 @@
 		"main.new_project": "Uusi projekti",
 		"main.no": "Ei",
 		"main.no_movie_active": "Elokuvaa ei ole aktiivisena",
-		"main.nothing_bound_to_mouse_not_capturing": "Hiireen ei ole sidottu mitään, joten osoitinta ei kaapata",
+		"main.nothing_bound_to_mouse_not_capturing": "Hiireen ei ole sidottu mitään, joten osoitinta ei kaapata. Sido hiireen analoginen ohjain kohdassa Asetukset > Ohjaimet > Analogiset ohjaimet.",
 		"main.off": "pois",
 		"main.on": "päällä",
 		"main.on_2": "päällä,",

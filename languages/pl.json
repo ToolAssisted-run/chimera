@@ -1332,7 +1332,7 @@
 		"main.new_project": "Nowy projekt",
 		"main.no": "Nie",
 		"main.no_movie_active": "Brak aktywnego nagrania",
-		"main.nothing_bound_to_mouse_not_capturing": "Nic nie jest przypisane do myszy, kursor nie jest przechwytywany",
+		"main.nothing_bound_to_mouse_not_capturing": "Nic nie jest przypisane do myszy, więc kursor nie jest przechwytywany. Przypisz sterowanie analogowe do myszy w Konfiguracja > Kontrolery > Sterowanie analogowe.",
 		"main.off": "wył.",
 		"main.on": "wł.",
 		"main.on_2": "wł.,",

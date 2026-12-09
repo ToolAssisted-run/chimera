@@ -1311,7 +1311,7 @@
 		"main.new_project": "Új projekt",
 		"main.no": "Nem",
 		"main.no_movie_active": "Nincs aktív felvétel",
-		"main.nothing_bound_to_mouse_not_capturing": "Nincs egérhez rendelve semmi, az egérkurzort nem fogja be",
+		"main.nothing_bound_to_mouse_not_capturing": "Semmi sincs az egérhez rendelve, ezért az egérkurzort nem fogja be. Rendeljen egy analóg vezérlőt az egérhez itt: Beállítás > Vezérlők > Analóg vezérlők.",
 		"main.off": "ki",
 		"main.on": "be",
 		"main.on_2": "be,",

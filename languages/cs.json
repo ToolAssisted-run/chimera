@@ -1332,7 +1332,7 @@
 		"main.new_project": "Nový projekt",
 		"main.no": "Ne",
 		"main.no_movie_active": "Žádný záznam není aktivní",
-		"main.nothing_bound_to_mouse_not_capturing": "Myš nemá přiřazenou žádnou akci, kurzor se nezachytává",
+		"main.nothing_bound_to_mouse_not_capturing": "K myši není nic přiřazeno, takže se kurzor nezachytává. Přiřaďte k myši analogové ovládání v Konfigurace > Ovladače > Analogová ovládání.",
 		"main.off": "vypnuto",
 		"main.on": "zapnuto",
 		"main.on_2": "zapnuto,",

@@ -1290,7 +1290,7 @@
 		"main.new_project": "新規プロジェクト",
 		"main.no": "いいえ",
 		"main.no_movie_active": "有効なムービーがありません",
-		"main.nothing_bound_to_mouse_not_capturing": "マウスに何も割り当てられていないため、カーソルはキャプチャーしません",
+		"main.nothing_bound_to_mouse_not_capturing": "マウスに何も割り当てられていないため、カーソルはキャプチャーしません。設定 > コントローラー > アナログの操作 で、アナログの操作をマウスに割り当ててください。",
 		"main.off": "オフ",
 		"main.on": "オン",
 		"main.on_2": "オン、",

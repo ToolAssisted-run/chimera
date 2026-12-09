@@ -412,7 +412,7 @@ ApplicationWindow {
             else if (action === "TAStudio") { if (root.session.hasProject) tastudioWindow.engage() }
             // Chimera's Capture Mouse: only with something bound to the pointer, and said
             else if (action === "Capture Mouse") {
-                if (!root.session.mouseBound) root.note(qsTrId("main.nothing_bound_to_mouse_not_capturing"))
+                if (!root.session.mouseBound) root.note(qsTrId("main.nothing_bound_to_mouse_not_capturing"), 10)
                 else {
                     root.session.captureMouse = !root.session.captureMouse
                     if (root.session.captureMouse) root.note(qsTrId("main.mouse_cursor_captured_press_to_uncapture").arg(root.hotkeyKeys["Capture Mouse"] || ""), 7)

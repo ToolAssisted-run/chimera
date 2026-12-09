@@ -1311,7 +1311,7 @@
 		"main.new_project": "Nuevo proyecto",
 		"main.no": "No",
 		"main.no_movie_active": "No hay ninguna película activa",
-		"main.nothing_bound_to_mouse_not_capturing": "Nada asignado al ratón, no se captura el cursor",
+		"main.nothing_bound_to_mouse_not_capturing": "No hay nada asignado al ratón, así que no se captura el cursor. Asigna un control analógico al ratón en Configuración > Mandos > Controles analógicos.",
 		"main.off": "desactivado",
 		"main.on": "activado",
 		"main.on_2": "activo,",

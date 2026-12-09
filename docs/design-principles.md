@@ -21346,3 +21346,42 @@ delay 100 us):
   reporter's whole session; the QEMU crash was made on Linux with
   chimera-run, and the same QEMU run on Windows was not repeated after the
   change.
+
+## Capture Mouse with nothing bound says how to bind the mouse (user-decided, 2026-12-09, issue 757)
+
+A person playing UZDoom pressed the middle button to capture the mouse and
+got "Nothing bound to mouse, not capturing cursor", then found the mouse did
+nothing. The message said what was wrong but not what to do. Decided by the
+owner (2026-12-09): the message says how to fix it.
+
+It now reads "Nothing is bound to the mouse, so the cursor is not captured.
+Bind an analog control to the mouse in Config > Controllers > Analog
+Controls." It stays on the screen for ten seconds instead of the usual time,
+as it is longer. Every language says it with the words of its own menu and
+tab. The language test (`engine_language`) now checks that in each of the
+26 tables the message holds that table's own names for the Config menu, its
+Controllers item and the Analog Controls tab, so the way stays right if one
+of them is renamed. The 25 translations were written by an AI model
+(Claude), as the others were, and no speaker has read them yet.
+
+Tested: `engine_language` passes on all 26 tables. Broken on purpose (the
+German message without its menu's word "Controller"), it fails, naming the
+table and the word: "de: the nothing-bound-to-the-mouse message does not
+name main.controllers". Measured together with the next section's change:
+all 113 of the engine's, view models' and window's tests pass (`meson
+test`), the witness passes (130 ok, 0 failed, 1 known), and Chimera builds
+with GCC 14 too.
+
+Looked into while testing, and not a fault of Chimera: under Xvfb (an X
+server with no screen and no window manager), a middle click meant for the
+picture while a Lua script waited in `emu.frameadvance()` stopped the
+machine for good. There is no window manager to place windows, so TAStudio
+and the Lua Console open at the screen's corner, over the main window, and
+the click landed on TAStudio's roll, where the middle button plays or
+pauses (`piano_roll_item.cpp`, `TAStudio.qml`). A second click there played
+again. A backtrace taken while it was stopped showed the machine's thread
+waiting for work and the window's thread in its event loop, not a deadlock.
+With TAStudio and the Lua Console moved aside, or the click on a part of the
+main window they did not cover, the middle button captured the mouse and
+nothing stopped. A test that clicks the picture under Xvfb has to place the
+other windows itself.

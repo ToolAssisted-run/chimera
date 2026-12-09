@@ -1311,7 +1311,7 @@
 		"main.new_project": "Nytt prosjekt",
 		"main.no": "Nei",
 		"main.no_movie_active": "Ingen film er aktiv",
-		"main.nothing_bound_to_mouse_not_capturing": "Ingenting er tilordnet musen, så pekeren fanges ikke",
+		"main.nothing_bound_to_mouse_not_capturing": "Ingenting er tilordnet musen, så pekeren fanges ikke. Tilordne en analog kontroll til musen under Konfigurasjon > Kontrollere > Analoge kontroller.",
 		"main.off": "av",
 		"main.on": "på",
 		"main.on_2": "på,",

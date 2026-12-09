@@ -1290,7 +1290,7 @@
 		"main.new_project": "新建项目",
 		"main.no": "否",
 		"main.no_movie_active": "没有正在使用的录像",
-		"main.nothing_bound_to_mouse_not_capturing": "鼠标未绑定任何内容，不捕获指针",
+		"main.nothing_bound_to_mouse_not_capturing": "鼠标未绑定任何内容，因此不捕获指针。请在 设置 > 手柄 > 模拟输入 中将一个模拟输入绑定到鼠标。",
 		"main.off": "关",
 		"main.on": "开",
 		"main.on_2": "开，",

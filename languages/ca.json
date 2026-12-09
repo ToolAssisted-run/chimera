@@ -1311,7 +1311,7 @@
 		"main.new_project": "Projecte nou",
 		"main.no": "No",
 		"main.no_movie_active": "Cap pel·lícula activa",
-		"main.nothing_bound_to_mouse_not_capturing": "Res no està assignat al ratolí; no es captura el cursor",
+		"main.nothing_bound_to_mouse_not_capturing": "Res no està assignat al ratolí, així que no es captura el cursor. Assigna un control analògic al ratolí a Configuració > Comandaments > Controls analògics.",
 		"main.off": "desactivat",
 		"main.on": "activat",
 		"main.on_2": "activat,",

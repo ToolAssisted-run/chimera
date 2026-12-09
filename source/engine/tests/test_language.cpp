@@ -187,6 +187,26 @@ int main()
 			for (const std::string &p : lang::compare(*english, tables[i], all[i].code)) problem(p);
 		if (problems != 0) std::fprintf(stderr, "%d problems in the language tables\n", problems);
 		assert(problems == 0);
+
+		/* Capture Mouse with nothing bound says where to bind the mouse
+		 * (issue 757): in every language, by the words its own menus and
+		 * tab show, so the way stays right when a menu is renamed */
+		auto shown = [](const lang::Table &t, const char *key) {
+			const lang::Table::Entry *e = t.find(key);
+			std::string s = e != nullptr ? e->text : std::string();
+			for (const char *mark : {"(&C)", "...", "&"})
+				for (size_t at = s.find(mark); at != std::string::npos; at = s.find(mark)) s.erase(at, std::strlen(mark));
+			return s;
+		};
+		for (size_t i = 0; i < tables.size(); i++)
+		{
+			const std::string said = shown(tables[i], "main.nothing_bound_to_mouse_not_capturing");
+			for (const char *place : {"main.config_mnemonic", "main.controllers", "controller_config.analog_controls"})
+				if (shown(tables[i], place).empty() || said.find(shown(tables[i], place)) == std::string::npos)
+					problem(all[i].code + ": the nothing-bound-to-the-mouse message does not name " + place + " (\"" +
+						shown(tables[i], place) + "\")");
+		}
+		assert(problems == 0);
 	}
 
 	{ // proper nouns are never translated (owner, 2026-10-31): Chimera is Chimera

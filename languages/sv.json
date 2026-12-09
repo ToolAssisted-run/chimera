@@ -1311,7 +1311,7 @@
 		"main.new_project": "Nytt projekt",
 		"main.no": "Nej",
 		"main.no_movie_active": "Ingen inspelning är aktiv",
-		"main.nothing_bound_to_mouse_not_capturing": "Inget bundet till musen, fångar inte pekaren",
+		"main.nothing_bound_to_mouse_not_capturing": "Inget är bundet till musen, så pekaren fångas inte. Bind en analog kontroll till musen under Konfiguration > Handkontroller > Analoga kontroller.",
 		"main.off": "av",
 		"main.on": "på",
 		"main.on_2": "på,",

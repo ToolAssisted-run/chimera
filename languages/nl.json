@@ -1311,7 +1311,7 @@
 		"main.new_project": "Nieuw project",
 		"main.no": "Nee",
 		"main.no_movie_active": "Geen opname actief",
-		"main.nothing_bound_to_mouse_not_capturing": "Niets aan de muis gekoppeld, de cursor wordt niet vastgelegd",
+		"main.nothing_bound_to_mouse_not_capturing": "Niets aan de muis gekoppeld, dus de cursor wordt niet vastgelegd. Koppel een analoge besturing aan de muis via Configuratie > Controllers > Analoge besturing.",
 		"main.off": "uit",
 		"main.on": "aan",
 		"main.on_2": "aan,",

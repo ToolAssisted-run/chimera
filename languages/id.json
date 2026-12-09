@@ -1290,7 +1290,7 @@
 		"main.new_project": "Proyek Baru",
 		"main.no": "Tidak",
 		"main.no_movie_active": "Tidak ada movie yang aktif",
-		"main.nothing_bound_to_mouse_not_capturing": "Tidak ada yang diikat ke mouse, kursor tidak ditangkap",
+		"main.nothing_bound_to_mouse_not_capturing": "Tidak ada yang diikat ke mouse, jadi kursor tidak ditangkap. Ikat sebuah kontrol analog ke mouse di Konfigurasi > Pengontrol > Kontrol Analog.",
 		"main.off": "mati",
 		"main.on": "nyala",
 		"main.on_2": "nyala,",

@@ -1311,7 +1311,7 @@
 		"main.new_project": "Nouveau projet",
 		"main.no": "Non",
 		"main.no_movie_active": "Aucun film actif",
-		"main.nothing_bound_to_mouse_not_capturing": "Rien n'est attribué à la souris, le curseur n'est pas capturé",
+		"main.nothing_bound_to_mouse_not_capturing": "Rien n'est attribué à la souris, donc le curseur n'est pas capturé. Attribuez un contrôle analogique à la souris dans Configuration > Manettes > Contrôles analogiques.",
 		"main.off": "désactivée",
 		"main.on": "activée",
 		"main.on_2": "actif,",

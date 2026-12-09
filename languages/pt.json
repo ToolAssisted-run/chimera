@@ -1311,7 +1311,7 @@
 		"main.new_project": "Novo projeto",
 		"main.no": "Não",
 		"main.no_movie_active": "Nenhum filme ativo",
-		"main.nothing_bound_to_mouse_not_capturing": "Nada atribuído ao mouse, o cursor não será capturado",
+		"main.nothing_bound_to_mouse_not_capturing": "Nada atribuído ao mouse, então o cursor não será capturado. Atribua um controle analógico ao mouse em Configuração > Controles > Controles analógicos.",
 		"main.off": "desativado",
 		"main.on": "ativado",
 		"main.on_2": "ligado,",

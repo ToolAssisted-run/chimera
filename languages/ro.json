@@ -1332,7 +1332,7 @@
 		"main.new_project": "Proiect nou",
 		"main.no": "Nu",
 		"main.no_movie_active": "Niciun film activ",
-		"main.nothing_bound_to_mouse_not_capturing": "Nimic nu este atribuit mouse-ului, cursorul nu este captat",
+		"main.nothing_bound_to_mouse_not_capturing": "Nimic nu este atribuit mouse-ului, deci cursorul nu este captat. Atribuiți o comandă analogică mouse-ului în Configurare > Controlere > Comenzi analogice.",
 		"main.off": "oprit",
 		"main.on": "pornit",
 		"main.on_2": "pornit,",

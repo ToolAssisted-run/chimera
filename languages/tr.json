@@ -1311,7 +1311,7 @@
 		"main.new_project": "Yeni Proje",
 		"main.no": "Hayır",
 		"main.no_movie_active": "Etkin film yok",
-		"main.nothing_bound_to_mouse_not_capturing": "Fareye atanmış bir şey yok, imleç yakalanmıyor",
+		"main.nothing_bound_to_mouse_not_capturing": "Fareye atanmış bir şey yok, bu yüzden imleç yakalanmıyor. Yapılandırma > Denetleyiciler > Analog Denetimler bölümünden fareye bir analog denetim atayın.",
 		"main.off": "kapalı",
 		"main.on": "açık",
 		"main.on_2": "açık,",

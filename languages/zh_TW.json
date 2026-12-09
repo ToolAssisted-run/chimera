@@ -1290,7 +1290,7 @@
 		"main.new_project": "新增專案",
 		"main.no": "否",
 		"main.no_movie_active": "沒有使用中的影片",
-		"main.nothing_bound_to_mouse_not_capturing": "沒有綁定到滑鼠，因此不擷取游標",
+		"main.nothing_bound_to_mouse_not_capturing": "沒有任何項目綁定到滑鼠，因此不擷取游標。請在 設定 > 控制器 > 類比控制 中將一個類比控制綁定到滑鼠。",
 		"main.off": "關閉",
 		"main.on": "開啟",
 		"main.on_2": "開啟，",

@@ -1290,7 +1290,7 @@
 		"main.new_project": "Dự án mới",
 		"main.no": "Không",
 		"main.no_movie_active": "Không có movie nào đang hoạt động",
-		"main.nothing_bound_to_mouse_not_capturing": "Không có gì được gán cho chuột, nên không bắt con trỏ",
+		"main.nothing_bound_to_mouse_not_capturing": "Không có gì được gán cho chuột, nên không bắt con trỏ. Hãy gán một điều khiển analog cho chuột trong Cấu hình > Bộ điều khiển > Điều khiển analog.",
 		"main.off": "tắt",
 		"main.on": "bật",
 		"main.on_2": "bật,",
