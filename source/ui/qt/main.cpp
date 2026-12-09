@@ -274,16 +274,16 @@ static qt::PianoRollItem *firstRoll()
 	return nullptr;
 }
 
-/* on Windows the window is a DLL in lib\, started by launcher.c */
-#ifdef CHIMERA_QT_LIBRARY
-extern "C" __declspec(dllexport) int chimera_qt_main(int argc, char **argv)
-#else
 /* what the render thread last asked for its cores (issue 773), per thread: a
  * thread Qt makes anew asks again. At file scope, as a thread_local inside
  * main cannot be: main is exported from the window's DLL on Windows, and
  * clang refuses a dllexport thread_local (llvm-mingw, windows arm64) */
 namespace { thread_local int g_renderCoresAsked = -1; }
 
+/* on Windows the window is a DLL in lib\, started by launcher.c */
+#ifdef CHIMERA_QT_LIBRARY
+extern "C" __declspec(dllexport) int chimera_qt_main(int argc, char **argv)
+#else
 int main(int argc, char **argv)
 #endif
 {
