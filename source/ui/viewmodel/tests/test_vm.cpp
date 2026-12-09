@@ -18153,6 +18153,128 @@ bool longMovieCounters(const char *package, const char *rom)
 	return kept && drawn && failures == before;
 }
 
+/* The picture on its way to the window, at 1080p (issues 771 and 776): the
+ * machine makes each picture outside the lock the window reads with, and the
+ * window copies a picture out with no lock held, so neither waits out the
+ * other's pass over 8 MB. Checked: a picture is made and handed over while a
+ * reader is still copying the last one out, and what a reader took is not
+ * changed by the pictures after it. Printed, not held to a number (the
+ * machine running the test is not the one running a game): what a picture
+ * costs to hand over and to take, alone and with the other side busy. CHIMERA_TEST_ONLY=pictureHandover */
+static bool pictureHandover()
+{
+	const int before = failures;
+	const int32_t w = 1920, h = 1080;
+	const size_t n = static_cast<size_t>(w) * h;
+	std::vector<uint32_t> a(n), b(n);
+	for (size_t i = 0; i < n; i++)
+	{
+		a[i] = static_cast<uint32_t>(i * 2654435761u) & 0x00FFFFFFu;
+		b[i] = static_cast<uint32_t>(i * 40503u + 7u) & 0x7FFFFFFFu;
+	}
+	const auto opaque = [](const std::vector<uint32_t> &from) {
+		std::vector<uint32_t> o(from);
+		for (uint32_t &p : o) p |= 0xFF000000u;
+		return o;
+	};
+	{
+		Picture picture;
+		picture.publish(a.data(), w, h, 0, 0);
+		/* a reader copying the picture out, made to take its time: the next
+		 * picture is handed over meanwhile, and the reader still gets the
+		 * whole of the one it started on */
+		std::promise<void> published, copying;
+		std::shared_future<void> publishedNow = published.get_future().share();
+		std::future<void> copyingNow = copying.get_future();
+		std::vector<uint32_t> into(n);
+		bool sawNext = false;
+		Picture::Frame window;
+		std::thread reader([&] {
+			picture.takeIfNewer(0, window, [&](int32_t, int32_t) {
+				copying.set_value();
+				sawNext = publishedNow.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+				return into.data();
+			});
+		});
+		copyingNow.wait();
+		const auto t0 = std::chrono::steady_clock::now();
+		picture.publish(b.data(), w, h, 0, 0);
+		const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+		published.set_value();
+		reader.join();
+		CHECK(sawNext);
+		if (!sawNext) std::printf("  the picture was handed over only after %.1f s, when the reader had given up waiting for it\n", waited);
+		CHECK(window.width == w && window.height == h && into == opaque(a));
+		Picture::Frame shown;
+		CHECK(picture.takeIfNewer(window.serial, shown) && shown.pixels == opaque(b) && shown.serial == window.serial + 1);
+		/* made in blocks it had already: a new 8 MB block a picture is memory
+		 * faulted in page by page, and on Windows straight from the system */
+		const uint64_t made = picture.blocksMade();
+		for (int i = 0; i < 60; i++)
+		{
+			picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+			CHECK(picture.takeIfNewer(shown.serial, shown) && shown.pixels.size() == n);
+		}
+		CHECK(picture.blocksMade() == made && made <= 3);
+		if (picture.blocksMade() != made || made > 3) std::printf("  %llu blocks made for the first pictures, %llu for 60 more\n",
+			(unsigned long long)made, (unsigned long long)(picture.blocksMade() - made));
+	}
+
+	/* the costs, 120 pictures each way, each side as fast as it can go; the
+	 * machine's frame between two pictures stands in as 64 MB written, so a
+	 * picture is not made in memory the last one left in the cache */
+	const auto ms = [](std::chrono::steady_clock::time_point t0) {
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	};
+	const int frames = 120;
+	struct Cost { double mean = 0, most = 0; int count = 0; void add(double t) { mean += t; most = std::max(most, t); count++; } void done() { mean /= std::max(1, count); } };
+	std::vector<uint8_t> frameWork(64u << 20);
+	uint64_t blocks = 0;
+	auto run = [&](bool publishing, bool taking, Cost &publish, Cost &take) {
+		Picture picture;
+		picture.publish(a.data(), w, h, 0, 0);
+		std::atomic<bool> done{false};
+		std::vector<uint32_t> image(n);
+		std::thread window;
+		if (taking)
+			window = std::thread([&] {
+				Picture::Frame f;
+				uint64_t have = 0;
+				const auto into = [&](int32_t, int32_t) { return image.data(); };
+				for (int i = 0; publishing ? !done.load() : i < frames; i++)
+				{
+					const auto t0 = std::chrono::steady_clock::now();
+					/* the window's way: the newest one copied into its image */
+					if (!picture.takeIfNewer(publishing ? have : 0, f, into)) continue;
+					have = f.serial;
+					take.add(ms(t0));
+				}
+			});
+		if (publishing)
+			for (int i = 0; i < frames; i++)
+			{
+				std::memset(frameWork.data(), i, frameWork.size());
+				const auto t0 = std::chrono::steady_clock::now();
+				picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+				publish.add(ms(t0));
+			}
+		done = true;
+		if (window.joinable()) window.join();
+		blocks = picture.blocksMade();
+		publish.done();
+		take.done();
+	};
+	Cost alonePublish, aloneTake, bothPublish, bothTake, unused;
+	run(true, false, alonePublish, unused);
+	run(false, true, unused, aloneTake);
+	run(true, true, bothPublish, bothTake);
+	std::printf("1920x1080 picture: handed over in %.2f ms alone, %.2f ms (at most %.2f) while the window takes them; "
+		"taken by the window in %.2f ms alone, %.2f ms (at most %.2f) while %d pictures are handed over, %d of them taken; %llu blocks made\n",
+		alonePublish.mean, bothPublish.mean, bothPublish.most, aloneTake.mean, bothTake.mean, bothTake.most, frames, bothTake.count,
+		(unsigned long long)blocks);
+	return failures == before;
+}
+
 int main(int argc, char **argv)
 {
 	/* unbuffered: a run stopped for its time (a CI runner's) still shows what
@@ -18197,6 +18319,7 @@ int main(int argc, char **argv)
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
 		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
+		else if (name == "pictureHandover") ran = pictureHandover();
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

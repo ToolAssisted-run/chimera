@@ -21793,3 +21793,57 @@ set to 0 the next picture makes a new one. With the copy made in a new
 block as before, it fails (20 blocks for 20 pictures).
 
 Not measured: Windows itself. The gain there is the reporter's measurement.
+
+## The window's picture is made outside the lock the window reads with (2026-12-09, issue 771)
+
+Issue 771 (read from the code while profiling on Windows, not measured on
+its own): `chimera::vm::Picture::publish()` held the picture's lock while it
+wrote every pixel (with the fourth byte set, issue 393), and the window's
+`takeIfNewer()` held the same lock while it copied the picture out. The
+machine thread making the next picture and the window copying the last one
+could each wait out the other's whole pass, 8 MB at 1080p.
+
+What changed (`picture.hpp`): a picture is made in a block of its own with
+no lock held, and only handed over under the lock: the block becomes the
+newest frame's pixels, which are never written again after that. A reader
+takes them under the lock (a shared pointer, no copy) and copies them out
+after letting go of it. A block is made into a picture again only when
+nobody else holds it, so a copy that is still going on is never written
+over; the frames before are kept to be used again (at most three), so the
+machine does not make a new 8 MB block a frame. The reporter's patch made
+the picture in a second block too, but the window still copied it out under
+the lock, so the machine could still wait for that copy.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's
+load) with the view models' new test `view models, picture handover`
+(1920x1080; 120 pictures handed over as fast as they come, with 64 MB
+written between two of them as a stand-in for the machine's frame, while
+a reader takes each new one as the window does), main and the change in
+turns, three runs each:
+
+- the window's wait for a picture with pictures being handed over: 1.40
+  to 2.09 ms on average and up to 2.87 to 4.29 ms on main; 0.52 to 0.79 ms
+  and at most 0.73 to 1.04 ms with the change. Alone it is 0.20 to 0.32 ms
+  either way.
+- handing a picture over: 0.37 to 0.42 ms alone on main, 0.43 to 0.46 ms
+  with the change (the blocks take turns, so a little less is in the
+  cache); with the window taking, about 1 ms on average either way. The
+  change's slowest, 6 to 7 ms, is the one picture that makes the second
+  block, once.
+- Two blocks made for 120 pictures, with or without the window taking
+  them.
+
+On this machine a pass over 8 MB is a few tenths of a millisecond, so the
+waits were small to begin with; on the reporter's machine, with a video
+being encoded beside it, they were longer. With both sides as fast as they
+can go and nothing between pictures, main let the window have one picture
+of 120 (it waited 24 to 25 ms, the whole run); the change, every one.
+
+The test also checks it outright: a reader is held in the middle of its
+copy while the next picture is handed over, and the hand-over must not
+wait for it; the reader still gets the whole of the picture it started on,
+and 60 more pictures make no new block. On main the hand-over waited the
+5 seconds until the reader gave up, and the test fails.
+
+Not measured: Windows. The window itself was not timed; its copy is the
+reader's in the test.

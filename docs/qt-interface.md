@@ -614,6 +614,12 @@ Linux, headless, Qt's software drawing:
   0.24 to 0.52 ms.
 - **Running without the picture:** about 3,850 frames a second (Genesis
   Plus GX) and 3,950 (Snes9x).
+- **The picture on its way to the window** (1920x1080, the view models'
+  test `view models, picture handover`): the machine makes each picture
+  with no lock held and hands it over under the lock, and the window takes
+  it the same way, so neither waits out the other's pass over 8 MB (issue
+  771). With pictures being handed over, the window's wait for one went
+  from 1.4 to 2.1 ms (at most 4.3) to 0.5 to 0.8 ms (at most 1.0).
 - **Seeking:**
   - jumping back 1,500 frames, to a stored state: 9 to 10 ms;
   - an edit 2,900 frames back, replayed to where the machine was: 0.7 s.
