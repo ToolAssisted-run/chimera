@@ -689,6 +689,12 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("displayNothing", "the frames are run without being drawn; the speed goes to the window's title (Chimera's "
 		"Display Nothing)", displayNothing, true);
 	expose("acceptBackgroundInput", "a gamepad is heard while the window is not the one in front", acceptBackgroundInput, true);
+	expose("performanceCores", "the machine's thread (and the window's picture) kept on the processor's performance cores, where it "
+		"has efficiency cores too: Windows and macOS are asked to prefer them; scheduling only", performanceCores, true);
+	performanceCoresWatch_ = performanceCores.changed.connect([this] {
+		performanceCoresM_.store(performanceCores.get());
+		submit([this] { performanceCoresOnMachine(); });
+	});
 	expose("windowActive", "the window is the one in front (the window says)", windowActive, true);
 	skipLagWatch_ = skipLagFrames.changed.connect([this] { skipLagM_ = skipLagFrames.get(); });
 	displayNothingWatch_ = displayNothing.changed.connect([this] { displayNothingM_ = displayNothing.get(); });
@@ -2619,8 +2625,20 @@ void SessionViewModel::submitMidFrame(std::function<void()> job)
 	cv_.notify_all();
 }
 
+int32_t (*SessionViewModel::performanceCoresCall)(int32_t) = &ce_thread_performance_cores;
+
+/* Issue 773: on a processor with performance and efficiency cores, the
+ * system asked to prefer the performance cores for this thread (or left to
+ * choose again). Asked on the thread itself, as the system takes it for the
+ * thread that asks */
+void SessionViewModel::performanceCoresOnMachine()
+{
+	if (performanceCoresCall != nullptr) performanceCoresCall(performanceCoresM_.load() ? 1 : 0);
+}
+
 void SessionViewModel::loop()
 {
+	performanceCoresOnMachine();
 	for (;;)
 	{
 		/* a long seek's dialog told how far it is, or its end seen (issue 595) */

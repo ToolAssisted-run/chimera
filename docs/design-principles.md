@@ -21530,3 +21530,79 @@ test`), the witness passes (131 ok, 0 failed, 1 known), Chimera builds with
 GCC 14 too (its view models and `lua config names` tests pass there), and
 the Windows build compiles (it does not build the window, where this
 change is).
+
+## Chimera's busy threads on the processor's performance cores (user-decided, 2026-12-09, issue 773)
+
+**What was asked.** On a processor with performance cores and efficiency
+cores (Intel's from the 12th generation; ARM's "big" and "little" cores),
+the system chooses where each thread runs. The reporter measured a
+demanding core about 1.8 times slower when Windows put Chimera on the
+efficiency cores, and Chimera asked the system for nothing.
+
+**What the owner decided (2026-12-09).** By default Chimera keeps its busy
+threads on the performance cores: the machine's thread and the window's
+render thread (the one that draws the picture), and any other busy one, are
+taken out of Windows' power throttling ("EcoQoS") with SetThreadInformation
+and ThreadPowerThrottling, which Windows 11 treats as high QoS and runs on
+the performance cores when it can. No thread is tied to a core (no
+affinity). A setting turns it off. On Linux and macOS, the nearest
+equivalent only if it is cheap and safe. It changes scheduling only, so
+what a machine computes, and a movie's playback, is the same.
+
+**What changed.**
+
+- The engine has `ce_thread_performance_cores(on)` (performance_cores.cpp).
+  It asks for the thread that calls. On Windows it sets the thread's power
+  throttling to "execution speed not throttled", and the process's too, so
+  the threads Chimera does not start itself (a core's own threads, the
+  sound's, the greenzone's helper) are covered; turned off, both are left
+  to the system again (no bit set), which is how they started. The two
+  Windows functions are looked up at run time, so an older Windows refuses
+  instead of failing to start. On macOS the thread's QoS class becomes
+  user-interactive (the class the system runs on performance cores), and
+  the class it had before when turned off. On Linux it does nothing and
+  says so (0): the kernel already moves a busy thread to the faster cores
+  where it knows them (Intel's ITMT, ARM's energy-aware scheduling); what
+  is left is a hard tie to some cores, which was decided against, or
+  utilisation clamps (sched_setattr), which a normal user may not be
+  allowed to set and which not every kernel has.
+- The session's machine thread asks as it starts, and again, on that
+  thread, whenever the setting changes. The window's render thread asks
+  before it draws a picture, the first time and after each change.
+- Config > Customize > Advanced has "Run on the processor's performance
+  cores", on at first and remembered (`session.performanceCores` in the
+  settings), with a line saying what it does, in all 26 languages.
+- Not done: the issue's other options. Raising the machine thread's
+  priority was not asked for. A "performance cores only" switch would tie
+  Chimera to some cores, which the owner did not want. The headless runner
+  (chimera-run), which measurements and compile sessions use, does not ask.
+
+**The tests.**
+
+- The engine's test `engine_performance_cores` asks on and off on the
+  main thread and on a thread of its own, and reads back what the system
+  holds. On Linux the call says it did nothing (0). In Windows 11 Home in a
+  KVM VM on jaffanator01 (build 26300, 8 processors of an AMD processor,
+  which has no efficiency cores), three runs: every call was taken (1), and
+  Windows then held "execution speed: controlled, not throttled" for the
+  thread, and "not controlled" after it was turned off. That shows the
+  request is made and kept; it cannot show a thread moving to a
+  performance core, which only a hybrid processor can. The macOS part has
+  not been compiled or run: the macOS builds of CI will be the first.
+- The view models test `performanceCores` puts its own function in place of
+  the engine's and sees the machine's thread ask for the performance cores
+  as it starts, on that thread and not the test's; ask to leave it to the
+  system when the setting is turned off, and again when on; and the setting
+  read from a settings file as `main.cpp` keeps it (off there: asked off).
+  With the machine's thread's first ask taken out (broken on purpose), 5
+  of its checks fail.
+- The render thread's ask is not tested on its own: on Linux it does
+  nothing, and the window's tests draw with Qt's software renderer.
+- All 114 of the engine's, view models' and window's tests pass (`meson
+  test`; `window drawing` failed once, its Capture OSD video one frame
+  short with other jobs running, and passed three times out of three run
+  again alone; a first round also found the Finnish note had "Windowsia",
+  which the language tables test refuses, as a name must stay as it is),
+  the witness passes (131 ok, 0 failed, 1 known), Chimera builds with GCC
+  14 too (its view models tests pass there), and the Windows build
+  compiles, the engine with this call included.

@@ -196,6 +196,15 @@ public:
 	 * not the one in front (remembered); windowActive says whether it is */
 	Property<bool> acceptBackgroundInput{false};
 	Property<bool> windowActive{true};
+	/* the machine's thread kept on the processor's performance cores,
+	 * where it has them and efficiency cores too (issue 773, user-decided
+	 * 2026-12-09): on at first, remembered. Scheduling only: what the
+	 * machine computes is the same */
+	Property<bool> performanceCores{true};
+	/* what asks the system, for the thread that calls: the engine's
+	 * ce_thread_performance_cores. A test puts its own in before a session
+	 * is made, to see it called, and on the machine's thread */
+	static int32_t (*performanceCoresCall)(int32_t on);
 	/* What Chimera shows over the picture, each on or off (remembered): the
 	 * speed ("60 fps", with >> fast forwarding and << rewinding), the frame
 	 * counter (the frame, then the last frame with input, "(Finished)" past
@@ -1807,6 +1816,10 @@ private:
 	std::set<std::string> padHotkeyKeys_;
 	int64_t padPriority_ = 0;
 	std::atomic<bool> padHotkeysOnM_{false};
+	/* performanceCores, for the machine's thread; and asked of the system there */
+	std::atomic<bool> performanceCoresM_{true};
+	Connection performanceCoresWatch_;
+	void performanceCoresOnMachine();
 	/* a window showing bindings is open (watchPads): the pads looked at with no game running */
 	std::atomic<bool> padWatchM_{false};
 	/* how many such windows are open (the window's thread) */

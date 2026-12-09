@@ -10622,6 +10622,71 @@ void scriptSpeed()
 	fs::remove_all(dir, ec);
 }
 
+/* Issue 773: the machine's thread asks the system for the processor's
+ * performance cores as it starts, and again, on that thread, whenever the
+ * setting changes; the setting is kept as the window keeps it. The call
+ * itself (the engine's) is tested by engine_performance_cores. */
+namespace {
+std::mutex coresLock;
+std::vector<std::pair<std::thread::id, int32_t>> coresAsked;
+int32_t recordCores(int32_t on)
+{
+	std::lock_guard<std::mutex> lock(coresLock);
+	coresAsked.emplace_back(std::this_thread::get_id(), on);
+	return 0;
+}
+std::vector<std::pair<std::thread::id, int32_t>> askedNow()
+{
+	std::lock_guard<std::mutex> lock(coresLock);
+	return coresAsked;
+}
+} // namespace
+
+void performanceCores()
+{
+	namespace fs = std::filesystem;
+	auto *before = SessionViewModel::performanceCoresCall;
+	SessionViewModel::performanceCoresCall = &recordCores;
+	ManualDispatcher d;
+	InputLog inputs;
+	{
+		SessionViewModel session(d, inputs);
+		std::thread::id machine;
+		session.onMachineThreadWait([&machine] { machine = std::this_thread::get_id(); });
+		/* on at first, and asked for as the machine's thread starts, on that thread */
+		auto asked = askedNow();
+		CHECK(session.performanceCores.get());
+		CHECK(asked.size() == 1 && machine != std::this_thread::get_id());
+		CHECK(!asked.empty() && asked[0].first == machine && asked[0].second == 1);
+		/* turned off: left to the system, on the machine's thread */
+		session.performanceCores.set(false);
+		session.onMachineThreadWait([] {});
+		asked = askedNow();
+		CHECK(asked.size() == 2 && asked.back().first == machine && asked.back().second == 0);
+		session.performanceCores.set(true);
+		session.onMachineThreadWait([] {});
+		asked = askedNow();
+		CHECK(asked.size() == 3 && asked.back().first == machine && asked.back().second == 1);
+		/* kept in the settings as main.cpp keeps it: off in the file, off when read */
+		const fs::path dir = fs::temp_directory_path() / ("chimera-test-cores-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(dir);
+		std::ofstream((dir / "settings.json").string()) << "{\n\t\"session.performanceCores\": false\n}\n";
+		{
+			ConfigStore store((dir / "settings.json").string());
+			store.keep(session, "performanceCores");
+			session.onMachineThreadWait([] {});
+			asked = askedNow();
+			CHECK(!session.performanceCores.get() && asked.size() == 4 && asked.back().first == machine && asked.back().second == 0);
+		}
+		std::error_code ec;
+		fs::remove_all(dir, ec);
+		std::printf("performance cores: asked %zu times on the machine's thread: %d %d %d %d\n", asked.size(),
+			asked.size() > 0 ? asked[0].second : -1, asked.size() > 1 ? asked[1].second : -1, asked.size() > 2 ? asked[2].second : -1,
+			asked.size() > 3 ? asked[3].second : -1);
+	}
+	SessionViewModel::performanceCoresCall = before;
+}
+
 void luaForAgent()
 {
 	ManualDispatcher d;
@@ -18197,6 +18262,7 @@ int main(int argc, char **argv)
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
+		else if (name == "performanceCores") performanceCores(), ran = true;
 		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
@@ -18228,6 +18294,7 @@ int main(int argc, char **argv)
 	settingsByMachine();
 	settingTypes();
 	luaForAgent();
+	performanceCores();
 	scriptSpeed();
 	keyPriority();
 	padHotkeys();

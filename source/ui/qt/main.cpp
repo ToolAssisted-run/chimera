@@ -1107,6 +1107,7 @@ int main(int argc, char **argv)
 		config.keep(session, name);
 	config.keep(session, "displayNothing");
 	config.keep(session, "acceptBackgroundInput");
+	config.keep(session, "performanceCores");
 	config.keep(session, "padLayouts");
 	config.keep(session, "padSwapped");
 	/* the window in front or not: a gamepad is heard behind other windows only when asked */
@@ -1749,6 +1750,22 @@ int main(int argc, char **argv)
 	vm::Connection fullscreenHacksWatch = display.fullscreenHacks.changed.connect(fullscreenBorder);
 #endif
 	if (!headless && (args.isSet(fullscreenOpt) || customize.startFullscreen.get())) window->showFullScreen();
+	/* the window's render thread on the performance cores too, as the
+	 * machine's thread is (issue 773): asked on that thread as it starts a
+	 * picture, once and again whenever the setting changes (a thread Qt
+	 * makes anew asks again) */
+	auto renderCores = std::make_shared<std::atomic<int>>(session.performanceCores.get() ? 1 : 0);
+	vm::Connection renderCoresWatch = session.performanceCores.changed.connect([renderCores, &session, window] {
+		renderCores->store(session.performanceCores.get() ? 1 : 0);
+		window->update();
+	});
+	QObject::connect(window, &QQuickWindow::beforeRendering, window, [renderCores] {
+		static thread_local int asked = -1;
+		const int wanted = renderCores->load();
+		if (wanted == asked) return;
+		asked = wanted;
+		ce_thread_performance_cores(wanted);
+	}, Qt::DirectConnection);
 	/* each picture shown: the vsync throttle's tick, and the next one asked for while it is on */
 	QObject::connect(window, &QQuickWindow::frameSwapped, window, [&session, window] {
 		session.vsyncTick();
