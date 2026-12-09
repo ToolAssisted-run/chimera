@@ -6481,17 +6481,13 @@ bool machine(const char *package, const char *rom)
 		const std::vector<uint32_t> opaque = {0xFF102030u, 0xFF405060u, 0xFF708090u, 0xFFA0B0C0u};
 		Picture::Frame shown;
 		CHECK(picture.takeIfNewer(0, shown) && shown.pixels == opaque);
-		/* the window's: copied straight to where it keeps it, once a frame, its own pixels left alone (issue 568) */
-		std::vector<uint32_t> kept;
+		/* the window's: the picture's own pixels, not a copy, its own pixels left alone (issues 568, 776) */
+		std::shared_ptr<const std::vector<uint32_t>> kept;
 		Picture::Frame window;
 		window.pixels = {1};
-		const auto into = [&](int32_t w, int32_t h) {
-			kept.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
-			return kept.data();
-		};
-		CHECK(picture.takeIfNewer(0, window, into) && kept == opaque && window.width == 2 && window.height == 2);
+		CHECK(picture.takeIfNewer(0, window, kept) && kept != nullptr && *kept == opaque && window.width == 2 && window.height == 2);
 		CHECK(window.serial == shown.serial && window.pixels == std::vector<uint32_t>{1});
-		CHECK(!picture.takeIfNewer(window.serial, window, into));
+		CHECK(!picture.takeIfNewer(window.serial, window, kept));
 	}
 	/* and it saves as chimera-run writes one: a TGA, rows bottom-up */
 	{
@@ -18351,6 +18347,114 @@ bool longMovieCounters(const char *package, const char *rom)
 	return kept && drawn && failures == before;
 }
 
+/* The picture on its way to the window, at 1080p (issues 771 and 776): the
+ * machine makes each picture outside the lock the window reads with, and the
+ * window takes the picture's own pixels, not a copy, so neither waits out
+ * the other's pass over 8 MB and the window copies nothing. Checked: two
+ * readers of a picture hold the same pixels, what a reader holds is not
+ * changed by the pictures after it, and blocks are used again. Printed, not held to a number (the
+ * machine running the test is not the one running a game): what a picture
+ * costs to hand over and to take, alone and with the other side busy. CHIMERA_TEST_ONLY=pictureHandover */
+static bool pictureHandover()
+{
+	const int before = failures;
+	const int32_t w = 1920, h = 1080;
+	const size_t n = static_cast<size_t>(w) * h;
+	std::vector<uint32_t> a(n), b(n);
+	for (size_t i = 0; i < n; i++)
+	{
+		a[i] = static_cast<uint32_t>(i * 2654435761u) & 0x00FFFFFFu;
+		b[i] = static_cast<uint32_t>(i * 40503u + 7u) & 0x7FFFFFFFu;
+	}
+	const auto opaque = [](const std::vector<uint32_t> &from) {
+		std::vector<uint32_t> o(from);
+		for (uint32_t &p : o) p |= 0xFF000000u;
+		return o;
+	};
+	{
+		Picture picture;
+		picture.publish(a.data(), w, h, 0, 0);
+		/* the window's way: the picture's own pixels, shared and not copied -
+		 * two readers of one picture hold the same pixels - and what a reader
+		 * holds stays the picture it took while the next ones are handed over
+		 * (issue 776) */
+		Picture::Frame window, same;
+		std::shared_ptr<const std::vector<uint32_t>> held, again;
+		CHECK(picture.takeIfNewer(0, window, held) && held != nullptr && *held == opaque(a));
+		CHECK(picture.takeIfNewer(0, same, again) && again != nullptr && again->data() == held->data() && same.serial == window.serial);
+		again.reset();
+		for (int i = 0; i < 5; i++) picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+		CHECK(window.width == w && window.height == h && window.pixels.empty() && *held == opaque(a));
+		Picture::Frame shown;
+		CHECK(picture.takeIfNewer(window.serial, shown) && shown.pixels == opaque(b) && shown.serial == window.serial + 5);
+		held.reset();
+		/* made in blocks it had already: a new 8 MB block a picture is memory
+		 * faulted in page by page, and on Windows straight from the system */
+		const uint64_t made = picture.blocksMade();
+		for (int i = 0; i < 60; i++)
+		{
+			picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+			CHECK(picture.takeIfNewer(shown.serial, shown) && shown.pixels.size() == n);
+		}
+		CHECK(picture.blocksMade() == made && made <= 3);
+		if (picture.blocksMade() != made || made > 3) std::printf("  %llu blocks made for the first pictures, %llu for 60 more\n",
+			(unsigned long long)made, (unsigned long long)(picture.blocksMade() - made));
+	}
+
+	/* the costs, 120 pictures each way, each side as fast as it can go; the
+	 * machine's frame between two pictures stands in as 64 MB written, so a
+	 * picture is not made in memory the last one left in the cache */
+	const auto ms = [](std::chrono::steady_clock::time_point t0) {
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+	};
+	const int frames = 120;
+	struct Cost { double mean = 0, most = 0; int count = 0; void add(double t) { mean += t; most = std::max(most, t); count++; } void done() { mean /= std::max(1, count); } };
+	std::vector<uint8_t> frameWork(64u << 20);
+	uint64_t blocks = 0;
+	auto run = [&](bool publishing, bool taking, Cost &publish, Cost &take) {
+		Picture picture;
+		picture.publish(a.data(), w, h, 0, 0);
+		std::atomic<bool> done{false};
+		std::thread window;
+		if (taking)
+			window = std::thread([&] {
+				Picture::Frame f;
+				uint64_t have = 0;
+				std::shared_ptr<const std::vector<uint32_t>> pixels;
+				for (int i = 0; publishing ? !done.load() : i < frames; i++)
+				{
+					const auto t0 = std::chrono::steady_clock::now();
+					/* the window's way: the newest one's own pixels */
+					if (!picture.takeIfNewer(publishing ? have : 0, f, pixels)) continue;
+					have = f.serial;
+					take.add(ms(t0));
+				}
+			});
+		if (publishing)
+			for (int i = 0; i < frames; i++)
+			{
+				std::memset(frameWork.data(), i, frameWork.size());
+				const auto t0 = std::chrono::steady_clock::now();
+				picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+				publish.add(ms(t0));
+			}
+		done = true;
+		if (window.joinable()) window.join();
+		blocks = picture.blocksMade();
+		publish.done();
+		take.done();
+	};
+	Cost alonePublish, aloneTake, bothPublish, bothTake, unused;
+	run(true, false, alonePublish, unused);
+	run(false, true, unused, aloneTake);
+	run(true, true, bothPublish, bothTake);
+	std::printf("1920x1080 picture: handed over in %.2f ms alone, %.2f ms (at most %.2f) while the window takes them; "
+		"taken by the window in %.2f ms alone, %.2f ms (at most %.2f) while %d pictures are handed over, %d of them taken; %llu blocks made\n",
+		alonePublish.mean, bothPublish.mean, bothPublish.most, aloneTake.mean, bothTake.mean, bothTake.most, frames, bothTake.count,
+		(unsigned long long)blocks);
+	return failures == before;
+}
+
 int main(int argc, char **argv)
 {
 	/* unbuffered: a run stopped for its time (a CI runner's) still shows what
@@ -18395,6 +18499,7 @@ int main(int argc, char **argv)
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
 		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
+		else if (name == "pictureHandover") ran = pictureHandover();
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

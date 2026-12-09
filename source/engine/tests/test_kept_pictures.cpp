@@ -14,10 +14,26 @@
 #include <cstdio>
 #include <cstring>
 #include <random>
+#include <thread>
 #include <vector>
+
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
 
 namespace
 {
+/* pages this thread has faulted in so far (Linux; 0 elsewhere) */
+long faultsHere()
+{
+#if defined(__linux__) && defined(RUSAGE_THREAD)
+	struct rusage u = {};
+	return getrusage(RUSAGE_THREAD, &u) == 0 ? u.ru_minflt + u.ru_majflt : 0;
+#else
+	return 0;
+#endif
+}
+
 std::vector<uint32_t> picture(uint32_t seed, int32_t w, int32_t h, bool noisy)
 {
 	std::vector<uint32_t> p((size_t)w * (size_t)h);
@@ -149,6 +165,32 @@ void recordingDoesNotWaitForThePictureItKeeps()
 	assert(!kept.has(5));
 }
 
+/* A picture is copied into a block the helper is done with, not a new one:
+ * a 1080p picture is 8 MB, and a new block that size is memory the copy
+ * faults in page by page, every frame - on Windows straight from the system
+ * (issue 770). A larger picture needs a larger block; forgetting everything
+ * gives the blocks back. */
+void aPictureIsCopiedIntoABlockAlreadyMade()
+{
+	CeKeptPictures kept;
+	kept.budget(256u << 20);
+	const auto small = picture(4, 320, 240, true), large = picture(5, 640, 480, true);
+	/* two blocks a size: the copy, and the room the helper packs it into (issue 772) */
+	for (int64_t f = 0; f < 20; f++) assert(keepNow(kept, f, small, 320, 240));
+	assert(kept.count() == 20 && kept.blocksMade() == 2);
+	assert(keepNow(kept, 20, large, 640, 480) && kept.blocksMade() == 4);
+	for (int64_t f = 21; f < 30; f++) assert(keepNow(kept, f, f % 2 == 0 ? small : large, f % 2 == 0 ? 320 : 640, f % 2 == 0 ? 240 : 480));
+	assert(kept.blocksMade() == 4);
+	/* and what was copied into an old block is the new picture, bit for bit */
+	std::vector<uint32_t> out(large.size());
+	int32_t w = 0, h = 0;
+	assert(kept.show(28, out.data(), out.size(), &w, &h) && w == 320 && std::memcmp(out.data(), small.data(), small.size() * 4) == 0);
+	assert(kept.show(29, out.data(), out.size(), &w, &h) && w == 640 && std::memcmp(out.data(), large.data(), large.size() * 4) == 0);
+	kept.budget(0);
+	kept.budget(256u << 20);
+	assert(keepNow(kept, 0, small, 320, 240) && kept.blocksMade() == 6);
+}
+
 void whatAFrameCosts()
 {
 	for (const auto &size : { std::pair<int32_t, int32_t>{ 640, 480 }, { 1280, 720 }, { 1920, 1080 } })
@@ -166,25 +208,50 @@ void whatAFrameCosts()
 		/* one at a time, as frames come: what the frame pays is the copy, and
 		 * the helper's part is waited for apart */
 		double paid = 0;
-		const auto t0b = std::chrono::steady_clock::now();
+		long faults = 0;
 		for (int64_t f = 0; f < 10; f++)
 		{
 			p[(size_t)f] ^= 1;
+			const long f0 = faultsHere();
 			const auto k0 = std::chrono::steady_clock::now();
 			assert(kept.keep(f, p.data(), w, h));
 			paid += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - k0).count();
+			faults += faultsHere() - f0;
 			assert(kept.has(f));
 		}
-		(void)t0b;
 		const auto t1 = std::chrono::steady_clock::now();
 		std::vector<uint32_t> out(p.size());
 		int32_t gw, gh;
 		for (int64_t f = 0; f < 10; f++) assert(kept.show(f, out.data(), out.size(), &gw, &gh));
 		const auto t2 = std::chrono::steady_clock::now();
 		const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count() / 10; };
-		std::printf("%dx%d: a frame pays %.2f ms to keep its picture (packing takes %.1f ms on the helper), %.1f ms to show one, %llu KiB each\n",
-			w, h, paid / 10, ms(t0, t1), ms(t1, t2), (unsigned long long)(kept.bytes() / 10 / 1024));
+		std::printf("%dx%d: a frame pays %.2f ms and %ld new pages to keep its picture (packing takes %.1f ms on the helper), %.1f ms to show one, %llu KiB each\n",
+			w, h, paid / 10, faults / 10, ms(t0, t1), ms(t1, t2), (unsigned long long)(kept.bytes() / 10 / 1024));
 	}
+}
+/* Pictures as a game at 30 frames a second hands them in: how many of them
+ * the helper keeps (issue 772). Printed, not held to a number. */
+void howManyAreKeptAt30Fps()
+{
+	const int32_t w = 1920, h = 1080;
+	std::vector<uint32_t> p((size_t)w * (size_t)h);
+	std::mt19937 rng(9);
+	for (int32_t y = 0; y < h; y++)
+		for (int32_t x = 0; x < w; x++)
+			p[(size_t)y * w + x] = 0xFF000000u | (uint32_t)((x / 3 + y / 5) & 0xFF) << 16 | (uint32_t)((x ^ y) & 0xF0) << 8
+				| (uint32_t)((x * y / 97) & 0xFF) | ((rng() & 7) == 0 ? rng() & 0x0F0F0F : 0);
+	CeKeptPictures kept;
+	kept.budget(1024u << 20);
+	const int frames = 60;
+	int taken = 0;
+	const auto start = std::chrono::steady_clock::now();
+	for (int f = 0; f < frames; f++)
+	{
+		p[(size_t)f * 977] ^= 0x10101;
+		taken += kept.keep(f, p.data(), w, h) ? 1 : 0;
+		std::this_thread::sleep_until(start + std::chrono::microseconds(33333) * (f + 1));
+	}
+	std::printf("1920x1080 at 30 pictures a second: %d of %d kept (%lld once the helper was waited for)\n", taken, frames, (long long)kept.count());
 }
 } // namespace
 
@@ -195,7 +262,9 @@ int main()
 	whatWasDrawnPastAnEditIsForgotten();
 	aHelperThatIsBehindKeepsNoMore();
 	recordingDoesNotWaitForThePictureItKeeps();
+	aPictureIsCopiedIntoABlockAlreadyMade();
 	whatAFrameCosts();
+	howManyAreKeptAt30Fps();
 	std::printf("test_kept_pictures: ok\n");
 	return 0;
 }

@@ -26,7 +26,9 @@
 #pragma once
 
 #include "work_thread.hpp"
+#include "zstd_dyn.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -45,6 +47,9 @@ public:
 	bool has(int64_t frame) { settle(); return m_byFrame.count(frame) != 0; }
 	/* how many times a frame waited for the helper (for the tests) */
 	uint64_t waits() const { return m_waits; }
+	/* how many picture-sized blocks have had to be made, by keep() to copy a
+	 * picture into and by the helper to pack one into (for the tests) */
+	uint64_t blocksMade() const { return m_blocksMade + m_packer->made.load(); }
 
 	/* A picture larger than this is not kept: copying it would itself cost
 	 * the frame too much. 16 MiB is 2560x1600. */
@@ -83,14 +88,39 @@ private:
 	{
 		std::mutex lock;
 		std::vector<Packed> done;
+		/* copies the helper has packed, kept to copy the next pictures into.
+		 * A picture is megabytes, and a new block that size is memory the
+		 * copy has to fault in page by page; on Windows it comes straight
+		 * from the system and goes back after packing, every frame (issue
+		 * 770). At most SpareBlocks are kept. */
+		std::vector<std::vector<uint32_t>> spare;
+	};
+	static constexpr size_t SpareBlocks = 3;
+	/* What the helper packs with, kept from one picture to the next: the room
+	 * a picture is packed into and zstd's context. Made new for every picture
+	 * they were 9 MB and more of memory the helper faulted in, and freed
+	 * again: about a fifth of the packing's time at 1080p with every block
+	 * fresh from the system, as on Windows (issue 772). Only the helper
+	 * touches them, one picture at a time, and clear() once it has stopped. */
+	struct Packer
+	{
+		const chimera::ZstdApi *z = nullptr;
+		void *stream = nullptr;
+		std::vector<uint8_t> room;
+		std::atomic<uint64_t> made{ 0 }; /* rooms made, for the tests */
+		~Packer();
+		/* `n` bytes packed into room: how many it took, 0 when it could not */
+		size_t pack(const chimera::ZstdApi *api, const void *src, size_t n);
 	};
 
 	std::map<int64_t, Picture> m_byFrame;
 	std::map<uint64_t, int64_t> m_byUse; /* oldest first */
 	uint64_t m_budget = 0, m_bytes = 0, m_clock = 0;
 	std::shared_ptr<Outbox> m_outbox = std::make_shared<Outbox>();
+	std::shared_ptr<Packer> m_packer = std::make_shared<Packer>();
 	std::set<int64_t> m_packing; /* frames posted and not taken in yet */
 	uint64_t m_waits = 0;        /* settles that had something still out, for the tests */
+	uint64_t m_blocksMade = 0;   /* copies keep() could not make in a spare block, for the tests */
 	chimera::WorkThread m_helper{ "pictures" };
 
 	void touch(int64_t frame, Picture &p);

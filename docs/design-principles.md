@@ -21966,6 +21966,199 @@ test, three runs each, the same numbers each run to 0.1):
 - Not measured: xemu and the reporter's game, Windows (the report's
   system), and 400% against 100% on the synthetic core.
 
+## A kept picture is copied into a block used before (2026-12-09, issue 770)
+
+Issue 770 (a profile of the window on Windows 11 with a core that draws
+1920x1080): `CeKeptPictures::keep()` copied each picture into a newly made
+8 MB vector, and the helper thread freed it after packing. On Windows a
+block that size comes straight from the system and goes back to it, so
+every frame's copy faulted in about 2,000 new pages. The reporter measured
+the frame's part of keeping a picture at 1.76 ms before and 0.84 ms after
+reusing the blocks.
+
+What changed: the helper hands each copy back once it has packed it, and
+keep() copies the next picture into one of those blocks; a larger picture
+makes a larger one. At most three are kept (as many as can be waiting to be
+packed), and they are freed when the pictures are (`clear()`, a budget of
+0). That is up to 24 MB held while pictures are kept at 1080p. The
+reporter's patch did the same with four.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's load),
+with `test_kept_pictures`' 1080p timing line, main and the change run in
+turns, four times each:
+
+- With glibc as it is, nothing changes: it keeps a freed large block for the
+  next one, so main's copy already went into memory it had (0 new pages a
+  picture; 0.91 to 1.15 ms against 0.84 to 1.11 ms). This is what the
+  reporter saw on Linux too.
+- With glibc told to hand every block of 1 MB or more back to the system and
+  take it fresh again (`MALLOC_MMAP_THRESHOLD_=1048576`), which is what
+  Windows does with a block this size: main's frame paid 7.46 to 7.89 ms
+  and 2,026 new pages to keep a picture; with the change, 1.28 to 1.73 ms,
+  and the only new pages are the first picture's (202 a picture over ten).
+
+`test_kept_pictures` checks it: 20 pictures one after another make one
+block, a larger picture makes one more, smaller and larger in turn make
+none, each picture still comes back bit for bit, and after the budget is
+set to 0 the next picture makes a new one. With the copy made in a new
+block as before, it fails (20 blocks for 20 pictures).
+
+Not measured: Windows itself. The gain there is the reporter's measurement.
+
+## The window's picture is made outside the lock the window reads with (2026-12-09, issue 771)
+
+Issue 771 (read from the code while profiling on Windows, not measured on
+its own): `chimera::vm::Picture::publish()` held the picture's lock while it
+wrote every pixel (with the fourth byte set, issue 393), and the window's
+`takeIfNewer()` held the same lock while it copied the picture out. The
+machine thread making the next picture and the window copying the last one
+could each wait out the other's whole pass, 8 MB at 1080p.
+
+What changed (`picture.hpp`): a picture is made in a block of its own with
+no lock held, and only handed over under the lock: the block becomes the
+newest frame's pixels, which are never written again after that. A reader
+takes them under the lock (a shared pointer, no copy) and copies them out
+after letting go of it. A block is made into a picture again only when
+nobody else holds it, so a copy that is still going on is never written
+over; the frames before are kept to be used again (at most three), so the
+machine does not make a new 8 MB block a frame. The reporter's patch made
+the picture in a second block too, but the window still copied it out under
+the lock, so the machine could still wait for that copy.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's
+load) with the view models' new test `view models, picture handover`
+(1920x1080; 120 pictures handed over as fast as they come, with 64 MB
+written between two of them as a stand-in for the machine's frame, while
+a reader takes each new one as the window does), main and the change in
+turns, three runs each:
+
+- the window's wait for a picture with pictures being handed over: 1.40
+  to 2.09 ms on average and up to 2.87 to 4.29 ms on main; 0.52 to 0.79 ms
+  and at most 0.73 to 1.04 ms with the change. Alone it is 0.20 to 0.32 ms
+  either way.
+- handing a picture over: 0.37 to 0.42 ms alone on main, 0.43 to 0.46 ms
+  with the change (the blocks take turns, so a little less is in the
+  cache); with the window taking, about 1 ms on average either way. The
+  change's slowest, 6 to 7 ms, is the one picture that makes the second
+  block, once.
+- Two blocks made for 120 pictures, with or without the window taking
+  them.
+
+On this machine a pass over 8 MB is a few tenths of a millisecond, so the
+waits were small to begin with; on the reporter's machine, with a video
+being encoded beside it, they were longer. With both sides as fast as they
+can go and nothing between pictures, main let the window have one picture
+of 120 (it waited 24 to 25 ms, the whole run); the change, every one.
+
+The test also checks it outright: a reader is held in the middle of its
+copy while the next picture is handed over, and the hand-over must not
+wait for it; the reader still gets the whole of the picture it started on,
+and 60 more pictures make no new block. On main the hand-over waited the
+5 seconds until the reader gave up, and the test fails.
+
+Not measured: Windows. The window itself was not timed; its copy is the
+reader's in the test.
+
+## The window draws from the picture's own pixels (2026-12-09, issue 776)
+
+Issue 776 (read from the code): a frame's picture was copied three times
+on its way to the screen, 8 MB each at 1080p: out of the core into the
+engine's buffer (`ce_session::copyVideo`), from there into the picture
+handed to the window, with its fourth byte set (`Picture::publish`), and
+from that into the window's own image (`Picture::takeIfNewer`). Then the
+image is uploaded to the graphics card, which is not a copy anyone can
+leave out.
+
+What changed: the third copy is gone. Since issue 771 a picture's pixels
+are never written again once handed over, so the window takes them
+themselves (a shared pointer) and makes its image over them, without
+copying; the image holds them until it and the texture made from it are
+gone, and only then can the block be made into a later picture. The
+`takeIfNewer` that copied into the window's image is gone with it; the one
+that copies a picture out, which the window's other readers use, stays (it
+too copies with no lock held since issue 771).
+
+The other two stay, as the reporter's own risk note asks: the engine's
+buffer is what screenshots, the encode and kept pictures read, and it must
+keep its bytes while the machine runs the next frame; and the window's
+picture has to be the machine's picture of one moment while the next one is
+being drawn, so it is a copy of the engine's, made on the machine thread.
+Setting the fourth byte rides along in that copy. Taking the core's own
+buffer without the first copy would be a change to what the engine hands
+out, and was not made.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's
+load) with `view models, picture handover` at 1080p, the commit before
+(issue 771) and this in turns, three runs each: taking a picture went from
+0.24 to 0.31 ms alone, and 0.54 to 0.94 ms (at most 0.71 to 1.25) with
+pictures being handed over, to under 0.01 ms (one run's slowest 3.0 ms,
+the others 0.01 ms or less). Handing a picture over while the window takes
+them went from 0.42 to 1.32 ms to 0.42 to 0.49 ms: the window no longer
+reads 8 MB a frame beside it.
+
+The test checks that two readers of one picture hold the same pixels, and
+that what a reader holds stays the picture it took while five more are
+handed over; with the window's take made a copy again, it fails. The
+window's test `window drawing` now also looks for the game's own picture
+in the window's shot (its red squares and its green one); with the window
+given a black image instead, it fails ("0 red bands, 0 green"). It and
+the window's other tests pass, through Qt's software renderer. Not tried: a graphics card's renderer (Direct3D, OpenGL,
+Metal), where the texture is uploaded from the image a little later, and
+Windows; nor was the window's frame timed.
+
+## The kept-pictures helper packs with room it keeps (2026-12-09, issue 772)
+
+Issue 772 (a profile on Windows 11 with a core drawing 1920x1080 at 25 to
+30 frames a second): the helper thread that packs kept pictures (zstd level
+1) took about 23 ms a picture, so it was busy nearly all the time, took a
+whole core, and a frame whose picture found three still waiting kept none.
+The reporter listed ways out: a smaller copy, every Nth picture, skipping a
+picture equal to the one before, zstd's faster levels, a lower priority.
+
+What was measured, on Linux (chimera-dev on jaffanator01, under other
+people's load, so the times move between runs; a 1920x1080 frame of a game
+and `test_kept_pictures`' own 1080p picture, the best of seven):
+
+- Level 1 as the helper did it: 13.7 to 22.1 ms for the game's frame
+  (2,118 KiB packed) and 17.4 to 35.9 ms for the test's picture (5,767
+  KiB), by how busy the machine was.
+- Of that, the helper's own memory: each picture made new room for the
+  packed bytes (zstd's bound, 8 MB at 1080p), a new zstd context, and a
+  second copy to shrink the room to its size. With glibc as it is that
+  costs 0.2 to 0.5 ms; with every block of 1 MB or more fresh from the
+  system, as on Windows, the game's frame took 30.4 to 31.6 ms against
+  23.3 to 25.0 ms with room and a context kept, and the test's picture
+  40.3 to 40.5 ms against 32.8 to 33.2 ms: a fifth of the packing.
+- zstd's faster levels: level -3 packs the game's frame in about 0.65 of
+  the time but 25% larger (2,647 KiB); -5 in about 0.55, 38% larger.
+- Four bands of a picture packed at once on four threads: half the time
+  to wait for (11.7 against 22.1 ms), the same work.
+- Telling a picture from the one before: 0.16 ms (the memory hot).
+- At 30 pictures a second (`test_kept_pictures`' new line), the helper
+  kept 60 of 60 on a quiet machine and as few as 45 of 60 with every block
+  fresh and the machine busy. With the change below, the commit before and
+  this in turns with fresh blocks: 47 to 56 of 60 before, 58 to 60 after.
+
+What changed: the helper packs into room and a zstd context it keeps from
+one picture to the next (`CeKeptPictures::Packer`), freed with the pictures
+(`clear()`, after the helper has stopped); the packed bytes are copied out
+at their size once. What is kept is the same picture, bit for bit: zstd
+packs it at level 1 as before, in one pass. That is the part of the
+reporter's list that changes nothing anyone sees.
+
+Left as a choice, put to the owner with the numbers above: a faster level
+(pictures kept larger, so fewer fit the budget), packing on more threads
+(the helper is one thread by design, work_thread.hpp), skipping a picture
+equal to the last (helps only frames that repeat), or keeping fewer or
+smaller pictures. The reporter's 22.7 ms is the test's own line on their
+Linux machine, close to what is measured here; their profile on Windows
+ran with a video encode beside Chimera (about 7.5 cores busy), and how
+much that slowed the helper was not measured.
+
+`test_kept_pictures` counts the helper's room among the blocks made: one
+room for any number of pictures of a size. With a new room made for every
+picture, it fails. Not measured: Windows itself.
+
 ## A program of its own drives Chimera through the MCP server (user-decided, 2026-12-09, issue 731)
 
 Issue 731 asked for an API for external tools like BizHawk's: its reporter

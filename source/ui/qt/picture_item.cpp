@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
+#include <vector>
 
 #include "qml_view_model.hpp"
 
@@ -120,12 +122,26 @@ PictureItem::Drawn PictureItem::drawnAs(const uint32_t *pixels, int width, int h
 QSGNode *PictureItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
 	auto *node = static_cast<QSGSimpleTextureNode *>(old);
-	/* copied once, into the image kept for it; a new one only when the size changed or the last texture still
-	 * holds it (it may be uploaded after the next frame came) */
-	const bool fresh = source_ != nullptr && source_->picture().takeIfNewer(frame_.serial, frame_, [this](int32_t w, int32_t h) {
-		if (image_.width() != w || image_.height() != h || !image_.isDetached()) image_ = QImage(w, h, QImage::Format_RGB32);
-		return reinterpret_cast<uint32_t *>(image_.bits());
-	});
+	/* not copied: the image is made over the picture's own pixels, which are
+	 * never written again once handed over, and holds them until it and the
+	 * texture made from it are gone (issue 776) */
+	std::shared_ptr<const std::vector<uint32_t>> pixels;
+	const bool fresh = source_ != nullptr && source_->picture().takeIfNewer(frame_.serial, frame_, pixels);
+	if (fresh)
+	{
+		if (pixels != nullptr && frame_.width > 0 && frame_.height > 0
+			&& pixels->size() == static_cast<size_t>(frame_.width) * static_cast<size_t>(frame_.height))
+		{
+			auto *held = new std::shared_ptr<const std::vector<uint32_t>>(std::move(pixels));
+			image_ = QImage(reinterpret_cast<const uchar *>((*held)->data()), frame_.width, frame_.height, frame_.width * 4,
+				QImage::Format_RGB32, [](void *p) { delete static_cast<std::shared_ptr<const std::vector<uint32_t>> *>(p); }, held);
+		}
+		else
+		{
+			image_ = QImage();
+			frame_.width = frame_.height = 0;
+		}
+	}
 	if (frame_.width <= 0 || frame_.height <= 0)
 	{
 		delete node;

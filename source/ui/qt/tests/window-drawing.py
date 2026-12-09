@@ -15,6 +15,8 @@
 # - A screenshot is saved in the shape the picture is shown in, with no pixel
 #   lost (issue 697): the synthetic machine's 128x120 is saved as it is while
 #   shown in its own shape, and 160x120 with Display's ratio at 4:3.
+# - The game's picture itself is in the window (its red squares and its
+#   green one), drawn from the picture's own pixels (issue 776).
 #
 # The window plays the project with window-drawing.lua and is shot when the
 # run ends. The encode is skipped (said) without an ffmpeg.
@@ -93,6 +95,8 @@ def bands(rows, like):
 # the script's colours, smoothed edges and all; the game's picture is greys, reds and a green
 def MAGENTA(r, g, b): return r > 150 and b > 150 and g < 90
 def CYAN(r, g, b): return g > 150 and b > 150 and r < 90
+def RED(r, g, b): return r > 180 and g < 80 and b < 80
+def GREEN(r, g, b): return g > 150 and r < 90 and b < 90
 
 
 video, meta = os.path.join(work, "osd.raw"), os.path.join(work, "meta.txt")
@@ -162,6 +166,9 @@ if os.path.exists(shot):
     _, _, rows = png(shot)
     check(len(bands(rows, MAGENTA)) == 2, "the window: gui.drawText's two lines are two rows", bands(rows, MAGENTA))
     check(len(bands(rows, CYAN)) == 2, "the window: gui.text's two lines are two rows", bands(rows, CYAN))
+    # the game's own picture, drawn from the picture's pixels themselves (issue 776)
+    check(len(bands(rows, RED)) >= 3 and len(bands(rows, GREEN)) >= 1, "the window: the game's picture is drawn, its reds and its green",
+          "%d red bands, %d green" % (len(bands(rows, RED)), len(bands(rows, GREEN))))
 
 def grid(rows, w, h):
     """a list's grid: a line one pixel high and 150 or more wide, unlike the
