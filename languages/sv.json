@@ -2616,6 +2616,8 @@
 		"tastudio_settings.autosave_frequency": "Autospara med intervallet:",
 		"tastudio_settings.bind_markers_to_input": "Koppla markörer till indata",
 		"tastudio_settings.branch_screenshot_size_pixels": "Storlek på grenens skärmbild (pixlar):",
+		"tastudio_settings.branch_screenshots_osd_about": "En gren som skapas eller uppdateras behåller bilden så som fönstret visar den: bildräknaren, meddelanden, RAM Watch-värden på skärmen, indatavisningen och det som skript ritar. Av behåller den bara spelets bild. Grenar som skapades innan det slogs på behåller sin skärmbild.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Grenarnas skärmbilder visar OSD (texten och teckningarna över bilden)",
 		"tastudio_settings.choose_pattern": "Välj mönster",
 		"tastudio_settings.count": "Antal:",
 		"tastudio_settings.crash_copy_about": "Medan ett projekt har osparade ändringar sparas en kopia av det för återställning efter en krasch. Indata, markörer och grenar sparas allteftersom de ändras, resten av projektet så här ofta. 0 sparar ingen kopia, så en krasch förlorar de osparade ändringarna. Standard är 60; tidigare var det 5.",

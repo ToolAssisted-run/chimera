@@ -2571,6 +2571,8 @@
 		"tastudio_settings.autosave_frequency": "자동 저장 간격:",
 		"tastudio_settings.bind_markers_to_input": "마커를 입력에 연결",
 		"tastudio_settings.branch_screenshot_size_pixels": "브랜치 스크린샷 크기(픽셀):",
+		"tastudio_settings.branch_screenshots_osd_about": "만들거나 업데이트한 브랜치에 창에 보이는 그대로의 화면을 저장합니다: 프레임 카운터, 메시지, 화면에 표시한 RAM Watch 값, 입력 표시, 스크립트가 그린 것. 끄면 게임 화면만 저장합니다. 켜기 전에 만든 브랜치는 지금의 스크린샷을 그대로 유지합니다.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "브랜치 스크린샷에 OSD(화면 위 글자와 그림) 포함",
 		"tastudio_settings.choose_pattern": "패턴 고르기",
 		"tastudio_settings.count": "개수:",
 		"tastudio_settings.crash_copy_about": "프로젝트에 저장하지 않은 변경 사항이 있는 동안, 충돌 후 복구할 수 있도록 사본을 보관합니다. 입력, 마커, 브랜치는 바뀔 때마다 보관되고, 프로젝트의 나머지는 이 간격으로 보관됩니다. 0이면 사본을 보관하지 않으므로 충돌 시 저장하지 않은 변경 사항을 잃습니다. 기본값은 60이며, 예전에는 5였습니다.",

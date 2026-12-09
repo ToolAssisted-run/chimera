@@ -2571,6 +2571,8 @@
 		"tastudio_settings.autosave_frequency": "Frekuensi simpan otomatis:",
 		"tastudio_settings.bind_markers_to_input": "Ikat penanda ke input",
 		"tastudio_settings.branch_screenshot_size_pixels": "Ukuran tangkapan layar cabang (piksel):",
+		"tastudio_settings.branch_screenshots_osd_about": "Cabang yang dibuat atau diperbarui menyimpan gambar seperti yang ditampilkan jendela: penghitung frame, pesan, nilai RAM Watch di layar, tampilan input, dan apa yang digambar skrip. Jika mati, hanya gambar permainan yang disimpan. Cabang yang dibuat sebelum ini dinyalakan tetap memakai tangkapan layar yang sudah ada.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Tangkapan layar cabang menampilkan OSD (teks dan gambar di atas gambar permainan)",
 		"tastudio_settings.choose_pattern": "Pilih pola",
 		"tastudio_settings.count": "Jumlah:",
 		"tastudio_settings.crash_copy_about": "Selama proyek memiliki perubahan yang belum disimpan, salinannya disimpan untuk dipulihkan setelah crash. Input, penanda, dan cabang disimpan saat berubah, sisa proyek sesering ini. 0 tidak menyimpan salinan, sehingga crash menghilangkan perubahan yang belum disimpan. Bawaannya 60; dulu 5.",

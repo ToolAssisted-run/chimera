@@ -2616,6 +2616,8 @@
 		"tastudio_settings.autosave_frequency": "Automatikus mentés gyakorisága:",
 		"tastudio_settings.bind_markers_to_input": "Jelölők kötése a bemenethez",
 		"tastudio_settings.branch_screenshot_size_pixels": "Ág képernyőképének mérete (pixel):",
+		"tastudio_settings.branch_screenshots_osd_about": "A létrehozott vagy frissített ág úgy őrzi meg a képet, ahogy az ablak mutatja: a képkockaszámlálót, az üzeneteket, a RAM Watch képernyőn lévő értékeit, a bemenetkijelzést és amit a szkriptek rajzolnak. Kikapcsolva csak a játék képét őrzi meg. A bekapcsolás előtt létrehozott ágak megtartják a meglévő képernyőképüket.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Az ágak képernyőképei mutatják az OSD-t (a képen lévő szöveget és rajzokat)",
 		"tastudio_settings.choose_pattern": "Minta kiválasztása",
 		"tastudio_settings.count": "Szám:",
 		"tastudio_settings.crash_copy_about": "Amíg egy projektnek nem mentett változásai vannak, egy másolatot őrzünk róla, hogy összeomlás után helyreállítható legyen. A bemenetek, a jelölők és az ágak változáskor azonnal megmaradnak, a projekt többi része ilyen gyakran. 0 esetén nincs másolat, így egy összeomlás elveszíti a nem mentett változásokat. Az alapérték 60; korábban 5 volt.",

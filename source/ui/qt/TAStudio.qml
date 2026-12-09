@@ -753,20 +753,13 @@ ApplicationWindow {
                             onDoubleClicked: (row) => { if (tas.branches.loadOnDoubleClick) tas.branches.run("loadWithWarning", [row]) }
                             onRightClicked: (row) => { if (row >= 0) tas.branches.selected = row; branchMenu.popup() }
                             onDropped: (from, to) => tas.branches.run("swap", [from, to])
-                            // the branch's picture while the pointer is over it, as Chimera shows it
+                            // the branch's picture while the pointer is over it, as Chimera shows it;
+                            // the popup follows the branch the view model shows (previewing)
                             property int previewing: -1
                             onPointed: (row) => {
                                 if (row === previewing) return
                                 previewing = row
-                                if (row >= 0 && tas.branches.run("preview", [row])) {
-                                    const at = branchList.mapToItem(tas.contentItem, 0, 0)
-                                    preview.x = Math.max(0, at.x - tas.branches.previewWidth - 8)
-                                    preview.y = at.y
-                                    preview.open()
-                                } else {
-                                    preview.close()
-                                    tas.branches.run("preview", [-1])
-                                }
+                                if (row < 0 || !tas.branches.run("preview", [row])) tas.branches.run("preview", [-1])
                             }
                         }
                         RowLayout {
@@ -1118,6 +1111,18 @@ ApplicationWindow {
         objectName: "branchPreview"
         padding: 2
         closePolicy: Popup.NoAutoClose
+        // open while the view model shows a branch's picture, beside the branch list
+        Connections {
+            target: tas.branches
+            function onPreviewingChanged() {
+                if (tas.branches.previewing >= 0) {
+                    const at = branchList.mapToItem(tas.contentItem, 0, 0)
+                    preview.x = Math.max(0, at.x - tas.branches.previewWidth - 8)
+                    preview.y = at.y
+                    preview.open()
+                } else preview.close()
+            }
+        }
         PictureItem {
             width: tas.branches.previewWidth
             height: tas.branches.previewHeight

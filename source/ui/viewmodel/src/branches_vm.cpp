@@ -46,18 +46,21 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 	expose("previewing", "the branch whose picture is shown, -1 for none", previewing);
 	expose("previewWidth", "the width to show the branch's picture at", previewWidth);
 	expose("previewHeight", "the height to show the branch's picture at", previewHeight);
+	expose("previewWithOsd", "a branch made or updated keeps the picture with what the window draws over it, for its preview", previewWithOsd, true);
 	picture("preview", "the picture of the branch the pointer is over", preview, previewChanged);
 	command("preview", "shows a branch's picture (-1: none), at no side longer than previewSide", {"index"},
 		[this](const Args &a, std::string &error) -> Value {
 			int64_t i = -1;
 			if (!arg(a, 0, i, error)) return {};
-			if (i < 0 || i >= static_cast<int64_t>(branches_.size()) || !branches_[static_cast<size_t>(i)].picture ||
-				branches_[static_cast<size_t>(i)].picture->width <= 0)
+			/* with what the window drew over it when it was kept with that (issue 766) */
+			const SessionViewModel::Branch *b = i >= 0 && i < static_cast<int64_t>(branches_.size()) ? &branches_[static_cast<size_t>(i)] : nullptr;
+			const std::shared_ptr<const Picture::Frame> shown = b == nullptr ? nullptr : b->shot ? b->shot : b->picture;
+			if (!shown || shown->width <= 0)
 			{
 				previewing.set(-1);
 				return false;
 			}
-			const Picture::Frame &f = *branches_[static_cast<size_t>(i)].picture;
+			const Picture::Frame &f = *shown;
 			/* its shape as shown, then shrunk to fit, never grown */
 			const double height = f.height, width = f.height * f.aspect();
 			const double side = static_cast<double>(std::clamp<int64_t>(previewSide.get(), 64, 4096));
@@ -369,6 +372,7 @@ int64_t BranchesViewModel::keepRun(int64_t slot, std::string name)
 				x.state = done.state;
 				x.picture = done.picture;
 				x.userdata = std::move(done.userdata);
+				takeShot(id);
 				changed();
 				status.set(!why.empty() ? tr("branches.made_no_state", {x.name, std::to_string(x.frame), why})
 						   : x.state.empty() ? tr("branches.made", {x.name, std::to_string(x.frame)})
@@ -379,6 +383,21 @@ int64_t BranchesViewModel::keepRun(int64_t slot, std::string name)
 		made.set(made.get() + 1);
 	});
 	return at;
+}
+
+void BranchesViewModel::takeShot(uint64_t id)
+{
+	if (!previewWithOsd.get() || !grabShown) return;
+	/* at the branch screenshot size: no larger than the preview shows it */
+	grabShown(std::clamp<int64_t>(previewSide.get(), 64, 4096), [this, id](Picture::Frame shot) {
+		if (shot.width <= 0 || shot.height <= 0) return;
+		for (SessionViewModel::Branch &x : branches_)
+			if (x.id == id)
+			{
+				x.shot = std::make_shared<const Picture::Frame>(std::move(shot));
+				break;
+			}
+	});
 }
 
 bool BranchesViewModel::differsFrom(size_t branch) const

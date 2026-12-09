@@ -2616,6 +2616,8 @@
 		"tastudio_settings.autosave_frequency": "Hyppighet for autolagring:",
 		"tastudio_settings.bind_markers_to_input": "Knytt markører til input",
 		"tastudio_settings.branch_screenshot_size_pixels": "Størrelse på grenskjermbilde (piksler):",
+		"tastudio_settings.branch_screenshots_osd_about": "En gren som lages eller oppdateres, beholder bildet slik vinduet viser det: bildetelleren, meldinger, RAM Watch-verdier på skjermen, inndatavisningen og det skript tegner. Av beholder den bare spillets bilde. Grener laget før det ble slått på, beholder skjermbildet de har.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Grenskjermbilder viser OSD (teksten og tegningene over bildet)",
 		"tastudio_settings.choose_pattern": "Velg mønster",
 		"tastudio_settings.count": "Antall:",
 		"tastudio_settings.crash_copy_about": "Mens et prosjekt har endringer som ikke er lagret, tas det vare på en kopi av det for gjenoppretting etter et krasj. Inndata, markører og grener tas vare på etter hvert som de endres, resten av prosjektet så ofte. 0 tar ingen kopi, så et krasj mister endringene som ikke er lagret. Standard er 60; tidligere var det 5.",
