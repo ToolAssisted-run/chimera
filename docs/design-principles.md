@@ -22416,3 +22416,75 @@ test and the translations test pass. The change is in the window's view
 models only, not the engine, so the Windows build was not compiled. The
 window's check box was not tried by hand, and nothing was tried on Windows
 or macOS.
+
+## The crash-copy tests copy the recovery folder only when no write is in progress (2026-12-09)
+
+The view models test failed once on GitHub's Windows arm64 runner (pull
+request 787), in the stored-states test's "after a crash" part: the copy
+the test makes of the recovery folder, to stand for what a crash would
+leave, had no `session.json` naming this process. A second run passed.
+
+**Why.** The first copy kept after an edit writes the journal and the
+record `session.json` (who owns the folder), then the whole project,
+`snapshot.chimeraProject`, on a thread of its own, and then the record again,
+written beside as `session.json.new` and renamed over the old one. The test
+waited only until the snapshot was there and copied the folder at once,
+while that last rename was still to come or under way, and it ignored files
+it could not copy. Windows can refuse to open a file at the moment another
+is renamed over it, which would leave the copy without its record. That is
+the most likely cause; it was not seen on Windows itself. The rest of the
+run agrees with it: Chimera then offered the work back as a crash's, which
+it does only for a folder with no record or a record whose process has
+ended, and all the other 8628 checks passed. Chimera writes the record whole
+and renames it into place, so a crash never leaves it empty or half
+written; nothing in Chimera changes. The crash-recovery test had two more
+places like it: it read the record straight after the snapshot appeared,
+and it copied the folder while a copy was written every second.
+
+**What changed, in the tests only.**
+- The "after a crash" part waits until the copy's write has ended (the
+  count of finished writes has gone up), and until the record names this
+  process, before it copies. The next write is a minute away.
+- The crash-recovery test reads the record again until it names this
+  process, and takes each crash copy while the next write is held at its
+  start (the test's own hook), so no file is being written.
+- The crash-copy test copies once every write that began has ended.
+- The two helpers that copy a recovery folder now return false, and print
+  which file, when a file that is still there could not be copied; the
+  copies are checked for the snapshot, the journal and the record.
+
+**How it was tested.** A test-only change to Chimera, not committed, made
+the record unreadable (no read permission) for 300 ms just before each
+rename, as a stand-in for Windows, in one test's folder at a time. On Linux
+in the build container:
+- The "after a crash" part before this change failed 13 of 13 runs, each at
+  the same single check as on the runner (the record not in the copy); after
+  it, 10 of 10 passed. With the record kept readable and only 300 ms slower
+  to be renamed, the old test passed 3 of 3, so the copy fails only when the
+  record cannot be opened, not when it is merely late.
+- The crash-recovery test before this change failed 10 of 10 runs (the
+  record read straight away, and both crash copies); after it, 10 of 10
+  passed.
+- The crash-copy test passed 5 of 5 before and after: its copy already
+  waited, and the change there only makes a failed copy say so.
+- Without that stand-in: the "after a crash" part 10 of 10, the
+  crash-recovery test 20 of 20, the crash-copy test 5 of 5.
+- Broken on purpose: with the old wait put back in the "after a crash"
+  part, it fails 3 of 3 at the copy, printing "session.json was not copied:
+  Permission denied"; with the hold taken out of the crash-recovery test's
+  crash copy, it fails 5 of 5 at the first crash, saying the copy has no
+  record.
+
+The same stand-in in every test folder at once also showed something this
+change does not touch: opening the project again over its own unsaved work
+looks at the recovery folder before this window's own copy has finished
+writing, and with the record unreadable at that moment it was offered as a
+crash's work (the stored-states test's "opened over it" check, 2 of 2 runs).
+On Linux the record is replaced in one step and this cannot happen; whether
+Windows refuses the open there was not tried.
+
+Also run (2026-12-09, Linux build container): meson test 120 of 120; the
+witness 132 passed, 0 failed, 1 known. Built with GCC 14 too, where the
+three changed tests pass once each, and the view models test compiles for
+Windows (mingw-w64, x86_64). Not run on Windows, and not on the Windows
+arm64 runner where it failed.
