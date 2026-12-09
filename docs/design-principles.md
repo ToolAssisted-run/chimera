@@ -21635,3 +21635,64 @@ Measured (Linux, chimera-dev on jaffanator01):
   Domains has no rows without a game; the other two are in Main.qml, which
   this test does not open), only by the reading of the QML; Windows and
   macOS.
+
+## The clock throttle costs a machine that cannot keep up nothing (2026-12-09, issue 768)
+
+With xemu and Soulcalibur II, in a stretch the computer cannot run at full
+speed, a movie played at 100% averaged 1 to 3 frames a second less than the
+same movie at 400%. Neither reached full speed, so the speed asked for
+should have made no difference.
+
+Why: the clock throttle keeps a timetable of when each frame is due, one
+frame's time after the one before at the speed asked for. When it fell more
+than four frames (67 ms at 60 frames a second) behind, it moved the
+timetable to now, so as not to rush to catch up. The next frame was then
+due a whole frame's time after that. A game whose frames take turns being
+slow and quick (a 30 frames a second game on a 60 Hz machine draws on one
+frame of two) runs its quick frame at once and then waited out the rest of
+that frame's time, every time the timetable had been moved. A game slow on
+average lost that wait over and over. At 400% the frame's time is a quarter
+as long, so it lost less. The reporter's analysis said this; the
+measurement below confirms it.
+
+What changed: the timetable is moved to four frames behind now, not to now
+(SessionViewModel::loop, source/ui/viewmodel/src/session_vm.cpp). A machine
+that cannot keep up stays behind, so no frame waits: a quick frame after a
+slow one goes at once, and the game runs as fast as it can. A machine that
+keeps up is held to the timetable as before, with no drift. The most ever
+made up in a rush is the same four frames as before, but it is now made up
+after any stall longer than that too: after a pause of the machine longer
+than 67 ms (a long frame, a busy computer), up to four frames run at once,
+where before none did. Starting to play, a seek, a load and a change of
+speed still start the timetable from now. Holding Rewind is paced the old
+way. Chosen by the contributor; whether four frames may be made up after a
+long stall is a question put to the owner.
+
+Measured (Linux, chimera-dev on jaffanator01, the whole machine to the
+test, three runs each, the same numbers each run to 0.1):
+
+- The view models' test makes the synthetic core's frames take a time of
+  their own, by a wait after each frame (a hook of the session's): 100 ms
+  and then nothing, in turn, which is slower than 60 a second on average.
+  Before: 16.8 frames a second at 100%, 19.5 unthrottled. After: 19.5 at
+  100% and 19.5 unthrottled. The test wants 100% to be at least 93% of
+  unthrottled, which failed before (86%) and passes after.
+- Frames of 25 ms and nothing in turn, faster than 60 a second on
+  average: 59.7 frames a second, before and after.
+- Running 2 s with one frame of 600 ms near the start: 42.9 frames a
+  second before, 44.5 to 44.9 after; the four frames made up are the
+  difference. Made up in full it would be about 60. The test wants 51 at
+  most.
+- With slow frames of 80 ms instead of 100 ms the loss was smaller (22.2
+  against 24.5 unthrottled), as a slow frame alone was then not four
+  frames behind.
+- Broken on purpose: the measurements "before" above are this test run
+  on main's throttle (session_vm.cpp of 2504693e); it fails there, twice
+  out of two.
+- The engine's, the view models' and the window's tests pass (meson test,
+  114 of 114), the witness passes (131 ok, 0 failed, 1 known), and Chimera
+  builds with GCC 14. The change is in the view models, which the Windows
+  build of the engine (mingw-w64, compiled) does not hold; they are built
+  for Windows only with the window, which was not built here.
+- Not measured: xemu and the reporter's game, Windows (the report's
+  system), and 400% against 100% on the synthetic core.

@@ -435,7 +435,12 @@ machine's rate, at the speed asked for), the sound as it is heard (the
 machine waits while the sound queued is ahead), and vsync (a frame for
 each picture the window shows); VSync Enabled sets the window to the
 screen's refresh from the next start (Qt sets that when the window is
-made). One speed is always ticked while the clock
+made). The clock keeps a timetable of when each frame is due. A machine
+that falls more than four frames behind it has the timetable moved to four
+frames behind, so no more than four frames are ever made up in a rush, and
+a machine that cannot keep up never waits: a quick frame after a slow one
+goes at once, and a game plays as fast at 100% as unthrottled when it
+cannot reach 100% (issue 768). One speed is always ticked while the clock
 throttles: clicking the one ticked keeps it (issue 767).
 
 Each window of Chimera's is a window here too, under

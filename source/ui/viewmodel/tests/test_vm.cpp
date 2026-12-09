@@ -2279,6 +2279,54 @@ bool speedAndSound(const char *package, const char *rom)
 	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string(1, '\0')}, error).has_value());
 	std::printf("speed: %lld frames a second with the machine at 30\n", static_cast<long long>(thirty));
 	CHECK(thirty >= 22 && thirty <= 38);
+	/* a machine that cannot keep up loses no speed to the clock throttle
+	 * (issue 768). Each frame here is made to take a time of its own, by a
+	 * wait after it: frames that take turns being slow (100 ms, more than
+	 * four frames at 60 a second) and quick are slower than 60 a second on
+	 * average, and at 100% they must run as fast as unthrottled. Before, the
+	 * throttle moved its timetable to "now" after each slow frame and the
+	 * quick frame then waited out a whole frame: 16.8 frames a second at
+	 * 100% where unthrottled ran 19.5. A machine that keeps up on average
+	 * (25 ms and quick) is still held to 60 a second, and a single stall of
+	 * 600 ms is made up by four frames at most, not raced back. */
+	{
+		std::atomic<int> pattern{0};
+		std::atomic<int64_t> count{0};
+		const int hook = session.addMachineHooks([&](ce_session *) {
+			const int64_t n = count.fetch_add(1);
+			const int p = pattern.load();
+			const int ms = p == 1 ? (n % 2 == 0 ? 100 : 0) : p == 2 ? (n % 2 == 0 ? 25 : 0) : p == 3 ? (n == 10 ? 600 : 0) : 0;
+			if (ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+		}, {});
+		/* frames a second over the time the clock says the machine ran */
+		auto rate = [&](int which, double seconds) {
+			pattern = which;
+			count = 0;
+			const int64_t from = session.frame.get();
+			const auto began = std::chrono::steady_clock::now();
+			session.run("play", {}, error);
+			d.until([] { return false; }, seconds);
+			session.run("pause", {}, error);
+			d.until([&] { return !session.running.get(); }, 5);
+			const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+			return took > 0 ? static_cast<double>(session.frame.get() - from) / took : 0.0;
+		};
+		const double slow = rate(1, 2.5);
+		session.unthrottled.set(true);
+		const double slowFree = rate(1, 2.5);
+		session.unthrottled.set(false);
+		const double keeps = rate(2, 2.0);
+		const double stalled = rate(3, 2.0);
+		pattern = 0;
+		session.removeMachineHooks(hook);
+		std::printf("slow and quick frames: %.1f a second at 100%%, %.1f unthrottled; "
+			"%.1f a second keeping up; %.1f with a stall of 600 ms\n", slow, slowFree, keeps, stalled);
+		CHECK(slowFree > 15 && slow >= slowFree * 0.93);
+		CHECK(keeps >= 54 && keeps <= 66);
+		/* 2 s less the stall at 60 a second, and four frames made up, is
+		 * 44 a second; made up in full, it would be 60 */
+		CHECK(stalled <= 51);
+	}
 	/* the average speed: frames run freely over their time, counted from
 	 * when it is turned on; time paused and frames advanced by hand are not */
 	{
@@ -18116,6 +18164,7 @@ int main(int argc, char **argv)
 		bool ran = false;
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
+		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);

@@ -2808,10 +2808,16 @@ void SessionViewModel::loop()
 			}
 			else
 				due_ += std::chrono::duration_cast<Clock::duration>(period_ * (100.0 / static_cast<double>(percent)));
-			/* behind by more than a few frames (a slow frame, a busy machine):
-			 * carry on from now rather than race to catch up */
+			/* behind by more than four frames (a slow frame, a machine that
+			 * cannot keep up): the timetable is moved up to four frames
+			 * behind now, so that no more than four frames are ever made up.
+			 * Not to now: the next frame was then due a whole frame after the
+			 * slow one, and a quick frame waited for it. A game slower than
+			 * its speed on average, whose frames take turns being slow and
+			 * quick (one drawn, one not), lost that wait on every slow frame
+			 * and played slower at 100% than at 400% (issue 768). */
 			const auto now = Clock::now();
-			if (now - due_ > 4 * period_) due_ = now;
+			if (now - due_ > 4 * period_) due_ = now - 4 * period_;
 		}
 	}
 	keepHistoryAtCloseOnMachine();
