@@ -2695,6 +2695,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Skrýt snímky „bylo zpoždění“",
 		"tastudio_settings.hold": "Držet",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Při kopírování vstupu zahrnout čísla snímků.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Po načtení větve pokračovat ve hře",
+		"tastudio_settings.keep_playing_after_loading_about": "Větev načtená během hry pokračuje ve hře od snímku větve; větev načtená při pozastavení zůstane pozastavená. Vypnuto, načtení větve hru pozastaví. Načtení skriptem hru pozastaví vždy.",
 		"tastudio_settings.input_log": "Protokol vstupů",
 		"tastudio_settings.input_log_lag": "Protokol vstupů (zpoždění)",
 		"tastudio_settings.input_roll": "Vstupní přehled",

@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Masquer les images « qui étaient du lag »",
 		"tastudio_settings.hold": "Maintenir",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Inclure les numéros d'image en copiant les entrées.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuer à jouer après le chargement d'une branche",
+		"tastudio_settings.keep_playing_after_loading_about": "Une branche chargée pendant que le jeu tourne continue depuis l'image de la branche ; une branche chargée en pause reste en pause. Désactivé, charger une branche met en pause. Le chargement par un script met en pause dans tous les cas.",
 		"tastudio_settings.input_log": "Journal des entrées",
 		"tastudio_settings.input_log_lag": "Journal des entrées (lag)",
 		"tastudio_settings.input_roll": "Rouleau d'entrées",

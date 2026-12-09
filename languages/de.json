@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Frames, die „Lag waren“, ausblenden",
 		"tastudio_settings.hold": "Halten",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Beim Kopieren von Eingaben Frame-Nummern einschließen.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Nach dem Laden eines Zweigs weiterspielen",
+		"tastudio_settings.keep_playing_after_loading_about": "Ein Zweig, der geladen wird, während das Spiel läuft, läuft ab dem Bild des Zweigs weiter; einer, der im pausierten Zustand geladen wird, bleibt pausiert. Ausgeschaltet pausiert das Laden eines Zweigs. Das Laden durch ein Skript pausiert in jedem Fall.",
 		"tastudio_settings.input_log": "Eingabeprotokoll",
 		"tastudio_settings.input_log_lag": "Eingabeprotokoll (Lag)",
 		"tastudio_settings.input_roll": "Eingaberolle",

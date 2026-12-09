@@ -4906,6 +4906,182 @@ bool branchNumbers(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* TAStudio's "Keep playing after loading a branch" (user-decided,
+ * 2026-12-09, issue 786): off, a branch's load pauses the machine, as it
+ * always did; on, a person's load made while the game plays leaves it
+ * playing from the branch's frame, and one made while paused leaves it
+ * paused. A script's load pauses either way. */
+bool branchKeepsPlaying(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-branch-playing-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	const fs::path project = dir / "walker.chimeraProject";
+	CHECK(session.run("saveProject", {project.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == project.string() && session.hasProject.get(); }, 20));
+	CHECK(!branches.keepPlayingAfterLoad.get());
+	auto settle = [&](double seconds) { d.until([] { return false; }, seconds); };
+	/* 120 frames recorded; a branch at their end, and one on frame 10 of them */
+	session.recordingMode.set(true);
+	for (int i = 0; i < 120; i++) session.run("frameAdvance", {}, error);
+	CHECK(d.until([&] { return session.frame.get() == 120 && inputs.size() == 120; }, 30));
+	session.recordingMode.set(false);
+	auto make = [&](const std::string &name) {
+		const int64_t made = branches.made.get();
+		CHECK(branches.run("create", {name}, error).has_value());
+		CHECK(d.until([&] { return branches.made.get() == made + 1; }, 20));
+	};
+	make("end");
+	CHECK(session.run("seek", {int64_t{10}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 10 && session.seekingTo.get() == -1; }, 30));
+	make("mid");
+	/* the machine playing by itself from `from`, a few frames on */
+	auto play = [&](int64_t from) {
+		session.run("pause", {}, error);
+		CHECK(session.run("seek", {from}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == from && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+		CHECK(session.run("play", {}, error).has_value());
+		CHECK(d.until([&] { return session.running.get() && session.frame.get() > from + 2; }, 30));
+	};
+	auto load = [&](const char *how, int64_t index) {
+		const int64_t was = branches.loads.get();
+		CHECK(branches.run(how, {index}, error).has_value());
+		CHECK(d.until([&] { return branches.loads.get() > was; }, 30));
+	};
+	/* the option off: the load pauses, as before */
+	session.pauseAtEnd.set(true);
+	play(20);
+	load("loadWithWarning", 1);
+	settle(0.3);
+	std::printf("branch keeps playing: off, loaded while playing: frame %lld, %s\n", static_cast<long long>(session.frame.get()),
+		session.running.get() ? "playing" : "paused");
+	CHECK(!session.running.get() && session.frame.get() == 10 && branches.loadedFromState.get());
+	/* on: it plays on from the branch's frame, and pauses at the movie's end */
+	branches.keepPlayingAfterLoad.set(true);
+	play(20);
+	load("loadWithWarning", 1);
+	CHECK(branches.loadedFromState.get());
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 12 && session.frame.get() < 120; }, 30));
+	const int64_t seen = session.frame.get();
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	settle(0.3);
+	std::printf("branch keeps playing: on, loaded while playing: seen playing on frame %lld, paused at the end on %lld of %zu\n",
+		static_cast<long long>(seen), static_cast<long long>(session.frame.get()), inputs.size());
+	CHECK(session.frame.get() == 120 && inputs.size() == 120);
+	/* a branch whose state is gone is replayed to, and plays on all the same */
+	{
+		std::error_code ec;
+		int removed = 0;
+		std::vector<fs::path> states;
+		for (fs::recursive_directory_iterator it(dir / "cache", ec), end; !ec && it != end; it.increment(ec))
+			if (it->path().extension() == ".state") states.push_back(it->path());
+		for (const fs::path &p : states) removed += fs::remove(p, ec) ? 1 : 0;
+		CHECK(removed >= 2);
+	}
+	play(30);
+	load("loadWithWarning", 1);
+	CHECK(!branches.loadedFromState.get());
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 12 && session.frame.get() < 120; }, 30));
+	std::printf("branch keeps playing: on, replayed to while playing: seen playing on frame %lld\n", static_cast<long long>(session.frame.get()));
+	CHECK(d.until([&] { return !session.running.get() && session.frame.get() == 120; }, 30));
+	/* loaded on the movie's end: the end is where it is, so it plays on past
+	 * it rather than pausing one frame later */
+	play(20);
+	load("loadWithWarning", 0);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 124; }, 30));
+	std::printf("branch keeps playing: on, a branch at the movie's end loaded while playing: on frame %lld, the movie %zu frames\n",
+		static_cast<long long>(session.frame.get()), inputs.size());
+	CHECK(session.running.get() && inputs.size() > 124);
+	/* loaded while paused: it stays paused */
+	session.run("pause", {}, error);
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	CHECK(session.run("seek", {int64_t{25}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 25 && session.seekingTo.get() == -1; }, 30));
+	load("loadWithWarning", 1);
+	settle(0.3);
+	std::printf("branch keeps playing: on, loaded while paused: frame %lld, %s\n", static_cast<long long>(session.frame.get()),
+		session.running.get() ? "playing" : "paused");
+	CHECK(!session.running.get() && session.frame.get() == 10);
+	/* a script's load (Lua's tastudio.loadbranch, MCP's load_branch) pauses either way */
+	play(20);
+	load("load", 1);
+	settle(0.3);
+	std::printf("branch keeps playing: on, a script's load while playing: frame %lld, %s\n", static_cast<long long>(session.frame.get()),
+		session.running.get() ? "playing" : "paused");
+	CHECK(!session.running.get() && session.frame.get() == 10);
+	/* Undo Branch Load is the person's: made while playing, it plays on from the run put back */
+	session.pauseAtEnd.set(false);
+	play(20);
+	load("loadWithWarning", 1);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 12; }, 30));
+	CHECK(branches.undoText.get() == "Undo Branch Load");
+	CHECK(branches.run("undo", {}, error).has_value());
+	CHECK(d.until([&] { return branches.status.get() == "Branch Load canceled"; }, 30));
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 25; }, 30));
+	std::printf("branch keeps playing: on, Undo Branch Load while playing: frame %lld, %s\n", static_cast<long long>(session.frame.get()),
+		session.running.get() ? "playing" : "paused");
+	/* A load whose replay is long goes as a long seek with its dialog, asked
+	 * first (issue 595); here every replay is long. It plays on once it has
+	 * landed on the branch's frame, and its Cancel puts the run back as it
+	 * was, playing. */
+	session.pauseAtEnd.set(true);
+	session.longSeekSecondsForTests(1e-6);
+	auto noStates = [&] {
+		std::error_code ec;
+		std::vector<fs::path> states;
+		for (fs::recursive_directory_iterator it(dir / "cache", ec), end; !ec && it != end; it.increment(ec))
+			if (it->path().extension() == ".state") states.push_back(it->path());
+		for (const fs::path &p : states) fs::remove(p, ec);
+	};
+	auto asked = [&] { return !session.longSeekQuestion.get().empty(); };
+	noStates();
+	play(30);
+	CHECK(branches.run("loadWithWarning", {int64_t{1}}, error).has_value());
+	CHECK(d.until(asked, 30));
+	{
+		const int64_t was = branches.loads.get();
+		CHECK(session.run("answerLongSeek", {true}, error).has_value());
+		CHECK(d.until([&] { return branches.loads.get() > was; }, 30));
+	}
+	CHECK(!branches.loadedFromState.get());
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 12 && session.frame.get() < 120; }, 30));
+	std::printf("branch keeps playing: on, a long replay with its dialog while playing: seen playing on frame %lld\n",
+		static_cast<long long>(session.frame.get()));
+	noStates();
+	play(30);
+	CHECK(branches.run("loadWithWarning", {int64_t{1}}, error).has_value());
+	CHECK(d.until(asked, 30));
+	branches.status.set("");
+	CHECK(session.run("answerLongSeek", {true}, error).has_value());
+	/* the load sent to the machine, then Cancel after it, before its replay's first piece */
+	CHECK(d.until([&] { return branches.status.get().rfind("Loading", 0) == 0; }, 30));
+	CHECK(session.run("cancelLongSeek", {}, error).has_value());
+	CHECK(d.until([&] { return branches.status.get() == "Branch Load canceled"; }, 30));
+	const int64_t back = session.frame.get();
+	CHECK(back > 30 && back < 120);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > back + 2; }, 30));
+	std::printf("branch keeps playing: on, a long replay cancelled while playing: back on frame %lld, playing on frame %lld\n",
+		static_cast<long long>(back), static_cast<long long>(session.frame.get()));
+	session.run("pause", {}, error);
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return failures == before;
+}
+
 bool branchAfterReopen(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -18472,6 +18648,7 @@ int main(int argc, char **argv)
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
+		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
 		else if (name == "heldMemory") ran = heldMemory(argv[1], argv[2]);

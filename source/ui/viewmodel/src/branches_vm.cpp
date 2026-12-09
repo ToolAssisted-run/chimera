@@ -78,6 +78,8 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 	});
 	expose("oldControlScheme", "loading a branch only puts the machine on its frame, the movie left as it is",
 		oldControlScheme, true);
+	expose("keepPlayingAfterLoad", "a person's branch load made while the game plays leaves it playing from the branch's "
+		"frame; off, the load pauses. A script's load pauses either way (issue 786)", keepPlayingAfterLoad, true);
 	command("jumpTo", "puts the machine on a branch's frame, the movie left as it is", {"index"},
 		[this](const Args &a, std::string &error) -> Value {
 			size_t i = 0;
@@ -99,10 +101,11 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 			const SessionViewModel::Branch b = backup_;
 			undo_ = Undo::None;
 			undoText.set("");
+			/* the person's, so it plays on as their loads do (issue 786) */
 			session_.loadBranch(b, [this, b](bool, const std::string &) {
 				session_.forgetBranch(b);
 				status.set(tr("branches.load_canceled"));
-			});
+			}, keepPlayingAfterLoad.get());
 			roll_.replaceAll(b.markers);
 			return {};
 		}
@@ -524,7 +527,7 @@ void BranchesViewModel::loadAt(size_t i, bool person)
 		current.set(was);
 		loadWarning_.clear();
 		status.set(tr("branches.load_canceled"));
-	});
+	}, keepPlayingAfterLoad.get());
 }
 
 void BranchesViewModel::keepLoadBackup()

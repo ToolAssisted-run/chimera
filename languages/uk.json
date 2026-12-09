@@ -2695,6 +2695,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Сховати кадри «були затримкою»",
 		"tastudio_settings.hold": "Утримання",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Включати номери кадрів під час копіювання введення.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Продовжувати гру після завантаження гілки",
+		"tastudio_settings.keep_playing_after_loading_about": "Гілка, завантажена під час гри, продовжує відтворення з кадру гілки; завантажена на паузі лишається на паузі. Якщо вимкнено, завантаження гілки ставить гру на паузу. Завантаження скриптом ставить на паузу в будь-якому разі.",
 		"tastudio_settings.input_log": "Журнал введення",
 		"tastudio_settings.input_log_lag": "Журнал введення (затримка)",
 		"tastudio_settings.input_roll": "Стрічка введення",

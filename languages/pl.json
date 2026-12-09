@@ -2695,6 +2695,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Ukrywaj klatki „były opóźnieniem”",
 		"tastudio_settings.hold": "Przytrzymanie",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Dołączaj numery klatek przy kopiowaniu wejścia.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Kontynuuj grę po wczytaniu gałęzi",
+		"tastudio_settings.keep_playing_after_loading_about": "Gałąź wczytana podczas gry gra dalej od klatki gałęzi; gałąź wczytana w pauzie pozostaje w pauzie. Wyłączone: wczytanie gałęzi wstrzymuje grę. Wczytanie przez skrypt zawsze wstrzymuje.",
 		"tastudio_settings.input_log": "Dziennik wejść",
 		"tastudio_settings.input_log_lag": "Dziennik wejść (opóźnienie)",
 		"tastudio_settings.input_roll": "Lista wejść",

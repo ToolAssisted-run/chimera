@@ -2695,6 +2695,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Ascunde cadrele care au fost întârziere",
 		"tastudio_settings.hold": "Ține apăsat",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Include numerele cadrelor la copierea intrărilor.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuă jocul după încărcarea unei ramuri",
+		"tastudio_settings.keep_playing_after_loading_about": "O ramură încărcată în timp ce jocul rulează continuă de la cadrul ramurii; una încărcată în pauză rămâne în pauză. Dezactivat, încărcarea unei ramuri pune jocul în pauză. Încărcarea de către un script pune mereu în pauză.",
 		"tastudio_settings.input_log": "Jurnal de intrări",
 		"tastudio_settings.input_log_lag": "Jurnal de intrări (întârziere)",
 		"tastudio_settings.input_roll": "Rolă de intrări",

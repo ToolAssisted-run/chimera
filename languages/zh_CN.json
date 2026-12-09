@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "隐藏“曾为延迟”的帧",
 		"tastudio_settings.hold": "按住",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "复制输入时包含帧号。",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "加载分支后继续运行",
+		"tastudio_settings.keep_playing_after_loading_about": "游戏运行时加载的分支会从该分支的帧继续运行；暂停时加载的分支保持暂停。关闭时，加载分支会暂停。脚本的加载总是暂停。",
 		"tastudio_settings.input_log": "输入记录",
 		"tastudio_settings.input_log_lag": "输入记录（延迟）",
 		"tastudio_settings.input_roll": "输入卷轴",

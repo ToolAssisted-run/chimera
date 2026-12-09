@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Hide \"was lag\" frames",
 		"tastudio_settings.hold": "Hold",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Include frame numbers when copying input.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Keep playing after loading a branch",
+		"tastudio_settings.keep_playing_after_loading_about": "A branch loaded while the game plays goes on playing from the branch's frame; one loaded while paused stays paused. Off, loading a branch pauses. A script's load pauses either way.",
 		"tastudio_settings.input_log": "Input Log",
 		"tastudio_settings.input_log_lag": "Input Log (Lag)",
 		"tastudio_settings.input_roll": "Input Roll",

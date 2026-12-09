@@ -1209,6 +1209,7 @@ int main(int argc, char **argv)
 	config.keep(session, "backupOnSave");
 	config.keep(branches, "loadOnDoubleClick");
 	config.keep(branches, "oldControlScheme");
+	config.keep(branches, "keepPlayingAfterLoad");
 	config.keep(branches, "previewSide");
 	config.keep(branches, "previewWithOsd");
 	/* a branch's screenshot with what the window draws over the picture

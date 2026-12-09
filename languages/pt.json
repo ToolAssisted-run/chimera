@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Ocultar quadros que \"eram lag\"",
 		"tastudio_settings.hold": "Manter",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Incluir números de quadro ao copiar entradas.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuar jogando depois de carregar uma ramificação",
+		"tastudio_settings.keep_playing_after_loading_about": "Uma ramificação carregada enquanto o jogo roda continua a partir do quadro da ramificação; uma carregada em pausa continua em pausa. Desativado, carregar uma ramificação pausa o jogo. O carregamento por um script pausa de qualquer forma.",
 		"tastudio_settings.input_log": "Registro de entradas",
 		"tastudio_settings.input_log_lag": "Registro de entradas (lag)",
 		"tastudio_settings.input_roll": "Rolo de entrada",

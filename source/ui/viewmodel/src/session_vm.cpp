@@ -5688,16 +5688,18 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 	});
 }
 
-void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done)
+void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done, bool playOn)
 {
-	submit([this, b = std::move(b), done = std::move(done)] { loadBranchOnMachine(b, done, {}); });
+	submit([this, b = std::move(b), done = std::move(done), playOn] { loadBranchOnMachine(b, done, {}, playOn); });
 }
 
-void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done, std::function<void()> cancelled)
+void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done, std::function<void()> cancelled, bool playOn)
 {
 	/* a branch's load is the person's when it can be cancelled */
 	if (!cancelled) cancelled = [] {};
-	submit([this, b = std::move(b), done = std::move(done), cancelled = std::move(cancelled)] { loadBranchOnMachine(b, done, cancelled); });
+	submit([this, b = std::move(b), done = std::move(done), cancelled = std::move(cancelled), playOn] {
+		loadBranchOnMachine(b, done, cancelled, playOn);
+	});
 }
 
 void SessionViewModel::askBranchLoad(Branch b, std::function<void()> go)
@@ -5740,12 +5742,17 @@ int64_t SessionViewModel::partsAt(const std::string &now, const std::string &nex
 }
 
 void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<void(bool, std::string)> &done,
-	const std::function<void()> &cancelled)
+	const std::function<void()> &cancelled, bool playOn)
 {
 	if (s_ == nullptr) return;
 	namespace fs = std::filesystem;
+	/* Keep playing after loading a branch (user-decided, 2026-12-09, issue
+	 * 786): a machine playing by itself, not on its way somewhere, plays on
+	 * from the branch's frame. It runs no frame while the load is made, and
+	 * the window is not told it paused. */
+	playOn = playOn && runningM_ && pauseOnFrameM_ < 0 && turboSeekToM_ < 0 && restoreToM_ < 0;
 	runningM_ = false;
-	later([this] { running.set(false); });
+	if (!playOn) later([this] { running.set(false); });
 	bool fromState = false;
 	std::string why;
 	const fs::path dir = branchDirOnMachine();
@@ -5778,6 +5785,8 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 			back->movie = before;
 			/* its state not fitting in memory, the load goes as before */
 			if (!keepStartOnMachine(*back)) back.reset();
+			/* cancelled, it is back playing when it was and is to play on (issue 786) */
+			else back->wasRunning = playOn;
 		}
 	}
 	replaceMovieOnMachine(b.text);
@@ -5788,10 +5797,11 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 		ls.turbo = true;
 		ls.cancelled = cancelled;
 		/* landed (or ended another way): as a load that replayed */
-		ls.landed = [this, b, done] {
+		ls.landed = [this, b, done, playOn] {
 			if (branchLoadedTurnM_ && s_ != nullptr && ce_session_frame(s_) == b.frame) branchLoadedTurnM_(b.userdata, b.name);
 			/* a replay that landed on the branch's frame leaves a state for the next load (a cancelled one does not come here) */
 			refreshBranchStateOnMachine(b, {});
+			if (playOn) playOnAfterBranchOnMachine(b.frame);
 			later([done] { done(false, ""); });
 			report(-1, -1, -1, -1, -1);
 		};
@@ -5832,11 +5842,33 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 	 * frame, their userdata the branch's first (issue 534); a seek that
 	 * stopped short is no load */
 	if (branchLoadedTurnM_ && s_ != nullptr && ce_session_frame(s_) == b.frame) branchLoadedTurnM_(b.userdata, b.name);
+	if (playOn) playOnAfterBranchOnMachine(b.frame);
 	later([this, done, fromState, why] {
 		inputsReset.emit();
 		done(fromState, why);
 	});
 	report(-1, -1, -1, -1, -1);
+}
+
+void SessionViewModel::playOnAfterBranchOnMachine(int64_t frame)
+{
+	if (s_ == nullptr || ce_session_frame(s_) != frame)
+	{
+		later([this] { running.set(false); });
+		return;
+	}
+	/* as play: nothing on its way somewhere, the speed measured afresh */
+	restoreToM_ = turboSeekToM_ = pauseOnFrameM_ = -1;
+	runOnAfterRestoreM_ = false;
+	runningM_ = true;
+	/* "automatically pause at end of movie" pauses on the frame the movie
+	 * runs out on as it is played to: landed before the branch's end, it
+	 * pauses there; landed on the end, it plays on past it, as a machine
+	 * already at the end does */
+	doPauseM_ = ce_session_frame(s_) < ce_session_movie_length(s_);
+	due_ = fpsSince_ = Clock::now();
+	fpsFrames_ = 0;
+	later([this] { running.set(true); seekingTo.set(-1); });
 }
 
 void SessionViewModel::refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback)

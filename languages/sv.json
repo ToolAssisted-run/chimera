@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Dölj bildrutor som \"var lag\"",
 		"tastudio_settings.hold": "Håll",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Ta med bildrutenummer när indata kopieras.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Fortsätt spela efter att en gren läses in",
+		"tastudio_settings.keep_playing_after_loading_about": "En gren som läses in medan spelet körs spelar vidare från grenens bildruta; en som läses in pausad förblir pausad. Av pausar inläsning av en gren spelet. Ett skripts inläsning pausar alltid.",
 		"tastudio_settings.input_log": "Indatalogg",
 		"tastudio_settings.input_log_lag": "Indatalogg (lag)",
 		"tastudio_settings.input_roll": "Indatarulla",

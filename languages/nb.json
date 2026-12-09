@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Skjul bilder som var lag",
 		"tastudio_settings.hold": "Hold",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Ta med bildenumre når input kopieres.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Fortsett å spille etter innlasting av en gren",
+		"tastudio_settings.keep_playing_after_loading_about": "En gren som lastes inn mens spillet kjører, spiller videre fra grenens bilde; en som lastes inn på pause, forblir på pause. Av setter innlasting av en gren spillet på pause. Et skripts innlasting setter alltid på pause.",
 		"tastudio_settings.input_log": "Inputlogg",
 		"tastudio_settings.input_log_lag": "Inputlogg (lag)",
 		"tastudio_settings.input_roll": "Inputrulle",

@@ -43,6 +43,13 @@ public:
 	 * not recording) */
 	Property<bool> loadOnDoubleClick{true};
 	Property<bool> oldControlScheme{false};
+	/* TAStudio's "Keep playing after loading a branch": a person's load (the
+	 * Load button, the menu, a double click, a hotkey, Undo Branch Load) of
+	 * a branch while the game plays leaves it playing from the branch's
+	 * frame; one made while paused stays paused. Off, every load pauses, as
+	 * before. A script's load (Lua, MCP) pauses either way
+	 * (user-decided, 2026-12-09, issue 786). */
+	Property<bool> keepPlayingAfterLoad{false};
 	/* a branch's picture, shown while the pointer is over it, as Chimera
 	 * shows it: no side longer than previewSide (TAStudio's "branch
 	 * screenshot size", 64 to 4096, 320 at first); a smaller one as it is.

@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Ẩn các khung \"đã trễ\"",
 		"tastudio_settings.hold": "Giữ",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Kèm số khung khi sao chép đầu vào.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Tiếp tục chơi sau khi tải nhánh",
+		"tastudio_settings.keep_playing_after_loading_about": "Nhánh được tải khi trò chơi đang chạy sẽ tiếp tục chạy từ khung hình của nhánh; nhánh được tải khi tạm dừng vẫn tạm dừng. Khi tắt, tải nhánh sẽ tạm dừng. Việc tải bằng script luôn tạm dừng.",
 		"tastudio_settings.input_log": "Nhật ký đầu vào",
 		"tastudio_settings.input_log_lag": "Nhật ký đầu vào (Trễ)",
 		"tastudio_settings.input_roll": "Cuộn đầu vào",

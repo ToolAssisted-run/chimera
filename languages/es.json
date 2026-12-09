@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Ocultar fotogramas que \"fueron lag\"",
 		"tastudio_settings.hold": "Mantener",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Incluir números de fotograma al copiar entradas.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Seguir jugando después de cargar una rama",
+		"tastudio_settings.keep_playing_after_loading_about": "Una rama cargada mientras el juego se ejecuta sigue desde el fotograma de la rama; una cargada en pausa sigue en pausa. Desactivado, cargar una rama pausa el juego. La carga de un script pausa en cualquier caso.",
 		"tastudio_settings.input_log": "Registro de entradas",
 		"tastudio_settings.input_log_lag": "Registro de entradas (lag)",
 		"tastudio_settings.input_roll": "Rollo de entrada",
