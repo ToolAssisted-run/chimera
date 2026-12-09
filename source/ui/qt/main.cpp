@@ -274,6 +274,12 @@ static qt::PianoRollItem *firstRoll()
 	return nullptr;
 }
 
+/* what the render thread last asked for its cores (issue 773), per thread: a
+ * thread Qt makes anew asks again. At file scope, as a thread_local inside
+ * main cannot be: main is exported from the window's DLL on Windows, and
+ * clang refuses a dllexport thread_local (llvm-mingw, windows arm64) */
+namespace { thread_local int g_renderCoresAsked = -1; }
+
 /* on Windows the window is a DLL in lib\, started by launcher.c */
 #ifdef CHIMERA_QT_LIBRARY
 extern "C" __declspec(dllexport) int chimera_qt_main(int argc, char **argv)
@@ -1084,7 +1090,9 @@ int main(int argc, char **argv)
 	config.keep(pianoRoll, "sideSplit");
 	config.keep(session, "throttle");
 	config.keep(session, "vsyncEnabled");
-	config.keep(session, "speedPercent");
+	/* the person's own speed, never one a Lua script set (issue 775), under
+	 * the name it always had */
+	config.keep(session, "ownSpeedPercent", "session.speedPercent");
 	config.keep(session, "unthrottled");
 	config.keep(session, "fastDrawOneIn");
 	config.keep(session, "soundOn");
@@ -1105,6 +1113,7 @@ int main(int argc, char **argv)
 		config.keep(session, name);
 	config.keep(session, "displayNothing");
 	config.keep(session, "acceptBackgroundInput");
+	config.keep(session, "performanceCores");
 	config.keep(session, "padLayouts");
 	config.keep(session, "padSwapped");
 	/* the window in front or not: a gamepad is heard behind other windows only when asked */
@@ -1775,6 +1784,21 @@ int main(int argc, char **argv)
 	vm::Connection fullscreenHacksWatch = display.fullscreenHacks.changed.connect(fullscreenBorder);
 #endif
 	if (!headless && (args.isSet(fullscreenOpt) || customize.startFullscreen.get())) window->showFullScreen();
+	/* the window's render thread on the performance cores too, as the
+	 * machine's thread is (issue 773): asked on that thread as it starts a
+	 * picture, once and again whenever the setting changes (a thread Qt
+	 * makes anew asks again) */
+	auto renderCores = std::make_shared<std::atomic<int>>(session.performanceCores.get() ? 1 : 0);
+	vm::Connection renderCoresWatch = session.performanceCores.changed.connect([renderCores, &session, window] {
+		renderCores->store(session.performanceCores.get() ? 1 : 0);
+		window->update();
+	});
+	QObject::connect(window, &QQuickWindow::beforeRendering, window, [renderCores] {
+		const int wanted = renderCores->load();
+		if (wanted == g_renderCoresAsked) return;
+		g_renderCoresAsked = wanted;
+		ce_thread_performance_cores(wanted);
+	}, Qt::DirectConnection);
 	/* each picture shown: the vsync throttle's tick, and the next one asked for while it is on */
 	QObject::connect(window, &QQuickWindow::frameSwapped, window, [&session, window] {
 		session.vsyncTick();

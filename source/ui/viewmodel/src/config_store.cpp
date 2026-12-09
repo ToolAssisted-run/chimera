@@ -86,9 +86,9 @@ std::string ConfigStore::textIn(const std::string &path, const std::string &key,
 	return text != nullptr && text->kind == Json::Kind::String ? text->text : otherwise;
 }
 
-void ConfigStore::keep(ViewModel &vm, const std::string &property)
+void ConfigStore::keep(ViewModel &vm, const std::string &property, const std::string &keyAs)
 {
-	const std::string key = vm.name() + "." + property;
+	const std::string key = keyAs.empty() ? vm.name() + "." + property : keyAs;
 	for (const auto &p : vm.properties())
 	{
 		if (p.name != property) continue;

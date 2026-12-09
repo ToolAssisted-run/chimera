@@ -21461,6 +21461,217 @@ Not tested: Windows and macOS (a wheel's events there come through the
 same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
 where up and down are as the system gives them.
 
+## A Lua script's speed is not kept as the person's speed (2026-12-09, issue 775)
+
+**What was wrong.** Lua's `client.speedmode(400)` set the session's
+`speedPercent`, the speed the Speed/Skip menu shows, and the window keeps
+that property in its settings file (`settings.json`, `main.cpp`'s
+`config.keep(session, "speedPercent")`). So a script's 400% was written
+there, and the next session, with no script running, played at 400%.
+Reproduced on main (8191cbaf) in the window with no screen: a script set
+400% and ended Chimera; `settings.json` then held
+`"session.speedPercent": 400`, and the next start read 400.
+
+**What changed.** A script's speed is the script's, not the person's:
+
+- The session has the person's own speed beside the speed in effect
+  (`ownSpeedPercent`). The settings keep the person's own, under the name
+  they always had (`session.speedPercent`), so nothing kept before is lost;
+  the settings store can now keep a property under another name for this.
+- `client.speedmode` asks the session for a script's speed
+  (`scriptSpeed`), with the script's number. It is in effect at once, and
+  the menu, the hotkeys and `client.getconfig().SpeedPercent` all show it,
+  but it is not the person's and is not written to the settings.
+- When the script that set it stops, for whatever reason (its end, an
+  error, Stop, a machine opened or closed), the person's own speed is back.
+  Another script stopping leaves it.
+- A speed the person picks while a script's is in effect (the menu, Speed
+  Up and Speed Down, Load Config From) is theirs: kept, and it stays when
+  the script stops. A speed read from a settings file while a script's is
+  in effect is used once the script stops.
+
+Chosen by the contributor, of the two the issue offered: the speed set by
+the script lasts while that script runs and is then undone, rather than
+lasting the whole session unsaved, because a script that changes the speed
+for its work should leave the window as it found it. What it means:
+
+- A script whose code ends at once with nothing registered (only
+  `client.speedmode(400)`) stops at once, and its speed with it. A script
+  meant to change the speed for good is not possible any more; the menu
+  does that.
+- The Lua Console's own line is no script that stops: a speed set there
+  stays until the person picks one, and is never kept.
+- The MCP server's `run_lua` is a script that stops when its code ends, so
+  a speed it sets is undone at once, unless the code registers a function
+  and so keeps running.
+- Not handled: the person picking, while a script's speed is in effect, the
+  very speed the script set (400% in the menu while a script holds 400%)
+  changes nothing, so it is not taken as theirs and the old speed comes
+  back when the script stops.
+
+**The test.** The view models test `scriptSpeed`, with the settings kept
+as `main.cpp` keeps them: the file says 150%; a script that sets 400% and
+runs on makes the speed 400% while the file keeps 150%; stopped, the speed
+is 150% again; the person stepping down to 200% while another script holds
+300% is kept and stays after it stops; another script stopping leaves a
+script's 50%; the settings read as 75% while a script holds 50% are used
+once it stops; a script that only sets the speed leaves it at 75%; the
+console's line sets 25% and the file keeps 75%; and a new store reads the
+person's 100%, not a script's. With the session taking a script's speed as
+the person's again (the fix broken on purpose), 8 of its checks fail: the
+file kept 400%.
+
+In the window with no screen (the reproduction above, with the fix): the
+script read 400% back, `settings.json` kept no speed (it was never the
+person's to change) and the next start read 100%.
+
+All 113 of the engine's, view models' and window's tests pass (`meson
+test`), the witness passes (131 ok, 0 failed, 1 known), Chimera builds with
+GCC 14 too (its view models and `lua config names` tests pass there), and
+the Windows build compiles (it does not build the window, where this
+change is).
+
+## Chimera's busy threads on the processor's performance cores (user-decided, 2026-12-09, issue 773)
+
+**What was asked.** On a processor with performance cores and efficiency
+cores (Intel's from the 12th generation; ARM's "big" and "little" cores),
+the system chooses where each thread runs. The reporter measured a
+demanding core about 1.8 times slower when Windows put Chimera on the
+efficiency cores, and Chimera asked the system for nothing.
+
+**What the owner decided (2026-12-09).** By default Chimera keeps its busy
+threads on the performance cores: the machine's thread and the window's
+render thread (the one that draws the picture), and any other busy one, are
+taken out of Windows' power throttling ("EcoQoS") with SetThreadInformation
+and ThreadPowerThrottling, which Windows 11 treats as high QoS and runs on
+the performance cores when it can. No thread is tied to a core (no
+affinity). A setting turns it off. On Linux and macOS, the nearest
+equivalent only if it is cheap and safe. It changes scheduling only, so
+what a machine computes, and a movie's playback, is the same.
+
+**What changed.**
+
+- The engine has `ce_thread_performance_cores(on)` (performance_cores.cpp).
+  It asks for the thread that calls. On Windows it sets the thread's power
+  throttling to "execution speed not throttled", and the process's too, so
+  the threads Chimera does not start itself (a core's own threads, the
+  sound's, the greenzone's helper) are covered; turned off, both are left
+  to the system again (no bit set), which is how they started. The two
+  Windows functions are looked up at run time, so an older Windows refuses
+  instead of failing to start. On macOS the thread's QoS class becomes
+  user-interactive (the class the system runs on performance cores), and
+  the class it had before when turned off. On Linux it does nothing and
+  says so (0): the kernel already moves a busy thread to the faster cores
+  where it knows them (Intel's ITMT, ARM's energy-aware scheduling); what
+  is left is a hard tie to some cores, which was decided against, or
+  utilisation clamps (sched_setattr), which a normal user may not be
+  allowed to set and which not every kernel has.
+- The session's machine thread asks as it starts, and again, on that
+  thread, whenever the setting changes. The window's render thread asks
+  before it draws a picture, the first time and after each change.
+- Config > Customize > Advanced has "Run on the processor's performance
+  cores", on at first and remembered (`session.performanceCores` in the
+  settings), with a line saying what it does, in all 26 languages.
+- Not done: the issue's other options. Raising the machine thread's
+  priority was not asked for. A "performance cores only" switch would tie
+  Chimera to some cores, which the owner did not want. The headless runner
+  (chimera-run), which measurements and compile sessions use, does not ask.
+
+**The tests.**
+
+- The engine's test `engine_performance_cores` asks on and off on the
+  main thread and on a thread of its own, and reads back what the system
+  holds. On Linux the call says it did nothing (0). In Windows 11 Home in a
+  KVM VM on jaffanator01 (build 26300, 8 processors of an AMD processor,
+  which has no efficiency cores), three runs: every call was taken (1), and
+  Windows then held "execution speed: controlled, not throttled" for the
+  thread, and "not controlled" after it was turned off. That shows the
+  request is made and kept; it cannot show a thread moving to a
+  performance core, which only a hybrid processor can. The macOS part has
+  not been compiled or run: the macOS builds of CI will be the first.
+- The view models test `performanceCores` puts its own function in place of
+  the engine's and sees the machine's thread ask for the performance cores
+  as it starts, on that thread and not the test's; ask to leave it to the
+  system when the setting is turned off, and again when on; and the setting
+  read from a settings file as `main.cpp` keeps it (off there: asked off).
+  With the machine's thread's first ask taken out (broken on purpose), 5
+  of its checks fail.
+- The render thread's ask is not tested on its own: on Linux it does
+  nothing, and the window's tests draw with Qt's software renderer.
+- All 114 of the engine's, view models' and window's tests pass (`meson
+  test`; `window drawing` failed once, its Capture OSD video one frame
+  short with other jobs running, and passed three times out of three run
+  again alone; a first round also found the Finnish note had "Windowsia",
+  which the language tables test refuses, as a name must stay as it is),
+  the witness passes (131 ok, 0 failed, 1 known), Chimera builds with GCC
+  14 too (its view models tests pass there), and the Windows build
+  compiles, the engine with this call included.
+
+## The MCP server's status calls do not slow the machine down (2026-12-09, issue 774)
+
+**What was asked.** With the MCP server started, the machine's loop wakes
+every 16 ms to look for a call, and a call is answered on the machine's
+thread between two frames. In one run, with an agent calling `status`
+while a demanding core played, the reporter saw 21.95 frames a second
+against 25.3 to 25.6 without calls, and said themselves that it was one
+run with nothing held the same.
+
+**What was measured.** The window with no screen played the synthetic
+core for 15 to 20 seconds a run (`--play --measure`), with the server off,
+started with no calls, or started with a test agent (a script speaking to
+`chimera-mcp`, as an agent's program does) calling `status` at a fixed
+rate the whole time. Two loads:
+
+- "Heavy", standing in for the reporter's core: a Lua function after each
+  frame does a fixed amount of work on the machine's thread, so a frame
+  takes about 31 ms there (32 frames a second at most) and the machine
+  cannot keep up with 100% speed, as in the report.
+- "Light": the synthetic core alone, unthrottled (thousands of frames a
+  second), where any time a call takes from the machine shows most.
+
+First on jaffanator01 with nothing held (3 rounds, each setting once a
+round), then with the window held to 8 processors and the agent to 2 others
+(4 rounds), both with the machine to these runs alone (no other test job).
+
+| Heavy load, frames a second | not held (3 runs) | held to 8 processors (4 runs) |
+| --- | --- | --- |
+| server off | 25.7, 34.0, 26.9 | 16.45, 16.24, 16.46, 16.47 |
+| server on, no calls | 32.1, 26.7, 34.3 | 16.45, 16.38, 16.46, 16.41 |
+| 2 status calls a second | 34.1, 31.0, 27.5 | 16.34, 16.41, 16.48, 16.44 |
+| 20 asked a second (16 to 20 answered) | 22.0, 34.0, 30.5 | 16.30, 16.50, 16.40, 16.45 |
+
+(Held to 8 processors, the same Lua work takes longer, about 61 ms a frame;
+the processors there run slower or are shared with their other halves.)
+
+- The 16 ms wake costs nothing measurable: server on with no calls is
+  16.43 frames a second on average against 16.41 with it off.
+- Status calls at 2 and 20 a second cost nothing measurable either (16.42
+  and 16.41). A call waits for the frame running to end, so on a 61 ms
+  frame it is answered in 34 ms on average at 2 a second and 61 ms at 20 a
+  second, and no more than about one is answered a frame.
+- Not held to processors, the same settings ranged from 22 to 34 frames a
+  second, run to run, with or without calls: one run of 21.95 against
+  runs of 25.5 is within what this machine does with nothing changed. The
+  report's gap is most likely that.
+- Light load, unthrottled: the runs were too uneven to show a cost (held:
+  off 3552, 3602, 3345, 3482; on with no calls 3305, 2906, 4075, 2913; at
+  188 calls a second 3832, 2839, 2770, 3074). At 188 calls a second the
+  average is about 10% lower than with the server off, but no lower than
+  the server on with no calls, which costs nothing in the heavy load; if
+  it is a cost, it is under half a millisecond a call, which at the rates
+  an agent calls (a few a second) is under 0.1% of the machine's time.
+
+**What changed.** Nothing in the code: there was nothing to fix at the
+rates an agent calls `status`. Answering `status` from facts the window
+keeps, without the machine's thread, would also make the answer describe a
+frame other than the one the machine is on, which the agent relies on.
+
+Not measured: Windows, a hybrid processor, and the reporter's core; the
+runs were on jaffanator01 (Linux, an AMD processor of 256 threads), in the
+window with no screen and Qt's software drawing. The first runs used the
+build of 345eaddd, the runs held to processors that of the next commit
+(issue 773), whose change does nothing on Linux.
+
 ## Branch screenshots can show the OSD (user-decided, 2026-12-09, issue 766)
 
 A branch's screenshot, the picture TAStudio shows while the mouse is over a

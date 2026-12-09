@@ -97,6 +97,7 @@ function __chimera_script_stopped(id)
 	if __chimera_forms_stopped then __chimera_forms_stopped(id) end
 	-- the TAStudio columns it added, but those another running script added too
 	if C.pianoRoll then C.pianoRoll.removeScriptColumns(id) end
+	if __chimera_speed_stopped then __chimera_speed_stopped(id) end
 end
 function __chimera_script_keeps(id)
 	for _, f in ipairs(registered) do if f.script == id and f.event ~= "OnExit" then return true end end
@@ -962,7 +963,18 @@ function client.isturbo() return C.session.turbo end
 -- TAStudio playing to a frame
 function client.isseeking() return C.session.seekingTo >= 0 end
 function client.is_rewinding() return C.session.rewinding end
-function client.speedmode(percent) C.session.speedPercent = percent end
+-- the script's speed until it stops, then the person's own again; never kept
+-- in the settings (issue 775: a script's 400% was the next session's speed)
+local speedScript = nil
+function client.speedmode(percent)
+	speedScript = __chimera_script or 0
+	C.session.scriptSpeed(percent, speedScript)
+end
+function __chimera_speed_stopped(id)
+	if speedScript ~= id then return end
+	speedScript = nil
+	C.session.scriptSpeedEnd(id)
+end
 -- at once, as Chimera's: the next line sees frame 0, and the script goes on
 function client.reboot_core()
 	notInsideFrame("client.reboot_core()")

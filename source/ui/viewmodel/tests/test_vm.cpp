@@ -10579,6 +10579,163 @@ std::string lower(std::string s)
  * emu.yield goes on at the window's turn with no frame run, emu.frameadvance
  * only after a frame; a machine opened or closed starts the running scripts
  * again from their beginning. */
+/* Issue 775: a Lua script's speed (client.speedmode) is in effect while
+ * the script that set it runs, and the person's own speed is back when it
+ * stops; the settings keep only the person's own, under the name it always
+ * had. Before, main.cpp kept speedPercent itself, so a script's 400% was
+ * written to the settings and the next session played at 400% with no
+ * script running. The store is kept here as main.cpp keeps it. */
+void scriptSpeed()
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-script-speed-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	const std::string file = (dir / "settings.json").string();
+	std::ofstream(file) << "{\n\t\"session.speedPercent\": 150\n}\n";
+	auto keptSpeed = [&file]() -> int64_t {
+		std::ifstream in(file);
+		std::stringstream ss;
+		ss << in.rdbuf();
+		json::Json all;
+		std::string error;
+		if (!json::parse(ss.str(), all, error)) return -1;
+		const json::Json *v = all.find("session.speedPercent");
+		return v != nullptr && v->kind == json::Json::Kind::Number ? static_cast<int64_t>(v->number()) : -1;
+	};
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	{
+		ConfigStore store(file);
+		/* as main.cpp keeps it */
+		store.keep(session, "ownSpeedPercent", "session.speedPercent");
+		LuaBridge lua;
+		lua.add(session);
+		LuaConsoleViewModel console(d, lua);
+		lua.add(console);
+		std::string error;
+		auto run = [&](const char *name, Args args = {}) { return console.run(name, args, error); };
+		/* the person's speed, read from the settings, is in effect */
+		CHECK(session.speedPercent.get() == 150 && session.ownSpeedPercent.get() == 150);
+		/* a script that runs on sets 400%: in effect, and the settings keep 150 */
+		run("openScript", {scriptFile("client.speedmode(400)\nwhile true do emu.frameadvance() end", "fast")});
+		CHECK(lua.running());
+		CHECK(session.speedPercent.get() == 400 && session.ownSpeedPercent.get() == 150);
+		CHECK(keptSpeed() == 150);
+		std::printf("script speed: while the script runs %lld%%, kept %lld%%\n", static_cast<long long>(session.speedPercent.get()),
+			static_cast<long long>(keptSpeed()));
+		/* it stops: the person's own speed is back */
+		run("stopAll");
+		CHECK(!lua.running());
+		CHECK(session.speedPercent.get() == 150 && keptSpeed() == 150);
+		std::printf("script speed: after it stopped %lld%%, kept %lld%%\n", static_cast<long long>(session.speedPercent.get()),
+			static_cast<long long>(keptSpeed()));
+		/* a speed the person picks while a script's is in effect is theirs: kept, and it stays when the script stops */
+		run("openScript", {scriptFile("client.speedmode(300)\nwhile true do emu.frameadvance() end", "faster")});
+		CHECK(session.speedPercent.get() == 300 && keptSpeed() == 150);
+		std::string err;
+		session.run("speedDown", {}, err);
+		CHECK(session.speedPercent.get() == 200 && session.ownSpeedPercent.get() == 200 && keptSpeed() == 200);
+		run("stopAll");
+		CHECK(session.speedPercent.get() == 200 && keptSpeed() == 200);
+		/* another script stopping leaves a script's speed in effect: only the one that set it ends it */
+		run("openScript", {scriptFile("client.speedmode(50)\nwhile true do emu.frameadvance() end", "slow")});
+		run("openScript", {scriptFile("event.onframeend(function() end)", "other")});
+		CHECK(session.speedPercent.get() == 50 && lua.seen().states.size() == 2);
+		int64_t other = 0;
+		for (const auto &[id, state] : lua.seen().states) other = std::max(other, id);
+		lua.stop(other);
+		CHECK(session.speedPercent.get() == 50 && keptSpeed() == 200);
+		/* the settings read again (Load Config From) while a script's speed is in effect: in effect once it stops */
+		session.ownSpeedPercent.set(75);
+		CHECK(session.speedPercent.get() == 50 && keptSpeed() == 75);
+		run("stopAll");
+		CHECK(session.speedPercent.get() == 75 && keptSpeed() == 75);
+		/* a script whose code ends with nothing registered stops at once, and its speed with it */
+		run("openScript", {scriptFile("client.speedmode(800)", "once")});
+		CHECK(!lua.running() && session.speedPercent.get() == 75 && keptSpeed() == 75);
+		/* the console's line is no script that stops: its speed stays until the person picks one, and is not kept */
+		run("execute", {std::string("client.speedmode(25)")});
+		CHECK(session.speedPercent.get() == 25 && keptSpeed() == 75);
+		session.speedPercent.set(100);
+		CHECK(session.ownSpeedPercent.get() == 100 && keptSpeed() == 100);
+	}
+	/* the next start reads the person's speed, never a script's */
+	{
+		ConfigStore store(file);
+		SessionViewModel next(d, inputs);
+		store.keep(next, "ownSpeedPercent", "session.speedPercent");
+		CHECK(next.speedPercent.get() == 100);
+	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+}
+
+/* Issue 773: the machine's thread asks the system for the processor's
+ * performance cores as it starts, and again, on that thread, whenever the
+ * setting changes; the setting is kept as the window keeps it. The call
+ * itself (the engine's) is tested by engine_performance_cores. */
+namespace {
+std::mutex coresLock;
+std::vector<std::pair<std::thread::id, int32_t>> coresAsked;
+int32_t recordCores(int32_t on)
+{
+	std::lock_guard<std::mutex> lock(coresLock);
+	coresAsked.emplace_back(std::this_thread::get_id(), on);
+	return 0;
+}
+std::vector<std::pair<std::thread::id, int32_t>> askedNow()
+{
+	std::lock_guard<std::mutex> lock(coresLock);
+	return coresAsked;
+}
+} // namespace
+
+void performanceCores()
+{
+	namespace fs = std::filesystem;
+	auto *before = SessionViewModel::performanceCoresCall;
+	SessionViewModel::performanceCoresCall = &recordCores;
+	ManualDispatcher d;
+	InputLog inputs;
+	{
+		SessionViewModel session(d, inputs);
+		std::thread::id machine;
+		session.onMachineThreadWait([&machine] { machine = std::this_thread::get_id(); });
+		/* on at first, and asked for as the machine's thread starts, on that thread */
+		auto asked = askedNow();
+		CHECK(session.performanceCores.get());
+		CHECK(asked.size() == 1 && machine != std::this_thread::get_id());
+		CHECK(!asked.empty() && asked[0].first == machine && asked[0].second == 1);
+		/* turned off: left to the system, on the machine's thread */
+		session.performanceCores.set(false);
+		session.onMachineThreadWait([] {});
+		asked = askedNow();
+		CHECK(asked.size() == 2 && asked.back().first == machine && asked.back().second == 0);
+		session.performanceCores.set(true);
+		session.onMachineThreadWait([] {});
+		asked = askedNow();
+		CHECK(asked.size() == 3 && asked.back().first == machine && asked.back().second == 1);
+		/* kept in the settings as main.cpp keeps it: off in the file, off when read */
+		const fs::path dir = fs::temp_directory_path() / ("chimera-test-cores-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(dir);
+		std::ofstream((dir / "settings.json").string()) << "{\n\t\"session.performanceCores\": false\n}\n";
+		{
+			ConfigStore store((dir / "settings.json").string());
+			store.keep(session, "performanceCores");
+			session.onMachineThreadWait([] {});
+			asked = askedNow();
+			CHECK(!session.performanceCores.get() && asked.size() == 4 && asked.back().first == machine && asked.back().second == 0);
+		}
+		std::error_code ec;
+		fs::remove_all(dir, ec);
+		std::printf("performance cores: asked %zu times on the machine's thread: %d %d %d %d\n", asked.size(),
+			asked.size() > 0 ? asked[0].second : -1, asked.size() > 1 ? asked[1].second : -1, asked.size() > 2 ? asked[2].second : -1,
+			asked.size() > 3 ? asked[3].second : -1);
+	}
+	SessionViewModel::performanceCoresCall = before;
+}
+
 void luaForAgent()
 {
 	ManualDispatcher d;
@@ -18200,6 +18357,8 @@ int main(int argc, char **argv)
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
+		else if (name == "performanceCores") performanceCores(), ran = true;
+		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
@@ -18230,6 +18389,8 @@ int main(int argc, char **argv)
 	settingsByMachine();
 	settingTypes();
 	luaForAgent();
+	performanceCores();
+	scriptSpeed();
 	keyPriority();
 	padHotkeys();
 	modifierRewrite();

@@ -121,6 +121,25 @@ synthetic core, runs on Linux only.
 A pull request that changes how the bundles are made also builds all six as
 a trial, without publishing them.
 
+## Performance and efficiency cores
+
+On a processor with performance cores and efficiency cores (Intel's from
+the 12th generation, ARM's big and little cores), Chimera asks the system to
+run its busy threads on the performance cores (issue 773): the machine's
+thread and the thread that draws the window's picture. It changes where a
+thread runs, never what it computes, and ties no thread to a core.
+
+- Windows: the threads, and the whole process (so a core's own threads too),
+  are taken out of power throttling (EcoQoS); Windows 11 then prefers the
+  performance cores for them.
+- macOS: the two threads' quality of service is user-interactive.
+- Linux: nothing is asked. The kernel already moves a busy thread to the
+  faster cores where it knows them.
+
+Config > Customize > Advanced > "Run on the processor's performance cores"
+turns it off (on at first). The engine's call is
+`ce_thread_performance_cores`.
+
 ## Tried on a person's machine
 
 - Windows x86_64 and Linux x86_64: where the cores are made and tried with games,
