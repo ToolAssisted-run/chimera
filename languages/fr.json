@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Basculer la priorité des touches - Retirer les options de priorité mixte",
 		"customize.lshift_and_rshift_with_shift": "LShift et RShift par Shift",
 		"customize.merge_l_r_modifier_keys_e": "Fusionner les touches de modification G+D, ex. Shift au lieu de LShift et RShift",
+		"customize.on_a_processor_with_performance_and": "Sur un processeur doté de cœurs de performance et de cœurs d'efficacité, Windows et macOS sont invités à exécuter l'émulation et l'image sur les cœurs de performance.",
 		"customize.rewrite_keybinds_now": "Réécrire les attributions maintenant ?",
 		"customize.run_lua_scripts_when_turboing": "Exécuter les scripts Lua pendant le turbo",
+		"customize.run_on_the_processors_performance_cores": "Exécuter sur les cœurs de performance du processeur",
 		"customize.shift_with_lshift": "Shift par LShift",
 		"customize.single_instance_mode": "Mode instance unique",
 		"customize.start_in_fullscreen": "Démarrer en plein écran",
@@ -2311,11 +2313,19 @@
 			"one": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 image en tout. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?",
 			"other": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 images en tout. À %4 i/s, cela prend environ %5.\n\nLa charger maintenant ?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 image en tout.\n\nLa charger maintenant ?",
+			"other": "Cette branche n'a aucun état qui puisse être chargé, donc la charger rejoue son film de l'image %3 à l'image %2. Cela fait %1 images en tout.\n\nLa charger maintenant ?"
+		},
 		"session.long_seek_cancelled": "Recherche de l'image %1 annulée : retour à l'image %2",
 		"session.long_seek_not_back": "La recherche de l'image %1 s'est arrêtée à l'image %2. La machine n'a pas pu être remise comme avant : %3",
 		"session.long_seek_question": {
 			"one": "Aller à l'image %2 rejoue %1 image depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.%6\n\nY aller maintenant ?",
 			"other": "Aller à l'image %2 rejoue %1 images depuis l'image %3, car rien de plus proche n'est conservé. À %4 i/s, cela prend environ %5.%6\n\nY aller maintenant ?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Aller à l'image %2 rejoue %1 image depuis l'image %3, car rien de plus proche n'est conservé.\n\nY aller maintenant ?",
+			"other": "Aller à l'image %2 rejoue %1 images depuis l'image %3, car rien de plus proche n'est conservé.\n\nY aller maintenant ?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), cette recherche prendrait environ %1, car aucune image n'est dessinée en chemin.",
 		"session.long_seek_turbo_note": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), une recherche comme celle-ci est bien plus rapide, car aucune image n'est dessinée en chemin.",

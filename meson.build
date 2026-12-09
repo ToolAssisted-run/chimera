@@ -341,6 +341,7 @@ engine_src = files(
   'source/engine/source/average_fps.cpp',
   'source/engine/source/compile_sessions.cpp',
   'source/engine/source/host_machine.cpp',
+  'source/engine/source/performance_cores.cpp',
   'source/engine/source/kept_pictures.cpp',
   'source/engine/source/game_properties.cpp',
   'source/engine/source/local_pipe.cpp',
@@ -557,7 +558,7 @@ endif
 # them where it is made: tools/export-tests.py lists them with their files,
 # and tools/run-tests.py runs that list on a machine of that system (the
 # Windows CI jobs, x64 and arm64).
-foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_container', 'state_format', 'package', 'multifile', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
+foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_container', 'state_format', 'package', 'multifile', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'performance_cores', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
   engine_test_exe = executable(
     'test_' + engine_test,
     ['source/engine/tests/test_' + engine_test + '.cpp'],

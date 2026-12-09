@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Tuş Önceliği Değiştirme - Karışık Tuş Önceliği Seçeneklerini Kaldır",
 		"customize.lshift_and_rshift_with_shift": "Shift ile LShift ve RShift",
 		"customize.merge_l_r_modifier_keys_e": "Sol ve sağ değiştirici tuşları birleştir, ör. LShift ve RShift yerine Shift",
+		"customize.on_a_processor_with_performance_and": "Performans ve verimlilik çekirdekleri olan bir işlemcide, Windows ve macOS'tan emülasyonu ve görüntüyü performans çekirdeklerinde çalıştırması istenir.",
 		"customize.rewrite_keybinds_now": "Tuş atamaları şimdi yeniden yazılsın mı?",
 		"customize.run_lua_scripts_when_turboing": "Turbo sırasında lua betiklerini çalıştır",
+		"customize.run_on_the_processors_performance_cores": "İşlemcinin performans çekirdeklerinde çalıştır",
 		"customize.shift_with_lshift": "LShift ile Shift",
 		"customize.single_instance_mode": "Tek örnek kipi",
 		"customize.start_in_fullscreen": "Tam ekranda başlat",
@@ -2311,11 +2313,19 @@
 			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?",
 			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare. %4 kare/sn hızla bu yaklaşık %5 sürer.\n\nŞimdi yüklensin mi?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare.\n\nŞimdi yüklensin mi?",
+			"other": "Bu dalın yüklenebilecek bir durumu yok, bu yüzden yüklemek filmini %3. kareden %2. kareye kadar yeniden oynatır. Bu toplam %1 kare.\n\nŞimdi yüklensin mi?"
+		},
 		"session.long_seek_cancelled": "%1. kareye gitme iptal edildi: %2. kareye geri dönüldü",
 		"session.long_seek_not_back": "%1. kareye gitme %2. karede durdu. Makine eski haline getirilemedi: %3",
 		"session.long_seek_question": {
 			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?",
 			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor. %4 kare/sn hızla bu yaklaşık %5 sürer.%6\n\nŞimdi gidilsin mi?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor.\n\nŞimdi gidilsin mi?",
+			"other": "%2. kareye gitmek %3. kareden itibaren %1 kareyi yeniden oynatır, çünkü daha yakın bir şey saklanmıyor.\n\nŞimdi gidilsin mi?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) bu arama yaklaşık %1 sürerdi, çünkü yol boyunca hiçbir kare çizilmez.",
 		"session.long_seek_turbo_note": "\n\nTurbo arama kapalı. Turbo arama açıkken (TAStudio penceresindeki Oynatma kutusunda) böyle bir arama çok daha hızlıdır, çünkü yol boyunca hiçbir kare çizilmez.",

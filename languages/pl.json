@@ -438,8 +438,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Przełącznik priorytetu klawiszy - usuń mieszane opcje priorytetu klawiszy",
 		"customize.lshift_and_rshift_with_shift": "LShift i RShift z Shift",
 		"customize.merge_l_r_modifier_keys_e": "Połącz lewe i prawe klawisze modyfikatorów, np. Shift zamiast LShift i RShift",
+		"customize.on_a_processor_with_performance_and": "Na procesorze z rdzeniami wydajnościowymi i energooszczędnymi Windows i macOS są proszone o wykonywanie emulacji i obrazu na rdzeniach wydajnościowych.",
 		"customize.rewrite_keybinds_now": "Przepisać przypisania klawiszy teraz?",
 		"customize.run_lua_scripts_when_turboing": "Uruchamiaj skrypty Lua podczas turbo",
+		"customize.run_on_the_processors_performance_cores": "Uruchamiaj na rdzeniach wydajnościowych procesora",
 		"customize.shift_with_lshift": "Shift z LShift",
 		"customize.single_instance_mode": "Tryb jednej instancji",
 		"customize.start_in_fullscreen": "Uruchamiaj na pełnym ekranie",
@@ -2353,12 +2355,22 @@
 			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatki. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
 			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatek. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatka.\n\nWczytać ją teraz?",
+			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatki.\n\nWczytać ją teraz?",
+			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatek.\n\nWczytać ją teraz?"
+		},
 		"session.long_seek_cancelled": "Anulowano przejście do klatki %1: z powrotem na klatce %2",
 		"session.long_seek_not_back": "Przejście do klatki %1 zatrzymało się na klatce %2. Nie udało się przywrócić maszyny do poprzedniego stanu: %3",
 		"session.long_seek_question": {
 			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
 			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
 			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?",
+			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?",
+			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) to przejście trwałoby około %1, bo po drodze nie jest rysowana żadna klatka.",
 		"session.long_seek_turbo_note": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) takie przejście jest dużo szybsze, bo po drodze nie jest rysowana żadna klatka.",

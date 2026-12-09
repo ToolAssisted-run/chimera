@@ -438,8 +438,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Přepínání priority kláves - odebrat možnosti smíšené priority kláves",
 		"customize.lshift_and_rshift_with_shift": "LShift a RShift se Shift",
 		"customize.merge_l_r_modifier_keys_e": "Sloučit levé a pravé modifikační klávesy, např. Shift místo LShift a RShift",
+		"customize.on_a_processor_with_performance_and": "Na procesoru s výkonnými a úspornými jádry jsou Windows a macOS požádány, aby emulaci a obraz spouštěly na výkonných jádrech.",
 		"customize.rewrite_keybinds_now": "Přepsat přiřazení kláves hned?",
 		"customize.run_lua_scripts_when_turboing": "Spouštět lua skripty při turbo režimu",
+		"customize.run_on_the_processors_performance_cores": "Běžet na výkonných jádrech procesoru",
 		"customize.shift_with_lshift": "Shift s LShift",
 		"customize.single_instance_mode": "Režim jedné instance",
 		"customize.start_in_fullscreen": "Spustit na celou obrazovku",
@@ -2353,12 +2355,22 @@
 			"few": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem jsou to %1 snímky. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?",
 			"other": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem je to %1 snímků. Rychlostí %4 snímků/s to potrvá asi %5.\n\nNačíst ji teď?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem je to %1 snímek.\n\nNačíst ji teď?",
+			"few": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem jsou to %1 snímky.\n\nNačíst ji teď?",
+			"other": "Tato větev nemá stav, který lze načíst, takže její načtení znovu přehraje její film od snímku %3 po snímek %2. Celkem je to %1 snímků.\n\nNačíst ji teď?"
+		},
 		"session.long_seek_cancelled": "Přechod na snímek %1 zrušen: zpět na snímku %2",
 		"session.long_seek_not_back": "Přechod na snímek %1 se zastavil na snímku %2. Stroj nebylo možné vrátit do původního stavu: %3",
 		"session.long_seek_question": {
 			"one": "Přechod na snímek %2 znovu přehraje %1 snímek od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?",
 			"few": "Přechod na snímek %2 znovu přehraje %1 snímky od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?",
 			"other": "Přechod na snímek %2 znovu přehraje %1 snímků od snímku %3, protože nic bližšího není uloženo. Rychlostí %4 snímků/s to potrvá asi %5.%6\n\nPřejít tam teď?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Přechod na snímek %2 znovu přehraje %1 snímek od snímku %3, protože nic bližšího není uloženo.\n\nPřejít tam teď?",
+			"few": "Přechod na snímek %2 znovu přehraje %1 snímky od snímku %3, protože nic bližšího není uloženo.\n\nPřejít tam teď?",
+			"other": "Přechod na snímek %2 znovu přehraje %1 snímků od snímku %3, protože nic bližšího není uloženo.\n\nPřejít tam teď?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) by tento přechod trval asi %1, protože se cestou nevykresluje žádný snímek.",
 		"session.long_seek_turbo_note": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) je takový přechod mnohem rychlejší, protože se cestou nevykresluje žádný snímek.",

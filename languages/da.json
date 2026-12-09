@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Skift tastprioritet - fjern blandede tastprioritetsvalg",
 		"customize.lshift_and_rshift_with_shift": "LShift og RShift med Shift",
 		"customize.merge_l_r_modifier_keys_e": "Slå venstre og højre modifikatortaster sammen, f.eks. Shift i stedet for LShift og RShift",
+		"customize.on_a_processor_with_performance_and": "På en processor med ydelses- og effektivitetskerner bliver Windows og macOS bedt om at køre emuleringen og billedet på ydelseskernerne.",
 		"customize.rewrite_keybinds_now": "Omskriv tastebindingerne nu?",
 		"customize.run_lua_scripts_when_turboing": "Kør Lua-scripts, når der bruges turbo",
+		"customize.run_on_the_processors_performance_cores": "Kør på processorens ydelseskerner",
 		"customize.shift_with_lshift": "Shift med LShift",
 		"customize.single_instance_mode": "Tilstand med én instans",
 		"customize.start_in_fullscreen": "Start i fuldskærm",
@@ -2311,11 +2313,19 @@
 			"one": "Denne gren har ingen tilstand, der kan indlæses, så indlæsning afspiller dens film igen fra billede %3 til billede %2. Det er %1 billede i alt. Ved %4 b/s tager det cirka %5.\n\nIndlæs den nu?",
 			"other": "Denne gren har ingen tilstand, der kan indlæses, så indlæsning afspiller dens film igen fra billede %3 til billede %2. Det er %1 billeder i alt. Ved %4 b/s tager det cirka %5.\n\nIndlæs den nu?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Denne gren har ingen tilstand, der kan indlæses, så indlæsning afspiller dens film igen fra billede %3 til billede %2. Det er %1 billede i alt.\n\nIndlæs den nu?",
+			"other": "Denne gren har ingen tilstand, der kan indlæses, så indlæsning afspiller dens film igen fra billede %3 til billede %2. Det er %1 billeder i alt.\n\nIndlæs den nu?"
+		},
 		"session.long_seek_cancelled": "Søgning til billede %1 annulleret: tilbage på billede %2",
 		"session.long_seek_not_back": "Søgningen til billede %1 stoppede på billede %2. Maskinen kunne ikke sættes tilbage, som den var: %3",
 		"session.long_seek_question": {
 			"one": "At gå til billede %2 afspiller %1 billede igen fra billede %3, da intet nærmere er gemt. Ved %4 b/s tager det cirka %5.%6\n\nGå derhen nu?",
 			"other": "At gå til billede %2 afspiller %1 billeder igen fra billede %3, da intet nærmere er gemt. Ved %4 b/s tager det cirka %5.%6\n\nGå derhen nu?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "At gå til billede %2 afspiller %1 billede igen fra billede %3, da intet nærmere er gemt.\n\nGå derhen nu?",
+			"other": "At gå til billede %2 afspiller %1 billeder igen fra billede %3, da intet nærmere er gemt.\n\nGå derhen nu?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbo-søgning er slået fra. Med turbo-søgning slået til (i feltet Afspilning i TAStudio) ville denne søgning tage cirka %1, da intet billede tegnes undervejs.",
 		"session.long_seek_turbo_note": "\n\nTurbo-søgning er slået fra. Med turbo-søgning slået til (i feltet Afspilning i TAStudio) går en søgning som denne meget hurtigere, da intet billede tegnes undervejs.",

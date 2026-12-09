@@ -499,6 +499,8 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("padFaces", "what the open gamepads print on their face buttons, bottom, right, left and top "
 		"(\"X1:Cross,Circle,Square,Triangle\"); a binding names them by place, as on an Xbox pad", padFaces);
 	expose("speedPercent", "how fast the machine runs, a percent of its own rate (1 to 6400)", speedPercent, true);
+	expose("ownSpeedPercent", "the person's own speed, the one the settings keep: speedPercent, but for a speed a Lua script "
+		"set, which is in effect until that script stops", ownSpeedPercent, true);
 	expose("unthrottled", "the machine runs as fast as it can", unthrottled, true);
 	expose("fastDrawOneIn", "Turbo and unthrottled draw every frame (1), or one in 2 to 10 (3 at first, as Chimera's)", fastDrawOneIn, true);
 	fastDrawWatch_ = fastDrawOneIn.changed.connect([this] {
@@ -509,6 +511,16 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("volume", "the sound's volume, 0 to 100", volume, true);
 	speedWatch_ = speedPercent.changed.connect([this] {
 		speedM_ = std::clamp<int64_t>(speedPercent.get(), 1, 6400);
+		/* a speed the person picks (the menu, a hotkey, Load Config) is
+		 * their own, and ends a script's (issue 775) */
+		if (settingScriptSpeed_) return;
+		scriptSpeedBy_ = -1;
+		ownSpeedPercent.set(speedPercent.get());
+	});
+	/* the settings read, or Load Config From: in effect at once, unless a
+	 * script's speed is, and then once that script stops */
+	ownSpeedWatch_ = ownSpeedPercent.changed.connect([this] {
+		if (scriptSpeedBy_ < 0) speedPercent.set(ownSpeedPercent.get());
 	});
 	unthrottledWatch_ = unthrottled.changed.connect([this] { unthrottledM_ = unthrottled.get(); });
 	expose("throttle", "what keeps the machine to its speed: clock, audio, vsync, or \"\" for nothing", throttle, true);
@@ -677,6 +689,12 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("displayNothing", "the frames are run without being drawn; the speed goes to the window's title (Chimera's "
 		"Display Nothing)", displayNothing, true);
 	expose("acceptBackgroundInput", "a gamepad is heard while the window is not the one in front", acceptBackgroundInput, true);
+	expose("performanceCores", "the machine's thread (and the window's picture) kept on the processor's performance cores, where it "
+		"has efficiency cores too: Windows and macOS are asked to prefer them; scheduling only", performanceCores, true);
+	performanceCoresWatch_ = performanceCores.changed.connect([this] {
+		performanceCoresM_.store(performanceCores.get());
+		submit([this] { performanceCoresOnMachine(); });
+	});
 	expose("windowActive", "the window is the one in front (the window says)", windowActive, true);
 	skipLagWatch_ = skipLagFrames.changed.connect([this] { skipLagM_ = skipLagFrames.get(); });
 	displayNothingWatch_ = displayNothing.changed.connect([this] { displayNothingM_ = displayNothing.get(); });
@@ -756,6 +774,31 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		status.set("Speed: 100%");
 		return {};
 	});
+	/* Lua's client.speedmode (issue 775): a script's speed is the script's,
+	 * not the person's. It is in effect until the script that set it stops,
+	 * and then the person's own speed is back; it is never kept in the
+	 * settings, which keep ownSpeedPercent. Before, a script's 400% was
+	 * kept, and the next session played at 400% with no script running */
+	command("scriptSpeed", "a Lua script's speed: in effect until that script stops (scriptSpeedEnd), never kept as the person's own",
+		{"percent", "script"}, [this](const Args &a, std::string &error) -> Value {
+			int64_t percent = 100, script = 0;
+			if (!arg(a, 0, percent, error)) return {};
+			if (a.size() > 1) arg(a, 1, script, error);
+			scriptSpeedBy_ = std::max<int64_t>(script, 0);
+			settingScriptSpeed_ = true;
+			speedPercent.set(percent);
+			settingScriptSpeed_ = false;
+			return {};
+		});
+	command("scriptSpeedEnd", "a Lua script stopped: the speed it set goes, and the person's own is back", {"script"},
+		[this](const Args &a, std::string &error) -> Value {
+			int64_t script = 0;
+			if (!arg(a, 0, script, error)) return {};
+			if (scriptSpeedBy_ < 0 || scriptSpeedBy_ != script) return {};
+			scriptSpeedBy_ = -1;
+			speedPercent.set(ownSpeedPercent.get());
+			return {};
+		});
 	command("toggleThrottle", "as fast as it can, or at its speed again", {}, [this](const Args &, std::string &) -> Value {
 		unthrottled.set(!unthrottled.get());
 		status.set(tr(unthrottled.get() ? "session.unthrottled" : "session.throttled"));
@@ -2582,8 +2625,20 @@ void SessionViewModel::submitMidFrame(std::function<void()> job)
 	cv_.notify_all();
 }
 
+int32_t (*SessionViewModel::performanceCoresCall)(int32_t) = &ce_thread_performance_cores;
+
+/* Issue 773: on a processor with performance and efficiency cores, the
+ * system asked to prefer the performance cores for this thread (or left to
+ * choose again). Asked on the thread itself, as the system takes it for the
+ * thread that asks */
+void SessionViewModel::performanceCoresOnMachine()
+{
+	if (performanceCoresCall != nullptr) performanceCoresCall(performanceCoresM_.load() ? 1 : 0);
+}
+
 void SessionViewModel::loop()
 {
+	performanceCoresOnMachine();
 	for (;;)
 	{
 		/* a long seek's dialog told how far it is, or its end seen (issue 595) */
@@ -3367,6 +3422,26 @@ std::string SessionViewModel::turboNote(bool turbo, double replayFps, int64_t fr
 	return tr("session.long_seek_turbo_note");
 }
 
+std::string SessionViewModel::seekQuestion(bool branch, bool turbo, double replayFps, int64_t target, int64_t from, int64_t frames,
+	double fps, double seconds)
+{
+	/* A branch's load and a turbo seek replay with nothing drawn, at the
+	 * speed the engine measures for replays. Before the machine has replayed
+	 * anything this session nothing says how fast that is, and the estimate
+	 * falls back to the machine's own rate (60 fps), many times slower than a
+	 * replay goes: the question then gives no speed and no time rather than
+	 * that one (issue 739). Played (Turbo seek off) it goes at the speed asked
+	 * for, which is known. */
+	if ((branch || turbo) && replayFps <= 0)
+		return branch ? tr("session.long_branch_question_untimed", frames, {countText(frames), countText(target), countText(from)})
+					  : tr("session.long_seek_question_untimed", frames, {countText(frames), countText(target), countText(from)});
+	if (branch)
+		return tr("session.long_branch_question", frames, {countText(frames), countText(target), countText(from),
+			countText(std::llround(fps)), durationText(seconds)});
+	return tr("session.long_seek_question", frames, {countText(frames), countText(target), countText(from),
+		countText(std::llround(fps)), durationText(seconds), turboNote(turbo, replayFps, frames)});
+}
+
 SessionViewModel::SeekPlan SessionViewModel::planSeekOnMachine(int64_t target, bool turbo, int64_t parts) const
 {
 	SeekPlan p;
@@ -3416,9 +3491,8 @@ void SessionViewModel::seekAskingOnMachine(int64_t target)
 	/* asked, and nothing moves until it is answered: the machine runs on if it was running */
 	Asked asked;
 	asked.target = target;
-	askOnMachine(std::move(asked), tr("session.long_seek_question", plan.frames, {countText(plan.frames), countText(target),
-		countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds),
-		turboNote(turboSeekM_.load(), ce_session_measured_fps(s_, 0), plan.frames)}), plan);
+	askOnMachine(std::move(asked), seekQuestion(false, turboSeekM_.load(), ce_session_measured_fps(s_, 0), target, plan.from,
+		plan.frames, plan.fps, plan.seconds), plan);
 }
 
 void SessionViewModel::askOnMachine(Asked asked, const std::string &question, const SeekPlan &plan)
@@ -5634,8 +5708,8 @@ void SessionViewModel::askBranchLoad(Branch b, std::function<void()> go)
 		Asked asked;
 		asked.target = b.frame;
 		asked.go = go;
-		askOnMachine(std::move(asked), tr("session.long_branch_question", plan.frames, {countText(plan.frames), countText(plan.target),
-			countText(plan.from), countText(std::llround(plan.fps)), durationText(plan.seconds)}), plan);
+		askOnMachine(std::move(asked), seekQuestion(true, true, ce_session_measured_fps(s_, 0), plan.target, plan.from, plan.frames,
+			plan.fps, plan.seconds), plan);
 	});
 }
 

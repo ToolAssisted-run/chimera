@@ -20,8 +20,10 @@ public:
 	 * aside as it is (renamed .unreadable) rather than written over */
 	explicit ConfigStore(std::string path);
 
-	/* restores the property from the file, then keeps it there */
-	void keep(ViewModel &vm, const std::string &property);
+	/* restores the property from the file, then keeps it there; under its
+	 * own name ("session.autoRestore"), or under `key` when one is given
+	 * (the person's own speed is kept as "session.speedPercent", issue 775) */
+	void keep(ViewModel &vm, const std::string &property, const std::string &key = "");
 
 	const std::string &path() const { return path_; }
 	/* Chimera's Save Config As: everything kept, written to another file */

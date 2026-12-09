@@ -410,6 +410,73 @@ true` for Windows (see Savestates above).
     "at": 0, "u32be": 1 }, { "at": 12, "u32be": "lastSector" } ] }`. The
     recipe is offered when the folder has the root file; the engine writes
     the patches into the image's system area.
+- **Analog controls, and which way they go.** An analog control is one of
+  the input's `"axes"` in `waterbox.config`:
+  `{"name": "P1 Forward Speed", "min": -128, "max": 127, "neutral": 0, "header": "Fwd"}`.
+  The core is given a whole number from `min` to `max` each frame, and
+  `neutral` when nothing moves it. Its default binding is in
+  `default_keybinds.json`, under `"AllTrollersAnalog"`, the controller's
+  name and the control's name:
+  `{"Value": "X1 LeftThumbY Axis", "Mult": -0.4, "Deadzone": 0.1, "ButtonBindPositive": null, "ButtonBindNegative": null}`.
+  Chimera does not know which way your game wants a control to go, and it
+  does not turn any axis round for you: you say the way with the sign of
+  `Mult`. What Chimera reads, before the binding's arithmetic, is a number
+  from -10000 to 10000:
+  - A game controller's stick (`X1 LeftThumbX Axis`, `X1 LeftThumbY Axis`,
+    and `RightThumb` the same): X grows to the right, from -10000 full left
+    to 9999 full right. **Y grows downwards**: the stick pushed up reads
+    -10000 and pulled down 9999. This is how SDL, the library Chimera reads
+    gamepads with, gives it, and Chimera passes it on unchanged
+    (source/ui/viewmodel/src/gamepads.cpp).
+  - A trigger (`X1 LeftTrigger Axis`): 0 let go, 9999 pressed fully; never
+    negative.
+  - A plain joystick's axis (`J1 X Axis`, `J1 Y Axis`): as the device
+    reports it through SDL. Most read Y negative when pushed up too.
+  - `WMouse X` and `WMouse Y`, where the pointer is over the picture: -10000
+    at the left or top edge, 10000 at the right or bottom. Y grows
+    downwards here as well.
+  - `RMouse X` and `RMouse Y`, how far the pointer moved during the frame:
+    right and down are positive; at the mouse sensitivity's 100%, 120 pixels
+    is 10000, and more is no more.
+  - The keys: `ButtonBindPositive` held reads as 10000 and
+    `ButtonBindNegative` as -10000, in place of the axis (both held: 0).
+    They go through `Mult` as the axis does.
+
+  From that number Chimera works out the control's value
+  (source/ui/viewmodel/src/bindings.cpp, `analogValue`). Write `v` for the
+  number divided by 10000 (so -1 to 1), `d` for `Deadzone` and `m` for
+  `Mult`:
+  1. The dead zone: when `v` is between `-d` and `d`, nothing moved the
+     control, and it keeps its `neutral` value. Otherwise `v` comes `d`
+     closer to 0 and is divided by `1 - d`, so a full push is still 1:
+     `(v - d) / (1 - d)` above, `(v + d) / (1 - d)` below.
+  2. Times `m`. Controller Config shows `m` as the sensitivity, -200% to
+     200% (`m` from -2 to 2); its Flip Axis turns the sign of `m`.
+  3. Times the larger side of the range around the rest value,
+     `max(neutral - min, max - neutral)`, plus `neutral`.
+  4. Rounded to the nearest whole number, and kept from `min` to `max`.
+
+  An example. The game's forward speed is positive when the player walks
+  forward and negative walking back, from -128 to 127 with 0 at rest, and
+  the left stick pushed up should walk forward. Up reads negative, so `Mult`
+  is negative: `"Mult": -0.4, "Deadzone": 0.1`. Then:
+  - stick fully up: `v` = -1, still -1 after the dead zone, times -0.4 is
+    0.4, times 128 is 51.2: the core gets **51**, forward;
+  - stick halfway up (-5000): (-0.5 + 0.1) / 0.9 = -0.444, times -0.4 is
+    0.178, times 128 is 22.8: **23**;
+  - stick fully down (9999): (0.9999 - 0.1) / 0.9 = 0.9999, times -0.4,
+    times 128: **-51**, back;
+  - stick within 1000 of the centre: the control stays at **0**.
+
+  With `"Mult": 0.4` the same stick walks backwards when pushed up. The
+  UZDoom core shipped that by mistake, for walking and for looking up and
+  down (Chimera issue 748, fixed in the core's commit 8cdbc5c). Keys on such
+  a control follow the same sign: with `Mult` negative, the key that walks
+  forward is `ButtonBindNegative`. Check every axis, not only Y, against
+  what the game's own number means (Doom's turn is positive to the left, so
+  its X binding is negative too), and test each direction: hold it and see
+  that the game goes the way the key for that direction goes. The UZDoom
+  core's `waterbox/tests/sticks.py` does that.
 - **`runsOn` is required.** In the top level of the packaged `waterbox.config`,
   declare a nonempty array of host systems, for example
   `"runsOn": ["windows-x86_64", "linux-x86_64"]`. The only accepted names are

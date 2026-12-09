@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Billentyűprioritás-váltás - a vegyes billentyűprioritási beállítások eltávolítása",
 		"customize.lshift_and_rshift_with_shift": "Bal Shift és jobb Shift a Shifttel",
 		"customize.merge_l_r_modifier_keys_e": "A bal és jobb módosítóbillentyűk egyesítése, pl. Shift a bal Shift és a jobb Shift helyett",
+		"customize.on_a_processor_with_performance_and": "Teljesítmény- és hatékonysági magokkal rendelkező processzoron a Windows és a macOS azt a kérést kapja, hogy az emulációt és a képet a teljesítménymagokon futtassa.",
 		"customize.rewrite_keybinds_now": "Most átírja a billentyűhozzárendeléseket?",
 		"customize.run_lua_scripts_when_turboing": "Lua-szkriptek futtatása turbó módban",
+		"customize.run_on_the_processors_performance_cores": "Futtatás a processzor teljesítménymagjain",
 		"customize.shift_with_lshift": "Shift a bal Shifttel",
 		"customize.single_instance_mode": "Egypéldányos mód",
 		"customize.start_in_fullscreen": "Indítás teljes képernyőn",
@@ -2311,11 +2313,19 @@
 			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?",
 			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka.\n\nBetöltés most?",
+			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka.\n\nBetöltés most?"
+		},
 		"session.long_seek_cancelled": "A(z) %1. képkockára ugrás megszakítva: vissza a(z) %2. képkockán",
 		"session.long_seek_not_back": "A(z) %1. képkockára ugrás a(z) %2. képkockán állt meg. A gépet nem sikerült visszaállítani: %3",
 		"session.long_seek_question": {
 			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?",
 			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?",
+			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) ez az ugrás kb. %1 ideig tartana, mert útközben egy képkocka sem rajzolódik ki.",
 		"session.long_seek_turbo_note": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) egy ilyen ugrás sokkal gyorsabb, mert útközben egy képkocka sem rajzolódik ki.",

@@ -121,6 +121,10 @@ public:
 	 * rate (1 to 6400, in Chimera's steps), or as fast as it can
 	 * (unthrottled); and its sound, on or off and its volume (0 to 100) */
 	Property<int64_t> speedPercent{100};
+	/* the person's own speed, the one the settings keep: speedPercent, but
+	 * for a speed a Lua script set (client.speedmode), which is in effect
+	 * until that script stops and is never kept (issue 775) */
+	Property<int64_t> ownSpeedPercent{100};
 	Property<bool> unthrottled{false};
 	/* how often a frame is drawn while Turbo is held or the machine is
 	 * unthrottled: 1 every frame, else one in N (2 to 10); one in three at
@@ -192,6 +196,15 @@ public:
 	 * not the one in front (remembered); windowActive says whether it is */
 	Property<bool> acceptBackgroundInput{false};
 	Property<bool> windowActive{true};
+	/* the machine's thread kept on the processor's performance cores,
+	 * where it has them and efficiency cores too (issue 773, user-decided
+	 * 2026-12-09): on at first, remembered. Scheduling only: what the
+	 * machine computes is the same */
+	Property<bool> performanceCores{true};
+	/* what asks the system, for the thread that calls: the engine's
+	 * ce_thread_performance_cores. A test puts its own in before a session
+	 * is made, to see it called, and on the machine's thread */
+	static int32_t (*performanceCoresCall)(int32_t on);
 	/* What Chimera shows over the picture, each on or off (remembered): the
 	 * speed ("60 fps", with >> fast forwarding and << rewinding), the frame
 	 * counter (the frame, then the last frame with input, "(Finished)" past
@@ -409,6 +422,14 @@ public:
 	 * long it would take when the machine has replayed frames this session
 	 * (`replayFps`, 0 when it has not), as that is how fast a turbo seek goes */
 	static std::string turboNote(bool turbo, double replayFps, int64_t frames);
+	/* the question a long seek (branch false) or a branch's load (true)
+	 * asks: the frames it replays from where, and, at `fps`, how long that
+	 * takes (`seconds`). A replay with nothing drawn - a branch's load, a
+	 * seek with Turbo seek - gives no speed and no time until the machine
+	 * has replayed frames this session (`replayFps` 0), as only that says how
+	 * fast one goes (issue 739) */
+	static std::string seekQuestion(bool branch, bool turbo, double replayFps, int64_t target, int64_t from, int64_t frames,
+		double fps, double seconds);
 	/* TAStudio's recording mode (Chimera's "Recording mode" box and its
 	 * "Toggle read-only" hotkey). Off, the machine plays the movie as it
 	 * is, and past its end only autohold, autofire and the Auto-hold columns
@@ -1678,6 +1699,11 @@ private:
 	bool turboHeld_ = false;
 	Connection skipLagWatch_, displayNothingWatch_, backgroundWatch_, activeWatch_, padLayoutsWatch_, padSwappedWatch_;
 	Connection speedWatch_, unthrottledWatch_, soundOnWatch_, volumeWatch_, throttleWatch_;
+	/* a Lua script's speed in effect (issue 775): the script that set it,
+	 * -1 for none; and a speed being set for a script, not by the person */
+	int64_t scriptSpeedBy_ = -1;
+	bool settingScriptSpeed_ = false;
+	Connection ownSpeedWatch_;
 	/* 0 clock, 1 audio, 2 vsync, 3 none */
 	std::atomic<int> throttleM_{0};
 	std::atomic<uint64_t> vsyncTicks_{0};
@@ -1808,6 +1834,10 @@ private:
 	std::set<std::string> padHotkeyKeys_;
 	int64_t padPriority_ = 0;
 	std::atomic<bool> padHotkeysOnM_{false};
+	/* performanceCores, for the machine's thread; and asked of the system there */
+	std::atomic<bool> performanceCoresM_{true};
+	Connection performanceCoresWatch_;
+	void performanceCoresOnMachine();
 	/* a window showing bindings is open (watchPads): the pads looked at with no game running */
 	std::atomic<bool> padWatchM_{false};
 	/* how many such windows are open (the window's thread) */

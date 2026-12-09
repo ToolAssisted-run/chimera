@@ -423,8 +423,10 @@
 		"customize.key_priority_toggle_remove_mixed_key": "Alternar prioridad de teclas - Quitar opciones de prioridad mixta",
 		"customize.lshift_and_rshift_with_shift": "LShift y RShift por Shift",
 		"customize.merge_l_r_modifier_keys_e": "Unir teclas modificadoras I+D, p. ej. Shift en vez de LShift y RShift",
+		"customize.on_a_processor_with_performance_and": "En un procesador con núcleos de rendimiento y de eficiencia, se pide a Windows y macOS que ejecuten la emulación y la imagen en los núcleos de rendimiento.",
 		"customize.rewrite_keybinds_now": "¿Reescribir las asignaciones ahora?",
 		"customize.run_lua_scripts_when_turboing": "Ejecutar scripts de Lua durante el turbo",
+		"customize.run_on_the_processors_performance_cores": "Ejecutar en los núcleos de rendimiento del procesador",
 		"customize.shift_with_lshift": "Shift por LShift",
 		"customize.single_instance_mode": "Modo de instancia única",
 		"customize.start_in_fullscreen": "Iniciar en pantalla completa",
@@ -2311,11 +2313,19 @@
 			"one": "Esta rama no tiene un estado que se pueda cargar, así que cargarla reproduce de nuevo su película desde el fotograma %3 hasta el %2. Es %1 fotograma en total. A %4 fps, eso tarda unos %5.\n\n¿Cargarla ahora?",
 			"other": "Esta rama no tiene un estado que se pueda cargar, así que cargarla reproduce de nuevo su película desde el fotograma %3 hasta el %2. Son %1 fotogramas en total. A %4 fps, eso tarda unos %5.\n\n¿Cargarla ahora?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Esta rama no tiene un estado que se pueda cargar, así que cargarla reproduce de nuevo su película desde el fotograma %3 hasta el %2. Es %1 fotograma en total.\n\n¿Cargarla ahora?",
+			"other": "Esta rama no tiene un estado que se pueda cargar, así que cargarla reproduce de nuevo su película desde el fotograma %3 hasta el %2. Son %1 fotogramas en total.\n\n¿Cargarla ahora?"
+		},
 		"session.long_seek_cancelled": "Búsqueda del fotograma %1 cancelada: de vuelta en el fotograma %2",
 		"session.long_seek_not_back": "La búsqueda del fotograma %1 se detuvo en el fotograma %2. No se pudo devolver la máquina a como estaba: %3",
 		"session.long_seek_question": {
 			"one": "Ir al fotograma %2 reproduce de nuevo %1 fotograma desde el fotograma %3, ya que no se guarda nada más cercano. A %4 fps, eso tarda unos %5.%6\n\n¿Ir ahora?",
 			"other": "Ir al fotograma %2 reproduce de nuevo %1 fotogramas desde el fotograma %3, ya que no se guarda nada más cercano. A %4 fps, eso tarda unos %5.%6\n\n¿Ir ahora?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Ir al fotograma %2 reproduce de nuevo %1 fotograma desde el fotograma %3, ya que no se guarda nada más cercano.\n\n¿Ir ahora?",
+			"other": "Ir al fotograma %2 reproduce de nuevo %1 fotogramas desde el fotograma %3, ya que no se guarda nada más cercano.\n\n¿Ir ahora?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nLa búsqueda turbo está desactivada. Con la búsqueda turbo activada (en el recuadro Reproducción de TAStudio), esta búsqueda tardaría unos %1, ya que no se dibuja ningún fotograma por el camino.",
 		"session.long_seek_turbo_note": "\n\nLa búsqueda turbo está desactivada. Con la búsqueda turbo activada (en el recuadro Reproducción de TAStudio), una búsqueda como esta es mucho más rápida, ya que no se dibuja ningún fotograma por el camino.",
