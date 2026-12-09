@@ -45,6 +45,8 @@ public:
 	bool has(int64_t frame) { settle(); return m_byFrame.count(frame) != 0; }
 	/* how many times a frame waited for the helper (for the tests) */
 	uint64_t waits() const { return m_waits; }
+	/* how many picture-sized blocks keep() has had to make (for the tests) */
+	uint64_t blocksMade() const { return m_blocksMade; }
 
 	/* A picture larger than this is not kept: copying it would itself cost
 	 * the frame too much. 16 MiB is 2560x1600. */
@@ -83,7 +85,14 @@ private:
 	{
 		std::mutex lock;
 		std::vector<Packed> done;
+		/* copies the helper has packed, kept to copy the next pictures into.
+		 * A picture is megabytes, and a new block that size is memory the
+		 * copy has to fault in page by page; on Windows it comes straight
+		 * from the system and goes back after packing, every frame (issue
+		 * 770). At most SpareBlocks are kept. */
+		std::vector<std::vector<uint32_t>> spare;
 	};
+	static constexpr size_t SpareBlocks = 3;
 
 	std::map<int64_t, Picture> m_byFrame;
 	std::map<uint64_t, int64_t> m_byUse; /* oldest first */
@@ -91,6 +100,7 @@ private:
 	std::shared_ptr<Outbox> m_outbox = std::make_shared<Outbox>();
 	std::set<int64_t> m_packing; /* frames posted and not taken in yet */
 	uint64_t m_waits = 0;        /* settles that had something still out, for the tests */
+	uint64_t m_blocksMade = 0;   /* copies keep() could not make in a spare block, for the tests */
 	chimera::WorkThread m_helper{ "pictures" };
 
 	void touch(int64_t frame, Picture &p);

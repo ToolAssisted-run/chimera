@@ -1029,6 +1029,12 @@ docs/design-principles.md, chimera#190). It is on by itself for a session a
 GPU draws for, and it helps frames already seen, not frames drawn for the
 first time after an edit.
 
+Keeping a picture costs the frame a copy of it; a helper thread packs the
+copy. The copy goes into a block the helper is done with, not a new one
+each frame: a new 8 MB block for a 1080p picture is memory the copy faults
+in page by page, and on Windows it comes straight from the system every
+time (issue 770).
+
 How long a renderer is wrong is measured, not presumed: `chimera-run
 --settle-probe <frame>,<count>` on the card in question, with
 `--greenzone-period 1 --greenzone-max-stride 1` so the load lands on the

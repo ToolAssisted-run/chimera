@@ -21754,3 +21754,42 @@ test, three runs each, the same numbers each run to 0.1):
   for Windows only with the window, which was not built here.
 - Not measured: xemu and the reporter's game, Windows (the report's
   system), and 400% against 100% on the synthetic core.
+
+## A kept picture is copied into a block used before (2026-12-09, issue 770)
+
+Issue 770 (a profile of the window on Windows 11 with a core that draws
+1920x1080): `CeKeptPictures::keep()` copied each picture into a newly made
+8 MB vector, and the helper thread freed it after packing. On Windows a
+block that size comes straight from the system and goes back to it, so
+every frame's copy faulted in about 2,000 new pages. The reporter measured
+the frame's part of keeping a picture at 1.76 ms before and 0.84 ms after
+reusing the blocks.
+
+What changed: the helper hands each copy back once it has packed it, and
+keep() copies the next picture into one of those blocks; a larger picture
+makes a larger one. At most three are kept (as many as can be waiting to be
+packed), and they are freed when the pictures are (`clear()`, a budget of
+0). That is up to 24 MB held while pictures are kept at 1080p. The
+reporter's patch did the same with four.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's load),
+with `test_kept_pictures`' 1080p timing line, main and the change run in
+turns, four times each:
+
+- With glibc as it is, nothing changes: it keeps a freed large block for the
+  next one, so main's copy already went into memory it had (0 new pages a
+  picture; 0.91 to 1.15 ms against 0.84 to 1.11 ms). This is what the
+  reporter saw on Linux too.
+- With glibc told to hand every block of 1 MB or more back to the system and
+  take it fresh again (`MALLOC_MMAP_THRESHOLD_=1048576`), which is what
+  Windows does with a block this size: main's frame paid 7.46 to 7.89 ms
+  and 2,026 new pages to keep a picture; with the change, 1.28 to 1.73 ms,
+  and the only new pages are the first picture's (202 a picture over ten).
+
+`test_kept_pictures` checks it: 20 pictures one after another make one
+block, a larger picture makes one more, smaller and larger in turn make
+none, each picture still comes back bit for bit, and after the budget is
+set to 0 the next picture makes a new one. With the copy made in a new
+block as before, it fails (20 blocks for 20 pictures).
+
+Not measured: Windows itself. The gain there is the reporter's measurement.

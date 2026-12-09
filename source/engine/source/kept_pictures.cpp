@@ -55,6 +55,8 @@ void CeKeptPictures::clear()
 	m_byFrame.clear();
 	m_byUse.clear();
 	m_bytes = 0;
+	std::lock_guard<std::mutex> hold(m_outbox->lock);
+	m_outbox->spare.clear();
 }
 
 void CeKeptPictures::touch(int64_t frame, Picture &p)
@@ -105,8 +107,21 @@ bool CeKeptPictures::keep(int64_t frame, const uint32_t *bgra, int32_t w, int32_
 	if (m_helper.pending() >= 3) return false;
 	if (m_packing.count(frame) != 0) settle(); /* the same frame twice in a row: in order */
 
-	auto copy = std::make_shared<std::vector<uint32_t>>(bgra, bgra + static_cast<size_t>(w) * static_cast<size_t>(h));
+	/* copied into a block the helper is done with, when there is one */
 	std::shared_ptr<Outbox> outbox = m_outbox;
+	const size_t pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
+	std::vector<uint32_t> block;
+	{
+		std::lock_guard<std::mutex> hold(outbox->lock);
+		if (!outbox->spare.empty())
+		{
+			block = std::move(outbox->spare.back());
+			outbox->spare.pop_back();
+		}
+	}
+	if (block.capacity() < pixels) m_blocksMade++;
+	block.assign(bgra, bgra + pixels);
+	auto copy = std::make_shared<std::vector<uint32_t>>(std::move(block));
 	m_packing.insert(frame);
 	m_helper.post([z, copy, outbox, frame, w, h, raw]() {
 		Packed r;
@@ -131,6 +146,7 @@ bool CeKeptPictures::keep(int64_t frame, const uint32_t *bgra, int32_t w, int32_
 		}
 		std::lock_guard<std::mutex> hold(outbox->lock);
 		outbox->done.push_back(std::move(r));
+		if (outbox->spare.size() < SpareBlocks) outbox->spare.push_back(std::move(*copy));
 	});
 	return true;
 }
