@@ -499,6 +499,8 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("padFaces", "what the open gamepads print on their face buttons, bottom, right, left and top "
 		"(\"X1:Cross,Circle,Square,Triangle\"); a binding names them by place, as on an Xbox pad", padFaces);
 	expose("speedPercent", "how fast the machine runs, a percent of its own rate (1 to 6400)", speedPercent, true);
+	expose("ownSpeedPercent", "the person's own speed, the one the settings keep: speedPercent, but for a speed a Lua script "
+		"set, which is in effect until that script stops", ownSpeedPercent, true);
 	expose("unthrottled", "the machine runs as fast as it can", unthrottled, true);
 	expose("fastDrawOneIn", "Turbo and unthrottled draw every frame (1), or one in 2 to 10 (3 at first, as Chimera's)", fastDrawOneIn, true);
 	fastDrawWatch_ = fastDrawOneIn.changed.connect([this] {
@@ -509,6 +511,16 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	expose("volume", "the sound's volume, 0 to 100", volume, true);
 	speedWatch_ = speedPercent.changed.connect([this] {
 		speedM_ = std::clamp<int64_t>(speedPercent.get(), 1, 6400);
+		/* a speed the person picks (the menu, a hotkey, Load Config) is
+		 * their own, and ends a script's (issue 775) */
+		if (settingScriptSpeed_) return;
+		scriptSpeedBy_ = -1;
+		ownSpeedPercent.set(speedPercent.get());
+	});
+	/* the settings read, or Load Config From: in effect at once, unless a
+	 * script's speed is, and then once that script stops */
+	ownSpeedWatch_ = ownSpeedPercent.changed.connect([this] {
+		if (scriptSpeedBy_ < 0) speedPercent.set(ownSpeedPercent.get());
 	});
 	unthrottledWatch_ = unthrottled.changed.connect([this] { unthrottledM_ = unthrottled.get(); });
 	expose("throttle", "what keeps the machine to its speed: clock, audio, vsync, or \"\" for nothing", throttle, true);
@@ -756,6 +768,31 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		status.set("Speed: 100%");
 		return {};
 	});
+	/* Lua's client.speedmode (issue 775): a script's speed is the script's,
+	 * not the person's. It is in effect until the script that set it stops,
+	 * and then the person's own speed is back; it is never kept in the
+	 * settings, which keep ownSpeedPercent. Before, a script's 400% was
+	 * kept, and the next session played at 400% with no script running */
+	command("scriptSpeed", "a Lua script's speed: in effect until that script stops (scriptSpeedEnd), never kept as the person's own",
+		{"percent", "script"}, [this](const Args &a, std::string &error) -> Value {
+			int64_t percent = 100, script = 0;
+			if (!arg(a, 0, percent, error)) return {};
+			if (a.size() > 1) arg(a, 1, script, error);
+			scriptSpeedBy_ = std::max<int64_t>(script, 0);
+			settingScriptSpeed_ = true;
+			speedPercent.set(percent);
+			settingScriptSpeed_ = false;
+			return {};
+		});
+	command("scriptSpeedEnd", "a Lua script stopped: the speed it set goes, and the person's own is back", {"script"},
+		[this](const Args &a, std::string &error) -> Value {
+			int64_t script = 0;
+			if (!arg(a, 0, script, error)) return {};
+			if (scriptSpeedBy_ < 0 || scriptSpeedBy_ != script) return {};
+			scriptSpeedBy_ = -1;
+			speedPercent.set(ownSpeedPercent.get());
+			return {};
+		});
 	command("toggleThrottle", "as fast as it can, or at its speed again", {}, [this](const Args &, std::string &) -> Value {
 		unthrottled.set(!unthrottled.get());
 		status.set(tr(unthrottled.get() ? "session.unthrottled" : "session.throttled"));

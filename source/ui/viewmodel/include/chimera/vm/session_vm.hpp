@@ -121,6 +121,10 @@ public:
 	 * rate (1 to 6400, in Chimera's steps), or as fast as it can
 	 * (unthrottled); and its sound, on or off and its volume (0 to 100) */
 	Property<int64_t> speedPercent{100};
+	/* the person's own speed, the one the settings keep: speedPercent, but
+	 * for a speed a Lua script set (client.speedmode), which is in effect
+	 * until that script stops and is never kept (issue 775) */
+	Property<int64_t> ownSpeedPercent{100};
 	Property<bool> unthrottled{false};
 	/* how often a frame is drawn while Turbo is held or the machine is
 	 * unthrottled: 1 every frame, else one in N (2 to 10); one in three at
@@ -1668,6 +1672,11 @@ private:
 	bool turboHeld_ = false;
 	Connection skipLagWatch_, displayNothingWatch_, backgroundWatch_, activeWatch_, padLayoutsWatch_, padSwappedWatch_;
 	Connection speedWatch_, unthrottledWatch_, soundOnWatch_, volumeWatch_, throttleWatch_;
+	/* a Lua script's speed in effect (issue 775): the script that set it,
+	 * -1 for none; and a speed being set for a script, not by the person */
+	int64_t scriptSpeedBy_ = -1;
+	bool settingScriptSpeed_ = false;
+	Connection ownSpeedWatch_;
 	/* 0 clock, 1 audio, 2 vsync, 3 none */
 	std::atomic<int> throttleM_{0};
 	std::atomic<uint64_t> vsyncTicks_{0};

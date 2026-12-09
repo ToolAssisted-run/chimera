@@ -1084,7 +1084,9 @@ int main(int argc, char **argv)
 	config.keep(pianoRoll, "sideSplit");
 	config.keep(session, "throttle");
 	config.keep(session, "vsyncEnabled");
-	config.keep(session, "speedPercent");
+	/* the person's own speed, never one a Lua script set (issue 775), under
+	 * the name it always had */
+	config.keep(session, "ownSpeedPercent", "session.speedPercent");
 	config.keep(session, "unthrottled");
 	config.keep(session, "fastDrawOneIn");
 	config.keep(session, "soundOn");

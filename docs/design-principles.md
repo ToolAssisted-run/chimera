@@ -21460,3 +21460,73 @@ it, as the owner asked ("decide, and say why"); not the owner's own choice.
 Not tested: Windows and macOS (a wheel's events there come through the
 same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
 where up and down are as the system gives them.
+
+## A Lua script's speed is not kept as the person's speed (2026-12-09, issue 775)
+
+**What was wrong.** Lua's `client.speedmode(400)` set the session's
+`speedPercent`, the speed the Speed/Skip menu shows, and the window keeps
+that property in its settings file (`settings.json`, `main.cpp`'s
+`config.keep(session, "speedPercent")`). So a script's 400% was written
+there, and the next session, with no script running, played at 400%.
+Reproduced on main (8191cbaf) in the window with no screen: a script set
+400% and ended Chimera; `settings.json` then held
+`"session.speedPercent": 400`, and the next start read 400.
+
+**What changed.** A script's speed is the script's, not the person's:
+
+- The session has the person's own speed beside the speed in effect
+  (`ownSpeedPercent`). The settings keep the person's own, under the name
+  they always had (`session.speedPercent`), so nothing kept before is lost;
+  the settings store can now keep a property under another name for this.
+- `client.speedmode` asks the session for a script's speed
+  (`scriptSpeed`), with the script's number. It is in effect at once, and
+  the menu, the hotkeys and `client.getconfig().SpeedPercent` all show it,
+  but it is not the person's and is not written to the settings.
+- When the script that set it stops, for whatever reason (its end, an
+  error, Stop, a machine opened or closed), the person's own speed is back.
+  Another script stopping leaves it.
+- A speed the person picks while a script's is in effect (the menu, Speed
+  Up and Speed Down, Load Config From) is theirs: kept, and it stays when
+  the script stops. A speed read from a settings file while a script's is
+  in effect is used once the script stops.
+
+Chosen by the contributor, of the two the issue offered: the speed set by
+the script lasts while that script runs and is then undone, rather than
+lasting the whole session unsaved, because a script that changes the speed
+for its work should leave the window as it found it. What it means:
+
+- A script whose code ends at once with nothing registered (only
+  `client.speedmode(400)`) stops at once, and its speed with it. A script
+  meant to change the speed for good is not possible any more; the menu
+  does that.
+- The Lua Console's own line is no script that stops: a speed set there
+  stays until the person picks one, and is never kept.
+- The MCP server's `run_lua` is a script that stops when its code ends, so
+  a speed it sets is undone at once, unless the code registers a function
+  and so keeps running.
+- Not handled: the person picking, while a script's speed is in effect, the
+  very speed the script set (400% in the menu while a script holds 400%)
+  changes nothing, so it is not taken as theirs and the old speed comes
+  back when the script stops.
+
+**The test.** The view models test `scriptSpeed`, with the settings kept
+as `main.cpp` keeps them: the file says 150%; a script that sets 400% and
+runs on makes the speed 400% while the file keeps 150%; stopped, the speed
+is 150% again; the person stepping down to 200% while another script holds
+300% is kept and stays after it stops; another script stopping leaves a
+script's 50%; the settings read as 75% while a script holds 50% are used
+once it stops; a script that only sets the speed leaves it at 75%; the
+console's line sets 25% and the file keeps 75%; and a new store reads the
+person's 100%, not a script's. With the session taking a script's speed as
+the person's again (the fix broken on purpose), 8 of its checks fail: the
+file kept 400%.
+
+In the window with no screen (the reproduction above, with the fix): the
+script read 400% back, `settings.json` kept no speed (it was never the
+person's to change) and the next start read 100%.
+
+All 113 of the engine's, view models' and window's tests pass (`meson
+test`), the witness passes (131 ok, 0 failed, 1 known), Chimera builds with
+GCC 14 too (its view models and `lua config names` tests pass there), and
+the Windows build compiles (it does not build the window, where this
+change is).
