@@ -122,6 +122,19 @@ these files, each of which a published core has:
   contract tests `KeybindsNameGamepadInputsChimeraSends` and
   `KeybindsNameKeysAndMouseInputsChimeraSends` refuse it, as they refuse
   an axis bound to a key.
+  **A stick's Y axis grows downwards**: pushed up it reads negative
+  (-10000), pulled down positive, as SDL gives it; X grows to the right,
+  and the mouse's Y grows downwards too. Chimera turns no axis round: the
+  sign of the binding's `Mult` says which way the control goes. So a
+  control whose positive value is forward or up (walk forward, look up)
+  takes a negative `Mult` on a Y axis:
+  `"P1 Forward Speed": {"Value": "X1 LeftThumbY Axis", "Mult": -0.4, "Deadzone": 0.1}`
+  walks forward with the stick pushed up (51 of -128..127 at a full push);
+  with `0.4` it walks backwards, which the UZDoom core shipped by mistake
+  (Chimera issue 748). The ranges of every input, the dead zone and
+  `Mult`'s arithmetic, with this example worked through:
+  [porting-a-core.md](porting-a-core.md), "Analog controls, and which way
+  they go". Test each direction against the key for it.
 
 Upstream is a pinned submodule, never edited in place; every change is a
 numbered patch. No absolute path and no `$HOME` anywhere in a build script.
