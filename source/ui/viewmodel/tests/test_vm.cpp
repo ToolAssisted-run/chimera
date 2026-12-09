@@ -17335,7 +17335,7 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		const int64_t was = b.branches.loads.get();
 		b.ran = 0;
 		CHECK(b.branches.run("load", {int64_t{0}}, error).has_value());
-		CHECK(b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == N);
+		CHECK(b.d.until([&] { return b.branches.loads.get() > was && b.session.frame.get() == N; }, 30));
 		b.session.onMachineWait([](ce_session *) {});
 		CHECK(b.ran == 0 && b.movie() == branch && b.ram() == b.played(branch, N) && b.goneAsPlayed(N));
 	}
@@ -17423,7 +17423,9 @@ bool branchOfOneMoment(const char *package, const char *rom)
 		b.ran = 0;
 		const int64_t was = b.branches.loads.get();
 		b.branches.run("load", {index}, why);
-		if (!b.d.until([&] { return b.branches.loads.get() > was; }, 30) || b.session.frame.get() != frame) return false;
+		/* the frame is waited for too: the machine sends it just after the
+		 * load's answer, and the test can read the answer before it comes */
+		if (!b.d.until([&] { return b.branches.loads.get() > was && b.session.frame.get() == frame; }, 30)) return false;
 		b.session.onMachineWait([](ce_session *) {});
 		return b.ran == 0 && b.ram() == b.played(b.movie(), frame);
 	};
@@ -17709,7 +17711,7 @@ bool historyKeepsNoChangedMachine(const char *package, const char *rom)
 		auto load = [&](int64_t index) {
 			const int64_t was = b.branches.loads.get();
 			b.branches.run("load", {index}, error);
-			return b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == 40 &&
+			return b.d.until([&] { return b.branches.loads.get() > was && b.session.frame.get() == 40; }, 30) &&
 				b.branches.status.get().find("replayed to") != std::string::npos;
 		};
 		CHECK(playedForty(b));
@@ -17743,7 +17745,7 @@ bool historyKeepsNoChangedMachine(const char *package, const char *rom)
 		auto load = [&](int64_t index) {
 			const int64_t was = b.branches.loads.get();
 			b.branches.run("load", {index}, error);
-			return b.d.until([&] { return b.branches.loads.get() > was; }, 30) && b.session.frame.get() == 40;
+			return b.d.until([&] { return b.branches.loads.get() > was && b.session.frame.get() == 40; }, 30);
 		};
 		/* what the branches say of the load: from the branch's own state, or played to */
 		auto fromState = [&] { return b.branches.status.get().find("from its state") != std::string::npos; };

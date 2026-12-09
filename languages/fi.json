@@ -2616,6 +2616,8 @@
 		"tastudio_settings.autosave_frequency": "Automaattitallennuksen tiheys:",
 		"tastudio_settings.bind_markers_to_input": "Sido merkit syötteeseen",
 		"tastudio_settings.branch_screenshot_size_pixels": "Haaran kuvakaappauksen koko (pikseleinä):",
+		"tastudio_settings.branch_screenshots_osd_about": "Tehty tai päivitetty haara säilyttää kuvan sellaisena kuin ikkuna sen näyttää: kuvalaskurin, viestit, RAM Watchin arvot ruudulla, syötteiden näytön ja sen, mitä skriptit piirtävät. Pois päältä se säilyttää vain pelin kuvan. Ennen päälle laittamista tehdyt haarat pitävät kuvakaappauksensa.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Haarojen kuvakaappaukset näyttävät OSD:n (kuvan päällä olevan tekstin ja piirrokset)",
 		"tastudio_settings.choose_pattern": "Valitse kuvio",
 		"tastudio_settings.count": "Määrä:",
 		"tastudio_settings.crash_copy_about": "Kun projektissa on tallentamattomia muutoksia, siitä pidetään kopiota palautusta varten kaatumisen jälkeen. Syötteet, merkit ja haarat tallentuvat sitä mukaa kuin ne muuttuvat, muu projekti näin usein. 0 ei pidä kopiota, jolloin kaatuminen hävittää tallentamattomat muutokset. Oletus on 60; aiemmin se oli 5.",

@@ -21461,6 +21461,58 @@ Not tested: Windows and macOS (a wheel's events there come through the
 same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
 where up and down are as the system gives them.
 
+## Branch screenshots can show the OSD (user-decided, 2026-12-09, issue 766)
+
+A branch's screenshot, the picture TAStudio shows while the mouse is over a
+branch, was the game's picture alone. A user who shows RAM Watch values on
+the screen (for example an enemy's health) wanted to compare two branches by
+hovering them, which needs the text over the picture in the screenshot. The
+owner decided to add an option for it, off by default.
+
+**What changed.** TAStudio Settings' Misc page has "Branch screenshots show
+the OSD (the text and drawings over the picture)" under the branch
+screenshot size, off at first and remembered. With it on, a branch made or
+updated keeps a second picture: the window's picture area as it is drawn
+(OSD means the on-screen display: the counters, messages, RAM Watch's values,
+the input display, and what scripts draw with `gui`), the same thing a
+screenshot with File > Screenshot > Capture OSD holds. It is taken right
+after the machine has made the branch, so it shows the branch's frame when
+the movie is paused, and at no side longer than the branch screenshot size
+(the window's area shrunk, never grown), so a branch costs at most that
+many pixels of memory whatever the window's size. Turning the size up later
+does not grow a screenshot already taken.
+
+**What did not change.** The branch still keeps the game's own picture, and
+a branch loaded from its state still puts that one back on the screen; the
+window then draws the text over it again, so the text is never drawn twice.
+Branch screenshots are not saved in the project or anywhere else, before or
+after this change, so projects and the files in the cache folder are as they
+were, and the option only touches the picture shown on hover: it does not
+change what a movie plays or what a state holds. Branches made before the
+option is turned on keep the screenshot they have, and those made with it
+on keep theirs when it is turned off. With the main window hidden or
+minimized nothing can be drawn, and the branch keeps the game's picture
+alone. The way the screenshot is taken (the picture area, at the branch
+screenshot size) was chosen by the contributor building it, not by the
+owner.
+
+**The window.** The picture shown on hover now opens and closes with the
+branch the view model says is shown (`branches.previewing`), not only from
+the mouse, so a script that calls `chimera.branches.preview(n)` shows it
+too; this is what the test uses.
+
+**The test.** `branch osd` (a window test, run offscreen with Qt's software
+renderer) runs the window twice with the synthetic core. The frame counter
+and messages are shown in cyan (Config > Messages' colour) and a script
+writes magenta text with `gui.text` every frame; TAStudio is open, a branch
+is made and its screenshot shown, and the windows are shot when the run
+ends. With the option on, TAStudio's window had 1914 cyan and 75 magenta
+pixels (the screenshot, 320x300); with it off, none of either (the game's
+128x120 picture alone), while the main window had both texts in both runs
+(330 and 179 pixels). On main's code the test fails (the script cannot set
+the option), and with the screenshot never taken (the new code returning at
+once) it fails too: no cyan or magenta in TAStudio with the option on.
+
 ## A key held while recording is recorded, even when its column is hidden (user-decided, 2026-12-09, issue 762)
 
 TAStudio Settings has "Allow editing hidden columns". It is on by default.

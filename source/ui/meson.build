@@ -626,6 +626,17 @@ if qt_dep.found()
     env: ['CHIMERA_QT_STRICT_QML=1'],
     timeout: 150,
   )
+  # a branch's screenshot has what the window draws over the picture (the
+  # counters, a script's text) with TAStudio Settings' option on, and is the
+  # game's picture alone with it off, as at first (issue 766)
+  test(
+    'branch osd',
+    find_program('python3'),
+    args: [files('qt/tests/branch-osd.py'), chimera_qt, meson.current_build_dir() / 'branch-osd-test', window_game[0],
+      repo_root / 'build/Cores/synth-box.chimeraCore', files('qt/tests/branch-osd.lua')],
+    env: ['CHIMERA_QT_STRICT_QML=1'],
+    timeout: 300,
+  )
   # TAStudio's branch list as branches are made and updated: no row asks
   # the piano roll anything with nothing for a frame (issue 483); strict,
   # any call of the window's given the wrong arguments fails the run

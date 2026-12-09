@@ -2571,6 +2571,8 @@
 		"tastudio_settings.autosave_frequency": "自動保存の頻度:",
 		"tastudio_settings.bind_markers_to_input": "マーカーを入力に結び付ける",
 		"tastudio_settings.branch_screenshot_size_pixels": "ブランチのスクリーンショットのサイズ (ピクセル):",
+		"tastudio_settings.branch_screenshots_osd_about": "作成または更新したブランチに、ウィンドウの表示どおりの画像を保存します: フレームカウンター、メッセージ、画面上の RAM Watch の値、入力表示、スクリプトが描いたもの。オフにするとゲームの画像だけを保存します。オンにする前に作成したブランチは、今のスクリーンショットのままです。",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "ブランチのスクリーンショットに OSD (画像の上の文字や描画) を含める",
 		"tastudio_settings.choose_pattern": "パターンを選ぶ",
 		"tastudio_settings.count": "回数:",
 		"tastudio_settings.crash_copy_about": "プロジェクトに未保存の変更がある間、クラッシュ後に復元できるようにそのコピーを保持します。入力、マーカー、ブランチは変更のたびに保持され、プロジェクトの残りはこの間隔で保持されます。0 にするとコピーを保持せず、クラッシュすると未保存の変更は失われます。既定値は 60 です(以前は 5 でした)。",

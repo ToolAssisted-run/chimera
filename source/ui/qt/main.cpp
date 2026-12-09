@@ -1201,6 +1201,34 @@ int main(int argc, char **argv)
 	config.keep(branches, "loadOnDoubleClick");
 	config.keep(branches, "oldControlScheme");
 	config.keep(branches, "previewSide");
+	config.keep(branches, "previewWithOsd");
+	/* a branch's screenshot with what the window draws over the picture
+	 * (issue 766): the picture area as it is drawn, as Capture OSD's
+	 * screenshots are, at no side longer than the branch screenshot size */
+	branches.grabShown = [&mainWindow](int64_t side, std::function<void(vm::Picture::Frame)> done) {
+		if (mainWindow == nullptr || !mainWindow->isVisible()) return;
+		auto *item = mainWindow->findChild<QQuickItem *>(QStringLiteral("pictureArea"));
+		if (item == nullptr || item->width() <= 0 || item->height() <= 0) return;
+		const double scale = std::min(1.0, static_cast<double>(side) / std::max(item->width(), item->height()));
+		const QSize size(std::max(1, qRound(item->width() * scale)), std::max(1, qRound(item->height() * scale)));
+		const QSharedPointer<QQuickItemGrabResult> grab = item->grabToImage(size);
+		if (grab.isNull()) return;
+		QObject::connect(grab.data(), &QQuickItemGrabResult::ready, grab.data(), [grab, done] {
+			const QImage image = grab->image().convertToFormat(QImage::Format_RGB32);
+			if (image.isNull() || image.width() <= 0 || image.height() <= 0) return;
+			vm::Picture::Frame f;
+			f.width = image.width();
+			f.height = image.height();
+			f.pixels.resize(static_cast<size_t>(f.width) * static_cast<size_t>(f.height));
+			for (int y = 0; y < f.height; y++)
+				std::memcpy(f.pixels.data() + static_cast<size_t>(y) * static_cast<size_t>(f.width), image.constScanLine(y),
+					static_cast<size_t>(f.width) * 4);
+			/* shown as it is: its own pixels are the shape the window showed */
+			f.shownWidth = f.width;
+			f.shownHeight = f.height;
+			done(std::move(f));
+		});
+	};
 	config.keep(session, "greenzoneEvery");
 	config.keep(ramWatch, "showOnScreen");
 	config.keep(controls, "saved");

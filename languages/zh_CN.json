@@ -2571,6 +2571,8 @@
 		"tastudio_settings.autosave_frequency": "自动保存频率：",
 		"tastudio_settings.bind_markers_to_input": "标记绑定到输入",
 		"tastudio_settings.branch_screenshot_size_pixels": "分支截图大小（像素）：",
+		"tastudio_settings.branch_screenshots_osd_about": "新建或更新的分支按窗口显示的样子保存画面：帧计数、消息、屏幕上的 RAM Watch 数值、输入显示以及脚本绘制的内容。关闭时只保存游戏画面。开启之前建立的分支保留原有的截图。",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "分支截图包含 OSD（画面上的文字和绘图）",
 		"tastudio_settings.choose_pattern": "选择模式",
 		"tastudio_settings.count": "次数：",
 		"tastudio_settings.crash_copy_about": "项目有未保存的更改时，会保留一份副本，以便崩溃后恢复。输入、标记和分支在更改时即被保留，项目的其余部分按此间隔保留。0 表示不保留副本，崩溃时未保存的更改会丢失。默认值为 60；以前为 5。",

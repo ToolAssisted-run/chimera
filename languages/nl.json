@@ -2616,6 +2616,8 @@
 		"tastudio_settings.autosave_frequency": "Frequentie automatisch opslaan:",
 		"tastudio_settings.bind_markers_to_input": "Markeringen aan invoer koppelen",
 		"tastudio_settings.branch_screenshot_size_pixels": "Grootte van schermafbeelding van branch (pixels):",
+		"tastudio_settings.branch_screenshots_osd_about": "Een gemaakte of bijgewerkte branch bewaart het beeld zoals het venster het toont: de beeldteller, meldingen, de waarden van RAM Watch op het scherm, de invoerweergave en wat scripts tekenen. Uit bewaart hij alleen het beeld van het spel. Branches die gemaakt zijn voordat het aanging, houden hun schermafbeelding.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Schermafbeeldingen van branches tonen de OSD (de tekst en tekeningen over het beeld)",
 		"tastudio_settings.choose_pattern": "Patroon kiezen",
 		"tastudio_settings.count": "Aantal:",
 		"tastudio_settings.crash_copy_about": "Zolang een project niet-opgeslagen wijzigingen heeft, wordt er een kopie van bewaard om het na een crash te herstellen. Invoer, markeringen en branches worden bewaard zodra ze veranderen, de rest van het project zo vaak. 0 bewaart geen kopie, dus een crash verliest de niet-opgeslagen wijzigingen. De standaard is 60; vroeger was het 5.",

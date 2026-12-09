@@ -5,6 +5,7 @@
  * before the first frame where the two movies differ still hold, so only
  * what follows it is run again. */
 
+#include <functional>
 #include <set>
 
 #include "chimera/vm/piano_roll_vm.hpp"
@@ -52,6 +53,18 @@ public:
 	Property<int64_t> previewWidth{0}, previewHeight{0};
 	Picture preview;
 	Signal<> previewChanged;
+	/* TAStudio's "branch screenshots show what is drawn over the picture":
+	 * a branch made or updated keeps the picture as the window shows it,
+	 * with the counters, messages, RAM Watch's values, the input display and
+	 * what scripts draw over it, for its preview; off, the machine's picture
+	 * alone, as before (user-decided, 2026-12-09, issue 766). Only branches
+	 * made or updated after it is turned on have one. */
+	Property<bool> previewWithOsd{false};
+	/* the window's: the picture area as it is drawn, no side longer than
+	 * `side`, handed to `done` on the view's thread when it is ready, or
+	 * never when it cannot be had. Unset (no window), a branch keeps the
+	 * machine's picture alone. */
+	std::function<void(int64_t side, std::function<void(Picture::Frame)> done)> grabShown;
 	/* the current branch: the one last loaded, made or updated (-1 none) */
 	Property<int64_t> current{-1};
 	/* whether the movie holds what the branch does not: an input, or a
@@ -96,6 +109,9 @@ private:
 	std::vector<std::pair<int64_t, SessionViewModel::Branch>> removed_;
 	void keepBackup(Undo kind, SessionViewModel::Branch b, int64_t at);
 	void keepLoadBackup();
+	/* the window's picture with what is over it, for the branch `id`, when
+	 * previewWithOsd is on (issue 766) */
+	void takeShot(uint64_t id);
 	/* the branch at `i` loaded; `person`: a person's load (loadWithWarning),
 	 * whose long replay can be cancelled, putting the run back as it was
 	 * (issue 595) */
