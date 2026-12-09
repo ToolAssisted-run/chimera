@@ -1,11 +1,10 @@
 #pragma once
 /* The machine's picture on its way to the window. The emulation thread hands
- * in each frame; the window copies out the newest one when it next draws. */
+ * in each frame; the window takes the newest one when it next draws. */
 
 #include <atomic>
 #include <cstdint>
 #include <cstring>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -84,19 +83,16 @@ public:
 		return true;
 	}
 
-	/* any thread: the newest frame's pixels copied straight to where `into`
-	 * says for its size (rows of `width` pixels, one after another), when it
-	 * is newer than `have`; its size and serial in `out`, whose own pixels are
-	 * left as they are. The window's picture: copied once, into an image it
-	 * keeps, rather than out and then again into a new image (issue 568) */
-	bool takeIfNewer(uint64_t have, Frame &out, const std::function<uint32_t *(int32_t width, int32_t height)> &into) const
+	/* any thread: the newest frame's pixels themselves, when it is newer than
+	 * `have`, shared and not copied: they are never written again, so they
+	 * can be read with no lock for as long as `pixels` is held. Its size and
+	 * serial in `out`, whose own pixels are left as they are. The window's
+	 * picture: the image it draws is made over them, so between the engine's
+	 * picture and the window a frame is copied once (here, by publish()),
+	 * where it was copied twice (issue 776; issue 568 before it) */
+	bool takeIfNewer(uint64_t have, Frame &out, std::shared_ptr<const std::vector<uint32_t>> &pixels) const
 	{
-		std::shared_ptr<const std::vector<uint32_t>> pixels;
-		if (!take(have, out, pixels)) return false;
-		if (out.width > 0 && out.height > 0 && pixels != nullptr)
-			if (uint32_t *to = into(out.width, out.height))
-				std::memcpy(to, pixels->data(), pixels->size() * sizeof(uint32_t));
-		return true;
+		return take(have, out, pixels);
 	}
 
 	/* any thread: how many blocks publish() has had to make (for the tests) */

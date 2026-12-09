@@ -21847,3 +21847,50 @@ and 60 more pictures make no new block. On main the hand-over waited the
 
 Not measured: Windows. The window itself was not timed; its copy is the
 reader's in the test.
+
+## The window draws from the picture's own pixels (2026-12-09, issue 776)
+
+Issue 776 (read from the code): a frame's picture was copied three times
+on its way to the screen, 8 MB each at 1080p: out of the core into the
+engine's buffer (`ce_session::copyVideo`), from there into the picture
+handed to the window, with its fourth byte set (`Picture::publish`), and
+from that into the window's own image (`Picture::takeIfNewer`). Then the
+image is uploaded to the graphics card, which is not a copy anyone can
+leave out.
+
+What changed: the third copy is gone. Since issue 771 a picture's pixels
+are never written again once handed over, so the window takes them
+themselves (a shared pointer) and makes its image over them, without
+copying; the image holds them until it and the texture made from it are
+gone, and only then can the block be made into a later picture. The
+`takeIfNewer` that copied into the window's image is gone with it; the one
+that copies a picture out, which the window's other readers use, stays (it
+too copies with no lock held since issue 771).
+
+The other two stay, as the reporter's own risk note asks: the engine's
+buffer is what screenshots, the encode and kept pictures read, and it must
+keep its bytes while the machine runs the next frame; and the window's
+picture has to be the machine's picture of one moment while the next one is
+being drawn, so it is a copy of the engine's, made on the machine thread.
+Setting the fourth byte rides along in that copy. Taking the core's own
+buffer without the first copy would be a change to what the engine hands
+out, and was not made.
+
+Measured on Linux (chimera-dev on jaffanator01, under other people's
+load) with `view models, picture handover` at 1080p, the commit before
+(issue 771) and this in turns, three runs each: taking a picture went from
+0.24 to 0.31 ms alone, and 0.54 to 0.94 ms (at most 0.71 to 1.25) with
+pictures being handed over, to under 0.01 ms (one run's slowest 3.0 ms,
+the others 0.01 ms or less). Handing a picture over while the window takes
+them went from 0.42 to 1.32 ms to 0.42 to 0.49 ms: the window no longer
+reads 8 MB a frame beside it.
+
+The test checks that two readers of one picture hold the same pixels, and
+that what a reader holds stays the picture it took while five more are
+handed over; with the window's take made a copy again, it fails. The
+window's test `window drawing` now also looks for the game's own picture
+in the window's shot (its red squares and its green one); with the window
+given a black image instead, it fails ("0 red bands, 0 green"). It and
+the window's other tests pass, through Qt's software renderer. Not tried: a graphics card's renderer (Direct3D, OpenGL,
+Metal), where the texture is uploaded from the image a little later, and
+Windows; nor was the window's frame timed.

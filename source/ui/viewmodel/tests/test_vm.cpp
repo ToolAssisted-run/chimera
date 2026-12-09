@@ -6440,17 +6440,13 @@ bool machine(const char *package, const char *rom)
 		const std::vector<uint32_t> opaque = {0xFF102030u, 0xFF405060u, 0xFF708090u, 0xFFA0B0C0u};
 		Picture::Frame shown;
 		CHECK(picture.takeIfNewer(0, shown) && shown.pixels == opaque);
-		/* the window's: copied straight to where it keeps it, once a frame, its own pixels left alone (issue 568) */
-		std::vector<uint32_t> kept;
+		/* the window's: the picture's own pixels, not a copy, its own pixels left alone (issues 568, 776) */
+		std::shared_ptr<const std::vector<uint32_t>> kept;
 		Picture::Frame window;
 		window.pixels = {1};
-		const auto into = [&](int32_t w, int32_t h) {
-			kept.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
-			return kept.data();
-		};
-		CHECK(picture.takeIfNewer(0, window, into) && kept == opaque && window.width == 2 && window.height == 2);
+		CHECK(picture.takeIfNewer(0, window, kept) && kept != nullptr && *kept == opaque && window.width == 2 && window.height == 2);
 		CHECK(window.serial == shown.serial && window.pixels == std::vector<uint32_t>{1});
-		CHECK(!picture.takeIfNewer(window.serial, window, into));
+		CHECK(!picture.takeIfNewer(window.serial, window, kept));
 	}
 	/* and it saves as chimera-run writes one: a TGA, rows bottom-up */
 	{
@@ -18155,10 +18151,10 @@ bool longMovieCounters(const char *package, const char *rom)
 
 /* The picture on its way to the window, at 1080p (issues 771 and 776): the
  * machine makes each picture outside the lock the window reads with, and the
- * window copies a picture out with no lock held, so neither waits out the
- * other's pass over 8 MB. Checked: a picture is made and handed over while a
- * reader is still copying the last one out, and what a reader took is not
- * changed by the pictures after it. Printed, not held to a number (the
+ * window takes the picture's own pixels, not a copy, so neither waits out
+ * the other's pass over 8 MB and the window copies nothing. Checked: two
+ * readers of a picture hold the same pixels, what a reader holds is not
+ * changed by the pictures after it, and blocks are used again. Printed, not held to a number (the
  * machine running the test is not the one running a game): what a picture
  * costs to hand over and to take, alone and with the other side busy. CHIMERA_TEST_ONLY=pictureHandover */
 static bool pictureHandover()
@@ -18180,33 +18176,20 @@ static bool pictureHandover()
 	{
 		Picture picture;
 		picture.publish(a.data(), w, h, 0, 0);
-		/* a reader copying the picture out, made to take its time: the next
-		 * picture is handed over meanwhile, and the reader still gets the
-		 * whole of the one it started on */
-		std::promise<void> published, copying;
-		std::shared_future<void> publishedNow = published.get_future().share();
-		std::future<void> copyingNow = copying.get_future();
-		std::vector<uint32_t> into(n);
-		bool sawNext = false;
-		Picture::Frame window;
-		std::thread reader([&] {
-			picture.takeIfNewer(0, window, [&](int32_t, int32_t) {
-				copying.set_value();
-				sawNext = publishedNow.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
-				return into.data();
-			});
-		});
-		copyingNow.wait();
-		const auto t0 = std::chrono::steady_clock::now();
-		picture.publish(b.data(), w, h, 0, 0);
-		const double waited = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-		published.set_value();
-		reader.join();
-		CHECK(sawNext);
-		if (!sawNext) std::printf("  the picture was handed over only after %.1f s, when the reader had given up waiting for it\n", waited);
-		CHECK(window.width == w && window.height == h && into == opaque(a));
+		/* the window's way: the picture's own pixels, shared and not copied -
+		 * two readers of one picture hold the same pixels - and what a reader
+		 * holds stays the picture it took while the next ones are handed over
+		 * (issue 776) */
+		Picture::Frame window, same;
+		std::shared_ptr<const std::vector<uint32_t>> held, again;
+		CHECK(picture.takeIfNewer(0, window, held) && held != nullptr && *held == opaque(a));
+		CHECK(picture.takeIfNewer(0, same, again) && again != nullptr && again->data() == held->data() && same.serial == window.serial);
+		again.reset();
+		for (int i = 0; i < 5; i++) picture.publish((i & 1) != 0 ? a.data() : b.data(), w, h, 0, 0);
+		CHECK(window.width == w && window.height == h && window.pixels.empty() && *held == opaque(a));
 		Picture::Frame shown;
-		CHECK(picture.takeIfNewer(window.serial, shown) && shown.pixels == opaque(b) && shown.serial == window.serial + 1);
+		CHECK(picture.takeIfNewer(window.serial, shown) && shown.pixels == opaque(b) && shown.serial == window.serial + 5);
+		held.reset();
 		/* made in blocks it had already: a new 8 MB block a picture is memory
 		 * faulted in page by page, and on Windows straight from the system */
 		const uint64_t made = picture.blocksMade();
@@ -18234,18 +18217,17 @@ static bool pictureHandover()
 		Picture picture;
 		picture.publish(a.data(), w, h, 0, 0);
 		std::atomic<bool> done{false};
-		std::vector<uint32_t> image(n);
 		std::thread window;
 		if (taking)
 			window = std::thread([&] {
 				Picture::Frame f;
 				uint64_t have = 0;
-				const auto into = [&](int32_t, int32_t) { return image.data(); };
+				std::shared_ptr<const std::vector<uint32_t>> pixels;
 				for (int i = 0; publishing ? !done.load() : i < frames; i++)
 				{
 					const auto t0 = std::chrono::steady_clock::now();
-					/* the window's way: the newest one copied into its image */
-					if (!picture.takeIfNewer(publishing ? have : 0, f, into)) continue;
+					/* the window's way: the newest one's own pixels */
+					if (!picture.takeIfNewer(publishing ? have : 0, f, pixels)) continue;
 					have = f.serial;
 					take.add(ms(t0));
 				}
