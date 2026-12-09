@@ -1057,13 +1057,11 @@ ApplicationWindow {
     readonly property bool markersRemovable: markerList.selection.length > 1 || markerList.pickedEditable
     function removePickedMarkers() { tas.pianoRoll.run("removeMarkerRows", [markerList.selection.join(",")]) }
     function removeMarkers() { tas.pianoRoll.run("removeMarkers", [tas.pianoRoll.selectFirst, tas.pianoRoll.selectLast]) }
-    Dialog {
+    MessageBox {
         id: manyMarkersDialog
         title: qsTrId("tastudio.add_markers")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
-        Label { text: qsTrId("tastudio.are_you_sure_you_want_to") }
+        text: qsTrId("tastudio.are_you_sure_you_want_to")
         onAccepted: tas.setMarkers()
     }
     // Chimera's branch menu, on the branch picked

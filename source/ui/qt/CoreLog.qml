@@ -26,18 +26,12 @@ Item {
     }
 
     // what the core log is, before where it goes (issue 498)
-    Dialog {
+    MessageBox {
         id: aboutDialog
         objectName: "coreLogAboutDialog"
         title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
-        Label {
-            text: qsTrId("main.the_core_log_is_a_text_file")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
+        text: qsTrId("main.the_core_log_is_a_text_file")
         // offered in the open core's folder of Output, made for it (issue 722);
         // with no core open, the Output folder itself
         onAccepted: {
@@ -62,43 +56,28 @@ Item {
             else infoDialog.open()
         }
     }
-    Dialog {
+    MessageBox {
         id: rebootDialog
+        objectName: "coreLogRebootDialog"
         title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            text: qsTrId("main.the_core_log_is_on_reboot")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
+        text: qsTrId("main.the_core_log_is_on_reboot")
         onAccepted: coreLog.rebootAsked()
     }
-    Dialog {
+    MessageBox {
         id: infoDialog
+        objectName: "coreLogInfoDialog"
         title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Ok
-        Label {
-            text: qsTrId("main.the_core_log_is_on_load")
-            wrapMode: Text.WordWrap
-            width: 420
-        }
+        text: qsTrId("main.the_core_log_is_on_load")
     }
-    Dialog {
+    MessageBox {
         id: offDialog
+        objectName: "coreLogOffDialog"
         property var size: 0
         title: qsTrId("main.export_core_log")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            text: qsTrId("main.the_core_log_is_on_and").arg(coreLog.session.coreLogPath).arg(String(Math.round(offDialog.size / 1024)))
-            wrapMode: Text.WordWrap
-            width: 420
-        }
+        text: qsTrId("main.the_core_log_is_on_and").arg(coreLog.session.coreLogPath).arg(String(Math.round(offDialog.size / 1024)))
         onAccepted: coreLog.session.run("stopCoreLog")
     }
 }

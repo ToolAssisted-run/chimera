@@ -75,10 +75,12 @@ public:
 	Property<std::string> followScroll{"near"};
 	Property<bool> followAlways{false};
 	Property<int64_t> wheelRows{6};
-	/* TAStudio's "allow editing hidden columns (with clear, record, paste,
-	 * etc.)": off, an edit of frames changes only the columns shown - the
-	 * hidden ones keep their inputs where they are, frames put in or taken
-	 * out moving only the shown ones, as Chimera's multitrack editing */
+	/* TAStudio's "allow editing hidden columns (with clear, paste, etc.)":
+	 * off, an edit of frames changes only the columns shown - the hidden ones
+	 * keep their inputs where they are, frames put in or taken out moving only
+	 * the shown ones, as Chimera's multitrack editing. Recording writes the
+	 * columns shown, and a hidden one only where a key or pad held presses it
+	 * (user-decided, 2026-12-09, issue 762) */
 	Property<bool> editHiddenColumns{true};
 	/* the edits made now are a script's (Lua's tastudio.applyinputchanges):
 	 * they leave recording mode on, where an edit by hand turns it off */

@@ -2651,7 +2651,7 @@
 		"tastudio.window": "&Вікно",
 		"tastudio_settings.a_seek_that_would_replay_for": "Перехід, що відтворювався б довше за це, спершу питає, а потім показує поступ із кнопкою Скасувати, яка повертає назад. 0 ніколи не питає.",
 		"tastudio_settings.account_for_lag_frames": "Враховувати кадри затримки",
-		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Дозволити редагування прихованих стовпців (очищення, запис, вставка тощо)",
+		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Дозволити редагування прихованих стовпців (очищення, вставка тощо)",
 		"tastudio_settings.always": "Завжди",
 		"tastudio_settings.analog_edit_mode": "Режим редагування аналогових осей",
 		"tastudio_settings.appearance": "Вигляд",

@@ -35,7 +35,8 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 	expose("followScroll", "how following scrolls: near, top, bottom or center", followScroll, true);
 	expose("followAlways", "following scrolls on every frame, not only when the frame is out of view", followAlways, true);
 	expose("wheelRows", "the frames a notch of the mouse wheel scrolls", wheelRows, true);
-	expose("editHiddenColumns", "edits of frames change the hidden columns too; off, only the columns shown",
+	expose("editHiddenColumns", "edits of frames change the hidden columns too; off, only the columns shown, and recording "
+		"presses a hidden one only from a key or pad held",
 		editHiddenColumns, true);
 	expose("scriptEditing", "the edits made now are a script's: they leave recording mode on, where an edit by hand turns it off",
 		scriptEditing, true);
@@ -2703,8 +2704,20 @@ void PianoRollViewModel::edited(int64_t first, int64_t last, int64_t oldCount)
 
 void PianoRollViewModel::pushRecordMask()
 {
-	if (limited() || !inactive_.empty()) session_.setRecordMask(shownButtons(), shownAxes());
-	else session_.setRecordMask(std::nullopt);
+	if (!limited() && inactive_.empty())
+	{
+		session_.setRecordMask(std::nullopt);
+		return;
+	}
+	/* a hidden column is still pressed by a key or pad the person holds while recording
+	 * (user-decided, 2026-12-09, issue 762); a control the machine lacks is not */
+	Buttons pressable;
+	const std::vector<std::string> &names = session_.buttonNames();
+	for (size_t b = 0; b < names.size(); b++)
+		if (!editable(names[b]) && inactive_.count(names[b]) == 0) pressable.set(b);
+	std::vector<bool> pressableAxes;
+	for (const SessionViewModel::Axis &ax : session_.axes()) pressableAxes.push_back(!editable(ax.name) && inactive_.count(ax.name) == 0);
+	session_.setRecordMask(shownButtons(), shownAxes(), std::move(pressable), std::move(pressableAxes));
 }
 
 void PianoRollViewModel::framesRecorded(const std::vector<SessionViewModel::RecordedFrame> &frames)
