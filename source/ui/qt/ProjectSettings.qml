@@ -55,17 +55,11 @@ ApplicationWindow {
             Button { text: qsTrId("common.cancel"); onClicked: win.close() }
         }
     }
-    Dialog {
+    MessageBox {
         id: restartQuestion
         title: qsTrId("project_settings.project_settings")
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            width: 420
-            wrapMode: Text.Wrap
-            text: qsTrId("project_settings.restart_the_machine_with_the_new")
-        }
+        text: qsTrId("project_settings.restart_the_machine_with_the_new")
         // changes not saved are asked about first, as a reboot asks (user-decided, 2026-12-02)
         onAccepted: win.askFirst(() => { win.vm.run("restartWith"); win.close() })
     }

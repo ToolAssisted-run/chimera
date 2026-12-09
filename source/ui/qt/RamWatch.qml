@@ -222,12 +222,12 @@ ApplicationWindow {
                 title: qsTrId("ram_watch.default_domain")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuEntry {
+                    delegate: ChoiceEntry {
                         required property string modelData
                         text: modelData
-                        checkable: true
-                        checked: win.vm.defaultDomain === modelData
-                        onTriggered: win.vm.defaultDomain = modelData
+                        value: modelData
+                        chosen: win.vm.defaultDomain
+                        onPicked: (v) => win.vm.defaultDomain = v
                     }
                     onObjectAdded: (index, object) => domainMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => domainMenu.removeItem(object)
@@ -262,16 +262,16 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_watch.define_previous_value")
-                MenuEntry { text: qsTrId("ram_watch.previous_frame"); checkable: true; checked: win.vm.previousType === 2; onTriggered: win.vm.previousType = 2 }
-                MenuEntry { text: qsTrId("ram_watch.last_change"); checkable: true; checked: win.vm.previousType === 3; onTriggered: win.vm.previousType = 3 }
-                MenuEntry { text: qsTrId("ram_watch.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
+                ChoiceEntry { text: qsTrId("ram_watch.previous_frame"); value: 2; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
+                ChoiceEntry { text: qsTrId("ram_watch.last_change"); value: 3; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
+                ChoiceEntry { text: qsTrId("ram_watch.original"); value: 0; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
             }
             MenuEntry { text: qsTrId("ram_watch.display_watches_on_screen"); checkable: true; checked: win.vm.showOnScreen; onTriggered: win.vm.showOnScreen = checked }
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_watch.on_double_clicking_a_watch")
-                MenuEntry { text: qsTrId("ram_watch.edit_watch"); checkable: true; checked: !win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = false }
-                MenuEntry { text: qsTrId("ram_watch.poke_address"); checkable: true; checked: win.vm.doubleClickToPoke; onTriggered: win.vm.doubleClickToPoke = true }
+                ChoiceEntry { text: qsTrId("ram_watch.edit_watch"); value: false; chosen: win.vm.doubleClickToPoke; onPicked: (v) => win.vm.doubleClickToPoke = v }
+                ChoiceEntry { text: qsTrId("ram_watch.poke_address"); value: true; chosen: win.vm.doubleClickToPoke; onPicked: (v) => win.vm.doubleClickToPoke = v }
             }
             MenuDivider {}
             MenuEntry { text: qsTrId("common.save_window_position"); checkable: true; checked: windowOptions.savePosition; onTriggered: windowOptions.set("save", checked) }

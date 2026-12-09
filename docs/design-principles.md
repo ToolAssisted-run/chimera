@@ -21460,3 +21460,245 @@ it, as the owner asked ("decide, and say why"); not the owner's own choice.
 Not tested: Windows and macOS (a wheel's events there come through the
 same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
 where up and down are as the system gives them.
+
+## A key held while recording is recorded, even when its column is hidden (user-decided, 2026-12-09, issue 762)
+
+TAStudio Settings has "Allow editing hidden columns". It is on by default.
+Turned off, an edit of frames (clear, paste, put in, take out, cut off)
+changes only the columns shown, and the hidden ones keep what they have.
+Until now recording followed the same rule: each frame recorded took what
+was held for the columns shown and kept the movie's input for the hidden
+ones. The machine plays the movie, so a key bound to a hidden column did
+nothing at all. The issue was the QEMU core with Windows XP: the reporter
+had hidden 91 of the keyboard's 105 key columns, and letters and numbers
+typed nothing in recording mode while the arrows and Enter, whose columns
+were shown, worked. Nothing else in Chimera ties recording to a column
+being shown: the QEMU package binds every letter by default, and the keys
+reach the session the same way from the main window and from TAStudio.
+
+Decided by the owner (2026-12-09): with the setting off, a key or gamepad
+button the person holds while recording is still recorded, whether its
+column is shown or not. A hidden column whose key is not held keeps what
+the frame had, as before, so recording over some columns still leaves the
+other hidden columns alone. The columns shown are recorded as before: they
+become what is held. An analog control follows the same rule: a hidden one
+is moved by the person's own stick, key or mouse, and otherwise keeps its
+value. Autohold, autofire, the Auto-hold columns and scripts are not keys
+held and still write only the columns shown. A control the machine lacks
+(issue 635) is written by none of them. The setting's label no longer says
+"record": "Allow editing hidden columns (with clear, paste, etc.)", in all
+26 languages.
+
+How: the piano roll tells the session, beside the columns shown, which
+hidden controls a key may still press (`setRecordMask`'s `pressable`
+buttons and analog controls: every control not shown that the machine has).
+Each frame the session keeps apart the part of its input that came from
+keys and pads held (and the keys bound as autofire keys), and a hidden
+column is pressed only from that part.
+
+Tested (chimera-dev on jaffanator01): the view models' test of the
+88-button synthetic package, whose 80 key columns are all hidden by default
+as a computer's may be. A key bound to a hidden column is recorded with
+the setting on; with it off a hidden column's key held is recorded, a frame
+recorded again with nothing held keeps the hidden column's earlier press
+and lets the shown column go, and the shown column's key held is written
+beside the kept hidden press. The older test of the setting
+(pianoRollEditing) now expects a hidden column's key to be recorded.
+Broken on purpose (the hidden columns' held keys left out of the frame),
+the new test fails 2 checks; put back, it passes. The engine's, the view
+models' and the window's tests pass (meson test, 113 of 113), the witness
+passes (131 ok, 0 failed, 1 known: no decimal-comma locale here), and
+Chimera builds with GCC 14 and for Windows (mingw-w64, the engine without
+the window). Not tried: the QEMU core itself and the reporter's project, and
+the window on Windows.
+
+## A dialog that says one thing is as wide as its text, in the middle of its window (2026-12-09, issue 764)
+
+Help > Export Core Log... opened its first question as wide as the main
+window (reported on Windows 11 with the xemu core), its text a column 420
+pixels wide at the left and the rest empty. Expected: a small window in the
+middle with little empty space.
+
+Why: the question was a Dialog holding one Label with its width set to 420
+pixels and wrapping on. Qt sizes a dialog that holds one item by that item's
+implicit width, and a wrapping Label's implicit width is the width of its
+whole text on one line, whatever width it is given. The dialog was as wide
+as the text on one line (1420 pixels in English), and the window stopped it
+at its own edges. Eight other dialogs were made the same way: Export Core
+Log's three other questions, Close without saving, the long seek's question,
+Project Settings' restart question, the Reproducible Media Maker's pack
+question, and in another way Recover unsaved work? and Encode Video's
+replace question (each given a width of its own).
+
+What changed: `MessageBox.qml`, a dialog with a `text`. Its content is as
+wide as its text on one line up to 480 pixels (`textWidth`; 536 for the
+longer Recover unsaved work?), and no wider than the window it opens over
+less 24 pixels a side, taken as it opens; its text wraps at that width, and
+it opens in the middle of the window. The text's width on one line is read
+from a copy that is never shown, and the text is given the width worked out
+from it. Every dialog of the window whose content is one text is now a
+MessageBox: the nine above, and three whose short text did not wrap (the
+cheats warning, Save Chimera project? and TAStudio's Add markers question).
+Qt's own message dialogs (`MessageDialog`) are sized by Qt and were left
+alone. QML only; no view model changed. Chosen by the contributor.
+
+Measured (Linux, chimera-dev, Qt's offscreen platform):
+
+- The new window test `message box sizes`, over a window 1600 x 900 in
+  English: Export Core Log's four questions (the first opened as the menu
+  entry opens it) and the long seek's question are each 492 pixels wide, in
+  the middle of the window to the pixel, their text 480 pixels wide on 2 to 7
+  lines, the widest line at least 80 percent of it; a short message is 92
+  pixels wide, on one line. Over a window 420 pixels wide the first question
+  is 372 wide. 93 of 93 checks pass.
+- Broken on purpose (MessageBox's width line taken out, so Qt sized it as
+  before): 10 of the 93 checks fail; the first question was 1432 pixels
+  wide with its text on 3 lines 1420 wide, and as wide as the window over
+  the narrow one.
+- `message boxes` reads the QML: 13 dialogs, each a MessageBox with no
+  width of its own; on main's QML it fails all 13.
+- A dialog whose text is changed by the session (the long seek's question,
+  Export Core Log's question while the log is on) has Qt warn of a binding
+  loop on its width when the text changes. Main's LongSeek.qml gives the
+  long seek test the same two warnings, so it is not new; the sizes measured
+  are right. The dialogs whose text does not change open without one.
+- The window's, the engine's and the view models' tests (meson test): 115
+  of 115 pass. The witness passes (130 ok, 0 failed, 1 known). Built with
+  GCC 14 too, where `message box sizes`, `message boxes`, `core log` and
+  `long seek` pass, and the Windows build compiles.
+- Not tried: Windows (the report's system) and macOS, the dialogs other than
+  Export Core Log's and the long seek's opened in the real program, and a
+  real graphics card.
+
+## A choice in a menu clicked while it is ticked stays ticked (2026-12-09, issue 767)
+
+Config > Speed/Skip with 400% ticked: clicking 400% again left no speed
+ticked. Exactly one speed should always be ticked while the clock throttle
+is on, and clicking the one ticked should keep it.
+
+Why: every row that is one choice among a few was a plain checkable menu
+row, ticked by a comparison (`checked: speedPercent === 400`) and setting
+the value when clicked. A click on a checkable row first turns its tick
+over, then runs what the row does. On a row not ticked, that set a new
+value, and every row's comparison ran again. On the row already ticked,
+the value did not change, so nothing ran the comparison again and the row
+stayed unticked; the speed itself was still 400%. A second click ticked it
+again.
+
+The same mistake was in every menu of choices in the window: Key Priority,
+Language, Turbo/Unthrottled Draws, RAM Search's Mode, Memory Domains, Size,
+Display Type and Define Previous Value, RAM Watch's Default Domain, Define
+Previous Value and On Double-Clicking a Watch, and the Hex Editor's Memory
+Domains and Data Size. Window Size already put its tick back when clicked
+(issue 142), and the tick boxes and radio buttons of the dialogs are not
+affected: a radio button clicked while ticked stays ticked.
+
+What changed: two small parts, ChoiceAction.qml (a menu action) and
+ChoiceEntry.qml (a menu row, for rows an Instantiator makes), take the
+value the row stands for and the value chosen now, tick themselves when the
+two are equal, and when clicked tell the window the value and tie their tick
+back to the comparison, which ticks the row again at once. Every row listed
+above is one of these now. Speed/Skip moved from Main.qml into a file of
+its own, SpeedSkipMenu.qml, so that a test can open the real menu over the
+session, as EmulatorMenu.qml is. The three throttle rows still turn the
+throttle off when the one ticked is clicked (one throttle or none, as
+Chimera's), and now set the throttle from their own tick, which says the
+same thing in a way the test below can tell apart from a choice. Chosen by
+the contributor.
+
+Measured (Linux, chimera-dev on jaffanator01):
+
+- The new window test `menu choices` opens the program's own menus over
+  the view models it uses: Speed/Skip (at 400%), its Turbo/Unthrottled
+  Draws, RAM Search's Mode, Size, Display Type and Define Previous Value,
+  RAM Watch's Define Previous Value and On Double-Clicking a Watch, and the
+  Hex Editor's Data Size. In each it clicks the ticked row twice with the
+  mouse, reopening the menu each time, then another row, then the first
+  again, and checks the tick each time; the Clock Throttle row clicked
+  while ticked turns the throttle off and clicked again turns it back on.
+  It then reads every QML file of the window: a checkable Action or menu
+  row ticked by a comparison with `===` that neither ties its tick back
+  nor sets the value from its tick fails it. 114 of 114 checks pass.
+- Broken on purpose (the line that ties the tick back taken out of both
+  parts): 10 checks fail, one in each of the ten menus, each with "clicked
+  again: nothing ticked", and the second click ticks the row again, as the
+  report says. The QML of main (2504693e) read by the same test: 32 rows
+  found: the choice rows listed above, less the four of Mode and On
+  Double-Clicking a Watch, which were ticked by a yes-or-no setting itself
+  and not by a comparison, so the reading does not catch them (the clicks
+  do); and the three throttle rows, which were not wrong.
+- The engine's, the view models' and the window's tests pass (meson test,
+  114 of 114, with the change for issue 768 beside this one), the witness
+  passes (131 ok, 0 failed, 1 known), and the new test passes built with
+  GCC 14.
+- On macOS CI the test's clicks on Turbo/Unthrottled Draws, a submenu,
+  never reached its rows when sent through the system's queue by their
+  place on the screen (Qt's offscreen platform; run 48250338235). The test
+  now hands each click to the window the row is in, at the row's place in
+  it. So the test does not prove how a real Mac routes a click to a
+  submenu's row.
+- Not tried: Memory Domains, Key Priority and Language by clicks (Memory
+  Domains has no rows without a game; the other two are in Main.qml, which
+  this test does not open), only by the reading of the QML; Windows and
+  macOS.
+
+## The clock throttle costs a machine that cannot keep up nothing (user-decided, 2026-12-09, issue 768)
+
+With xemu and Soulcalibur II, in a stretch the computer cannot run at full
+speed, a movie played at 100% averaged 1 to 3 frames a second less than the
+same movie at 400%. Neither reached full speed, so the speed asked for
+should have made no difference.
+
+Why: the clock throttle keeps a timetable of when each frame is due, one
+frame's time after the one before at the speed asked for. When it fell more
+than four frames (67 ms at 60 frames a second) behind, it moved the
+timetable to now, so as not to rush to catch up. The next frame was then
+due a whole frame's time after that. A game whose frames take turns being
+slow and quick (a 30 frames a second game on a 60 Hz machine draws on one
+frame of two) runs its quick frame at once and then waited out the rest of
+that frame's time, every time the timetable had been moved. A game slow on
+average lost that wait over and over. At 400% the frame's time is a quarter
+as long, so it lost less. The reporter's analysis said this; the
+measurement below confirms it.
+
+What changed: the timetable is moved to four frames behind now, not to now
+(SessionViewModel::loop, source/ui/viewmodel/src/session_vm.cpp). A machine
+that cannot keep up stays behind, so no frame waits: a quick frame after a
+slow one goes at once, and the game runs as fast as it can. A machine that
+keeps up is held to the timetable as before, with no drift. The most ever
+made up in a rush is the same four frames as before, but it is now made up
+after any stall longer than that too: after a pause of the machine longer
+than 67 ms (a long frame, a busy computer), up to four frames run at once,
+where before none did. Starting to play, a seek, a load and a change of
+speed still start the timetable from now. Holding Rewind is paced the old
+way. The owner accepted on 2026-12-09 that up to four frames are made up
+after a long stall.
+
+Measured (Linux, chimera-dev on jaffanator01, the whole machine to the
+test, three runs each, the same numbers each run to 0.1):
+
+- The view models' test makes the synthetic core's frames take a time of
+  their own, by a wait after each frame (a hook of the session's): 100 ms
+  and then nothing, in turn, which is slower than 60 a second on average.
+  Before: 16.8 frames a second at 100%, 19.5 unthrottled. After: 19.5 at
+  100% and 19.5 unthrottled. The test wants 100% to be at least 93% of
+  unthrottled, which failed before (86%) and passes after.
+- Frames of 25 ms and nothing in turn, faster than 60 a second on
+  average: 59.7 frames a second, before and after.
+- Running 2 s with one frame of 600 ms near the start: 42.9 frames a
+  second before, 44.5 to 44.9 after; the four frames made up are the
+  difference. Made up in full it would be about 60. The test wants 51 at
+  most.
+- With slow frames of 80 ms instead of 100 ms the loss was smaller (22.2
+  against 24.5 unthrottled), as a slow frame alone was then not four
+  frames behind.
+- Broken on purpose: the measurements "before" above are this test run
+  on main's throttle (session_vm.cpp of 2504693e); it fails there, twice
+  out of two.
+- The engine's, the view models' and the window's tests pass (meson test,
+  114 of 114), the witness passes (131 ok, 0 failed, 1 known), and Chimera
+  builds with GCC 14. The change is in the view models, which the Windows
+  build of the engine (mingw-w64, compiled) does not hold; they are built
+  for Windows only with the window, which was not built here.
+- Not measured: xemu and the reporter's game, Windows (the report's
+  system), and 400% against 100% on the synthetic core.

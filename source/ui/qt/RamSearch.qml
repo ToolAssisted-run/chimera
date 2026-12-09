@@ -144,8 +144,8 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.mode")
-                MenuEntry { text: qsTrId("ram_search.detailed"); checkable: true; checked: !win.vm.fast; onTriggered: win.vm.fast = false }
-                MenuEntry { text: qsTrId("ram_search.fast"); checkable: true; checked: win.vm.fast; onTriggered: win.vm.fast = true }
+                ChoiceEntry { text: qsTrId("ram_search.detailed"); value: false; chosen: win.vm.fast; onPicked: (v) => win.vm.fast = v }
+                ChoiceEntry { text: qsTrId("ram_search.fast"); value: true; chosen: win.vm.fast; onPicked: (v) => win.vm.fast = v }
             }
             Menu {
                 delegate: MenuEntry {}
@@ -153,12 +153,12 @@ ApplicationWindow {
                 title: qsTrId("ram_search.memory_domains")
                 Instantiator {
                     model: win.vm.domains === "" ? [] : win.vm.domains.split(",")
-                    delegate: MenuEntry {
+                    delegate: ChoiceEntry {
                         required property string modelData
                         text: modelData
-                        checkable: true
-                        checked: win.vm.domain === modelData
-                        onTriggered: win.vm.domain = modelData
+                        value: modelData
+                        chosen: win.vm.domain
+                        onPicked: (v) => win.vm.domain = v
                     }
                     onObjectAdded: (index, object) => domainMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => domainMenu.removeItem(object)
@@ -167,10 +167,10 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.size")
-                MenuEntry { text: qsTrId("ram_search.1_byte"); checkable: true; checked: win.vm.size === 1; onTriggered: win.vm.size = 1 }
-                MenuEntry { text: qsTrId("ram_search.2_byte"); checkable: true; checked: win.vm.size === 2; onTriggered: win.vm.size = 2 }
-                MenuEntry { text: qsTrId("ram_search.4_byte"); checkable: true; checked: win.vm.size === 4; onTriggered: win.vm.size = 4 }
-                MenuEntry { text: qsTrId("ram_search.8_byte"); checkable: true; checked: win.vm.size === 8; onTriggered: win.vm.size = 8 }
+                ChoiceEntry { text: qsTrId("ram_search.1_byte"); value: 1; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
+                ChoiceEntry { text: qsTrId("ram_search.2_byte"); value: 2; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
+                ChoiceEntry { text: qsTrId("ram_search.4_byte"); value: 4; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
+                ChoiceEntry { text: qsTrId("ram_search.8_byte"); value: 8; chosen: win.vm.size; onPicked: (v) => win.vm.size = v }
             }
             MenuEntry { text: qsTrId("ram_search.check_mis_aligned"); checkable: true; checked: win.vm.checkMisaligned; onTriggered: win.vm.checkMisaligned = checked }
             MenuDivider {}
@@ -181,13 +181,13 @@ ApplicationWindow {
                 title: qsTrId("ram_search.display_type")
                 Instantiator {
                     model: win.vm.displays === "" ? [] : win.vm.displays.split("\n")
-                    delegate: MenuEntry {
+                    delegate: ChoiceEntry {
                         required property string modelData
                         required property int index
                         text: modelData
-                        checkable: true
-                        checked: win.vm.display === index
-                        onTriggered: win.vm.display = index
+                        value: index
+                        chosen: win.vm.display
+                        onPicked: (v) => win.vm.display = v
                     }
                     onObjectAdded: (index, object) => displayMenu.insertItem(index, object)
                     onObjectRemoved: (index, object) => displayMenu.removeItem(object)
@@ -196,10 +196,10 @@ ApplicationWindow {
             Menu {
                 delegate: MenuEntry {}
                 title: qsTrId("ram_search.define_previous_value")
-                MenuEntry { text: qsTrId("ram_search.last_search"); checkable: true; checked: win.vm.previousType === 1; onTriggered: win.vm.previousType = 1 }
-                MenuEntry { text: qsTrId("ram_search.previous_frame"); checkable: true; checked: win.vm.previousType === 2; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 2 }
-                MenuEntry { text: qsTrId("ram_search.original"); checkable: true; checked: win.vm.previousType === 0; onTriggered: win.vm.previousType = 0 }
-                MenuEntry { text: qsTrId("ram_search.last_change"); checkable: true; checked: win.vm.previousType === 3; enabled: !win.vm.fast; onTriggered: win.vm.previousType = 3 }
+                ChoiceEntry { text: qsTrId("ram_search.last_search"); value: 1; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
+                ChoiceEntry { text: qsTrId("ram_search.previous_frame"); enabled: !win.vm.fast; value: 2; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
+                ChoiceEntry { text: qsTrId("ram_search.original"); value: 0; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
+                ChoiceEntry { text: qsTrId("ram_search.last_change"); enabled: !win.vm.fast; value: 3; chosen: win.vm.previousType; onPicked: (v) => win.vm.previousType = v }
             }
         }
         Menu {

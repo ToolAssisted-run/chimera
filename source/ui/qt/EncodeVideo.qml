@@ -247,18 +247,11 @@ ApplicationWindow {
         onAccepted: win.vm.output = win.files.localPath(selectedFile)
     }
     // a video already at that name is not replaced without asking, as Chimera's
-    Dialog {
+    MessageBox {
         id: replaceDialog
         title: qsTrId("encode_video.replace_the_video")
-        width: 420
-        anchors.centerIn: parent
-        modal: true
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: qsTrId("encode_video.already_exists_replace_it_with_this").arg(win.vm.output.replace(/^.*[\\/]/, ""))
-        }
+        text: qsTrId("encode_video.already_exists_replace_it_with_this").arg(win.vm.output.replace(/^.*[\\/]/, ""))
         onAccepted: win.begin()
         onRejected: win.said = qsTrId("encode_video.was_kept_pick_another_name_to").arg(win.fileName(win.vm.output))
     }

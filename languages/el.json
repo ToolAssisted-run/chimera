@@ -2604,7 +2604,7 @@
 		"tastudio.window": "&Παράθυρο",
 		"tastudio_settings.a_seek_that_would_replay_for": "Μια μετάβαση που θα αναπαραγόταν για περισσότερο από αυτό ρωτά πρώτα και μετά δείχνει την πρόοδό της με ένα Ακύρωση που επιστρέφει πίσω. Το 0 δεν ρωτά ποτέ.",
 		"tastudio_settings.account_for_lag_frames": "Υπολογισμός των καρέ καθυστέρησης",
-		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Να επιτρέπεται η επεξεργασία κρυφών στηλών (με εκκαθάριση, εγγραφή, επικόλληση κ.λπ.)",
+		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Να επιτρέπεται η επεξεργασία κρυφών στηλών (με εκκαθάριση, επικόλληση κ.λπ.)",
 		"tastudio_settings.always": "Πάντα",
 		"tastudio_settings.analog_edit_mode": "Λειτουργία επεξεργασίας αναλογικών",
 		"tastudio_settings.appearance": "Εμφάνιση",
