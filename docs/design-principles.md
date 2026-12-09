@@ -21636,7 +21636,7 @@ Measured (Linux, chimera-dev on jaffanator01):
   this test does not open), only by the reading of the QML; Windows and
   macOS.
 
-## The clock throttle costs a machine that cannot keep up nothing (2026-12-09, issue 768)
+## The clock throttle costs a machine that cannot keep up nothing (user-decided, 2026-12-09, issue 768)
 
 With xemu and Soulcalibur II, in a stretch the computer cannot run at full
 speed, a movie played at 100% averaged 1 to 3 frames a second less than the
@@ -21665,8 +21665,8 @@ after any stall longer than that too: after a pause of the machine longer
 than 67 ms (a long frame, a busy computer), up to four frames run at once,
 where before none did. Starting to play, a seek, a load and a change of
 speed still start the timetable from now. Holding Rewind is paced the old
-way. Chosen by the contributor; whether four frames may be made up after a
-long stall is a question put to the owner.
+way. The owner accepted on 2026-12-09 that up to four frames are made up
+after a long stall.
 
 Measured (Linux, chimera-dev on jaffanator01, the whole machine to the
 test, three runs each, the same numbers each run to 0.1):
