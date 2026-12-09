@@ -166,7 +166,7 @@ def scan(path, qml, known):
 # left English as a whole: the MCP server (an agent's interface), the config
 # file's names, the command line's own output
 WHOLE_FILES_LEFT = {
-    "source/engine/source/mcp.cpp", "source/engine/source/mcp_local.cpp",
+    "source/engine/source/mcp.cpp", "source/engine/source/mcp_local.cpp", "source/engine/source/mcp_pixels.cpp",
     "source/ui/viewmodel/src/config_names.cpp",
     # --headless: a run nobody watches says on standard error what stopped it
     "source/ui/qt/headless_run.cpp",

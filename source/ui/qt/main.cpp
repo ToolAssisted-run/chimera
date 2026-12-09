@@ -1319,6 +1319,7 @@ int main(int argc, char **argv)
 	qt::QmlViewModel helpQml(help);
 	/* Tools > MCP Server...: an AI agent working on the open project (docs/mcp-server.md) */
 	vm::McpViewModel mcp(dispatcher, session, pianoRoll, branches);
+	mcp.overlay = &guiOverlay;
 	config.keep(mcp, "allowChanges");
 	/* the tools the agent may not use (issue 732): the off list, so a tool a later Chimera adds is on */
 	config.keep(mcp, "toolsOff");
@@ -1732,7 +1733,7 @@ int main(int argc, char **argv)
 		if (!osd || picture == nullptr)
 		{
 			QImage image(reinterpret_cast<uchar *>(pixels.data()), w, h, w * 4, QImage::Format_RGB32);
-			qt::paintShapes(image, QString::fromStdString(guiOverlay.shapes.get()));
+			qt::paintShapes(image, QString::fromStdString(guiOverlay.allShapes()));
 			return;
 		}
 		qt::PictureItem::Drawn shown = picture->drawnAs(pixels.data(), w, h, shownW, shownH);
@@ -1742,7 +1743,7 @@ int main(int argc, char **argv)
 		place.scaleY = shown.scaleY;
 		place.textScale = window->property("osdScale").toDouble();
 		place.pictureArea = true;
-		qt::paintShapes(shown.image, QString::fromStdString(guiOverlay.shapes.get()), place);
+		qt::paintShapes(shown.image, QString::fromStdString(guiOverlay.allShapes()), place);
 		QVariant layer;
 		QMetaObject::invokeMethod(window, "osdLayer", Q_RETURN_ARG(QVariant, layer), Q_ARG(QVariant, shown.image.width()),
 			Q_ARG(QVariant, shown.image.height()));

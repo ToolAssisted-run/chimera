@@ -2071,6 +2071,14 @@ void ce_session::greenzoneLoaded(int64_t at)
 	afterLoad(at);
 }
 
+bool chimera::sessionAxisRange(const ce_session *s, int64_t index, int32_t &min, int32_t &max)
+{
+	if (s == nullptr || index < 0 || index >= static_cast<int64_t>(s->cfg.axes.size())) return false;
+	min = s->cfg.axes[static_cast<size_t>(index)].min;
+	max = s->cfg.axes[static_cast<size_t>(index)].max;
+	return true;
+}
+
 std::string chimera::sessionKeyOf(const ce_session *s, const chimera::EntryLayout &layout)
 {
 	return layout.key(s->cfg.buttons);

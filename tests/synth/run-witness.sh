@@ -490,6 +490,28 @@ CLOCKPY
 			else
 				report "E:mcp:windowless" FAIL "agent rc=$lrc (see work/mcp-windowless/agent.log)"
 			fi
+
+			# ANALOG CONTROLS (issue 731): a copy of the synthetic core that
+			# declares two stick axes, a trigger and a mouse axis, and names
+			# what it was given as a property. Each frame's values written by
+			# name must be in the movie's lines and reach the core, frame by
+			# frame; a value outside an axis's range is refused.
+			adir="$work/mcp-analog"
+			rm -rf "$adir" && mkdir -p "$adir/cores" "$adir/games" "$adir/work"
+			cp "$here/roms/gridWalker.testrom" "$adir/games/"
+			python3 "$repo_root/source/ui/viewmodel/tests/renamed-package.py" "$epkg" "Synth Analog" "$adir/cores/synth-analog.chimeraCore" \
+				'' '' '' '' '' '' '' '' '' '' \
+				'{"axes": [{"name": "P1 Stick X", "min": -128, "max": 127, "neutral": 0, "header": "SX"}, {"name": "P1 Stick Y", "min": -128, "max": 127, "neutral": 0, "header": "SY"}, {"name": "P1 Trigger", "min": 0, "max": 255, "neutral": 0, "header": "Tr"}, {"name": "P1 Mouse X", "min": -1000, "max": 1000, "neutral": 0, "header": "MX"}], "activeButtons": 8, "activeAxes": 4}' \
+				'' '' '[{"name": "axesProperty", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 1, "default": 1, "sync": true}]' \
+				> "$adir/package.log" 2>&1
+			timeout 120 python3 "$here/mcp-analog.py" "$chimera_mcp" "$adir/games/gridWalker.testrom" \
+				--cores "$adir/cores" --work "$adir/work" --files "$adir/games" > "$adir/agent.log" 2>&1
+			arc=$?
+			if [ "$arc" -eq 0 ] && [ -s "$adir/cores/synth-analog.chimeraCore" ]; then
+				report "E:mcp:analog" PASS "analog values an agent gives by name are in the movie and reach the core frame by frame; out of range is refused"
+			else
+				report "E:mcp:analog" FAIL "agent rc=$arc (see work/mcp-analog/agent.log)"
+			fi
 		fi
 
 		# A PACKAGE WHOSE DECLARATIONS CANNOT BE READ says which file and what

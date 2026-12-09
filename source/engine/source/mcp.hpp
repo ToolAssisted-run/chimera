@@ -47,6 +47,9 @@ std::string mcpValidUtf8(const std::string &in);
  * LogKey's when that names any, else the machine's own order. Defined in
  * session.cpp, with the three below. */
 EntryLayout sessionLayoutOf(const ce_session *s, const ce_movie_log *log);
+/* The lowest and highest value an axis takes, as its package declares them
+ * (issue 731); both 0 when it declares none. False for no such axis. */
+bool sessionAxisRange(const ce_session *s, int64_t index, int32_t &min, int32_t &max);
 /* The LogKey that names a layout's columns with this machine's names. */
 std::string sessionKeyOf(const ce_session *s, const EntryLayout &layout);
 /* A line in that layout for these controls, and back (false when it cannot
