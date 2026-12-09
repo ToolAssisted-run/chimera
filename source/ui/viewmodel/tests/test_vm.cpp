@@ -9032,7 +9032,8 @@ bool pianoRollEditing(const char *package, const char *rom)
 		CHECK(roll.run("truncate", {int64_t{1}}, error).has_value());
 		CHECK(masks() == (std::vector<uint64_t>{start[0], 0, h}));
 		CHECK(undoTo(start));
-		/* recorded: a hidden button held does not go into the movie */
+		/* recorded: a hidden button's key held still goes into the movie (user-decided, 2026-12-09,
+		 * issue 762; it did not before) */
 		{
 			session.recordingMode.set(true);
 			size_t down = 0;
@@ -9045,7 +9046,7 @@ bool pianoRollEditing(const char *package, const char *rom)
 			session.run("frameAdvance", {}, error);
 			CHECK(d.until([&] { return session.frame.get() == 11; }, 20));
 			session.key("Down", false);
-			CHECK(inputs.size() == 11 && masks()[10] == 0);
+			CHECK(inputs.size() == 11 && masks()[10] == bit(static_cast<int64_t>(down)));
 			roll.run("showColumn", {session.buttonNames()[down]}, error);
 			session.key("Down", true);
 			session.run("frameAdvance", {}, error);
@@ -15626,6 +15627,48 @@ bool wideButtons(const char *package, const char *rom)
 	std::string played;
 	fromValue(session.run("playedButtons", {}, error).value_or(Value()), played);
 	CHECK(played == names[wide + 1] + "\n" + names[wide + 2] + "\n");
+	/* a key whose column is hidden in TAStudio (issue 762: a computer's keyboard with most of its
+	 * columns hidden typed nothing while recording). While hidden columns are edited (the default) it
+	 * goes into the movie as any other. With "allow editing hidden columns" off (user-decided,
+	 * 2026-12-09): a hidden column's key held is still recorded, a hidden column nobody presses keeps
+	 * what the frame had, and a shown column becomes what is held, as before */
+	session.run("toggleAutohold", {names[wide + 2]}, error);
+	texts[wide - 1] = "F10";
+	session.setBindingTexts(texts);
+	auto advanceTo = [&](int64_t frame) {
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == frame; }, 10));
+	};
+	CHECK(roll.editHiddenColumns.get());
+	/* the package shows none of its keys' columns, as a computer's may: one shown, beside the hidden one */
+	CHECK(roll.hiddenColumnSet().count(names[wide]) != 0 && roll.hiddenColumnSet().count(names[wide - 1]) != 0);
+	CHECK(roll.run("showColumn", {names[wide - 1]}, error).has_value());
+	session.key("F9", true);
+	session.key("F10", true);
+	advanceTo(3);
+	session.key("F9", false);
+	session.key("F10", false);
+	CHECK(inputs.size() == 3 && inputs.at(2).test(wide) && inputs.at(2).test(wide - 1));
+	roll.editHiddenColumns.set(false);
+	CHECK(session.recordingMode.get());
+	/* the hidden column's key held: recorded */
+	session.key("F9", true);
+	advanceTo(4);
+	session.key("F9", false);
+	CHECK(inputs.size() == 4 && inputs.at(3).test(wide) && !inputs.at(3).test(wide - 1));
+	/* frame 2 recorded again with nothing held: the hidden column keeps its press, the shown one is let go */
+	session.run("seek", {int64_t{2}}, error);
+	CHECK(d.until([&] { return session.frame.get() == 2; }, 20));
+	CHECK(session.recordingMode.get());
+	advanceTo(3);
+	CHECK(inputs.size() == 4 && inputs.at(2).test(wide) && !inputs.at(2).test(wide - 1));
+	/* frame 3 again with the shown column's key held: written, the hidden press kept */
+	session.key("F10", true);
+	advanceTo(4);
+	session.key("F10", false);
+	CHECK(inputs.size() == 4 && inputs.at(3).test(wide) && inputs.at(3).test(wide - 1));
+	roll.editHiddenColumns.set(true);
+	roll.run("showAllColumns", {}, error);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	fs::remove_all(dir, ec);
@@ -18102,6 +18145,7 @@ int main(int argc, char **argv)
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
+		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

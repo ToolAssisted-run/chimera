@@ -8278,6 +8278,9 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 	/* held: all the person's input this frame; sticky: the part of it autohold, autofire and the
 	 * Auto-hold columns give, which alone extends the movie when not recording */
 	Buttons held, sticky;
+	/* hands: the part of it a key or a pad the person holds gives (a hidden column's button is
+	 * recorded only from it, issue 762) */
+	Buttons hands;
 	if (gather)
 	{
 		Buttons padHeld;
@@ -8307,7 +8310,8 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 		/* a pad is not heard while the window is behind another, unless asked */
 		if (!padsHeardM_.load()) padHeld.clear();
 		/* a script's buttons hold for one frame */
-		held = held_.get() | padHeld | scriptHeld_.exchange({});
+		hands = held_.get() | padHeld;
+		held = hands | scriptHeld_.exchange({});
 		/* a pad's button pressed while autohold or autofire is armed changes over */
 		const Buttons padPressed = padHeld.without(padWasM_);
 		padWasM_ = padHeld;
@@ -8336,7 +8340,11 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 			autofireWasM_ = firingKeys;
 			const int64_t keyOn = fireOnM_.load(), keyPeriod = keyOn + fireOffM_.load();
 			firingKeys.each([&](size_t b) {
-				if (keyPeriod > 0 && (f - autofireStartM_[b]) % keyPeriod < keyOn) held.set(b);
+				if (keyPeriod > 0 && (f - autofireStartM_[b]) % keyPeriod < keyOn)
+				{
+					held.set(b);
+					hands.set(b);
+				}
 			});
 			/* the wheel (issue 757): a notch presses what WMouse WheelUp or WheelDown is bound to for one frame,
 			 * a frame let go between two notches so a game that acts on a press sees each; an analog
@@ -8375,9 +8383,12 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 	/* a script's false lets a button go for the frame, held by a key, a pad or
 	 * autohold or not, as Chimera's override does (joypad.set) */
 	held = held.without(scriptReleased_.exchange({}));
+	hands = hands & held;
 	/* What is held goes into the movie before the frame plays it. Recording, the frame becomes what is held, an
 	 * analog control left alone at rest, and a column hidden while hidden
-	 * columns are not edited keeps what it had. Not recording, a frame the
+	 * columns are not edited keeps what it had, unless a key or pad the person
+	 * holds presses it (user-decided, 2026-12-09, issue 762: a computer's
+	 * keyboard with most columns hidden typed nothing). Not recording, a frame the
 	 * movie has is played as it is, and past the end the movie grows by the
 	 * sticky part alone: autohold, autofire and the Auto-hold columns. A
 	 * frame changed is an edit (the engine drops the states after it). The
@@ -8388,8 +8399,14 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 	const Buttons logged = Buttons::fromStates(statesBuf_.data(), statesBuf_.size());
 	if (had == 1 && !grow) return 0;
 	loggedAxes_ = axesBuf_;
-	if (gather && !recording) held = sticky;
+	if (gather && !recording)
+	{
+		held = sticky;
+		hands = Buttons();
+	}
 	auto axisShown = [this](size_t i) { return recordAxesM_.empty() || (i < recordAxesM_.size() && recordAxesM_[i]); };
+	/* a hidden analog control the person's own stick, key or mouse may still move (issue 762) */
+	auto axisPressable = [this](size_t i) { return i < recordPressableAxesM_.size() && recordPressableAxesM_[i]; };
 	if (recording)
 		for (size_t i = 0; i < axisCount && i < axesM_.size(); i++)
 			if (axisShown(i)) axesBuf_[i] = axesM_[i].neutral;
@@ -8407,7 +8424,7 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 		for (size_t i = 0; i < axisCount && i < analogBindsM_.size() && i < axesM_.size(); i++)
 		{
 			const AnalogBind &bind = analogBindsM_[i];
-			if (bind.empty() || !axisShown(i)) continue;
+			if (bind.empty() || !(axisShown(i) || axisPressable(i))) continue;
 			int host = 0;
 			if (bind.value == "WMouse X") host = pointerXM_.load();
 			else if (bind.value == "WMouse Y") host = pointerYM_.load();
@@ -8450,10 +8467,12 @@ int32_t SessionViewModel::stepOnMachine(bool live, bool render, bool grow, bool 
 		std::lock_guard<std::mutex> lock(scriptAxesM_);
 		scriptAxesOnce_.clear();
 	}
-	/* recording changes only the buttons recording may change (the columns shown) */
+	/* recording changes only the buttons recording may change (the columns shown), and a hidden
+	 * column's button only to press it, from a key or pad held (issue 762) */
 	Buttons buttons = logged;
 	if (recording || had == 1)
-		buttons = recordAllM_.load() ? held : logged.without(recordShownM_.get()) | (held & recordShownM_.get());
+		buttons = recordAllM_.load() ? held
+									 : logged.without(recordShownM_.get()) | (held & recordShownM_.get()) | (hands & recordPressableM_.get());
 	const bool axesChanged = axesBuf_ != loggedAxes_;
 	if (had == 1 || buttons != logged || axesChanged)
 		statesBuf_ = buttons.states(statesBuf_.size());
@@ -9122,11 +9141,18 @@ std::string SessionViewModel::inputDisplay(const std::vector<std::string> &butto
 	return out;
 }
 
-void SessionViewModel::setRecordMask(std::optional<Buttons> shown, std::vector<bool> axes)
+void SessionViewModel::setRecordMask(std::optional<Buttons> shown, std::vector<bool> axes, Buttons pressable, std::vector<bool> pressableAxes)
 {
-	if (shown) recordShownM_.set(std::move(*shown));
+	if (shown)
+	{
+		recordShownM_.set(std::move(*shown));
+		recordPressableM_.set(std::move(pressable));
+	}
 	recordAllM_.store(!shown);
-	submit([this, axes = std::move(axes)] { recordAxesM_ = axes; });
+	submit([this, axes = std::move(axes), pressableAxes = std::move(pressableAxes)] {
+		recordAxesM_ = axes;
+		recordPressableAxesM_ = pressableAxes;
+	});
 }
 
 bool SessionViewModel::frozen(const std::string &domain, int64_t address) const

@@ -808,10 +808,13 @@ public:
 	/* The UI's thread: another view model changed the open project (its
 	 * markers, branches or details); it is unsaved until saved */
 	void markChanged();
-	/* The UI's thread: the buttons and analog controls a key or pad held may
-	 * write into the movie - the piano roll's columns shown, when hidden ones
-	 * are not to be edited, as Chimera records (nullopt and axes empty: all) */
-	void setRecordMask(std::optional<Buttons> shown, std::vector<bool> axes = {});
+	/* The UI's thread: the buttons and analog controls recording writes into
+	 * the movie - the piano roll's columns shown, when hidden ones are not to
+	 * be edited (nullopt and axes empty: all) - and, besides them, those a key
+	 * or pad the person holds may still write: a hidden column's (issue 762).
+	 * The controls the machine lacks are in neither. */
+	void setRecordMask(std::optional<Buttons> shown, std::vector<bool> axes = {}, Buttons pressable = {},
+		std::vector<bool> pressableAxes = {});
 	void holdFastForward(bool down);
 	/* whether a key presses any of the machine's buttons */
 	bool keyIsBound(const std::string &name) const { return !bindings_.buttonsOf(name).empty(); }
@@ -1194,10 +1197,11 @@ private:
 	void autosave();
 	std::atomic<bool> unsavedM_{false}, pauseAtEndM_{false};
 	/* the buttons recording may change (Chimera's "allow editing hidden
-	 * columns" off): all, or only these */
+	 * columns" off): all, or only these; and the hidden ones a key or pad
+	 * held still writes (issue 762) */
 	std::atomic<bool> recordAllM_{true};
-	SharedButtons recordShownM_;
-	std::vector<bool> recordAxesM_;
+	SharedButtons recordShownM_, recordPressableM_;
+	std::vector<bool> recordAxesM_, recordPressableAxesM_;
 	std::atomic<bool> recordingModeM_{false};
 	std::vector<int32_t> loggedAxes_;
 	/* a frame's buttons as the engine reads and writes them, a byte each */

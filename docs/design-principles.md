@@ -21460,3 +21460,54 @@ it, as the owner asked ("decide, and say why"); not the owner's own choice.
 Not tested: Windows and macOS (a wheel's events there come through the
 same Qt handler), a real trackpad, and a mouse with "natural" scrolling,
 where up and down are as the system gives them.
+
+## A key held while recording is recorded, even when its column is hidden (user-decided, 2026-12-09, issue 762)
+
+TAStudio Settings has "Allow editing hidden columns". It is on by default.
+Turned off, an edit of frames (clear, paste, put in, take out, cut off)
+changes only the columns shown, and the hidden ones keep what they have.
+Until now recording followed the same rule: each frame recorded took what
+was held for the columns shown and kept the movie's input for the hidden
+ones. The machine plays the movie, so a key bound to a hidden column did
+nothing at all. The issue was the QEMU core with Windows XP: the reporter
+had hidden 91 of the keyboard's 105 key columns, and letters and numbers
+typed nothing in recording mode while the arrows and Enter, whose columns
+were shown, worked. Nothing else in Chimera ties recording to a column
+being shown: the QEMU package binds every letter by default, and the keys
+reach the session the same way from the main window and from TAStudio.
+
+Decided by the owner (2026-12-09): with the setting off, a key or gamepad
+button the person holds while recording is still recorded, whether its
+column is shown or not. A hidden column whose key is not held keeps what
+the frame had, as before, so recording over some columns still leaves the
+other hidden columns alone. The columns shown are recorded as before: they
+become what is held. An analog control follows the same rule: a hidden one
+is moved by the person's own stick, key or mouse, and otherwise keeps its
+value. Autohold, autofire, the Auto-hold columns and scripts are not keys
+held and still write only the columns shown. A control the machine lacks
+(issue 635) is written by none of them. The setting's label no longer says
+"record": "Allow editing hidden columns (with clear, paste, etc.)", in all
+26 languages.
+
+How: the piano roll tells the session, beside the columns shown, which
+hidden controls a key may still press (`setRecordMask`'s `pressable`
+buttons and analog controls: every control not shown that the machine has).
+Each frame the session keeps apart the part of its input that came from
+keys and pads held (and the keys bound as autofire keys), and a hidden
+column is pressed only from that part.
+
+Tested (chimera-dev on jaffanator01): the view models' test of the
+88-button synthetic package, whose 80 key columns are all hidden by default
+as a computer's may be. A key bound to a hidden column is recorded with
+the setting on; with it off a hidden column's key held is recorded, a frame
+recorded again with nothing held keeps the hidden column's earlier press
+and lets the shown column go, and the shown column's key held is written
+beside the kept hidden press. The older test of the setting
+(pianoRollEditing) now expects a hidden column's key to be recorded.
+Broken on purpose (the hidden columns' held keys left out of the frame),
+the new test fails 2 checks; put back, it passes. The engine's, the view
+models' and the window's tests pass (meson test, 113 of 113), the witness
+passes (131 ok, 0 failed, 1 known: no decimal-comma locale here), and
+Chimera builds with GCC 14 and for Windows (mingw-w64, the engine without
+the window). Not tried: the QEMU core itself and the reporter's project, and
+the window on Windows.
