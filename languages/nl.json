@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "\"Was vertraging\"-frames verbergen",
 		"tastudio_settings.hold": "Vasthouden",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Framenummers meekopiëren bij het kopiëren van invoer.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Doorspelen na het laden van een branch",
+		"tastudio_settings.keep_playing_after_loading_about": "Een branch die geladen wordt terwijl het spel speelt, speelt verder vanaf het frame van de branch; een die gepauzeerd geladen wordt, blijft gepauzeerd. Uit pauzeert het laden van een branch. Laden door een script pauzeert altijd.",
 		"tastudio_settings.input_log": "Invoerlog",
 		"tastudio_settings.input_log_lag": "Invoerlog (vertraging)",
 		"tastudio_settings.input_roll": "Invoerrol",

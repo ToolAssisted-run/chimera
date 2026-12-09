@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Amaga els fotogrames «que eren de retard»",
 		"tastudio_settings.hold": "Manté",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Inclou els números de fotograma en copiar l'entrada.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Continua jugant després de carregar una branca",
+		"tastudio_settings.keep_playing_after_loading_about": "Una branca carregada mentre el joc s'executa continua des del fotograma de la branca; una carregada en pausa es queda en pausa. Desactivat, carregar una branca posa el joc en pausa. La càrrega d'un script posa en pausa igualment.",
 		"tastudio_settings.input_log": "Registre d'entrades",
 		"tastudio_settings.input_log_lag": "Registre d'entrades (retard)",
 		"tastudio_settings.input_roll": "Rotlle d'entrades",

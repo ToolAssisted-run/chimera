@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "隱藏「曾為延遲」的影格",
 		"tastudio_settings.hold": "按住",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "複製輸入時包含影格編號。",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "載入分支後繼續執行",
+		"tastudio_settings.keep_playing_after_loading_about": "遊戲執行時載入的分支會從該分支的影格繼續執行；暫停時載入的分支保持暫停。關閉時，載入分支會暫停。腳本的載入一律暫停。",
 		"tastudio_settings.input_log": "輸入紀錄",
 		"tastudio_settings.input_log_lag": "輸入紀錄（延遲）",
 		"tastudio_settings.input_roll": "輸入卷軸",

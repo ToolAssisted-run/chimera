@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "\"지연이었음\" 프레임 숨기기",
 		"tastudio_settings.hold": "유지",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "입력을 복사할 때 프레임 번호 포함.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "브랜치를 불러온 후에도 계속 실행",
+		"tastudio_settings.keep_playing_after_loading_about": "게임이 실행 중일 때 불러온 브랜치는 브랜치의 프레임부터 계속 실행됩니다. 일시 정지 중에 불러오면 일시 정지 상태로 남습니다. 끄면 브랜치를 불러올 때 일시 정지합니다. 스크립트의 불러오기는 항상 일시 정지합니다.",
 		"tastudio_settings.input_log": "입력 로그",
 		"tastudio_settings.input_log_lag": "입력 로그 (지연)",
 		"tastudio_settings.input_roll": "입력 롤",

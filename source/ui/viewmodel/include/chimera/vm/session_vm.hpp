@@ -790,8 +790,12 @@ public:
 	/* A branch put back: its movie, and the machine on its frame - by its
 	 * state file when it has one this machine can take, else by replaying
 	 * from where the two movies differ. done says which, on the view's
-	 * thread, with why a state it had could not be loaded. */
-	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done);
+	 * thread, with why a state it had could not be loaded. The machine is
+	 * paused by the load; with `playOn` (TAStudio's "Keep playing after
+	 * loading a branch", user-decided, 2026-12-09, issue 786) a machine that
+	 * was playing by itself plays on from the branch's frame once it is
+	 * there, and one that was paused stays paused. */
+	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done, bool playOn = false);
 	/* A branch the person loads (issue 595): asked first when its state
 	 * cannot be used and replaying to it would be long; `go` runs on the
 	 * view's thread when it is not, or once the person says yes, and never
@@ -800,8 +804,11 @@ public:
 	/* loadBranch, for the load the person agreed to: a long replay to it goes
 	 * as a long seek, with its dialog, and that seek's Cancel puts the movie
 	 * and the machine back as they were and calls `cancelled` on the view's
-	 * thread instead of `done` */
-	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done, std::function<void()> cancelled);
+	 * thread instead of `done`; with `playOn`, as above, once the replay has
+	 * landed on the branch's frame, and back playing after a Cancel when it
+	 * was playing */
+	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done, std::function<void()> cancelled,
+		bool playOn = false);
 	/* a branch is gone, and its state file with it */
 	void forgetBranch(Branch branch);
 
@@ -1370,7 +1377,12 @@ private:
 	 * has no state name. */
 	void offerBranchStatesOnMachine();
 	void refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback);
-	void loadBranchOnMachine(const Branch &b, const std::function<void(bool, std::string)> &done, const std::function<void()> &cancelled);
+	void loadBranchOnMachine(const Branch &b, const std::function<void(bool, std::string)> &done, const std::function<void()> &cancelled,
+		bool playOn);
+	/* after a branch's load with playOn (issue 786): on the branch's frame, a
+	 * machine that was playing by itself plays on; elsewhere (a replay that
+	 * stopped short) it stays paused */
+	void playOnAfterBranchOnMachine(int64_t frame);
 	/* where two movies part (ce_movie_log_divergent_point), -1 for nowhere */
 	static int64_t partsAt(const std::string &now, const std::string &next);
 	/* a turbo seek's frame when it began, to know whether it moved */

@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Piilota \"oli viive\" -kuvat",
 		"tastudio_settings.hold": "Pito",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Sisällytä kuvanumerot syötettä kopioitaessa.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Jatka pelaamista haaran lataamisen jälkeen",
+		"tastudio_settings.keep_playing_after_loading_about": "Haara, joka ladataan pelin käydessä, jatkuu haaran ruudusta; tauolla ladattu haara pysyy tauolla. Pois päältä haaran lataaminen pysäyttää pelin. Skriptin lataus pysäyttää aina.",
 		"tastudio_settings.input_log": "Syöteloki",
 		"tastudio_settings.input_log_lag": "Syöteloki (viive)",
 		"tastudio_settings.input_roll": "Syötevieritys",

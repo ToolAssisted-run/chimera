@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "「ラグだった」フレームを隠す",
 		"tastudio_settings.hold": "押しっぱなし",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "入力をコピーするときにフレーム番号を含める。",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "ブランチを読み込んだ後も再生を続ける",
+		"tastudio_settings.keep_playing_after_loading_about": "ゲームの再生中に読み込んだブランチは、そのブランチのフレームから再生を続けます。一時停止中に読み込んだ場合は一時停止のままです。オフの場合、ブランチを読み込むと一時停止します。スクリプトによる読み込みは常に一時停止します。",
 		"tastudio_settings.input_log": "入力ログ",
 		"tastudio_settings.input_log_lag": "入力ログ (ラグ)",
 		"tastudio_settings.input_roll": "入力ロール",

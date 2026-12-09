@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Απόκρυψη καρέ «ήταν καθυστέρηση»",
 		"tastudio_settings.hold": "Διατήρηση",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Να περιλαμβάνονται οι αριθμοί καρέ κατά την αντιγραφή εισόδου.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Συνέχιση παιχνιδιού μετά τη φόρτωση κλάδου",
+		"tastudio_settings.keep_playing_after_loading_about": "Ένας κλάδος που φορτώνεται ενώ το παιχνίδι τρέχει συνεχίζει από το καρέ του κλάδου· ένας που φορτώνεται σε παύση μένει σε παύση. Απενεργοποιημένο, η φόρτωση κλάδου θέτει σε παύση. Η φόρτωση από σενάριο θέτει πάντα σε παύση.",
 		"tastudio_settings.input_log": "Αρχείο καταγραφής εισόδου",
 		"tastudio_settings.input_log_lag": "Αρχείο καταγραφής εισόδου (καθυστέρηση)",
 		"tastudio_settings.input_roll": "Λίστα εισόδων",

@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "\"Gecikmeydi\" karelerini gizle",
 		"tastudio_settings.hold": "Basılı tut",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Girdi kopyalanırken kare numaralarını da ekle.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Dal yüklendikten sonra oynamaya devam et",
+		"tastudio_settings.keep_playing_after_loading_about": "Oyun oynarken yüklenen bir dal, dalın karesinden oynamaya devam eder; duraklatılmışken yüklenen duraklatılmış kalır. Kapalıyken dal yüklemek oyunu duraklatır. Bir betiğin yüklemesi her durumda duraklatır.",
 		"tastudio_settings.input_log": "Girdi Günlüğü",
 		"tastudio_settings.input_log_lag": "Girdi Günlüğü (Gecikme)",
 		"tastudio_settings.input_roll": "Girdi Şeridi",

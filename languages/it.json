@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Nascondi i fotogrammi che \"erano lag\"",
 		"tastudio_settings.hold": "Tieni",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Includi i numeri di fotogramma quando copi gli input.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Continua a giocare dopo il caricamento di un ramo",
+		"tastudio_settings.keep_playing_after_loading_about": "Un ramo caricato mentre il gioco è in esecuzione prosegue dal fotogramma del ramo; uno caricato in pausa resta in pausa. Disattivato, caricare un ramo mette in pausa. Il caricamento da uno script mette sempre in pausa.",
 		"tastudio_settings.input_log": "Registro degli input",
 		"tastudio_settings.input_log_lag": "Registro degli input (lag)",
 		"tastudio_settings.input_roll": "Rullo degli input",

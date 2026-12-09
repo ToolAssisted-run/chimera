@@ -2601,6 +2601,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Sembunyikan frame \"was lag\"",
 		"tastudio_settings.hold": "Tahan",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Sertakan nomor frame saat menyalin input.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Tetap bermain setelah memuat cabang",
+		"tastudio_settings.keep_playing_after_loading_about": "Cabang yang dimuat saat game berjalan terus berjalan dari frame cabang; yang dimuat saat dijeda tetap dijeda. Jika mati, memuat cabang menjeda game. Pemuatan oleh skrip selalu menjeda.",
 		"tastudio_settings.input_log": "Log Input",
 		"tastudio_settings.input_log_lag": "Log Input (Lag)",
 		"tastudio_settings.input_roll": "Gulungan Input",

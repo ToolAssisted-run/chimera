@@ -22326,3 +22326,93 @@ question, asked after replays, still gives its time. On Linux in the build
 container (2026-12-09): meson test 116 of 116, the witness 131 ok, 0 failed,
 1 known; GCC 14 builds and its view-models test passes; the Windows build
 compiles. Not tried in the window by hand, nor on Windows or macOS.
+
+## A branch can be loaded without pausing the game (user-decided, 2026-12-09, issue 786)
+
+Loading a branch always paused the game: the session stopped the machine,
+put the branch's movie and state in place, and left it paused on the
+branch's frame. A user asked to be able to keep playing instead. The owner
+decided to add an option for it in TAStudio Settings, off by default.
+
+**What changed.** TAStudio Settings' Misc page has "Keep playing after
+loading a branch", under "Old control scheme for branches", off at first
+and kept in the person's config like the other TAStudio settings. Off,
+nothing changes. On, a branch the person loads while the game is playing by
+itself goes on playing from the branch's frame; one loaded while the game is
+paused stays paused. "Playing by itself" means the game was running, not on
+its way to a frame (a seek, or the way back after an edit). This is what
+BizHawk's TAStudio does with every load: its `LoadBranch` loads the state
+and ends any seek, and never pauses a game that was running (checked in its
+`TAStudio.cs` and `TAStudio.ListView.cs` on its master branch, and in
+Chimera's old C# TAStudio, which came from it).
+
+**Which loads follow it.**
+- The person's loads follow it: the Load button, the branch menu's Load, a
+  double click, the Load Branch hotkeys and Undo Branch Load (which loads
+  the run as it was before the last load, and is only the window's).
+- A load that has to replay because the branch's state is missing or
+  belongs to another machine follows it too, and plays on only once the
+  replay has landed on the branch's frame. When the replay would be long and
+  goes with its dialog (issue 595), Cancel puts the run back as it was; with
+  the option on that includes playing again if it was playing, and with it
+  off the run comes back paused, as before. A replay that stops short of the
+  branch's frame (paused part way) stays paused.
+- A script's load does not: Lua's `tastudio.loadbranch` and MCP's
+  `load_branch` still pause, whatever the option says. A script or an agent
+  that loads a branch and then reads memory or advances frames expects the
+  machine to be still on the branch's frame; a load that played on would
+  move it before the next call, and scripts written before the option would
+  start behaving differently when a person turns it on. Leaving the machine
+  running as the script left it was considered and not done for the same
+  reason. Chosen by the contributor.
+- The old control scheme's load only goes to the branch's frame, as Jump To
+  does. That is a seek, and every seek pauses in Chimera, so it does not
+  follow the option. Chosen by the contributor.
+
+**Pause at the end of the movie.** "Automatically pause at end of movie"
+pauses on the frame where the movie runs out while playing. A branch loaded
+before its movie's end plays on to the end and pauses there. A branch
+loaded on its movie's last frame is already at the end, so it plays on past
+it, adding frames as playing past the end always does; without care it
+paused one frame later, because the frame before the load had been short of
+the end. That flag is now set from the frame the load lands on.
+
+**Recording mode.** Nothing special: with recording mode on, playing on from
+the branch records the person's input over the branch's next frames, as
+playing anywhere does in recording mode. No frame runs while the load
+itself is made, and the window is not told the game paused and played
+again.
+
+**The test.** A new view-model test, `branchKeepsPlaying` ("view models,
+branch keeps playing" in meson), records 120 frames with the synthetic core
+and makes a branch at frame 120 (the movie's end) and one at frame 10. Each
+load below is made while the game plays from frame 20 or 30, unless said:
+- option off: paused on frame 10, as before;
+- option on: seen playing on frame 13, then paused by "pause at end of
+  movie" on frame 120 of 120;
+- option on, the branch's state files deleted so the load replays: seen
+  playing on frame 13, then paused on 120;
+- option on, the branch at the movie's end: still playing on frame 125, the
+  movie grown to 125 frames;
+- option on, loaded while paused on frame 25: paused on frame 10;
+- option on, a script's load (`load`, what Lua and MCP use): paused on
+  frame 10;
+- option on, Undo Branch Load while playing: playing again, on frame 26;
+- option on, every replay made long (the test's threshold set to a
+  millionth of a second), so the load is asked about and goes with its
+  dialog: seen playing on frame 13 once landed;
+- the same, cancelled before its replay's first piece: back on frame 33,
+  where it was, and playing on (frame 36).
+
+Broken on purpose four times. With the machine not set running after the
+load, 9 checks fail (it stays on frame 10). With the pause-at-end flag left
+as it was, 2 checks fail: the branch at the movie's end plays one frame and
+pauses on frame 121, the behaviour described above. With the long replay
+not playing on once landed, 1 check fails (paused on frame 10); with its
+Cancel not putting the game back playing, 1 check fails (paused on frame
+33). On Linux in the build container (2026-12-09): meson test 120 of 120,
+the witness 132 ok, 0 failed, 1 known; built with GCC 14 too, where this
+test and the translations test pass. The change is in the window's view
+models only, not the engine, so the Windows build was not compiled. The
+window's check box was not tried by hand, and nothing was tried on Windows
+or macOS.

@@ -2648,6 +2648,8 @@
 		"tastudio_settings.hide_was_lag_frames": "„Volt késleltetés” képkockák elrejtése",
 		"tastudio_settings.hold": "Tartás",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Képkockaszámok másolása a bemenet másolásakor is.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Játék folytatása ág betöltése után",
+		"tastudio_settings.keep_playing_after_loading_about": "A játék futása közben betöltött ág az ág képkockájától fut tovább; a szüneteltetve betöltött ág szüneteltetve marad. Kikapcsolva az ág betöltése szünetelteti a játékot. Szkript általi betöltés mindig szüneteltet.",
 		"tastudio_settings.input_log": "Bemeneti napló",
 		"tastudio_settings.input_log_lag": "Bemeneti napló (késleltetés)",
 		"tastudio_settings.input_roll": "Bemeneti tekercs",

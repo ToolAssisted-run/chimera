@@ -2695,6 +2695,8 @@
 		"tastudio_settings.hide_was_lag_frames": "Скрывать кадры «была задержка»",
 		"tastudio_settings.hold": "Удержание",
 		"tastudio_settings.include_frame_numbers_when_copying_input": "Включать номера кадров при копировании ввода.",
+		"tastudio_settings.keep_playing_after_loading_a_branch": "Продолжать игру после загрузки ветки",
+		"tastudio_settings.keep_playing_after_loading_about": "Ветка, загруженная во время игры, продолжает воспроизведение с кадра ветки; загруженная на паузе остаётся на паузе. Если выключено, загрузка ветки ставит игру на паузу. Загрузка скриптом ставит на паузу в любом случае.",
 		"tastudio_settings.input_log": "Журнал ввода",
 		"tastudio_settings.input_log_lag": "Журнал ввода (задержка)",
 		"tastudio_settings.input_roll": "Лента ввода",
