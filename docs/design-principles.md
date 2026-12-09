@@ -21754,3 +21754,30 @@ test, three runs each, the same numbers each run to 0.1):
   for Windows only with the window, which was not built here.
 - Not measured: xemu and the reporter's game, Windows (the report's
   system), and 400% against 100% on the synthetic core.
+
+## A core's breakpoint stops the core, not Chimera (2026-12-09, issue 761)
+
+A core that runs a breakpoint instruction (int3 on x86-64, brk on aarch64)
+ended Chimera with it: SIGTRAP on Linux and macOS, an unhandled breakpoint
+exception on Windows. Code built to stop for a debugger on a fatal error runs
+one; the reporter of issue 761 saw Chimera crash when QEMU's GLib, inside the
+QEMU core, failed to allocate memory. The QEMU core worked around it for GLib
+alone (its commit 3e32555).
+
+miniBox (the sandbox, extern/chimera-common-minibox, its commit f0309a8)
+now treats it as it treats a core's other crashes: the core stops, Chimera
+lives on, and The core stopped window says why, "The core stopped at a
+breakpoint at <address>, which a core runs on an error it cannot go on
+from", followed by the core's last lines when it wrote any. The window
+needed no change: it shows the sandbox's own words (`stoppedReason`), as
+for every other way a core stops. A breakpoint in Chimera's own code is
+left as it was.
+
+Tested: miniBox's tests, with a new death in its conformance test (a guest
+that runs int3: the machine stops with that reason and the instruction's
+own address, and a state brings it back), pass on Linux with GCC 13 and 14
+(37 ok, 8 expected failures) and on Windows 11 Home in a KVM virtual machine
+on jaffanator01; with the handling taken out the test fails on both, and on
+Linux the test process is killed by SIGTRAP as Chimera was. Chimera's meson
+test (116 of 116) and the witness (131 ok, 0 failed, 1 known) pass with the
+new miniBox. Not tried: the QEMU core itself, aarch64, and macOS.
