@@ -25,21 +25,14 @@ Item {
         function onLongSeekQuestionChanged() { longSeek.follow() }
         function onLongSeekToChanged() { longSeek.follow() }
     }
-    Dialog {
+    MessageBox {
         id: question
         objectName: "longSeekQuestion"
         title: qsTrId("tastudio.long_seek_question_title")
-        anchors.centerIn: parent
-        modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            objectName: "longSeekQuestionText"
-            width: Math.min(480, Math.max(240, longSeek.width - 64))
-            wrapMode: Text.Wrap
-            text: longSeek.session.longSeekQuestion
-        }
+        text: longSeek.session.longSeekQuestion
         onAccepted: longSeek.session.run("answerLongSeek", [true])
         onRejected: longSeek.session.run("answerLongSeek", [false])
     }

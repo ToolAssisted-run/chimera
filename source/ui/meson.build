@@ -818,6 +818,20 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('long seek', test_long_seek, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic'], timeout: 60)
+    # a dialog that says one thing is as wide as its message up to a limit,
+    # where the message wraps, in the middle of its window, however wide the
+    # window: measured over a window 1600 pixels wide (issue 764)
+    test_message_boxes = executable(
+      'test-message-boxes',
+      ['qt/tests/test_message_boxes.cpp', 'qt/translations.cpp', qt_rcc, qt_dialogs_rcc],
+      include_directories: [engine_inc],
+      link_with: [chimera_shared],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    test('message box sizes', test_message_boxes, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    # every dialog that says one thing is a MessageBox, read from the QML (issue 764)
+    test('message boxes', find_program('python3'), args: [files('qt/tests/message-boxes.py'), meson.current_source_dir() / 'qt'])
     if host_machine.system() == 'darwin'
       # the Window menu's Move & Resize keys in every window's menu bar: the
       # windows menu follows the menu bar shown (qt/mac_window_menu.hpp)

@@ -1184,15 +1184,13 @@ ApplicationWindow {
         paths: root.paths
         onRebootAsked: root.rebootCore()
     }
-    Dialog {
+    MessageBox {
         id: askSaveDialog
         objectName: "askSaveDialog"
         title: root.askTitle !== "" ? root.askTitle : qsTrId("common.closing_with_unsaved_changes")
-        anchors.centerIn: parent
-        modal: true
         // over another window only for the one question (leaveProject)
         onClosed: parent = root.contentItem
-        Label { text: qsTrId("main.save_chimera_project") }
+        text: qsTrId("main.save_chimera_project")
         footer: DialogButtonBox {
             Button {
                 text: qsTrId("main.yes")
@@ -1276,16 +1274,11 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    MessageBox {
         id: closeKeepingWorkDialog
         objectName: "closeKeepingWorkDialog"
         title: qsTrId("main.close_without_saving")
-        anchors.centerIn: parent
-        modal: true
-        Label {
-            text: qsTrId("main.close_chimera_without_saving_the_project")
-            wrapMode: Text.Wrap; width: 480
-        }
+        text: qsTrId("main.close_chimera_without_saving_the_project")
         standardButtons: Dialog.Yes | Dialog.No
         onAccepted: {
             coreStoppedDialog.choose("keepWork")
@@ -1293,13 +1286,11 @@ ApplicationWindow {
             Qt.quit()
         }
     }
-    Dialog {
+    MessageBox {
         id: cheatsDialog
         objectName: "cheatsDialog"
         title: qsTrId("main.cheats_warning")
-        anchors.centerIn: parent
-        modal: true
-        Label { text: qsTrId("main.continue_playback_with_cheats_enabled_ch") }
+        text: qsTrId("main.continue_playback_with_cheats_enabled_ch")
         footer: DialogButtonBox {
             Button { text: qsTrId("main.yes"); onClicked: { cheatsDialog.close(); const then = root.afterCheats; root.afterCheats = null; then() } }
             Button {
@@ -1749,26 +1740,19 @@ ApplicationWindow {
     ProjectFiles { session: root.session; mainWindow: root; themeColor: root.osdColor }
     // Work a crash left behind, offered before the project opens, as
     // Chimera's "Recover unsaved work?" asks
-    Dialog {
+    MessageBox {
         id: recoveryDialog
         objectName: "recoveryDialog"
         title: qsTrId("main.recover_unsaved_work")
-        anchors.centerIn: parent
-        // sized when it opens: a window resized while it is closed leaves it alone
-        width: 560
-        onAboutToShow: recoveryDialog.width = Math.min(parent.width - 32, 560)
-        modal: true
+        // a longer message than most, so a wider one
+        textWidth: 536
         closePolicy: Popup.NoAutoClose
         standardButtons: Dialog.Yes | Dialog.No
-        Label {
-            width: recoveryDialog.availableWidth
-            wrapMode: Text.Wrap
-            text: qsTrId("main.chimera_did_not_close_normally_the")
-                + (root.session.recoveredCrash === "" ? ""
-                   : qsTrId("main.it_was_ended_by_what_windows").arg(root.session.recoveredCrash).arg(root.session.recoveredCrashNote))
-                + qsTrId("main.the_work_in_progress_up_to")
-                .arg(root.session.recoveredUpTo).arg(root.session.recoveredCopy)
-        }
+        text: qsTrId("main.chimera_did_not_close_normally_the")
+            + (root.session.recoveredCrash === "" ? ""
+               : qsTrId("main.it_was_ended_by_what_windows").arg(root.session.recoveredCrash).arg(root.session.recoveredCrashNote))
+            + qsTrId("main.the_work_in_progress_up_to")
+            .arg(root.session.recoveredUpTo).arg(root.session.recoveredCopy)
         onAccepted: root.session.run("recoverWork", [true])
         onRejected: root.session.run("recoverWork", [false])
     }

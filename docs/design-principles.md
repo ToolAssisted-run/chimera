@@ -21511,3 +21511,61 @@ passes (131 ok, 0 failed, 1 known: no decimal-comma locale here), and
 Chimera builds with GCC 14 and for Windows (mingw-w64, the engine without
 the window). Not tried: the QEMU core itself and the reporter's project, and
 the window on Windows.
+
+## A dialog that says one thing is as wide as its text, in the middle of its window (2026-12-09, issue 764)
+
+Help > Export Core Log... opened its first question as wide as the main
+window (reported on Windows 11 with the xemu core), its text a column 420
+pixels wide at the left and the rest empty. Expected: a small window in the
+middle with little empty space.
+
+Why: the question was a Dialog holding one Label with its width set to 420
+pixels and wrapping on. Qt sizes a dialog that holds one item by that item's
+implicit width, and a wrapping Label's implicit width is the width of its
+whole text on one line, whatever width it is given. The dialog was as wide
+as the text on one line (1420 pixels in English), and the window stopped it
+at its own edges. Eight other dialogs were made the same way: Export Core
+Log's three other questions, Close without saving, the long seek's question,
+Project Settings' restart question, the Reproducible Media Maker's pack
+question, and in another way Recover unsaved work? and Encode Video's
+replace question (each given a width of its own).
+
+What changed: `MessageBox.qml`, a dialog with a `text`. Its content is as
+wide as its text on one line up to 480 pixels (`textWidth`; 536 for the
+longer Recover unsaved work?), and no wider than the window it opens over
+less 24 pixels a side, taken as it opens; its text wraps at that width, and
+it opens in the middle of the window. The text's width on one line is read
+from a copy that is never shown, and the text is given the width worked out
+from it. Every dialog of the window whose content is one text is now a
+MessageBox: the nine above, and three whose short text did not wrap (the
+cheats warning, Save Chimera project? and TAStudio's Add markers question).
+Qt's own message dialogs (`MessageDialog`) are sized by Qt and were left
+alone. QML only; no view model changed. Chosen by the contributor.
+
+Measured (Linux, chimera-dev, Qt's offscreen platform):
+
+- The new window test `message box sizes`, over a window 1600 x 900 in
+  English: Export Core Log's four questions (the first opened as the menu
+  entry opens it) and the long seek's question are each 492 pixels wide, in
+  the middle of the window to the pixel, their text 480 pixels wide on 2 to 7
+  lines, the widest line at least 80 percent of it; a short message is 92
+  pixels wide, on one line. Over a window 420 pixels wide the first question
+  is 372 wide. 93 of 93 checks pass.
+- Broken on purpose (MessageBox's width line taken out, so Qt sized it as
+  before): 10 of the 93 checks fail; the first question was 1432 pixels
+  wide with its text on 3 lines 1420 wide, and as wide as the window over
+  the narrow one.
+- `message boxes` reads the QML: 13 dialogs, each a MessageBox with no
+  width of its own; on main's QML it fails all 13.
+- A dialog whose text is changed by the session (the long seek's question,
+  Export Core Log's question while the log is on) has Qt warn of a binding
+  loop on its width when the text changes. Main's LongSeek.qml gives the
+  long seek test the same two warnings, so it is not new; the sizes measured
+  are right. The dialogs whose text does not change open without one.
+- The window's, the engine's and the view models' tests (meson test): 115
+  of 115 pass. The witness passes (130 ok, 0 failed, 1 known). Built with
+  GCC 14 too, where `message box sizes`, `message boxes`, `core log` and
+  `long seek` pass, and the Windows build compiles.
+- Not tried: Windows (the report's system) and macOS, the dialogs other than
+  Export Core Log's and the long seek's opened in the real program, and a
+  real graphics card.

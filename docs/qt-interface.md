@@ -517,6 +517,18 @@ The window test `menu prompts` opens each from a right-click menu on an X
 server (Xvfb; skipped where there is none, since Qt's offscreen platform did
 not show the problem), and `tastudio menu prompts` checks that TAStudio's
 rows open these windows and that no window with a box is made another way.
+A small window that only says something and offers buttons (Help > Export
+Core Log...'s questions, a long seek's question, Recover unsaved work?,
+Close without saving and the others) is made from `MessageBox.qml`: it is
+as wide as its text up to 480 pixels, where the text wraps onto more lines,
+never wider than the window it opens over less 24 pixels a side, and it
+opens in the middle of that window (issue 764). Its title and buttons can
+make it wider than its text. Before, such a window held a text box of a
+fixed width, and Qt sized the window to the text's length on one line, so
+the Export Core Log question was as wide as the main window. The window
+test `message box sizes` opens them over a window 1600 pixels wide and
+measures them, and `message boxes` checks that no window holding only a
+text is made another way.
 The roll has no columns for a player nothing is bound to, whatever the core declares (issue 622): no key, gamepad button or analog control bound for the player in Controller Config, and its columns are left out, not hidden; binding one adds them all. The movie keeps every control. There is no exception: input the movie has for an unbound player stays in the movie without columns, and with nothing bound at all no player has columns (owner, 2026-11-20). Only a control the machine has counts: a key on a control of a device that is not plugged in (the core's IsButtonActive and IsAxisActive) binds nothing here. The `unboundColumns` property lists them for scripts and the MCP server. TAStudio's Edit menu shows each item's keys beside it, as the main window's A control the core says the machine lacks has no column at all (issue 635, owner, 2026-11-21): a button or analog control of a device that is not plugged in (the core's IsButtonActive and IsAxisActive say no) is not hidden, it is not there. The roll's columns, the Columns menu's rows and groups, each input roll's columns, the patterns' rows, the macros' columns and the boxes in Config > Controllers leave it out, and a column's place in the roll is its place among the controls the machine has (the `columns` and `patterns` lists, `press` and `drag` go by it; `pickedColumn` says the picked analog control's). The rule has no exception: what the movie holds for such a control stays in the movie file untouched, but the window does not show it, and no edit of the window writes there (a paste, Clear, a frame recorded; the MCP server's own `set_input` still can). A name in a project's hidden columns that has no column stays in the project and shifts nothing, since columns are kept by name. A core that does not say which controls the machine has keeps every column.
 menus do, Copy, Cut and Paste with the fixed keys they use (issue 625). A double click on a frame number opens the person's marker there
 to edit its text, or sets a marker with no text where there is none
