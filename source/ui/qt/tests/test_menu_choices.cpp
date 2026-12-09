@@ -28,6 +28,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <cstdio>
@@ -124,7 +125,12 @@ bool open(QObject *menu)
 		/* the pointer away from where the menus open: left on a submenu's
 		 * row by the last click, it would open that submenu by itself */
 		if (auto *w = qobject_cast<QQuickWindow *>(g_window)) QTest::mouseMove(w, QPoint(w->width() - 2, w->height() - 2));
-		QMetaObject::invokeMethod(menu, "popup");
+		/* opened near the top left of the window it belongs to, with room on
+		 * its right for its submenus, and not where the pointer is, which
+		 * popup() would use and which differs from system to system */
+		menu->setProperty("x", 8);
+		menu->setProperty("y", 8);
+		QMetaObject::invokeMethod(menu, "open");
 	}
 	const bool ok = QTest::qWaitFor([&] { return menu->property("opened").toBool(); }, 2000);
 	if (!ok)
@@ -192,11 +198,30 @@ bool click(QObject *menu, const QString &prefix, const QString &which)
 		closeAll();
 		return false;
 	}
+	{
+		/* where the click goes, on the screen: said, so a click that lands on
+		 * another window's row can be seen in the log */
+		const QRect g = hit->window()->geometry();
+		const QPointF at = hit->mapToGlobal(QPointF(hit->width() / 2, hit->height() / 2));
+		std::printf("    click %s at (%.0f, %.0f), its menu's window at %d,%d %dx%d\n", qPrintable(which), at.x(), at.y(), g.x(), g.y(), g.width(),
+			g.height());
+	}
+	/* as a person clicks: the pointer brought onto the row, a moment for
+	 * the menu, just opened, to settle, and then pressed. Clicked at once,
+	 * "Every frame" in Turbo/Unthrottled Draws, a submenu just opened by a
+	 * click on its row, did not take the click on macOS CI (run
+	 * 48239988745), while every other row did; not seen on Linux. */
+	QTest::mouseMove(hit->window(), hit->mapToScene(QPointF(hit->width() / 2, hit->height() / 2)).toPoint());
+	QTest::qWait(100);
+	/* the click must reach the row: a click that does nothing would pass
+	 * for a ticked row that stays ticked */
+	QSignalSpy triggered(hit, SIGNAL(triggered()));
 	clickAt(hit);
 	(void)QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }, 2000);
 	closeAll();
 	QTest::qWait(20);
-	return true;
+	if (triggered.count() != 1) std::fprintf(stderr, "  the row \"%s\" was clicked and did not act (%d times)\n", qPrintable(which), int(triggered.count()));
+	return triggered.count() == 1;
 }
 
 /* a menu of choices: the one ticked, clicked again, stays the one ticked;
