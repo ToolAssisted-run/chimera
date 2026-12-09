@@ -69,6 +69,7 @@
     <file>WindowOptions.qml</file>
     <file>TAStudio.qml</file>
     <file>FieldDialog.qml</file>
+    <file>MessageBox.qml</file>
     <file>TextPrompt.qml</file>
     <file>NumberPrompt.qml</file>
     <file>LongSeek.qml</file>
@@ -93,6 +94,9 @@
     <file>EmulatorMenu.qml</file>
     <file>KeyedMenuEntry.qml</file>
     <file>ShortcutMenuEntry.qml</file>
+    <file>ChoiceAction.qml</file>
+    <file>ChoiceEntry.qml</file>
+    <file>SpeedSkipMenu.qml</file>
     <file>MacroTool.qml</file>
     <file>ProjectFiles.qml</file>
     <file>CoreLog.qml</file>

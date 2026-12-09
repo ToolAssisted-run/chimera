@@ -2604,7 +2604,7 @@
 		"tastudio.window": "&Finestra",
 		"tastudio_settings.a_seek_that_would_replay_for": "Una ricerca che riprodurrebbe più a lungo di così chiede prima, poi mostra il suo avanzamento con un Annulla che torna indietro. 0 non chiede mai.",
 		"tastudio_settings.account_for_lag_frames": "Tieni conto dei fotogrammi di lag",
-		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Consenti la modifica delle colonne nascoste (cancella, registra, incolla ecc.)",
+		"tastudio_settings.allow_editing_hidden_columns_with_clear": "Consenti la modifica delle colonne nascoste (cancella, incolla ecc.)",
 		"tastudio_settings.always": "Sempre",
 		"tastudio_settings.analog_edit_mode": "Modalità di modifica analogica",
 		"tastudio_settings.appearance": "Aspetto",

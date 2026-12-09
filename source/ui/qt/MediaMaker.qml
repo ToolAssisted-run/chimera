@@ -58,20 +58,13 @@ ApplicationWindow {
         target: win.vm
         function onPackQuestionChanged() { if (win.vm.packQuestion !== "") packAsk.open(); else packAsk.close() }
     }
-    Dialog {
+    MessageBox {
         id: packAsk
-        objectName: "packAskDialog"
+        objectName: "packAsk"
         title: qsTrId("media_maker.reproducible_media_maker")
-        anchors.centerIn: parent
-        modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
-        Label {
-            objectName: "packAskText"
-            width: 440
-            wrapMode: Text.Wrap
-            text: win.vm.packQuestion
-        }
+        text: win.vm.packQuestion
         footer: DialogButtonBox {
             Button { objectName: "packAnywayButton"; text: qsTrId("media_maker.pack_anyway"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
             Button { objectName: "packCancelButton"; text: qsTrId("common.cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }

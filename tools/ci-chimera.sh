@@ -37,6 +37,11 @@ qt_dir="$qt/$version/${qt_arch#linux_}"
 if [ ! -d "$qt_dir" ]; then
 	python3 -m venv "$qt/aqt-venv"
 	"$qt/aqt-venv/bin/pip" install --quiet aqtinstall==3.3.0
+	# Where py7zr will not load (seen on the arm64 runners), aqt unpacks
+	# with the external 7z, several archives at once, and two of them raced
+	# to create the same folder ("Cannot create output directory: File
+	# exists"), which crashed aqt. Made first, it is there for all of them.
+	mkdir -p "$qt_dir"
 	"$qt/aqt-venv/bin/aqt" install-qt "$qt_host" desktop "$version" "$qt_arch" -m qtshadertools -O "$qt"
 	# aqt points Qt's .pc files at where it was installed only for the host
 	# "linux": an arm64 one still names the folder Qt was built in
