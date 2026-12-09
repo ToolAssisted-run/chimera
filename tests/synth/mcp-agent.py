@@ -371,9 +371,27 @@ if images:
 
 # the picture as raw pixels (issue 731): the same as the screenshot's, as text and through shared memory
 def shared_block(name):
-    """The block a get_pixels names, read whole (Linux keeps shared memory under /dev/shm)."""
-    with open("/dev/shm/" + name, "rb") as f:
-        return f.read()
+    """The block a get_pixels names, read whole: opened by its name as each system
+    opens shared memory (shm_open on Linux and macOS, a named mapping on Windows;
+    macOS keeps no /dev/shm), and left for the server, which removes it."""
+    from multiprocessing import shared_memory
+    try:
+        shm = shared_memory.SharedMemory(name=name, track=False)
+    except TypeError:
+        # before Python 3.13 an attached block is tracked and removed at exit
+        shm = shared_memory.SharedMemory(name=name)
+        try:
+            from multiprocessing import resource_tracker
+            resource_tracker.unregister(shm._name, "shared_memory")
+        except Exception:
+            pass
+    try:
+        data = bytes(shm.buf)
+    finally:
+        shm.close()
+    # Windows rounds a mapping up to its page size: the header says the block's own size
+    size = struct.unpack("<I", data[12:16])[0] if len(data) >= 16 else len(data)
+    return data[:size] if 0 < size <= len(data) else data
 
 
 def block_picture(data):
