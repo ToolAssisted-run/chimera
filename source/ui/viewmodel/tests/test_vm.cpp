@@ -952,6 +952,47 @@ void longSeekTurboNote()
 		"is drawn on the way.");
 }
 
+/* The speed and time a long seek's question and a branch's load give (issue
+ * 739's follow-up). A replay with nothing drawn - a branch's load, a seek with
+ * Turbo seek - is timed at the replay speed the machine has measured; before
+ * any replay it gives no speed and no time, where it said "At 60 fps" (the
+ * estimate's fallback) and overstated it: the reporter's 1,099,041 frames
+ * then replayed at 454 a second, 40 minutes, not 5 hours. Played (Turbo seek
+ * off) the speed is the one asked for, as before. */
+void longSeekQuestionSpeed()
+{
+	using S = SessionViewModel;
+	/* a branch, no replay measured yet: no speed, no time */
+	CHECK_TEXT(S::seekQuestion(true, true, 0, 1099041, 0, 1099041, 60, 1099041 / 60.0),
+		"This branch has no state that can be loaded, so loading it replays its movie from frame 0 to frame 1,099,041. That is "
+		"1,099,041 frames in all.\n\nLoad it now?");
+	/* a branch, replays measured at 454 frames a second: 1,099,041 / 454 = 2,420.8 s */
+	CHECK_TEXT(S::seekQuestion(true, true, 454, 1099041, 0, 1099041, 454, 1099041 / 454.0),
+		"This branch has no state that can be loaded, so loading it replays its movie from frame 0 to frame 1,099,041. That is "
+		"1,099,041 frames in all. At 454 fps that takes about 40m 21s.\n\nLoad it now?");
+	/* one frame */
+	CHECK_TEXT(S::seekQuestion(true, true, 0, 501, 500, 1, 60, 1 / 60.0),
+		"This branch has no state that can be loaded, so loading it replays its movie from frame 500 to frame 501. That is 1 "
+		"frame in all.\n\nLoad it now?");
+	/* a seek with Turbo seek, no replay measured: the same */
+	CHECK_TEXT(S::seekQuestion(false, true, 0, 100000, 3100, 96900, 60, 96900 / 60.0),
+		"Going to frame 100,000 replays 96,900 frames from frame 3,100, as nothing nearer to it is kept.\n\nGo there now?");
+	/* with replays measured at 2,000 a second: 96,900 / 2,000 = 48.45 s */
+	CHECK_TEXT(S::seekQuestion(false, true, 2000, 100000, 3100, 96900, 2000, 96900 / 2000.0),
+		"Going to frame 100,000 replays 96,900 frames from frame 3,100, as nothing nearer to it is kept. At 2,000 fps that takes "
+		"about 48s.\n\nGo there now?");
+	/* played, Turbo seek off: at the speed asked for, replays measured or not, with the note:
+	 * 6,000 frames at 60 a second are 100 s, at 1,000 a second 6 s */
+	CHECK_TEXT(S::seekQuestion(false, false, 0, 106000, 100000, 6000, 60, 6000 / 60.0),
+		"Going to frame 106,000 replays 6,000 frames from frame 100,000, as nothing nearer to it is kept. At 60 fps that takes "
+		"about 1m 40s.\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), a seek like this is much faster, "
+		"as no frame is drawn on the way.\n\nGo there now?");
+	CHECK_TEXT(S::seekQuestion(false, false, 1000, 106000, 100000, 6000, 60, 6000 / 60.0),
+		"Going to frame 106,000 replays 6,000 frames from frame 100,000, as nothing nearer to it is kept. At 60 fps that takes "
+		"about 1m 40s.\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about 6s, as "
+		"no frame is drawn on the way.\n\nGo there now?");
+}
+
 /* What the window remembers: a property kept by its name comes back in the
  * next run; a file that does not read is set aside, not written over */
 void configStore()
@@ -18384,6 +18425,7 @@ int main(int argc, char **argv)
 	mcpTools();
 	turboSeekDefault();
 	longSeekTurboNote();
+	longSeekQuestionSpeed();
 	configNamesList();
 	firmware();
 	settingsByMachine();

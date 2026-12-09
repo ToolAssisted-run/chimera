@@ -2355,12 +2355,22 @@
 			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatki. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?",
 			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatek. Przy %4 kl./s potrwa to około %5.\n\nWczytać ją teraz?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatka.\n\nWczytać ją teraz?",
+			"few": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatki.\n\nWczytać ją teraz?",
+			"many": "Ta gałąź nie ma stanu, który można wczytać, więc jej wczytanie odtwarza ponownie jej film od klatki %3 do klatki %2. Łącznie to %1 klatek.\n\nWczytać ją teraz?"
+		},
 		"session.long_seek_cancelled": "Anulowano przejście do klatki %1: z powrotem na klatce %2",
 		"session.long_seek_not_back": "Przejście do klatki %1 zatrzymało się na klatce %2. Nie udało się przywrócić maszyny do poprzedniego stanu: %3",
 		"session.long_seek_question": {
 			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
 			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?",
 			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane. Przy %4 kl./s potrwa to około %5.%6\n\nPrzejść tam teraz?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Przejście do klatki %2 odtwarza ponownie %1 klatkę od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?",
+			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?",
+			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) to przejście trwałoby około %1, bo po drodze nie jest rysowana żadna klatka.",
 		"session.long_seek_turbo_note": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) takie przejście jest dużo szybsze, bo po drodze nie jest rysowana żadna klatka.",

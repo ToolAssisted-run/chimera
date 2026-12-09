@@ -2313,11 +2313,19 @@
 			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto è %1 fotogramma. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?",
 			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto sono %1 fotogrammi. A %4 fps ci vogliono circa %5.\n\nCaricarlo ora?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto è %1 fotogramma.\n\nCaricarlo ora?",
+			"other": "Questo ramo non ha uno stato caricabile, quindi caricarlo riproduce di nuovo il suo filmato dal fotogramma %3 al fotogramma %2. In tutto sono %1 fotogrammi.\n\nCaricarlo ora?"
+		},
 		"session.long_seek_cancelled": "Ricerca del fotogramma %1 annullata: di nuovo al fotogramma %2",
 		"session.long_seek_not_back": "La ricerca del fotogramma %1 si è fermata al fotogramma %2. Non è stato possibile riportare la macchina com'era: %3",
 		"session.long_seek_question": {
 			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?",
 			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino. A %4 fps ci vogliono circa %5.%6\n\nAndarci ora?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?",
+			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), questa ricerca richiederebbe circa %1, perché lungo la strada non viene disegnato alcun fotogramma.",
 		"session.long_seek_turbo_note": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), una ricerca come questa è molto più veloce, perché lungo la strada non viene disegnato alcun fotogramma.",

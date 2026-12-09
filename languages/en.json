@@ -2313,11 +2313,19 @@
 			"one": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frame in all. At %4 fps that takes about %5.\n\nLoad it now?",
 			"other": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frames in all. At %4 fps that takes about %5.\n\nLoad it now?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frame in all.\n\nLoad it now?",
+			"other": "This branch has no state that can be loaded, so loading it replays its movie from frame %3 to frame %2. That is %1 frames in all.\n\nLoad it now?"
+		},
 		"session.long_seek_cancelled": "Seek to frame %1 cancelled: back on frame %2",
 		"session.long_seek_not_back": "The seek to frame %1 stopped on frame %2. The machine could not be put back as it was: %3",
 		"session.long_seek_question": {
 			"one": "Going to frame %2 replays %1 frame from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.%6\n\nGo there now?",
 			"other": "Going to frame %2 replays %1 frames from frame %3, as nothing nearer to it is kept. At %4 fps that takes about %5.%6\n\nGo there now?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Going to frame %2 replays %1 frame from frame %3, as nothing nearer to it is kept.\n\nGo there now?",
+			"other": "Going to frame %2 replays %1 frames from frame %3, as nothing nearer to it is kept.\n\nGo there now?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about %1, as no frame is drawn on the way.",
 		"session.long_seek_turbo_note": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), a seek like this is much faster, as no frame is drawn on the way.",

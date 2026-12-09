@@ -2313,11 +2313,19 @@
 			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. És %1 fotograma en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?",
 			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. Són %1 fotogrames en total. A %4 fps, això triga uns %5.\n\nLa vols carregar ara?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. És %1 fotograma en total.\n\nLa vols carregar ara?",
+			"other": "Aquesta branca no té cap estat que es pugui carregar, així que carregar-la torna a reproduir la seva pel·lícula del fotograma %3 al fotograma %2. Són %1 fotogrames en total.\n\nLa vols carregar ara?"
+		},
 		"session.long_seek_cancelled": "S'ha cancel·lat el salt al fotograma %1: de nou al fotograma %2",
 		"session.long_seek_not_back": "El salt al fotograma %1 s'ha aturat al fotograma %2. No s'ha pogut tornar la màquina a com era: %3",
 		"session.long_seek_question": {
 			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?",
 			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop. A %4 fps, això triga uns %5.%6\n\nHi vols anar ara?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?",
+			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), aquest salt trigaria uns %1, perquè no es dibuixa cap fotograma pel camí.",
 		"session.long_seek_turbo_note": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), un salt com aquest és molt més ràpid, perquè no es dibuixa cap fotograma pel camí.",

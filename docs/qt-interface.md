@@ -194,7 +194,10 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   sets off and the speed the session has measured, asks first (with Turbo
   seek off, the question says where Turbo seek is and, once the machine
   has replayed frames, how long the seek would take with it: user-decided,
-  2026-12-07, issue 739), then shows
+  2026-12-07, issue 739; a replay with nothing drawn - Turbo seek on, or a
+  branch's load - gives no speed and no time in its question until the
+  machine has replayed frames this session, as only that says how fast it
+  goes: 2026-12-09, issue 739), then shows
   a dialog with a progress bar, the frames remaining, the speed and the
   time remaining, whose Cancel or Escape puts the machine, the movie and
   the piano roll back as they were before it began; in TAStudio, or in

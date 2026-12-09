@@ -2313,11 +2313,19 @@
 			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?",
 			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka. %4 kép/s sebességgel ez kb. %5.\n\nBetöltés most?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka.\n\nBetöltés most?",
+			"other": "Ennek az ágnak nincs betölthető állapota, így a betöltése újra lejátssza a filmjét a(z) %3. képkockától a(z) %2. képkockáig. Ez összesen %1 képkocka.\n\nBetöltés most?"
+		},
 		"session.long_seek_cancelled": "A(z) %1. képkockára ugrás megszakítva: vissza a(z) %2. képkockán",
 		"session.long_seek_not_back": "A(z) %1. képkockára ugrás a(z) %2. képkockán állt meg. A gépet nem sikerült visszaállítani: %3",
 		"session.long_seek_question": {
 			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?",
 			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve. %4 kép/s sebességgel ez kb. %5.%6\n\nUgrás most?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?",
+			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) ez az ugrás kb. %1 ideig tartana, mert útközben egy képkocka sem rajzolódik ki.",
 		"session.long_seek_turbo_note": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) egy ilyen ugrás sokkal gyorsabb, mert útközben egy képkocka sem rajzolódik ki.",

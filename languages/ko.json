@@ -2271,10 +2271,16 @@
 		"session.long_branch_question": {
 			"other": "이 브랜치에는 불러올 수 있는 상태가 없으므로, 불러오면 무비를 프레임 %3부터 프레임 %2까지 다시 재생합니다. 모두 %1프레임입니다. %4 fps로 약 %5 걸립니다.\n\n지금 불러올까요?"
 		},
+		"session.long_branch_question_untimed": {
+			"other": "이 브랜치에는 불러올 수 있는 상태가 없으므로, 불러오면 무비를 프레임 %3부터 프레임 %2까지 다시 재생합니다. 모두 %1프레임입니다.\n\n지금 불러올까요?"
+		},
 		"session.long_seek_cancelled": "프레임 %1(으)로의 이동을 취소했습니다: 프레임 %2(으)로 돌아왔습니다",
 		"session.long_seek_not_back": "프레임 %1(으)로의 이동이 프레임 %2에서 멈췄습니다. 머신을 원래대로 되돌릴 수 없습니다: %3",
 		"session.long_seek_question": {
 			"other": "프레임 %2(으)로 이동하려면 더 가까운 저장 지점이 없으므로 프레임 %3부터 %1프레임을 다시 재생합니다. %4 fps로 약 %5 걸립니다.%6\n\n지금 이동할까요?"
+		},
+		"session.long_seek_question_untimed": {
+			"other": "프레임 %2(으)로 이동하려면 더 가까운 저장 지점이 없으므로 프레임 %3부터 %1프레임을 다시 재생합니다.\n\n지금 이동할까요?"
 		},
 		"session.long_seek_turbo_estimate": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이 이동은 약 %1 걸립니다.",
 		"session.long_seek_turbo_note": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이런 이동이 훨씬 빨라집니다.",

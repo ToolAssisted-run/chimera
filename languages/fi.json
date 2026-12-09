@@ -2313,11 +2313,19 @@
 			"one": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuva. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?",
 			"other": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuvaa. Nopeudella %4 fps se kestää noin %5.\n\nLadataanko nyt?"
 		},
+		"session.long_branch_question_untimed": {
+			"one": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuva.\n\nLadataanko nyt?",
+			"other": "Tällä haaralla ei ole ladattavaa tilaa, joten sen lataaminen toistaa sen elokuvan uudelleen kuvasta %3 kuvaan %2. Se on yhteensä %1 kuvaa.\n\nLadataanko nyt?"
+		},
 		"session.long_seek_cancelled": "Siirtyminen kuvaan %1 peruttiin: takaisin kuvassa %2",
 		"session.long_seek_not_back": "Siirtyminen kuvaan %1 pysähtyi kuvaan %2. Konetta ei voitu palauttaa ennalleen: %3",
 		"session.long_seek_question": {
 			"one": "Siirtyminen kuvaan %2 toistaa %1 kuvan uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.%6\n\nSiirrytäänkö nyt?",
 			"other": "Siirtyminen kuvaan %2 toistaa %1 kuvaa uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa. Nopeudella %4 fps se kestää noin %5.%6\n\nSiirrytäänkö nyt?"
+		},
+		"session.long_seek_question_untimed": {
+			"one": "Siirtyminen kuvaan %2 toistaa %1 kuvan uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa.\n\nSiirrytäänkö nyt?",
+			"other": "Siirtyminen kuvaan %2 toistaa %1 kuvaa uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa.\n\nSiirrytäänkö nyt?"
 		},
 		"session.long_seek_turbo_estimate": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tämä siirtyminen kestäisi noin %1, koska matkalla ei piirretä yhtään kuvaa.",
 		"session.long_seek_turbo_note": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tällainen siirtyminen on paljon nopeampi, koska matkalla ei piirretä yhtään kuvaa.",

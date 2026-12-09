@@ -2271,10 +2271,16 @@
 		"session.long_branch_question": {
 			"other": "此分支没有可加载的状态，因此加载它需要将其影片从第 %3 帧重新播放到第 %2 帧。总共 %1 帧。按 %4 fps 计算约需 %5。\n\n现在加载吗？"
 		},
+		"session.long_branch_question_untimed": {
+			"other": "此分支没有可加载的状态，因此加载它需要将其影片从第 %3 帧重新播放到第 %2 帧。总共 %1 帧。\n\n现在加载吗？"
+		},
 		"session.long_seek_cancelled": "已取消前往第 %1 帧：已回到第 %2 帧",
 		"session.long_seek_not_back": "前往第 %1 帧在第 %2 帧停止。无法将机器恢复原样：%3",
 		"session.long_seek_question": {
 			"other": "前往第 %2 帧需要从第 %3 帧起重新播放 %1 帧，因为没有更近的保存。按 %4 fps 计算约需 %5。%6\n\n现在前往吗？"
+		},
+		"session.long_seek_question_untimed": {
+			"other": "前往第 %2 帧需要从第 %3 帧起重新播放 %1 帧，因为没有更近的保存。\n\n现在前往吗？"
 		},
 		"session.long_seek_turbo_estimate": "\n\n加速定位已关闭。开启加速定位后（在 TAStudio 的回放框中），这次定位约需 %1，因为途中不绘制任何帧。",
 		"session.long_seek_turbo_note": "\n\n加速定位已关闭。开启加速定位后（在 TAStudio 的回放框中），这样的定位会快得多，因为途中不绘制任何帧。",

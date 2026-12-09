@@ -422,6 +422,14 @@ public:
 	 * long it would take when the machine has replayed frames this session
 	 * (`replayFps`, 0 when it has not), as that is how fast a turbo seek goes */
 	static std::string turboNote(bool turbo, double replayFps, int64_t frames);
+	/* the question a long seek (branch false) or a branch's load (true)
+	 * asks: the frames it replays from where, and, at `fps`, how long that
+	 * takes (`seconds`). A replay with nothing drawn - a branch's load, a
+	 * seek with Turbo seek - gives no speed and no time until the machine
+	 * has replayed frames this session (`replayFps` 0), as only that says how
+	 * fast one goes (issue 739) */
+	static std::string seekQuestion(bool branch, bool turbo, double replayFps, int64_t target, int64_t from, int64_t frames,
+		double fps, double seconds);
 	/* TAStudio's recording mode (Chimera's "Recording mode" box and its
 	 * "Toggle read-only" hotkey). Off, the machine plays the movie as it
 	 * is, and past its end only autohold, autofire and the Auto-hold columns
