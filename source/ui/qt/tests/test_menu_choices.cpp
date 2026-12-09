@@ -22,6 +22,7 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QMouseEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -107,6 +108,31 @@ void clickAt(QQuickItem *row)
 {
 	const QPoint at = row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint();
 	QTest::mouseClick(row->window(), Qt::LeftButton, {}, at);
+}
+
+/* A click handed straight to the window the row is in, at the row's place
+ * in that window. QTest's click goes through the system's queue, which
+ * finds the window again by the point on the screen; on macOS's offscreen
+ * platform (CI, run 48250338235) a click on a submenu's row, a window
+ * opened from another menu's window, never reached it, though it landed
+ * inside the submenu's window: no row there acted, while every row of a
+ * menu opened alone did. This proves nothing of how a real Mac routes a
+ * click to a submenu. */
+void clickInWindow(QQuickItem *row)
+{
+	static ulong when = 1000000;
+	QQuickWindow *w = row->window();
+	const QPointF local = row->mapToScene(QPointF(row->width() / 2, row->height() / 2));
+	const QPointF global = w->mapToGlobal(local);
+	/* a second apart, so no two clicks make a double click */
+	when += 1000;
+	QMouseEvent press(QEvent::MouseButtonPress, local, local, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+	press.setTimestamp(when);
+	QCoreApplication::sendEvent(w, &press);
+	when += 50;
+	QMouseEvent release(QEvent::MouseButtonRelease, local, local, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+	release.setTimestamp(when);
+	QCoreApplication::sendEvent(w, &release);
 }
 
 /* a menu opened as a person opens it: a submenu from its row in the menu above */
@@ -207,16 +233,13 @@ bool click(QObject *menu, const QString &prefix, const QString &which)
 			g.height());
 	}
 	/* as a person clicks: the pointer brought onto the row, a moment for
-	 * the menu, just opened, to settle, and then pressed. Clicked at once,
-	 * "Every frame" in Turbo/Unthrottled Draws, a submenu just opened by a
-	 * click on its row, did not take the click on macOS CI (run
-	 * 48239988745), while every other row did; not seen on Linux. */
+	 * the menu, just opened, to settle, and then pressed (clickInWindow) */
 	QTest::mouseMove(hit->window(), hit->mapToScene(QPointF(hit->width() / 2, hit->height() / 2)).toPoint());
 	QTest::qWait(100);
 	/* the click must reach the row: a click that does nothing would pass
 	 * for a ticked row that stays ticked */
 	QSignalSpy triggered(hit, SIGNAL(triggered()));
-	clickAt(hit);
+	clickInWindow(hit);
 	(void)QTest::qWaitFor([&] { return !menu->property("visible").toBool(); }, 2000);
 	closeAll();
 	QTest::qWait(20);

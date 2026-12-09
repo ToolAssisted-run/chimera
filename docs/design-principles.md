@@ -21631,6 +21631,12 @@ Measured (Linux, chimera-dev on jaffanator01):
   114 of 114, with the change for issue 768 beside this one), the witness
   passes (131 ok, 0 failed, 1 known), and the new test passes built with
   GCC 14.
+- On macOS CI the test's clicks on Turbo/Unthrottled Draws, a submenu,
+  never reached its rows when sent through the system's queue by their
+  place on the screen (Qt's offscreen platform; run 48250338235). The test
+  now hands each click to the window the row is in, at the row's place in
+  it. So the test does not prove how a real Mac routes a click to a
+  submenu's row.
 - Not tried: Memory Domains, Key Priority and Language by clicks (Memory
   Domains has no rows without a game; the other two are in Main.qml, which
   this test does not open), only by the reading of the QML; Windows and
