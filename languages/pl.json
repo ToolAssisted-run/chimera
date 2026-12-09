@@ -2663,6 +2663,8 @@
 		"tastudio_settings.autosave_frequency": "Częstotliwość autozapisu:",
 		"tastudio_settings.bind_markers_to_input": "Powiąż znaczniki z wejściem",
 		"tastudio_settings.branch_screenshot_size_pixels": "Rozmiar zrzutu gałęzi (piksele):",
+		"tastudio_settings.branch_screenshots_osd_about": "Utworzona lub zaktualizowana gałąź zachowuje obraz tak, jak pokazuje go okno: licznik klatek, komunikaty, wartości RAM Watch na ekranie, wyświetlanie wejść i to, co rysują skrypty. Wyłączone zachowuje tylko obraz gry. Gałęzie utworzone przed włączeniem zachowują zrzut, który mają.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Zrzuty gałęzi pokazują OSD (tekst i rysunki na obrazie)",
 		"tastudio_settings.choose_pattern": "Wybierz wzór",
 		"tastudio_settings.count": "Liczba:",
 		"tastudio_settings.crash_copy_about": "Dopóki projekt ma niezapisane zmiany, przechowywana jest jego kopia do odzyskania po awarii. Wejścia, znaczniki i gałęzie są zachowywane na bieżąco, gdy się zmieniają, reszta projektu z tą częstotliwością. 0 nie przechowuje kopii, więc awaria traci niezapisane zmiany. Domyślnie 60; wcześniej było 5.",

@@ -2663,6 +2663,8 @@
 		"tastudio_settings.autosave_frequency": "Frecvența salvării automate:",
 		"tastudio_settings.bind_markers_to_input": "Leagă marcajele de intrare",
 		"tastudio_settings.branch_screenshot_size_pixels": "Dimensiunea capturii ramurii (pixeli):",
+		"tastudio_settings.branch_screenshots_osd_about": "O ramură creată sau actualizată păstrează imaginea așa cum o arată fereastra: contorul de cadre, mesajele, valorile RAM Watch de pe ecran, afișarea intrărilor și ce desenează scripturile. Oprit, păstrează doar imaginea jocului. Ramurile create înainte de pornire își păstrează captura pe care o au.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Capturile ramurilor arată OSD-ul (textul și desenele peste imagine)",
 		"tastudio_settings.choose_pattern": "Alege modelul",
 		"tastudio_settings.count": "Număr:",
 		"tastudio_settings.crash_copy_about": "Cât timp un proiect are modificări nesalvate, se păstrează o copie a lui pentru recuperare după o blocare. Intrările, marcajele și ramurile sunt păstrate pe măsură ce se schimbă, restul proiectului cu această frecvență. 0 nu păstrează nicio copie, deci o blocare pierde modificările nesalvate. Valoarea implicită este 60; înainte era 5.",

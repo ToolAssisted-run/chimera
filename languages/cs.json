@@ -2663,6 +2663,8 @@
 		"tastudio_settings.autosave_frequency": "Četnost automatického ukládání:",
 		"tastudio_settings.bind_markers_to_input": "Svázat značky se vstupem",
 		"tastudio_settings.branch_screenshot_size_pixels": "Velikost snímku větve (pixely):",
+		"tastudio_settings.branch_screenshots_osd_about": "Vytvořená nebo aktualizovaná větev si uloží obraz tak, jak ho ukazuje okno: počítadlo snímků, zprávy, hodnoty RAM Watch na obrazovce, zobrazení vstupů a to, co kreslí skripty. Vypnuto si uloží jen obraz hry. Větve vytvořené před zapnutím si ponechají snímek, který mají.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Snímky větví ukazují OSD (text a kresby přes obraz)",
 		"tastudio_settings.choose_pattern": "Vybrat vzor",
 		"tastudio_settings.count": "Počet:",
 		"tastudio_settings.crash_copy_about": "Dokud má projekt neuložené změny, uchovává se jeho kopie pro obnovení po pádu. Vstupy, značky a větve se ukládají průběžně, jak se mění, zbytek projektu v tomto intervalu. 0 neuchovává žádnou kopii, takže pád neuložené změny ztratí. Výchozí hodnota je 60; dříve to bylo 5.",

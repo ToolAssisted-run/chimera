@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Fréquence d'enregistrement auto :",
 		"tastudio_settings.bind_markers_to_input": "Lier les marqueurs aux entrées",
 		"tastudio_settings.branch_screenshot_size_pixels": "Taille de la capture de branche (pixels) :",
+		"tastudio_settings.branch_screenshots_osd_about": "Une branche créée ou mise à jour garde l'image telle que la fenêtre la montre : le compteur d'images, les messages, les valeurs de RAM Watch à l'écran, l'affichage des entrées et ce que dessinent les scripts. Désactivé, elle garde l'image du jeu seule. Les branches créées avant son activation gardent la capture qu'elles ont.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Les captures des branches montrent l'OSD (le texte et les dessins sur l'image)",
 		"tastudio_settings.choose_pattern": "Choisir le motif",
 		"tastudio_settings.count": "Nombre :",
 		"tastudio_settings.crash_copy_about": "Tant qu'un projet a des modifications non enregistrées, une copie en est gardée pour le récupérer après un plantage. Les entrées, les marqueurs et les branches sont gardés au fur et à mesure de leurs changements, le reste du projet à cette fréquence. 0 ne garde aucune copie : un plantage perd alors les modifications non enregistrées. La valeur par défaut est 60 ; auparavant c'était 5.",

@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Frecuencia de autoguardado:",
 		"tastudio_settings.bind_markers_to_input": "Vincular marcadores a la entrada",
 		"tastudio_settings.branch_screenshot_size_pixels": "Tamaño de la captura de la rama (píxeles):",
+		"tastudio_settings.branch_screenshots_osd_about": "Una rama creada o actualizada guarda la imagen tal como la muestra la ventana: el contador de fotogramas, los mensajes, los valores de RAM Watch en pantalla, las entradas y lo que dibujan los scripts. Desactivado, guarda solo la imagen del juego. Las ramas creadas antes de activarlo conservan la captura que tienen.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Las capturas de las ramas muestran el OSD (el texto y los dibujos sobre la imagen)",
 		"tastudio_settings.choose_pattern": "Elegir patrón",
 		"tastudio_settings.count": "Cantidad:",
 		"tastudio_settings.crash_copy_about": "Mientras un proyecto tiene cambios sin guardar, se guarda una copia para recuperarlo tras un fallo. Las entradas, los marcadores y las ramas se guardan a medida que cambian; el resto del proyecto, con esta frecuencia. 0 no guarda ninguna copia, así que un fallo pierde los cambios sin guardar. El valor predeterminado es 60; antes era 5.",

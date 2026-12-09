@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Hyppighed for autogem:",
 		"tastudio_settings.bind_markers_to_input": "Knyt markører til input",
 		"tastudio_settings.branch_screenshot_size_pixels": "Størrelse på grenens skærmbillede (pixels):",
+		"tastudio_settings.branch_screenshots_osd_about": "En gren, der laves eller opdateres, gemmer billedet, som vinduet viser det: billedtælleren, beskeder, RAM Watch-værdier på skærmen, inputvisningen og det, scripts tegner. Slået fra gemmer den kun spillets billede. Grene lavet før det blev slået til, beholder det skærmbillede, de har.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Grenenes skærmbilleder viser OSD (teksten og tegningerne over billedet)",
 		"tastudio_settings.choose_pattern": "Vælg mønster",
 		"tastudio_settings.count": "Antal:",
 		"tastudio_settings.crash_copy_about": "Mens et projekt har ændringer, der ikke er gemt, gemmes en kopi af det, så det kan gendannes efter et nedbrud. Input, markører og grene gemmes, efterhånden som de ændres, resten af projektet så ofte. 0 gemmer ingen kopi, så et nedbrud mister de ændringer, der ikke er gemt. Standarden er 60; tidligere var den 5.",

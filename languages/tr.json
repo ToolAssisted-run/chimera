@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Otomatik kaydetme sıklığı:",
 		"tastudio_settings.bind_markers_to_input": "İşaretçileri girdiye bağla",
 		"tastudio_settings.branch_screenshot_size_pixels": "Dal ekran görüntüsü boyutu (piksel):",
+		"tastudio_settings.branch_screenshots_osd_about": "Oluşturulan ya da güncellenen bir dal, görüntüyü pencerenin gösterdiği gibi saklar: kare sayacı, mesajlar, ekrandaki RAM Watch değerleri, giriş gösterimi ve betiklerin çizdikleri. Kapalıyken yalnızca oyunun görüntüsünü saklar. Açılmadan önce oluşturulan dallar mevcut ekran görüntülerini korur.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Dal ekran görüntüleri OSD'yi gösterir (görüntü üzerindeki yazı ve çizimler)",
 		"tastudio_settings.choose_pattern": "Desen seç",
 		"tastudio_settings.count": "Sayı:",
 		"tastudio_settings.crash_copy_about": "Bir projede kaydedilmemiş değişiklikler varken, çökmeden sonra kurtarmak için bir kopyası tutulur. Girdiler, işaretçiler ve dallar değiştikçe tutulur, projenin geri kalanı bu sıklıkla. 0 hiç kopya tutmaz; bu durumda bir çökme kaydedilmemiş değişiklikleri kaybettirir. Varsayılan 60; eskiden 5 idi.",

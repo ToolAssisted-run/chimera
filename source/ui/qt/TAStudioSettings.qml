@@ -51,6 +51,7 @@ ApplicationWindow {
     property bool pauseAtEnd
     property bool branchDoubleClick
     property int branchPreviewSide
+    property bool branchPreviewOsd
     property bool oldBranches
     property bool copyFrameNumbers
     property int maxUndo
@@ -75,7 +76,7 @@ ApplicationWindow {
         win.autosaveSeconds = s.autosaveSeconds; win.autosaveAsBackup = s.autosaveAsBackup; win.backupOnSave = s.backupOnSave
         win.followAlways = r.followAlways; win.followScroll = r.followScroll; win.wheelRows = r.wheelRows; win.scrollSync = r.scrollSync; win.editHidden = r.editHiddenColumns
         win.bindMarkers = r.bindMarkers; win.pauseAtEnd = s.pauseAtEnd; win.branchDoubleClick = b.loadOnDoubleClick
-        win.branchPreviewSide = b.previewSide; win.oldBranches = b.oldControlScheme; win.copyFrameNumbers = r.copyFrameNumbers
+        win.branchPreviewSide = b.previewSide; win.branchPreviewOsd = b.previewWithOsd; win.oldBranches = b.oldControlScheme; win.copyFrameNumbers = r.copyFrameNumbers
         win.maxUndo = r.maxUndoSteps; win.rewindStep = s.rewindStep; win.rewindStepFast = s.rewindStepFast
         win.longSeekAskSeconds = s.longSeekAskSeconds; win.crashCopySeconds = s.crashCopySeconds
         win.markersKeepStates = r.markersKeepStates; win.patternMode = r.patternMode; win.patternKind = r.patternKind
@@ -134,7 +135,7 @@ ApplicationWindow {
         s.autosaveSeconds = win.autosaveSeconds; s.autosaveAsBackup = win.autosaveAsBackup; s.backupOnSave = win.backupOnSave
         r.followAlways = win.followAlways; r.wheelRows = win.wheelRows; r.scrollSync = win.scrollSync; r.followScroll = win.followScroll
         r.editHiddenColumns = win.editHidden; r.bindMarkers = win.bindMarkers; s.pauseAtEnd = win.pauseAtEnd
-        b.loadOnDoubleClick = win.branchDoubleClick; b.previewSide = win.branchPreviewSide; b.oldControlScheme = win.oldBranches
+        b.loadOnDoubleClick = win.branchDoubleClick; b.previewSide = win.branchPreviewSide; b.previewWithOsd = win.branchPreviewOsd; b.oldControlScheme = win.oldBranches
         r.copyFrameNumbers = win.copyFrameNumbers; r.maxUndoSteps = win.maxUndo
         s.rewindStep = win.rewindStep; s.rewindStepFast = win.rewindStepFast; r.markersKeepStates = win.markersKeepStates
         s.markerFramesInGreenzone = win.markerFramesInGreenzone
@@ -484,6 +485,16 @@ ApplicationWindow {
                         ToolTip.delay: 600
                         ToolTip.text: qsTrId("tastudio_settings.the_longest_side_of_the_picture")
                     }
+                }
+                // what the window draws over the picture kept in a branch's screenshot, off at first (user-decided, 2026-12-09, issue 766)
+                Check {
+                    objectName: "branchPreviewOsd"
+                    text: qsTrId("tastudio_settings.branch_screenshots_show_what_is_drawn_over")
+                    checked: win.branchPreviewOsd
+                    onToggled: win.branchPreviewOsd = checked
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTrId("tastudio_settings.branch_screenshots_osd_about")
                 }
                 Item { Layout.fillHeight: true }
             }

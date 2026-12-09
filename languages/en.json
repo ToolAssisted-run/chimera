@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Autosave frequency:",
 		"tastudio_settings.bind_markers_to_input": "Bind markers to input",
 		"tastudio_settings.branch_screenshot_size_pixels": "Branch screenshot size (pixels):",
+		"tastudio_settings.branch_screenshots_osd_about": "A branch made or updated keeps the picture as the window shows it: the frame counter, messages, RAM Watch's values on screen, the input display and what scripts draw. Off, it keeps the game's picture alone. Branches made before it was turned on keep the screenshot they have.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Branch screenshots show the OSD (the text and drawings over the picture)",
 		"tastudio_settings.choose_pattern": "Choose pattern",
 		"tastudio_settings.count": "Count:",
 		"tastudio_settings.crash_copy_about": "While a project has unsaved changes, a copy of it is kept to recover after a crash. Inputs, markers and branches are kept as they change, the rest of the project this often. 0 keeps no copy, so a crash loses the unsaved changes. The default is 60; it used to be 5.",

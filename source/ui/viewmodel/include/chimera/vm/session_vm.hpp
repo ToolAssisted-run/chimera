@@ -757,6 +757,12 @@ public:
 		 * has none (it is then replayed to), and the picture it had */
 		std::string state;
 		std::shared_ptr<const Picture::Frame> picture;
+		/* the picture as the window showed it, with what it drew over it (the
+		 * counters, RAM Watch's values, what scripts draw), for its preview
+		 * only: none unless TAStudio Settings asks for it (issue 766). Kept
+		 * apart from `picture`, which a state load puts back on the screen
+		 * for the window to draw over again; not saved anywhere */
+		std::shared_ptr<const Picture::Frame> shot;
 		/* which branch this is while the window is open (not saved) */
 		uint64_t id = 0;
 	};

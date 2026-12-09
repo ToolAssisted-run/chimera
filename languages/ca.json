@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Freqüència del desament automàtic:",
 		"tastudio_settings.bind_markers_to_input": "Lliga les marques a l'entrada",
 		"tastudio_settings.branch_screenshot_size_pixels": "Mida de la captura de la branca (píxels):",
+		"tastudio_settings.branch_screenshots_osd_about": "Una branca creada o actualitzada guarda la imatge tal com la mostra la finestra: el comptador de fotogrames, els missatges, els valors de RAM Watch a la pantalla, les entrades i el que dibuixen els scripts. Desactivat, guarda només la imatge del joc. Les branques creades abans d'activar-ho mantenen la captura que tenen.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Les captures de les branques mostren l'OSD (el text i els dibuixos sobre la imatge)",
 		"tastudio_settings.choose_pattern": "Tria el patró",
 		"tastudio_settings.count": "Recompte:",
 		"tastudio_settings.crash_copy_about": "Mentre un projecte té canvis sense desar, se'n guarda una còpia per recuperar-lo després d'una fallada. Les entrades, les marques i les branques es guarden a mesura que canvien; la resta del projecte, amb aquesta freqüència. 0 no en guarda cap, i una fallada perd els canvis sense desar. El valor per defecte és 60; abans era 5.",

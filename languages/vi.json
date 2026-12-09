@@ -2573,6 +2573,8 @@
 		"tastudio_settings.autosave_frequency": "Tần suất tự lưu:",
 		"tastudio_settings.bind_markers_to_input": "Gắn dấu vào đầu vào",
 		"tastudio_settings.branch_screenshot_size_pixels": "Kích thước ảnh chụp nhánh (điểm ảnh):",
+		"tastudio_settings.branch_screenshots_osd_about": "Nhánh được tạo hoặc cập nhật giữ hình như cửa sổ hiển thị: bộ đếm khung hình, thông báo, giá trị RAM Watch trên màn hình, hiển thị nút bấm và những gì script vẽ. Khi tắt, chỉ giữ hình của trò chơi. Các nhánh tạo trước khi bật vẫn giữ ảnh chụp đang có.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Ảnh chụp nhánh có OSD (chữ và hình vẽ trên hình)",
 		"tastudio_settings.choose_pattern": "Chọn mẫu",
 		"tastudio_settings.count": "Số lượng:",
 		"tastudio_settings.crash_copy_about": "Khi dự án có thay đổi chưa lưu, một bản sao của nó được giữ để khôi phục sau sự cố. Đầu vào, dấu và nhánh được giữ ngay khi thay đổi, phần còn lại của dự án theo tần suất này. 0 không giữ bản sao nào, nên một sự cố sẽ làm mất các thay đổi chưa lưu. Mặc định là 60; trước đây là 5.",

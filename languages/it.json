@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Frequenza del salvataggio automatico:",
 		"tastudio_settings.bind_markers_to_input": "Lega i marcatori agli input",
 		"tastudio_settings.branch_screenshot_size_pixels": "Dimensione dello screenshot del ramo (pixel):",
+		"tastudio_settings.branch_screenshots_osd_about": "Un ramo creato o aggiornato tiene l'immagine come la mostra la finestra: il contatore dei fotogrammi, i messaggi, i valori di RAM Watch sullo schermo, l'input e ciò che disegnano gli script. Spento, tiene solo l'immagine del gioco. I rami creati prima di attivarlo mantengono lo screenshot che hanno.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Gli screenshot dei rami mostrano l'OSD (il testo e i disegni sull'immagine)",
 		"tastudio_settings.choose_pattern": "Scegli schema",
 		"tastudio_settings.count": "Quantità:",
 		"tastudio_settings.crash_copy_about": "Finché un progetto ha modifiche non salvate, se ne tiene una copia per recuperarlo dopo un crash. Input, marcatori e rami vengono tenuti man mano che cambiano, il resto del progetto con questa frequenza. 0 non tiene alcuna copia, quindi un crash perde le modifiche non salvate. Il valore predefinito è 60; prima era 5.",

@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Frequência do salvamento automático:",
 		"tastudio_settings.bind_markers_to_input": "Vincular marcadores à entrada",
 		"tastudio_settings.branch_screenshot_size_pixels": "Tamanho da captura da ramificação (pixels):",
+		"tastudio_settings.branch_screenshots_osd_about": "Uma ramificação criada ou atualizada guarda a imagem como a janela a mostra: o contador de quadros, as mensagens, os valores do RAM Watch na tela, a exibição de entradas e o que os scripts desenham. Desligado, guarda só a imagem do jogo. As ramificações criadas antes de ligar mantêm a captura que têm.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "As capturas das ramificações mostram o OSD (o texto e os desenhos sobre a imagem)",
 		"tastudio_settings.choose_pattern": "Escolher padrão",
 		"tastudio_settings.count": "Quantidade:",
 		"tastudio_settings.crash_copy_about": "Enquanto um projeto tem alterações não salvas, uma cópia dele é mantida para recuperação após uma falha. Entradas, marcadores e ramificações são mantidos à medida que mudam; o resto do projeto, com esta frequência. 0 não mantém cópia, então uma falha perde as alterações não salvas. O padrão é 60; antes era 5.",

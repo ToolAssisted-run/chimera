@@ -2618,6 +2618,8 @@
 		"tastudio_settings.autosave_frequency": "Häufigkeit des automatischen Speicherns:",
 		"tastudio_settings.bind_markers_to_input": "Marker an Eingaben binden",
 		"tastudio_settings.branch_screenshot_size_pixels": "Größe des Zweig-Bildschirmfotos (Pixel):",
+		"tastudio_settings.branch_screenshots_osd_about": "Ein erstellter oder aktualisierter Zweig behält das Bild so, wie das Fenster es zeigt: Bildzähler, Meldungen, die Werte von RAM Watch auf dem Bildschirm, die Eingabeanzeige und was Skripte zeichnen. Ausgeschaltet behält er nur das Bild des Spiels. Zweige, die vor dem Einschalten erstellt wurden, behalten ihr Bildschirmfoto.",
+		"tastudio_settings.branch_screenshots_show_what_is_drawn_over": "Zweig-Bildschirmfotos zeigen das OSD (Text und Zeichnungen über dem Bild)",
 		"tastudio_settings.choose_pattern": "Muster wählen",
 		"tastudio_settings.count": "Anzahl:",
 		"tastudio_settings.crash_copy_about": "Solange ein Projekt ungespeicherte Änderungen hat, wird eine Kopie davon aufbewahrt, um es nach einem Absturz wiederherzustellen. Eingaben, Marker und Zweige werden gesichert, sobald sie sich ändern, der Rest des Projekts in diesem Abstand. 0 bewahrt keine Kopie auf, dann gehen bei einem Absturz die ungespeicherten Änderungen verloren. Standard ist 60; früher waren es 5.",
