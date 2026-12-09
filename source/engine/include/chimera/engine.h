@@ -2558,6 +2558,12 @@ CE_API const char *ce_mcp_tools(void);
 
 /* 1 when a call waits to be run. Cheap enough to ask on every pass. */
 CE_API int32_t ce_mcp_pending(void);
+/* `wake(context)` is called, on the server's own thread, each time a call
+ * comes in: a frontend whose loop sleeps between passes wakes then, rather
+ * than at its next look, which cost a program that calls once a frame up to
+ * a look's interval a call (issue 731). NULL for none; once this returns, the
+ * one set before is not being called and will not be. */
+CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
 /* Runs the waiting calls, on the thread that runs the machine. `s` is the
  * open machine and `log` its movie's input, either NULL when there is none.
  * `frame` is the frame the machine is on as the frontend counts it, or -1 to

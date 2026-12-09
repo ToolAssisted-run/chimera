@@ -21754,3 +21754,101 @@ test, three runs each, the same numbers each run to 0.1):
   for Windows only with the window, which was not built here.
 - Not measured: xemu and the reporter's game, Windows (the report's
   system), and 400% against 100% on the synthetic core.
+
+## A program of its own drives Chimera through the MCP server (user-decided, 2026-12-09, issue 731)
+
+Issue 731 asked for an API for external tools like BizHawk's: its reporter
+wrote BizHawk's Genetic Algorithm Bot and wants one for Chimera, to search
+for routes and to try reinforcement learning. It needs the picture fast
+enough to sample pixels every frame, its own graphs and numbers drawn over
+the picture, every analog control, and worker threads of its own. Decided
+by the owner (2026-12-09): the MCP server gives these, rather than a plugin
+system that loads someone's code into Chimera. A bot is a program of its
+own that starts `chimera-mcp`, as an AI agent's program does.
+
+**The picture as pixels.** `get_pixels` answers the current frame's raw
+pixels, four bytes each, with width, height, stride and order (RGBA, or
+BGRA, which is what the engine holds). As base64 text in the answer, or
+written into a named block of shared memory on the same computer (a file
+in `/dev/shm` on Linux, a named mapping on Windows), whose name the answer
+gives; the block has a 64-byte header with the size, the frame and a
+sequence number that is odd while a picture is being written. Shared
+memory is local, like the pipe, so the rule that Chimera has no network
+code holds (`tools/check-no-network.sh` passes). With `follow`, every answer
+that lands on a frame (`status`, `seek`, `advance_until`, `load_branch`)
+writes and carries the picture, as `watch` makes them carry values: one
+`seek` a frame on is a step and a look. It is the engine's tool, so it works
+in the window, in `chimera-run --mcp-serve` and in `chimera-mcp --cores`.
+The block is made once for the largest picture the core declares, and goes
+when the server stops or the process ends (a killed process leaves it).
+Chosen while building it: the shape of the header, alpha always 255 (cores
+leave that byte as they like), and `follow` lasting until the server stops
+rather than until another machine opens.
+
+**Drawing.** `draw`, in the window: text, lines, rectangles, boxes,
+ellipses and pixels, turned by the engine into the shapes a Lua script's
+`gui` functions make, so the same code draws both, the agent's over the
+script's. They go when the machine moves to another frame, as a script's
+do, unless kept; `clear` takes them away. Display only: not in the machine,
+the movie, `get_pixels` or `screenshot`, but in `screenshot` with
+`with_lua` and in Encode Video's Capture Lua and Capture OSD, which have a
+script's drawing too. It is not a change to the work, so it is not behind
+"Allow the agent to make changes".
+
+**Analog controls.** They could be written before, as numbers in a movie's
+lines and by name in `set_buttons` and `try_input`, but not frame by frame
+by name, and nothing checked the value: one of six characters or more made
+a line of another shape, which `set_input` then refused and the window could
+read wrong. Now `set_input` and `try_input` take `inputs`, one object a
+frame with the buttons pressed and the analog controls' values by name;
+`controls` gives each analog control's range, as its package declares it;
+and every value is checked against that range and against what a line can
+hold (-9999 to 99999).
+
+**Threads.** Nothing to add: the program is its own process.
+docs/mcp-server.md has an example of a bot's loop in Python and says what
+BizHawk's external tools can do that this cannot (mainly: Chimera does not
+call the program every frame, and there are no memory callbacks).
+
+**The window woken.** The window's loop looked for a call sixty times a
+second, so each call waited up to 16 ms: a program calling three times a
+frame could not pass about 20 frames a second. The engine now calls the
+window when a call comes in (`ce_mcp_on_call`, new in engine.h, a call
+between Chimera's own engine and window, nothing a core sees). Measured on
+the synthetic core in the window: 62 `get_pixels` a second through shared
+memory before, 205 after; a bot's step (`set_input`, then `seek` carrying
+the picture) 21 a second before, 46 after.
+
+**Measured** (2026-12-09, jaffanator01, no graphics card in use, steps a
+second, docs/mcp-server.md has the table): without a window, `seek` a
+frame on carrying the picture through shared memory ran at 1167 a second
+on the synthetic core (128x120), 303 on Snes9x (256x224) and 74 on Dolphin
+(640x448, software renderer), about the core's own speed; through base64,
+352, 95 and 21. In the window (offscreen, Qt's software renderer) 40 to 65
+a second whatever the picture's size. A 1920x1080 picture was not
+measured, and neither was a window on a desktop with a graphics card.
+
+**Tested.** `mcp-agent.py` in every mode (chimera-run's, the window's,
+`chimera-mcp --cores`): `get_pixels` equals the screenshot pixel for pixel
+(and the picture chimera-run wrote, where there is one), in RGBA and BGRA,
+a region row by row; the shared block's header and rows; `follow` on
+`status` and `seek`; each frame's buttons by `inputs`, and the refusals.
+In the window test `mcp window changes`, the picture as the window shows
+it has the shapes drawn on their frame, not on the next, the kept one
+until cleared. The witness's new `E:mcp:analog`: a copy of the synthetic
+core with two stick axes, a trigger and a mouse axis (the synthetic core
+now names the values it was last given as a property, "Axes", when its
+package turns on the axesProperty setting); the values written with
+`inputs` are in the movie's lines and, frame by frame, what the core was
+given, with `try_input` too; out of range is refused. Each check was broken
+once on purpose and seen to fail: red and blue swapped, the header's frame
+one off, `seek` carrying no picture, the window drawing no agent shapes, a
+frame's shapes not taken away, the range check gone, `inputs`' buttons and
+axes ignored. `meson test` (113) and the witness (132 ok, 0 failed, 1
+known) pass, and Chimera builds with GCC 14 and for Windows.
+
+Not tested: Windows and macOS running it (the shared memory there is
+`CreateFileMapping` and POSIX `shm_open`; the Windows build compiles), a
+client in another language than Python, analog values in the window's
+project (the window's test project has no analog control; the engine makes
+the lines the same way for both), and a real bot.

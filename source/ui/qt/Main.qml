@@ -1400,7 +1400,8 @@ ApplicationWindow {
             id: luaCanvas
             objectName: "luaCanvas"
             anchors.fill: parent
-            readonly property var shapes: JSON.parse(root.guiOverlay.shapes)
+            // and over them what an agent draws through the MCP server (issue 731)
+            readonly property var shapes: JSON.parse(root.guiOverlay.shapes).concat(JSON.parse(root.guiOverlay.agentShapes))
             onShapesChanged: requestPaint()
             // a script's gui.text follows the counters' size
             readonly property real textScale: root.osdScale

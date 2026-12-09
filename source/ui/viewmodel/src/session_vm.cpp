@@ -2344,8 +2344,19 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	}
 }
 
+void SessionViewModel::mcpCallCame(void *self)
+{
+	auto *vm = static_cast<SessionViewModel *>(self);
+	/* the lock, so the wake cannot fall between the loop's look and its wait */
+	{
+		std::lock_guard<std::mutex> lock(vm->m_);
+	}
+	vm->cv_.notify_all();
+}
+
 SessionViewModel::~SessionViewModel()
 {
+	if (mcpOnM_.load()) ce_mcp_on_call(nullptr, nullptr);
 	{
 		std::lock_guard<std::mutex> lock(m_);
 		quit_ = true;
@@ -3701,6 +3712,10 @@ void SessionViewModel::cancelLongSeekOnMachine()
 void SessionViewModel::mcpServing(bool on)
 {
 	mcpOnM_.store(on);
+	/* a call coming in wakes the machine's thread at once: looking sixty
+	 * times a second cost a program that calls once a frame up to 16 ms a
+	 * call (issue 731) */
+	ce_mcp_on_call(on ? &SessionViewModel::mcpCallCame : nullptr, on ? this : nullptr);
 	/* the machine's thread looks for calls from now (or stops looking) */
 	submit([this, on] {
 		if (on) return;

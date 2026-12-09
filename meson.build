@@ -346,6 +346,7 @@ engine_src = files(
   'source/engine/source/local_pipe.cpp',
   'source/engine/source/mcp.cpp',
   'source/engine/source/mcp_local.cpp',
+  'source/engine/source/mcp_pixels.cpp',
   'source/engine/source/language.cpp',
   'source/engine/source/core_functions.cpp',
   'extern/miniz/miniz.c',  # vendored (MIT): the zip half of the state container

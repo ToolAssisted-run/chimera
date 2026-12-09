@@ -24,6 +24,12 @@ public:
 	Property<std::string> shapes{"[]"};
 	/* the last message a script asked to show (said each time it is set) */
 	Property<std::string> message;
+	/* what an agent drew through the MCP server's draw (issue 731), in the
+	 * same form as shapes, drawn over them: display only, as theirs are */
+	Property<std::string> agentShapes{"[]"};
+	/* both, as one list, for what paints them outside the window (Encode
+	 * Video's Capture Lua and Capture OSD) */
+	std::string allShapes() const;
 };
 
 class RegistersViewModel : public ViewModel
