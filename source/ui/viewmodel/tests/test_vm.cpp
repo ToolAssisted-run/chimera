@@ -3578,21 +3578,47 @@ bool customizeOptions(const char *package, const char *rom)
  * renamed over the old one, so a ".new" can vanish between listing and
  * copying (seen on macOS CI: fs::copy threw and the test binary aborted).
  * Such a file is a write in flight, which a crash would not have finished
- * either, so it is left out; any other file that goes in between is too. */
-static void copyAsCrashed(const std::filesystem::path &from, const std::filesystem::path &to)
+ * either, so it is left out; any other file that goes in between is too.
+ * It returns false, and says which file, when a file that is still there
+ * could not be copied: that is not a copy a crash would leave. Windows can
+ * refuse to open a file at the moment another file is renamed over it, and
+ * a copy taken while session.json was being replaced most likely lacked it
+ * that way (seen once on the Windows arm64 runner). The callers take their
+ * copy when no write is in progress. */
+static bool copyAsCrashed(const std::filesystem::path &from, const std::filesystem::path &to)
 {
 	namespace fs = std::filesystem;
 	std::error_code ec;
 	fs::create_directories(to, ec);
+	bool whole = !ec;
 	for (fs::recursive_directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec))
 	{
 		const fs::path rel = fs::relative(it->path(), from, ec);
 		if (ec) { ec.clear(); continue; }
 		if (it->is_directory(ec)) { fs::create_directories(to / rel, ec); ec.clear(); continue; }
 		if (it->path().extension() == ".new") continue;
-		std::error_code copyError;
+		std::error_code copyError, there;
 		fs::copy_file(it->path(), to / rel, fs::copy_options::overwrite_existing, copyError);
+		if (copyError && fs::exists(it->path(), there))
+		{
+			std::fprintf(stderr, "copyAsCrashed: %s was not copied: %s\n", rel.string().c_str(), copyError.message().c_str());
+			whole = false;
+		}
 	}
+	if (ec)
+	{
+		std::error_code there;
+		if (fs::exists(from, there))
+			std::fprintf(stderr, "copyAsCrashed: %s could not be read through: %s\n", from.string().c_str(), ec.message().c_str());
+		whole = false;
+	}
+	return whole;
+}
+
+/* the recovery folder's record (session.json) names this process as its writer */
+static bool recordIsMine(const std::filesystem::path &dir)
+{
+	return readFile(dir / "session.json").find("\"processId\": " + std::to_string(currentProcessId())) != std::string::npos;
 }
 
 bool crashRecovery(const char *package, const char *rom)
@@ -3668,9 +3694,10 @@ bool crashRecovery(const char *package, const char *rom)
 	};
 	/* changes not saved: kept at once, and who kept them said */
 	CHECK(advance(20) && session.unsaved.get());
-	CHECK(d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && fs::exists(kept / "session.json") &&
-		fs::exists(kept / "work.journal"); }, 10));
-	CHECK(readFile(kept / "session.json").find("\"processId\": " + std::to_string(currentProcessId())) != std::string::npos);
+	/* the record is written again after each snapshot, and Windows can refuse
+	 * to open it at the moment it is renamed over: it is read again until it
+	 * names this process */
+	CHECK(d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && fs::exists(kept / "work.journal") && recordIsMine(kept); }, 10));
 	/* the whole project at the first change, then every second the rest of
 	 * it, no movie in it: what came since is the journal's (issue 746) */
 	CHECK(d.until([&] { return journaled(kept) == 20 && fs::exists(kept / "details.chimeraProject"); }, 10));
@@ -3725,11 +3752,23 @@ bool crashRecovery(const char *package, const char *rom)
 	 * written after it on a thread of its own, so a copy taken too soon has
 	 * no snapshot (issue 746). The steps below put this copy back expecting
 	 * a snapshot in it: each waits for one before the crash, and a copy
-	 * without one fails here rather than further on. */
+	 * without one fails here rather than further on. A copy is written every
+	 * second, the record (session.json) renamed over the old one each time,
+	 * and Windows can refuse to open a file at the moment it is renamed
+	 * over: so the folder is copied while the next write is held at its
+	 * start, when no file in it is being written, and a copy without the
+	 * record, or with one that does not name this process, fails here too. */
 	auto crashed = [&](const fs::path &aside) {
 		fs::remove_all(aside);
-		copyAsCrashed(kept, aside);
-		const bool whole = fs::exists(aside / "snapshot.chimeraProject");
+		held = false;
+		hold = true;
+		const bool between = d.until([&] { return held.load(); }, 10);
+		const bool copied = copyAsCrashed(kept, aside);
+		hold = false;
+		const bool whole = between && copied && fs::exists(aside / "snapshot.chimeraProject") && recordIsMine(aside);
+		if (!whole)
+			std::fprintf(stderr, "crashed: the copy is not whole (writes held %d, copied %d, snapshot %d, record %d)\n", between ? 1 : 0,
+				copied ? 1 : 0, fs::exists(aside / "snapshot.chimeraProject") ? 1 : 0, recordIsMine(aside) ? 1 : 0);
 		session.run("close", {}, error);
 		const bool closed = d.until([&] { return !session.isOpen.get(); }, 20);
 		const bool letGo = !fs::exists(kept);
@@ -3905,18 +3944,26 @@ bool crashCopy(const char *package, const char *rom)
 		return n;
 	};
 	/* a recovery folder copied with the times its files were written, which
-	 * say which copy is the newer; a write in flight (".new") left out */
+	 * say which copy is the newer; a write in flight (".new") left out. False,
+	 * with the file named, when a file could not be copied */
 	auto copyKeepingTimes = [](const fs::path &from, const fs::path &to) {
 		std::error_code ec;
 		fs::remove_all(to, ec);
 		fs::create_directories(to, ec);
+		bool whole = true;
 		for (const auto &f : fs::directory_iterator(from, ec))
 		{
 			if (!f.is_regular_file(ec) || f.path().extension() == ".new") continue;
 			std::error_code copied;
 			fs::copy_file(f.path(), to / f.path().filename(), fs::copy_options::overwrite_existing, copied);
 			if (!copied) fs::last_write_time(to / f.path().filename(), fs::last_write_time(f.path(), ec), ec);
+			else
+			{
+				std::fprintf(stderr, "copyKeepingTimes: %s was not copied: %s\n", f.path().string().c_str(), copied.message().c_str());
+				whole = false;
+			}
 		}
+		return whole && !ec;
 	};
 	{
 		ManualDispatcher d;
@@ -4009,8 +4056,13 @@ bool crashCopy(const char *package, const char *rom)
 		CHECK(at60 > was60 && writes.load() == at60);
 		/* the folder as a crash leaves it: its writer a process that has ended */
 		const fs::path aside = dir / "aside";
-		CHECK(d.until([&] { return session.keptCopyCostForTests().copies > after.copies; }, 20));
-		copyKeepingTimes(kept, aside);
+		/* taken when no write is in progress: every write begun has ended
+		 * (Windows can refuse to open a file at the moment it is renamed over) */
+		CHECK(d.until([&] {
+			const int64_t ended = session.keptCopyCostForTests().copies;
+			return ended > after.copies && ended >= writes.load();
+		}, 20));
+		CHECK(copyKeepingTimes(kept, aside));
 		{
 			std::string record = readFile(aside / "session.json");
 			const std::string own = "\"processId\": " + std::to_string(currentProcessId());
@@ -4032,7 +4084,7 @@ bool crashCopy(const char *package, const char *rom)
 		/* The folder put back, spoilt as `spoil` says, and the project opened:
 		 * the copy the work was rebuilt into, the project then opened as saved */
 		auto recovered = [&](const std::function<void()> &spoil) {
-			copyKeepingTimes(aside, kept);
+			CHECK(copyKeepingTimes(aside, kept));
 			spoil();
 			session.run("openProject", {project.string(), std::string(package)}, error);
 			fs::path copy;
@@ -17496,11 +17548,22 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		HistoryBench b(package, rom, "crash");
 		CHECK(play(b));
 		const std::string saved = b.input();
+		const int64_t copiesBefore = b.session.keptCopyCostForTests().copies;
 		CHECK(flip(b, 20) && b.seek(N));
 		const std::string unsaved = b.input();
 		const fs::path kept = b.dir / "recovery" / b.id, aside = b.dir / "aside";
-		CHECK(b.d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && fs::exists(kept / "session.json") && fs::exists(kept / "work.journal"); }, 20));
-		copyAsCrashed(kept, aside);
+		/* The first copy kept after the edit starts the journal and the record
+		 * (session.json), then writes the whole project on a thread of its own
+		 * and the record again after it, renamed over the first. Windows can
+		 * refuse to open a file at the moment it is renamed over, and a copy
+		 * taken as soon as the snapshot was there lacked the record (seen once
+		 * on the Windows arm64 runner). The crash is taken once that write has
+		 * ended; the next comes a minute later. */
+		CHECK(b.d.until([&] {
+			return b.session.keptCopyCostForTests().copies > copiesBefore && fs::exists(kept / "snapshot.chimeraProject") &&
+				fs::exists(kept / "work.journal") && recordIsMine(kept);
+		}, 20));
+		CHECK(copyAsCrashed(kept, aside) && fs::exists(aside / "snapshot.chimeraProject") && fs::exists(aside / "work.journal") && recordIsMine(aside));
 		CHECK(b.close() && fs::exists(b.history()));
 		put(b.cacheFolder() / "session.running", "a session that never ended");
 		fs::remove_all(kept);
