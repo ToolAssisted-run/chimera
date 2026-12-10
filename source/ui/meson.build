@@ -1190,6 +1190,18 @@ endif
     )
     test('ram watch window', test_ram_watch_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # Locate Project Files: the firmware's name whole at the window's first
+    # size, a column's heading dragged makes it narrower or wider, a name cut
+    # short shows whole in a tooltip and only then, columns wider than the
+    # list scroll sideways (issue 799)
+    test_project_files_window = executable(
+      'test-project-files-window',
+      ['qt/tests/test_project_files_window.cpp', qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    test('project files window', test_project_files_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # a core's own windows (issue 610): what their locked-down QML engine
     # lets a core's QML reach (core-windows.py writes the cases, listens for
     # anything that gets out), and the synthetic core's window over its view model

@@ -22937,3 +22937,57 @@ the greenzone off, the "machine" view-model test saw the window wait
 861 ms after an unthrottled replay stopped, which is why the redraw now
 gives up past 60 frames (3 ms after the change). Not tried on a graphics
 card, nor with a core other than the synthetic one.
+
+## Locate Project Files' columns can be widened, and a name cut short shows whole (user-decided, 2026-12-10, issue 799)
+
+Locate Project Files lists a project's files and firmware that were not
+found, under File, Slot and Status. Its columns had fixed widths, and the
+File column (200 pixels in a window 600 wide) cut a firmware's name short
+in the middle: the reporter could not read which firmware file the project
+expected. They asked for columns that can be widened. The owner decided
+to do it (user-decided, 2026-12-10).
+
+**The change**, in ProjectFiles.qml, made the way New Project's firmware
+table already works:
+
+- each heading is a ColumnHeading, the heading the other lists use: its
+  right edge dragged makes its column wider or narrower (at least 24
+  pixels), and the cells below follow. The last column takes whatever room
+  the others leave, so the headings end where the list does;
+- a name a column cuts short is shown whole in a tooltip while the pointer
+  is on it, and a name shown whole has none, as File > Recent Projects
+  does since issue 791 (the cell's `truncated`);
+- columns dragged wider than the list scroll sideways, with a bar along
+  the bottom, as since issue 796;
+- the window opens 780 wide (was 600) with the File column 460 wide (was
+  200), Slot 80 (was 90) and Status 210 (was 280; the last column takes
+  the rest). In the test, 460 holds a Windows XP disc image's name of 66
+  characters (445 pixels) and the test's firmware name (306 pixels). Its
+  smallest width stays 480.
+
+The widths a person drags stay while the program runs; they are not saved.
+
+Tested: a new window test, "project files window", loads ProjectFiles.qml
+over a stand-in for the session (its rows as the session gives them: the
+reporter's disc image, hard disk image and a firmware named "[SCSI] Rancho
+RT1000B (rtbios_version_8.10R.bin)"), with a real pointer through Qt's
+test module. At the first size the disc's and the firmware's names are
+whole and there is no bar along the bottom; the pointer on the firmware's
+name for 1.5 seconds shows no tooltip. The File column dragged 200 pixels
+narrower (460 to 260) cuts the name short, the Slot heading and cells move
+with it, and the name shows whole in a tooltip; on the Slot cell beside
+it, the tooltip goes and none shows. Dragged 400 wider (660; the columns
+950 in a list 762 wide), the bar along the bottom shows, and the list
+scrolls 198 pixels to its end with the rows ending at the side bar and the
+headings in line with them; the last row ends above the bar. No QML
+warnings. 27 checks, none failed. Broken on purpose: the tooltip on every
+name, 3 failed (a tooltip over a name shown whole); the headings' drag not
+passed to the columns, 7 failed. With fixes-1210's ProjectFiles.qml
+(before this change) the test finds no headings to drag and stops. The QML
+check of the lists (list-rows.py) still passes for this list. On Linux in
+the build container: meson test 123 of 123, the witness 132 ok, 0 failed,
+1 known (no decimal-comma locale here). The change is in the window's QML
+and a window test, which the Windows build does not build, so that was not
+compiled. Not tried on Windows or macOS, where the fonts differ: whether
+460 pixels holds a typical name there was not seen; nor by hand with a
+real project.
