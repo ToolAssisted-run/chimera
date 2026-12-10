@@ -15,8 +15,8 @@
 #include <system_error>
 #include <vector>
 
-#include "../../../extern/miniz/miniz.h"
-#include "../../../extern/cjson/cJSON.h"
+#include "miniz.h"
+#include "cJSON.h"
 
 namespace chimera {
 namespace {

@@ -4,7 +4,7 @@
 #include "plain_numbers.hpp"
 #include "language.hpp"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 using chimera::lang::tr;
 

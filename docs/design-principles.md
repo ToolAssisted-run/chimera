@@ -22751,3 +22751,74 @@ where the new test passes; the Windows build compiles. Only the synthetic
 core was tried, which draws in software: no core drawing on a graphics
 card was run in the window, and the reporter's own case, at the machine's
 own speed with a graphics card, was not reproduced.
+
+## The Linux Qt build has Qt's test library, so it can be the Windows build's host Qt (2026-12-10, issue 792)
+
+`tools/build-qt-windows.sh` cross-builds Qt for Windows and runs Qt's tools
+(moc, qmlcachegen and the others) from a Linux Qt of the same version, the
+host Qt. CI gives it aqt's Linux Qt. A Qt built by `tools/build-qt-linux.sh`
+could not be used instead: that script turned Qt's test library off, so its
+qtdeclarative had no `qmltestrunner`, and the Windows qtdeclarative, whose
+Qt does have the test library (the window's tests on Windows use it), stopped
+at configure with 'Failed to find the host tool "Qt6::qmltestrunner"'.
+
+Two ways were possible: build the test library in the Linux Qt, or leave
+`qmltestrunner` out of the Windows Qt. The first was chosen. qtdeclarative
+builds `qmltestrunner` whenever the Qt it is built against has QuickTest,
+which it has whenever the test library is there, and when cross-building it
+always asks the host Qt for its copy; Qt has no switch that leaves only the
+tool out (`QT_NO_TARGET_QMLTESTRUNNER` still asks the host for it). Leaving it
+out of the Windows Qt would mean hiding Qt's test package from its
+qtdeclarative by hand. The Linux script now passes `-DFEATURE_testlib=ON`,
+by name: the reporter found that a build folder configured before with it
+off kept it off when the flag was only taken away.
+
+The Linux bundle does not change: `tools/stage-qt-linux.py` copies only the
+Qt libraries the programs it ships need (read from their dynamic sections)
+and only the QML modules the window imports, and none of them uses the test
+library or the QtTest QML module. The release workflow's cache of the Linux
+Qt is keyed on the script's hash, so its next run builds that Qt once again.
+
+Tested on jaffanator01 in the build container, with Qt 6.12.0's source from
+`tools/fetch-qt-source.sh`, each Linux Qt built on 16 processors: main's
+script, 22 minutes, has no `qmltestrunner`; the changed script, 22 minutes,
+has it, with libQt6Test and libQt6QuickTest (251 MB installed against 248).
+Then the Windows qtdeclarative was configured with build-qt-windows.sh's own
+command against each, the Windows Qt being one built earlier by that script
+(its qtsvg hidden from the configure, as qtsvg is built after qtdeclarative
+there): against main's, it stopped with the error above; against the
+changed one's, and against aqt's, it configured. Not done: the whole Windows
+Qt was not built against the new Linux Qt, and no bundle was made from it.
+
+## A build folder can be anywhere (2026-12-10, issue 793)
+
+`meson setup <folder>` compiled only when the folder was two levels inside
+the source tree, as `build/meson-linux` is. Outside the tree, or deeper in
+it, the engine stopped with "../../extern/cjson/cJSON.h: No such file or
+directory". Twenty includes of cJSON and miniz, the two libraries the engine
+carries in `extern/`, were written as "../../extern/...". The compiler looks
+for such a path from the including file's folder first, where it was not
+there (from `source/engine/source/` it names `source/extern/`), and then from
+each include folder of the build, among them the build folder itself: from
+`build/<name>`, "../../extern" is the tree's `extern/`, which is the only
+reason it compiled.
+
+The engine now includes the two by name ("cJSON.h", "miniz.h") through
+include folders the build gives it, `extern/cjson` and `extern/miniz`
+(`engine_vendored_inc` in meson.build, on the engine library and on what
+builds against it), and every include of them in the engine is written so,
+including the five that were already right from their own file. The view
+models' two includes of miniz were right from their own file and were left.
+
+A new meson test, `includes` (`tools/check-includes.py`), reads every
+include under `source/`, `tests/` and `tools/` that climbs folders ("../")
+and fails on one that is not there from its own file: 94 are there now.
+Broken on purpose, with chimera-run's include put back, it fails and names
+that line; on main's tree it names 20.
+
+Tested on jaffanator01 in the build container: on main, a build folder
+outside the tree (/tmp) and one at build/a/b both failed on that include;
+with the change, those two and build/meson-linux compile in full (the
+window included), meson test passes 121 of 121, the witness 132 ok, 0
+failed, 1 known, and the Windows x64 build (mingw-w64, with the window)
+compiles. Not tried: the aarch64 Windows build and macOS.

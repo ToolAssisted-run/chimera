@@ -13,8 +13,8 @@
 #include "thread_string.hpp"
 #include "core_functions.hpp"
 
-#include "../../extern/miniz/miniz.h"
-#include "../../extern/cjson/cJSON.h"
+#include "miniz.h"
+#include "cJSON.h"
 
 #include <cstdint>
 #include <cstring>

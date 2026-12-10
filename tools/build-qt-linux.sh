@@ -14,6 +14,14 @@
 # folder) it finds its plugins and QML from where its own libraries are.
 # It draws on X11 (xcb), and off screen for --headless; Wayland desktops run
 # it through XWayland.
+#
+# It has Qt's test library, which the bundle does not carry (no program in it
+# uses it): this Qt is also the host Qt tools/build-qt-windows.sh runs Qt's
+# tools from, and the Windows Qt, which has the test library, needs the host's
+# qmltestrunner. Built without it, the Windows qtdeclarative stopped with
+# 'Failed to find the host tool "Qt6::qmltestrunner"' (issue 792). It is
+# turned on by name, so a build folder configured before without it turns it
+# on too.
 set -eu
 src=$1 prefix=$2
 work=${QT_WORK:-$src/build-linux}
@@ -37,7 +45,7 @@ cmake -G Ninja -S "$work/qtbase-src" -B "$work/qtbase" \
 	-DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_BUILD_TYPE=Release \
 	-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DQT_BUILD_BENCHMARKS=OFF \
 	-DFEATURE_network=OFF -DFEATURE_dbus=OFF -DFEATURE_sql=OFF \
-	-DFEATURE_printsupport=OFF -DFEATURE_widgets=OFF -DFEATURE_testlib=OFF \
+	-DFEATURE_printsupport=OFF -DFEATURE_widgets=OFF -DFEATURE_testlib=ON \
 	-DFEATURE_icu=OFF -DFEATURE_glib=OFF \
 	-DFEATURE_xcb=ON -DFEATURE_xkbcommon=ON -DFEATURE_fontconfig=ON \
 	-DFEATURE_relocatable=ON

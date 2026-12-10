@@ -4,7 +4,7 @@
 #pragma once
 
 #include "chimera/engine.h"
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <string>
 #include <utility>
