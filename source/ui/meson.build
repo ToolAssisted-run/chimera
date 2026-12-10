@@ -421,6 +421,17 @@ test(
   timeout: 120,
 )
 
+# the picture after a pause and after each Frame Advance is the frame's own,
+# unthrottled and with Turbo held too (issue 794); a test of its own, as the
+# view models' test is most of its time limit already
+test(
+  'view models, frame pictures',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=framePictures'],
+  timeout: 120,
+)
+
 # the picture on its way to the window, at 1080p: handed over and taken with
 # no lock held over the pixels, and what each costs printed (issues 771, 776)
 test(

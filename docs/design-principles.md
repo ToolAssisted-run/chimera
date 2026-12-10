@@ -22688,3 +22688,66 @@ permission. Seen while testing, not changed: after opening over itself
 with changes not saved, a copy of the project as opened is kept once more
 in the recovery folder before the window marks it saved; the record names
 this window, and the folder goes when the project closes.
+
+## A frame advanced by hand is drawn at any speed (2026-12-10, issue 794)
+
+**What was reported.** With a core whose picture a graphics card draws,
+the picture the window showed right after Pause and after each Frame
+Advance was often the picture of the frame before, or the one before it,
+compared with chimera-run's picture of the same frame (one run of the
+reporter's: 41 of 84 frame advances, 13 of 57 pauses). The machine itself
+was not affected.
+
+**What was wrong.** Turbo held and the unthrottled speed draw one frame in
+"Turbo/Unthrottled Draws" (1 in 3 at first) while the machine runs; a frame
+not drawn leaves the last picture on the screen. The count did not tell a
+frame the machine ran by itself from one the person advanced by hand
+(`advanceOnMachine` in session_vm.cpp), so with either on, two Frame
+Advances in three left the picture of an earlier frame showing.
+
+**What changed.** A frame advanced by hand (Frame Advance, pressed or the
+first frame of one held, and the lag frames Skip Lag Frames runs past) is
+drawn whatever the speed, and starts the count again. Frames run while
+playing, and the frames a held Frame Advance repeats, keep the setting.
+Display Nothing still draws nothing.
+
+**What the code reading found otherwise.** At the machine's own speed and
+at fast forward, every frame is drawn, and the picture handed to the
+window after a frame is the engine's picture of that frame: it is handed
+over before the frame number the window shows moves on, and Lua's
+`savePicture` takes the newest one. The window's own drawing takes the
+newest picture when it next draws. So with these speeds a picture that is
+not chimera-run's for the same frame is a different picture coming out of
+the core. What a core can see differently in the window: states taken
+between frames (the greenzone, branches, the crash copy), which call its
+StateSaving, and whose number the near band's stride sets from measured
+time (stride_tuner.h), so it differs between playing and frame advancing;
+the time between frames, which a core asking OpenGL how far the graphics
+card has got sees (the GL bridge passes those answers through as the
+driver gives them, where the Vulkan bridge settles them, 2026-10-19); and
+after a load, kept pictures for the first frames. None of these was
+reproduced here (no graphics card, Mesa's llvmpipe only).
+
+**What is left as it was.** Paused while Turbo or the unthrottled speed
+ran, the picture is the last one drawn, which may be a frame or two old:
+the frame the machine stopped on already ran undrawn, and drawing it would
+mean loading a state and running it again. Whether to do that is put to
+the owner.
+
+**The test.** A new view-model test, `framePictures` ("view models, frame
+pictures" in meson), records 160 frames of the synthetic core's walker
+moving a cell each frame, every frame drawn, so each frame's picture
+differs from the one before (158 of 158 compared), and keeps each frame's
+picture. Then it looks at 27 pictures: after a seek, after a pause and
+after three frame advances from frames 10, 50 and 90 at the machine's
+speed, and after six frame advances unthrottled and six with Turbo held.
+Before the change 7 of the 27 were not the frame's own, all among the 12
+unthrottled and Turbo advances (4 of them the picture of the frame
+before); after it, none.
+
+**Tested.** On Linux in the build container (2026-12-10): meson test 121
+of 121, the witness 132 ok, 0 failed, 1 known; built with GCC 14 too,
+where the new test passes; the Windows build compiles. Only the synthetic
+core was tried, which draws in software: no core drawing on a graphics
+card was run in the window, and the reporter's own case, at the machine's
+own speed with a graphics card, was not reproduced.
