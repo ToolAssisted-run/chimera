@@ -3831,6 +3831,9 @@ void SessionViewModel::stopLongSeekOnMachine()
 	runningM_ = false;
 	runOnAfterRestoreM_ = false;
 	pauseOnFrameM_ = playedSeekToM_ = -1;
+	/* a played seek run unthrottled may have stopped on a frame it did not
+	 * draw: drawn before the window is told, as every pause is (issue 794) */
+	drawPausedFrameOnMachine();
 	frameM_ = ce_session_frame(s_);
 	const std::string said = tr("session.long_seek_stopped", {countText(target), countText(frameM_)});
 	later([this, said] {
