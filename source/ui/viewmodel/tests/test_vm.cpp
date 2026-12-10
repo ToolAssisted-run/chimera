@@ -18523,6 +18523,107 @@ bool longMovieCounters(const char *package, const char *rom)
 	return kept && drawn && failures == before;
 }
 
+/* The picture shown after a pause and after each Frame Advance is the
+ * frame's own (issue 794), at the machine's speed, unthrottled and with
+ * Turbo held: the last two draw one frame in fastDrawOneIn while the machine
+ * runs, and a frame advanced by hand was counted among them, so two advances
+ * in three showed the picture of a frame before. The walker moves a cell
+ * every frame, so a picture one or two frames old is another picture; each
+ * frame's own is the one recorded with every frame drawn.
+ * CHIMERA_TEST_ONLY=framePictures */
+static bool framePictures(const char *package, const char *rom)
+{
+	const int before = failures;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	auto picture = [&] {
+		Picture::Frame f;
+		session.screen.takeIfNewer(UINT64_MAX, f);
+		uint64_t sum = 1469598103934665603ull;
+		for (uint32_t p : f.pixels) sum = (sum ^ p) * 1099511628211ull;
+		return f.pixels.empty() ? uint64_t{0} : sum;
+	};
+	auto advance = [&] {
+		const int64_t from = session.frame.get();
+		session.run("frameAdvance", {}, error);
+		return d.until([&] { return session.frame.get() == from + 1; }, 20);
+	};
+	/* 160 frames recorded, the walker four cells right and four back, over
+	 * and over; each frame's picture kept */
+	std::map<int64_t, uint64_t> own;
+	session.recordingMode.set(true);
+	const char *walk[] = {"Right", "Right", "Right", "Right", "Left", "Left", "Left", "Left"};
+	for (int i = 0; i < 160; i++)
+	{
+		session.key(walk[i % 8], true);
+		CHECK(advance());
+		session.key(walk[i % 8], false);
+		own[session.frame.get()] = picture();
+	}
+	session.recordingMode.set(false);
+	int differ = 0;
+	for (int64_t f = 3; f <= 160; f++) differ += own[f] != 0 && own[f] != own[f - 1] ? 1 : 0;
+	std::printf("frame pictures: %d of 158 frames recorded differ from the frame before\n", differ);
+	CHECK(differ == 158);
+	int shown = 0, wrong = 0;
+	auto check = [&](const char *how) {
+		const int64_t f = session.frame.get();
+		const uint64_t now = picture();
+		shown++;
+		if (own.count(f) != 0 && own[f] == now) return;
+		wrong++;
+		const char *older = own.count(f - 1) != 0 && own[f - 1] == now ? ", the frame before's" : "";
+		std::printf("frame pictures: %s, frame %lld shows another frame's picture%s\n", how, static_cast<long long>(f), older);
+	};
+	auto seek = [&](int64_t to) {
+		CHECK(session.run("seek", {to}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == to && session.seekingTo.get() == -1 && !session.running.get(); }, 30));
+	};
+	/* at the machine's speed: played a moment, paused, advanced three times */
+	for (int64_t from : {10, 50, 90})
+	{
+		seek(from);
+		check("after a seek");
+		CHECK(session.run("play", {}, error).has_value());
+		CHECK(d.until([&] { return session.running.get() && session.frame.get() > from + 5; }, 30));
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+		d.until([] { return false; }, 0.1);
+		check("paused");
+		for (int i = 0; i < 3; i++)
+		{
+			CHECK(advance());
+			check("advanced");
+		}
+	}
+	/* unthrottled, then with Turbo held: each frame advanced is drawn */
+	seek(120);
+	session.unthrottled.set(true);
+	for (int i = 0; i < 6; i++)
+	{
+		CHECK(advance());
+		check("advanced unthrottled");
+	}
+	session.unthrottled.set(false);
+	session.holdTurbo(true);
+	for (int i = 0; i < 6; i++)
+	{
+		CHECK(advance());
+		check("advanced with Turbo held");
+	}
+	session.holdTurbo(false);
+	std::printf("frame pictures: %d pictures looked at, %d not the frame's own\n", shown, wrong);
+	CHECK(shown == 27 && wrong == 0);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	return failures == before;
+}
+
 /* The picture on its way to the window, at 1080p (issues 771 and 776): the
  * machine makes each picture outside the lock the window reads with, and the
  * window takes the picture's own pixels, not a copy, so neither waits out
@@ -18677,6 +18778,7 @@ int main(int argc, char **argv)
 		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
 		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
 		else if (name == "pictureHandover") ran = pictureHandover();
+		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;

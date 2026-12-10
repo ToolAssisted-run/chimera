@@ -8270,11 +8270,14 @@ int32_t SessionViewModel::advanceOnMachine()
 	const int64_t f = ce_session_frame(s_);
 	const int64_t size = ce_session_movie_length(s_);
 	/* Display Nothing runs the frame without drawing, and Turbo and
-	 * unthrottled draw one frame in fastDrawOneIn (the frame skip's one
-	 * setting left: owner, 2026-10-24)
-	 * it - unless it is being recorded */
+	 * unthrottled draw one frame in fastDrawOneIn while the machine runs
+	 * (the frame skip's one setting left: owner, 2026-10-24) - unless it is
+	 * being recorded. A frame advanced by hand is drawn whatever the speed:
+	 * it is the frame the person stops to look at, and counted among the
+	 * frames run fast it showed the picture of a frame before two times in
+	 * three (issue 794) */
 	bool draw = !displayNothingM_.load();
-	if (turboM_.load() || unthrottledM_.load())
+	if ((turboM_.load() || unthrottledM_.load()) && !steppingM_.load())
 	{
 		draw = draw && ++fastUndrawn_ >= fastDrawM_.load();
 		if (draw) fastUndrawn_ = 0;
