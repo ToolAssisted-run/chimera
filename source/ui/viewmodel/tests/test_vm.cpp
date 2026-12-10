@@ -15963,6 +15963,44 @@ bool saveZip(const char *package, const char *rom)
 		std::printf("one save file exported as a zip of: %zu file(s)\n", names.size());
 		CHECK((names == std::vector<std::string>{"card/slot1.sav"}));
 		CHECK(open("savedata", one, "one-back.chimeraProject") == "open");
+		CHECK(!fs::exists(one.string() + ".part"));
+	}
+	/* An export that fails part way (issue 788): the core serves its note no further than its first 7 bytes
+	 * (saveFiles 3), so the kit has written the card into the zip when it stops and says the save data could
+	 * not be written. No file is left where the zip was to go, nor a .part beside it, and a file that was
+	 * there before is left as it was. */
+	{
+		CHECK(wizard.run("chooseCore", {std::string("Synth Saves")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game.string()}, error).has_value());
+		CHECK(wizard.run("set", {std::string("saveFiles"), int64_t{3}}, error).has_value());
+		CHECK(wizard.run("create", {(dir / "broken.chimeraProject").string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		auto window = session.openCoreWindow("kit.savedata", error);
+		CHECK(window != nullptr);
+		const fs::path fresh = dir / "broken.zip", kept = dir / "kept.zip";
+		std::ofstream(kept, std::ios::binary) << "an older save";
+		if (window != nullptr)
+		{
+			auto prop = [&](const char *name) { return window->get(name).value_or(Value{}); };
+			CHECK(d.until([&] { const Value v = prop("count"); return std::get_if<int64_t>(&v) != nullptr && std::get<int64_t>(v) == 2; }, 10));
+			for (const fs::path &to : {fresh, kept})
+			{
+				window->coreError.set(std::string());
+				window->giveFile("export", CoreWindowViewModel::Write, to.string());
+				CHECK(d.until([&] { return !window->coreError.get().empty(); }, 10));
+				std::printf("an export that fails part way, to %s: \"%s\"\n", to.filename().string().c_str(), window->coreError.get().c_str());
+				CHECK(window->coreError.get() == "the save data could not be written");
+				CHECK(!fs::exists(to.string() + ".part"));
+			}
+			const Value last = prop("last");
+			CHECK(std::get_if<std::string>(&last) != nullptr && std::get<std::string>(last).empty());
+		}
+		CHECK(!fs::exists(fresh));
+		std::ifstream older(kept, std::ios::binary);
+		CHECK(std::string((std::istreambuf_iterator<char>(older)), std::istreambuf_iterator<char>()) == "an older save");
+		session.closeCoreWindow("kit.savedata");
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	}
 	/* a name the core does not take: refused by the core, as Opera refuses one */
 	const std::string renamedSaid = open("savedata", renamed, "renamed.chimeraProject");
@@ -16984,6 +17022,7 @@ bool coreWindows(const char *package, const char *rom)
 		std::ifstream back(written, std::ios::binary);
 		const std::string got((std::istreambuf_iterator<char>(back)), std::istreambuf_iterator<char>());
 		CHECK(got.rfind("PC ", 0) == 0 && got.find("\nR7 ") != std::string::npos);
+		CHECK(!fs::exists(written.string() + ".part"));
 		/* one that is not there is said, and nothing else changes */
 		vm->giveFile("load", CoreWindowViewModel::Read, (dir / "none.txt").string());
 		CHECK(d.until([&] { return !vm->coreError.get().empty(); }, 10));

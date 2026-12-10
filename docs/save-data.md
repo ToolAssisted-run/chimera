@@ -15,7 +15,7 @@ ready-made one, issue 610), there whenever the core exposes the capability -
 no change detection, no automation, no timer: the user knows when their
 progress is worth exporting. The export is the core's own enumeration of
 `(relative path, bytes)`, written by the core into the file the user picks
-in Chimera's dialog, as a zip (or, for a single file, as that file). Taking the exported files
+in Chimera's dialog, as a zip. Taking the exported files
 back in happens through game inputs - mounted, hash-bound files the movie
 header cites - so a movie's starting save data is reproducible by hash,
 exactly like its rom and firmware.
@@ -133,6 +133,23 @@ core's own name, suggested as `{game} {date}.zip`, which Chimera fills in:
 2026-12-02, issue 716). Chimera never sees a byte of it; the core never
 sees a path. The earlier Chimera-side export (issue 499's names after the
 game and the time, issue 500's Paths "Save data" folder) went with it.
+
+A file of any size is exported (user-decided, 2026-12-10, issue 788): a hard
+disk with a system on it is usually more than 2 GiB, and the kit refused any
+file over 2 GiB before. A size, or a place in the zip, of 4 GiB - 1 or more
+is written in zip64 fields (zip64 is the zip format's extension for files
+and zips past 4 GiB), and only such a value, so a zip of smaller files is
+byte for byte the one written before. On the computer it was measured on,
+the kit writes about 470 MB a second: a disk image of 5 GiB in about 11
+seconds.
+
+The zip is written beside the file picked, as `<name>.part`, and put in its
+place only when the core's answer says it was written (issue 788). An export
+that fails part way - a disk image the core cannot read to its end, a full
+disk - leaves no file and no `.part`, and a file of that name that was there
+before stays as it was. Before, the file picked was emptied as the export
+began, so a failed one left an empty or cut-short zip under the name picked.
+Every file a core's window writes goes the same way (`ce_session_window_file`).
 
 `{game}` is the game's file name without its kind (the first file's, for a
 project of several), else the project's name for a project with no game
