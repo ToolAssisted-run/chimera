@@ -22822,3 +22822,41 @@ with the change, those two and build/meson-linux compile in full (the
 window included), meson test passes 121 of 121, the witness 132 ok, 0
 failed, 1 known, and the Windows x64 build (mingw-w64, with the window)
 compiles. Not tried: the aarch64 Windows build and macOS.
+
+## A recent project's tooltip shows only when the menu cuts its path short (user-decided, 2026-12-10, issue 791)
+
+Each row of File > Recent Projects showed the project's whole path in a
+tooltip, even when the row already showed that path whole. The reporter of
+issue 791 asked what the tooltip was for. The menu is as wide as its
+longest path, up to 70% of the screen, so on most screens most paths are
+shown whole and the tooltip only said them again.
+
+**Decided by the owner (user-decided, 2026-12-10):** a row shows its
+tooltip only when the menu cuts its path short. The other choices put to
+the owner were to keep the tooltip on every row, or to take it away.
+
+**The change**, in Main.qml: the row's tooltip shows while the pointer is
+on the row and the row needs more room than it has
+(`implicitWidth > width + 0.5`). A row's `implicitWidth` is what its whole
+path needs and its `width` is what the menu gives it, so this holds only
+when the path is cut short.
+
+Tested: the window test of tooltips over menus ("menu tooltips", on an X
+server of its own, Xvfb, its screen 1600 wide) now gives its copy of the
+Recent Projects menu Main.qml's width and the same rule, and reads
+Main.qml to check that Main.qml has that rule's line, so the two agree.
+The menu is 1120 wide there. A short path (its row needs 200 of 1118)
+shows no tooltip with the pointer on it for 1.5 seconds, three times the
+tooltip's delay. A long path (1281 of 1118) shows its tooltip whole, in a
+window of its own, clear of the row. Moving from the long path to the
+short one closes the tooltip and leaves no tooltip window. The checks of
+issue 791's first fix use long paths and still pass. With the change: 120
+checks, none failed. Broken on purpose, Main.qml's rule put back to
+"hovered": 1 failed (the rule's line not found in Main.qml). Broken on
+purpose, the test's copy of the menu given the old rule: 5 failed (the
+short path showed its tooltip, and its window stayed while the pointer was
+on that row). On Linux in the build container: meson test 122 of 122, the
+witness 132 ok, 0 failed, 1 known (no decimal-comma locale here). The
+change is in the window's QML only, which the Windows build does not
+build, so that was not compiled. Not tried on Windows or macOS, nor with
+Main.qml's own menu by hand.

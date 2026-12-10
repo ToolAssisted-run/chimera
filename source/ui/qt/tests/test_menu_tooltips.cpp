@@ -17,7 +17,13 @@
  * menu are tried: the list of recent projects left as it was, and the list
  * made again with the project at its top, which takes away the row the
  * tooltip was for, as opening a project does. The row taken away while its
- * tooltip shows, the menu open, takes the tooltip's window away too. */
+ * tooltip shows, the menu open, takes the tooltip's window away too.
+ *
+ * A recent project's row shows its tooltip only when the menu cuts its path
+ * short (issue 791, decided 2026-12-10): a path shown whole shows none, and
+ * a path too long for the menu shows whole in its tooltip. The test finds
+ * that rule's line in Main.qml, so the menu here and Main.qml's agree. */
+#include <QFile>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -40,14 +46,18 @@ int failures = 0, checks = 0;
 const char *const kWindow = R"QML(
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import "qrc:/chimera"
 ApplicationWindow {
     width: 700; height: 400; visible: true
     property alias fileMenu: fileMenu
     property alias recentMenu: recentMenu
     property alias pickMenu: pickMenu
-    property var recent: ["D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject",
-                          "D:\\Games\\Emulators\\TAS\\Movies\\Xbox\\Soulcalibur-II.chimeraProject"]
+    // two paths too long for the menu, which is at most 70% of the screen
+    // wide, and one it shows whole
+    property var recent: ["D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0)\\Attempts\\Second attempt, the faster word list\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject",
+                          "D:\\Games\\Emulators\\TAS\\Movies\\Xbox\\Soulcalibur II (USA) (Disc 1)\\Arcade mode, Nightmare, any difficulty, every stage\\Attempts\\Third attempt, with the new menu route and faster throws\\Soulcalibur II (USA).chimeraProject",
+                          "D:\\TAS\\Pong.chimeraProject"]
     // the projects opened from the menu; whether opening one makes the rows again
     property var opened: []
     property bool remake: false
@@ -62,25 +72,36 @@ ApplicationWindow {
             delegate: MenuEntry {}
             Action { text: "New Chimera Project..." }
             Action { text: "Open Project..." }
-            // as Main.qml's: the path is the row's text and its tooltip; a
+            // as Main.qml's: the path is the row's text, and its tooltip when
+            // the menu cuts it short (the line the test finds in Main.qml); a
             // project opened is put at the top, and the rows are made again,
             // once the menu has closed
             Menu {
                 id: recentMenu
                 title: "Recent Projects"
+                property real widest: 0
+                width: Math.min(Math.max(200, recentMenu.widest), Math.max(400, Screen.desktopAvailableWidth * 0.7))
+                function fitWidth() {
+                    let w = 0
+                    for (let i = 0; i < recentMenu.count; i++) {
+                        const item = recentMenu.itemAt(i)
+                        if (item) w = Math.max(w, item.implicitWidth)
+                    }
+                    recentMenu.widest = w + recentMenu.leftPadding + recentMenu.rightPadding
+                }
                 Instantiator {
                     model: recent
                     delegate: MenuItem {
                         required property string modelData
-                        objectName: modelData.indexOf("Bookworm") >= 0 ? "recentRow" : "otherRow"
+                        objectName: modelData.indexOf("Bookworm") >= 0 ? "recentRow" : modelData.indexOf("Pong") >= 0 ? "shortRow" : "otherRow"
                         text: modelData
                         onTriggered: { opened = opened.concat([modelData]); if (remake) Qt.callLater(() => recent = [modelData].concat(recent.filter((p) => p !== modelData))) }
-                        ToolTip.visible: hovered
+                        ToolTip.visible: hovered && implicitWidth > width + 0.5
                         ToolTip.delay: 500
                         ToolTip.text: modelData
                     }
-                    onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
-                    onObjectRemoved: (index, object) => recentMenu.removeItem(object)
+                    onObjectAdded: (index, object) => { recentMenu.insertItem(index, object); Qt.callLater(recentMenu.fitWidth) }
+                    onObjectRemoved: (index, object) => { recentMenu.removeItem(object); Qt.callLater(recentMenu.fitWidth) }
                 }
             }
             Action { text: "Save Project" }
@@ -186,6 +207,14 @@ int main(int argc, char **argv)
 {
 	QGuiApplication app(argc, argv);
 	QQuickStyle::setStyle(QStringLiteral("ChimeraStyle"));
+	/* the recent projects' tooltip rule here is Main.qml's */
+	{
+		QFile main(QStringLiteral(":/chimera/Main.qml"));
+		CHECK(main.open(QIODevice::ReadOnly));
+		const QByteArray qml = main.readAll();
+		const QByteArray line = "ToolTip.visible: hovered && implicitWidth > width + 0.5";
+		CHECK(qml.contains(line) && QByteArray(kWindow).contains(line));
+	}
 	QQmlApplicationEngine engine;
 	engine.loadData(kWindow);
 	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -218,11 +247,38 @@ int main(int argc, char **argv)
 	QTest::mouseClick(recentEntry->window(), Qt::LeftButton, Qt::NoModifier, middle(recentEntry));
 	CHECK(QTest::qWaitFor([&] { return recentMenu->property("opened").toBool(); }, 2000));
 	QQuickItem *recent = row(recentMenu, QStringLiteral("recentRow"));
-	CHECK(recent != nullptr);
-	if (recent != nullptr)
+	QQuickItem *shortRow = row(recentMenu, QStringLiteral("shortRow"));
+	CHECK(recent != nullptr && shortRow != nullptr);
+	if (recent != nullptr && shortRow != nullptr)
 	{
-		tipOverRow(tip, recent, "D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject");
-		/* the pointer goes back to the File menu: the tooltip closes, the menus stay */
+		/* the menu as wide as it may be, 70% of the screen: the long path cut
+		 * short, the short one whole (issue 791, decided 2026-12-10) */
+		CHECK(QTest::qWaitFor([&] { return recentMenu->property("widest").toDouble() > 0; }, 2000));
+		std::printf("Recent Projects %.0f wide on a screen %d wide; long row wants %.0f of %.0f, short row %.0f of %.0f\n",
+		            recentMenu->property("width").toDouble(), window->screen()->availableGeometry().width(), recent->implicitWidth(),
+		            recent->width(), shortRow->implicitWidth(), shortRow->width());
+		CHECK(recent->implicitWidth() > recent->width() + 0.5);
+		CHECK(shortRow->implicitWidth() <= shortRow->width() + 0.5);
+		/* a path shown whole has no tooltip: the pointer rests on it well past
+		 * the tooltip's delay */
+		std::printf("The short path, shown whole\n");
+		QTest::mouseMove(shortRow->window(), middle(shortRow));
+		QTest::qWait(1500);
+		std::printf("  tooltip %s, %d tooltip window(s) on the screen\n", tip->property("visible").toBool() ? "open" : "closed", shownTipWindows());
+		CHECK(!tip->property("visible").toBool());
+		CHECK(shownTipWindows() == 0);
+		/* a path cut short shows whole in its tooltip */
+		const QByteArray longPath = recent->property("text").toString().toLatin1();
+		tipOverRow(tip, recent, longPath.constData());
+		/* from it to the short path: the tooltip closes, and its window goes */
+		QTest::mouseMove(shortRow->window(), middle(shortRow));
+		CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool() && shownTipWindows() == 0; }, 2000));
+		QTest::qWait(1000);
+		CHECK(!tip->property("visible").toBool());
+		CHECK(shownTipWindows() == 0);
+		/* back to it, then to the File menu: the tooltip closes, the menus stay */
+		QTest::mouseMove(recent->window(), middle(recent));
+		CHECK(QTest::qWaitFor([&] { return tip->property("opened").toBool() && tip->property("text").toString() == QLatin1String(longPath); }, 3000));
 		QTest::mouseMove(recentEntry->window(), middle(recentEntry));
 		CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool(); }, 2000));
 		CHECK(fileMenu->property("opened").toBool());

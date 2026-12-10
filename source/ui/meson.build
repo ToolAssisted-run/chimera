@@ -1118,7 +1118,9 @@ endif
     # a tooltip over a menu's row is a window of its own, whole and clear of
     # the row; a tooltip in a window stays inside it (issue 756); a recent
     # project opened while its tooltip shows leaves no tooltip window on the
-    # screen (issue 791). On an X server (Xvfb), Linux only, as the test above
+    # screen (issue 791); a recent project's tooltip shows only when the menu
+    # cuts its path short (issue 791, 2026-12-10). On an X server (Xvfb),
+    # Linux only, as the test above
     test_menu_tooltips = executable(
       'test-menu-tooltips',
       ['qt/tests/test_menu_tooltips.cpp', qt_rcc],

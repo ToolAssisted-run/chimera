@@ -271,7 +271,11 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   tooltip closes, and when the item it is about leaves its window: a
   recent project clicked while its tooltip showed left that window on the
   screen, an empty grey box, because the row left the menu's window before
-  the tooltip closed and Qt then no longer hid it (issue 791). A menu's window, and a tooltip's, is
+  the tooltip closed and Qt then no longer hid it (issue 791). A recent
+  project's row shows its tooltip, the path whole, only when the menu cuts
+  the path short (the menu is at most 70% of the screen wide); a path the
+  menu shows whole has none, since the tooltip only said it again (issue
+  791, user-decided, 2026-12-10). A menu's window, and a tooltip's, is
   raised over every other window each time it opens: Qt makes it once and
   then hides and shows it, and on Windows it came back behind a window
   set to stay on top (TAStudio's Settings > Stay on Top) that had been
