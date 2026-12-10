@@ -4809,8 +4809,7 @@ struct RecoveryRecord
 
 bool readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
 {
-	std::ifstream in(dir / "session.json", std::ios::binary);
-	const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	const std::string text = readProcessRecord(dir / "session.json");
 	json::Json j;
 	std::string err;
 	if (text.empty() || !json::parse(text, j, err) || j.kind != json::Json::Kind::Object) return false;
@@ -5218,6 +5217,13 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	std::string &crash, std::string &crashNote)
 {
 	namespace fs = std::filesystem;
+	/* This window's own copy may still be being written, on its own thread,
+	 * when the project it has open is opened again over itself: that write
+	 * renames session.json over the old one last. Waited for first, so the
+	 * record read below is never caught mid-replace (on Windows a reader can
+	 * be refused then, and this window's own unsaved work was offered back
+	 * as a crash's). */
+	finishRecoveryWriteOnMachine();
 	const fs::path dir = recoveryDirOf(p);
 	std::error_code ec;
 	if (dir.empty() || !fs::is_directory(dir, ec)) return false;
