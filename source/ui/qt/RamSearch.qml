@@ -296,6 +296,8 @@ ApplicationWindow {
     readonly property var visibleKeys: win.columns.filter((c) => win.shown(c.key)).map((c) => c.key)
     // the grid, as Chimera's list draws it, in the theme's colour: a line at the left of every column but the first
     readonly property color gridColour: win.themeColor("RollGridLines", String(Qt.darker(palette.base, 1.25)))
+    // how wide the columns are together: wider than the list, the list scrolls sideways (issue 796)
+    readonly property real columnsWidth: win.visibleColumns.reduce((sum, c) => sum + c.width, 0)
     readonly property var columnLines: {
         const at = []
         let x = 0
@@ -409,20 +411,28 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
                 Label { text: win.vm.searchedDomain; padding: 4 }
             }
-            // the headings: a click sorts by the column, again the other way round
-            Row {
+            // the headings: a click sorts by the column, again the other way round; they move
+            // sideways with the rows (issue 796)
+            Item {
                 Layout.fillWidth: true
-                Repeater {
-                    model: win.visibleKeys
-                    delegate: ColumnHeading {
-                        required property string modelData
-                        required property int index
-                        readonly property var column: win.visibleColumns[index] || {text: "", width: 0}
-                        text: column.text
-                        width: index === win.visibleKeys.length - 1 ? Math.max(column.width, list.width - x) : column.width
-                        onClicked: win.vm.run("sort", [modelData])
-                        onResizing: (w) => win.resizeColumn(modelData, w, false)
-                        onResized: (w) => win.resizeColumn(modelData, w, true)
+                implicitHeight: resultHeadings.implicitHeight
+                clip: true
+                Row {
+                    id: resultHeadings
+                    objectName: "ramSearchHeadings"
+                    x: -list.contentX
+                    Repeater {
+                        model: win.visibleKeys
+                        delegate: ColumnHeading {
+                            required property string modelData
+                            required property int index
+                            readonly property var column: win.visibleColumns[index] || {text: "", width: 0}
+                            text: column.text
+                            width: index === win.visibleKeys.length - 1 ? Math.max(column.width, list.width - x) : column.width
+                            onClicked: win.vm.run("sort", [modelData])
+                            onResizing: (w) => win.resizeColumn(modelData, w, false)
+                            onResized: (w) => win.resizeColumn(modelData, w, true)
+                        }
                     }
                 }
             }
@@ -438,6 +448,16 @@ ApplicationWindow {
                 ScrollBar.vertical: ScrollBar { id: resultBar }
                 // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                 readonly property real rowWidth: width - (resultBar.visible ? resultBar.width : 0)
+                // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
+                // columns; the last row scrolls above that bar, and the last column out from under the bar
+                // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
+                // list's width less the side bar's width, whether that bar shows or not: going by whether it
+                // shows, which hangs on the scrolling room, was a binding loop
+                contentWidth: Math.max(win.columnsWidth, width - resultBar.width)
+                flickableDirection: Flickable.AutoFlickIfNeeded
+                ScrollBar.horizontal: ScrollBar { id: resultAcross; objectName: "ramSearchAcross"; policy: win.columnsWidth > list.width - resultBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                bottomMargin: resultAcross.visible ? resultAcross.height : 0
+                rightMargin: resultBar.width
                 Keys.onPressed: (event) => {
                     if (event.key === Qt.Key_Delete) { win.vm.run("removeSelected"); event.accepted = true }
                     else if (event.matches(StandardKey.Copy)) { win.copyRows(); event.accepted = true }
@@ -446,7 +466,7 @@ ApplicationWindow {
                     id: row
                     required property int index
                     required property var model
-                    width: list.rowWidth
+                    width: Math.max(win.columnsWidth, list.rowWidth)
                     height: 22
                     color: row.model.selected ? palette.highlight
                          : row.model.invalid ? win.themeColor("RowInvalid", "#FFDAB9")
@@ -466,7 +486,7 @@ ApplicationWindow {
                             delegate: Label {
                                 required property var modelData
                                 required property int index
-                                width: index === win.visibleColumns.length - 1 ? Math.max(modelData.width, list.rowWidth - x) : modelData.width
+                                width: index === win.visibleColumns.length - 1 ? Math.max(modelData.width, Math.max(win.columnsWidth, list.rowWidth) - x) : modelData.width
                                 height: row.height
                                 leftPadding: 3
                                 verticalAlignment: Text.AlignVCenter

@@ -3,12 +3,19 @@
  * row picked, or one with a colour of its own, was drawn under the bar
  * (issue 724). For the window tests that show a list: the bar is shown, as it
  * is when there are more rows than room, and every row drawn is measured
- * against the bar's left edge. */
+ * against the bar's left edge; a list whose columns are wider than it is
+ * scrolled sideways to its end first (issue 796).
+ *
+ * A list whose columns are wider than it has a scroll bar along its bottom
+ * (issue 796): scrolled to its right end, its rows end where the bar down
+ * the side begins and its headings are over its columns; scrolled to its
+ * last row, that row ends where the bar along the bottom begins. */
 #include <QCoreApplication>
 #include <QQuickItem>
 #include <QTest>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace rows_and_bar {
@@ -19,6 +26,87 @@ inline QQuickItem *barOf(QQuickItem *list)
 	for (QQuickItem *child : list->childItems())
 		if (child->inherits("QQuickScrollBar") && child->property("vertical").toBool()) return child;
 	return nullptr;
+}
+
+/* the list's scroll bar along its bottom (ScrollBar.horizontal), nullptr when it has none */
+inline QQuickItem *acrossOf(QQuickItem *list)
+{
+	for (QQuickItem *child : list->childItems())
+		if (child->inherits("QQuickScrollBar") && child->property("horizontal").toBool()) return child;
+	return nullptr;
+}
+
+/* how far the list scrolls sideways, 0 when its rows fit */
+inline qreal sidewaysRoom(QQuickItem *list)
+{
+	return std::max<qreal>(0, list->property("contentWidth").toReal() + list->property("rightMargin").toReal() - list->width());
+}
+
+inline QQuickItem *rowAt(QQuickItem *list, int index)
+{
+	QQuickItem *row = nullptr;
+	QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index));
+	return row;
+}
+
+/* a list whose columns are wider than it (issue 796): how many of these fail,
+ * each said: a scroll bar along its bottom; scrolled to the right end, its
+ * first row ends where the bar down the side begins (not under it, and while
+ * that bar shows, not short of it) and its headings start where its rows do;
+ * scrolled to the bottom, its last row ends where the bar along the bottom
+ * begins */
+inline int sideways(QQuickItem *list, QQuickItem *headings, const char *what)
+{
+	int failed = 0;
+	auto fail = [&](const char *how, qreal a, qreal b) {
+		std::fprintf(stderr, "  %s: %s (%.1f, %.1f)\n", what, how, a, b);
+		failed++;
+	};
+	QQuickItem *across = acrossOf(list), *down = barOf(list);
+	if (across == nullptr || !across->isVisible())
+	{
+		std::fprintf(stderr, "  %s: no scroll bar along its bottom\n", what);
+		return 1;
+	}
+	const qreal room = sidewaysRoom(list), wasX = list->property("contentX").toReal(), wasY = list->property("contentY").toReal();
+	const qreal originX = list->property("originX").toReal();
+	list->setProperty("contentX", originX + room);
+	QCoreApplication::processEvents();
+	const qreal edge = down != nullptr && down->isVisible() ? down->mapToScene(QPointF(0, 0)).x() : list->mapToScene(QPointF(list->width(), 0)).x();
+	QQuickItem *first = rowAt(list, 0);
+	if (first == nullptr) fail("no first row", 0, 0);
+	else
+	{
+		const qreal right = first->mapToScene(QPointF(first->width(), 0)).x(), left = first->mapToScene(QPointF(0, 0)).x();
+		std::printf("%s: scrolls %.0f pixels sideways; at its end the rows end at x %.1f, the bar down the side begins at %.1f, "
+		            "the headings start at x %.1f and the rows at %.1f\n", what, room, right, edge,
+		            headings != nullptr ? headings->mapToScene(QPointF(0, 0)).x() : -1.0, left);
+		if (room < 1) fail("does not scroll sideways", room, 0);
+		if (right > edge + 0.5) fail("its rows end under the bar down the side", right, edge);
+		if (down != nullptr && down->isVisible() && right < edge - 0.5) fail("its rows end short of the bar down the side", right, edge);
+		if (headings != nullptr && std::abs(headings->mapToScene(QPointF(0, 0)).x() - left) > 0.5)
+			fail("its headings are not over its columns", headings->mapToScene(QPointF(0, 0)).x(), left);
+	}
+	/* down to the last row */
+	const qreal originY = list->property("originY").toReal();
+	const qreal mostY = std::max<qreal>(0, list->property("contentHeight").toReal() + list->property("bottomMargin").toReal() +
+	                                           list->property("topMargin").toReal() - list->height());
+	list->setProperty("contentY", originY - list->property("topMargin").toReal() + mostY);
+	QCoreApplication::processEvents();
+	QQuickItem *last = rowAt(list, list->property("count").toInt() - 1);
+	const qreal top = across->mapToScene(QPointF(0, 0)).y();
+	if (last == nullptr) fail("no last row", 0, 0);
+	else
+	{
+		const qreal bottom = last->mapToScene(QPointF(0, last->height())).y();
+		std::printf("%s: scrolled down %.0f pixels, the last row ends at y %.1f, the bar along the bottom begins at %.1f\n", what,
+		            mostY, bottom, top);
+		if (bottom > top + 0.5) fail("its last row ends under the bar along the bottom", bottom, top);
+	}
+	list->setProperty("contentX", wasX);
+	list->setProperty("contentY", wasY);
+	QCoreApplication::processEvents();
+	return failed;
 }
 
 /* with the list's scroll bar shown: how many of its rows reach past the bar's
@@ -37,6 +125,13 @@ inline int rowsUnderBar(QQuickItem *list, const char *what, bool cells = false)
 	bar->setProperty("policy", 2); // ScrollBar.AlwaysOn
 	QTest::qWaitFor([&] { return bar->isVisible(); }, 3000);
 	QTest::qWait(50);
+	/* a list that scrolls sideways (issue 796), scrolled to its right end */
+	const qreal wasX = list->property("contentX").toReal();
+	if (sidewaysRoom(list) > 0.5)
+	{
+		list->setProperty("contentX", list->property("originX").toReal() + sidewaysRoom(list));
+		QCoreApplication::processEvents();
+	}
 	const qreal edge = bar->mapToScene(QPointF(0, 0)).x();
 	const int count = list->property("count").toInt();
 	int drawn = 0, under = 0;
@@ -56,6 +151,7 @@ inline int rowsUnderBar(QQuickItem *list, const char *what, bool cells = false)
 	}
 	std::printf("%s: %d rows drawn, the scroll bar from x %.1f (%.0f wide), %d under it\n", what, drawn, edge, bar->width(), under);
 	bar->setProperty("policy", was);
+	list->setProperty("contentX", wasX);
 	QCoreApplication::processEvents();
 	return drawn == 0 ? -1 : under;
 }

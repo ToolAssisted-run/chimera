@@ -1165,7 +1165,8 @@ endif
     test('ram watch drop', test_ram_watch_drop, args: [meson.current_build_dir() / 'ram-watch-drop-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # RAM Watch's window: separators span their rows, Edit Separator starts
-    # from the separator's text (issue 690); Undo and Redo on their keys (issue 682)
+    # from the separator's text (issue 690); Undo and Redo on their keys (issue 682);
+    # every column shown, wider than the window, scrolled sideways (issue 796)
     test_ram_watch_window = executable(
       'test-ram-watch-window',
       ['qt/tests/test_ram_watch_window.cpp', 'qt/qml_view_model.cpp',

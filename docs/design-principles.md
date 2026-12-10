@@ -22566,3 +22566,63 @@ built with GCC 14 too, where the changed tests pass. The roll is part of
 the window, which the Windows build does not build, so that was not
 compiled. Not tried on Windows or macOS, nor with the roll turned on its
 side (the same clip is used there).
+
+## A list whose columns are wider than it scrolls sideways (2026-12-10, issue 796)
+
+RAM Watch with every column shown in a narrow window hid the columns past
+its right edge, with nothing to say they were there and no way to reach
+them but to make the window wider. RAM Search, the Firmware window, New
+Project's firmware table, Pre-Compiled Modules and Project Files have
+columns of fixed widths that can be wider than the window too, and did the
+same. TAStudio's Branches and Markers lists and the Cache Manager already
+scrolled sideways; the Core Manager fits its columns to its width (issue
+505).
+
+Now each of those six lists has a scroll bar along its bottom while its
+columns are wider than it (less the bar down its side), as TAStudio's
+lists do: its
+rows are as wide as its columns, its headings move sideways with its rows,
+the last row scrolls above the new bar (the list's bottom margin is the
+bar's height) and the last column out from under the bar down the side
+(its right margin is that bar's width). When the columns fit, nothing
+changes: no bar along the bottom, and the last column takes the rest of
+the width, up to the bar down the side (issue 724). The mouse handling over
+RAM Watch's and RAM Search's rows (ListRowsMouse.qml) keeps off the new
+bar, and a drag held past the bottom scrolls on to the last row above it;
+RAM Watch's OSD boxes keep their clicks when the list is scrolled sideways.
+How far a list scrolls sideways, whether the bar along the bottom is
+there, and the right margin go by the list's width less the width of the
+bar down the side, whether that bar shows or not. A first version went by
+the rows' room, which depends on whether the bar down the side shows; that
+bar shows or not as the scrolling room changes, and the window tests that
+load every window and refuse QML warnings (CHIMERA_QT_STRICT_QML) caught
+the binding loop in three of the lists. What this costs: with the bar down
+the side hidden, a list scrolled to its right end shows that bar's width
+(10 pixels) of empty room after its last column, and with the columns
+within that width of the list's own, the bar along the bottom shows with
+nothing to scroll.
+
+Tested: RAM Watch's window test ("ram watch window") opens with the columns
+it has at first (505 pixels in a list of 560): no bar along the bottom.
+With every column shown (731 pixels) and 42 watches, there is one; the
+list scrolls 181 pixels sideways, and at its end the rows end at the bar
+down the side (x 550) and the headings start where the rows do; scrolled
+down, the last row ends where the bar along the bottom begins (y 448). The
+check that rows end where the bar down the side begins (rows_and_bar.hpp,
+issue 724) now scrolls a list that scrolls sideways to its end first. The
+check of every window's QML ("list rows qml") requires the six lists to
+scroll sideways, with the bar, both margins, headings that follow the rows
+and a scrolling room that does not go by the bar down the side. With the
+change: RAM Watch's test 76 checks, none failed, and the QML check passes
+(25 lists with rows given a width, 6 scrolling sideways). On main, RAM
+Watch's test fails (no bar along the bottom, no headings that move) and
+the QML check fails for all 6 lists (36 checks). Broken on purpose (RAM
+Watch's bottom margin left at 0): the last row ended at y 458, 10 pixels
+under the bar (1 check failed), and the QML check failed too. On Linux in the build
+container: meson test 120 of 120, with no binding loop reported, the witness 132 ok, 0 failed, 1 known; built with GCC 14
+too, where the changed tests pass. The Windows build builds no window, so
+it was not compiled. Not tried on Windows or macOS. RAM Search, the
+Firmware window, New Project's firmware table, Pre-Compiled Modules and
+Project Files were checked by reading their QML only (and New Project's
+table by its window test's existing check of its rows); no window test
+narrows them.

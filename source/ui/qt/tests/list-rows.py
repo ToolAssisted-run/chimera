@@ -10,6 +10,17 @@
 # given that one (or, for a list that scrolls sideways too, a content width
 # made from it). A row with no width of its own is only as wide as what it
 # holds, and is left alone.
+#
+# A list whose columns can be wider than it scrolls sideways, with a scroll
+# bar along its bottom (issue 796): RAM Watch's, RAM Search's, the Firmware
+# window's, New Project's firmware table, Pre-Compiled Modules' and Project
+# Files'. Its rows are as wide as its columns, or as its rows' room when they
+# fit; that bar is there while the columns are wider than the room; the last
+# row scrolls above it (a bottom margin as tall) and the last column out from
+# under the bar down the side (a right margin as wide); its headings move
+# sideways with the rows. How far it scrolls, that bar and the right margin
+# do not go by whether the bar down the side shows: that bar shows or not as
+# the scrolling room changes, a binding loop the window tests refuse.
 #   list-rows.py <folder of the window's QML>
 import os
 import re
@@ -62,6 +73,29 @@ def own_object(body, key):
     return None
 
 
+# the lists whose columns can be wider than they are, by file and object name (issue 796)
+sideways_lists = {("RamWatch.qml", "ramWatchList"), ("RamSearch.qml", "ramSearchList"), ("FirmwareConfig.qml", "firmwareList"),
+                  ("NewProject.qml", "firmwareList"), ("PrecompiledModules.qml", "precompiledList"),
+                  ("ProjectFiles.qml", "projectFileList")}
+sideways_found = set()
+
+
+def check_sideways(text, body, mine, what, lid):
+    """a list that scrolls sideways: its bar along the bottom, its margins, and headings that follow it"""
+    content = [l for l in mine if l.startswith("contentWidth:")]
+    check(len(content) == 1 and "columnsWidth" in content[0] and ".visible" not in content[0] and "rowWidth" not in content[0],
+          what + ": it scrolls as far as its columns reach, whether the bar down the side shows or not")
+    across = [l for l in mine if l.startswith("ScrollBar.horizontal:")]
+    check(len(across) == 1 and "policy:" in across[0] and "rowWidth" not in across[0],
+          what + ": a scroll bar along its bottom, there while the columns are wider")
+    bottom = [l for l in mine if l.startswith("bottomMargin:")]
+    check(len(bottom) == 1 and ".height" in bottom[0], what + ": its last row scrolls above that bar")
+    right = [l for l in mine if l.startswith("rightMargin:")]
+    check(len(right) == 1 and ".width" in right[0] and ".visible" not in right[0],
+          what + ": its last column scrolls out from under the bar down the side")
+    check(lid is not None and ("x: -" + lid + ".contentX") in text, what + ": its headings move sideways with its rows")
+
+
 files = sorted(os.path.join(d, f) for d, _, names in os.walk(folder) if os.sep + "tests" not in d
                for f in names if f.endswith(".qml"))
 for path in files:
@@ -88,7 +122,16 @@ for path in files:
         content = [l for l in mine if l.startswith("contentWidth:")]
         sideways = "contentWidth" in widths[0] and content and "rowWidth" in content[0]
         check("rowWidth" in widths[0] or sideways, what + ": a row is as wide as that room (" + widths[0] + ")")
+        names = [l[len("objectName: "):].strip().strip('"') for l in mine if l.startswith("objectName: ")]
+        key = (os.path.basename(path), names[0] if names else "")
+        if key in sideways_lists:
+            sideways_found.add(key)
+            check("columnsWidth" in widths[0] and "rowWidth" in widths[0],
+                  what + ": its rows are as wide as its columns, which can be wider than it (" + widths[0] + ")")
+            check_sideways(text, body, mine, what, ids[0] if ids else None)
 
-print("%d lists with rows given a width" % lists)
+for f, n in sorted(sideways_lists - sideways_found):
+    check(False, "%s (%s): not found, or its rows are given no width" % (f, n))
+print("%d lists with rows given a width, %d of them scrolling sideways" % (lists, len(sideways_found)))
 print("%s: %d failed" % ("FAIL" if failures or lists == 0 else "PASS", failures))
 sys.exit(1 if failures or lists == 0 else 0)
