@@ -432,6 +432,18 @@ test(
   timeout: 120,
 )
 
+# Stop here in a long seek's dialog: each kind of long seek stopped part way,
+# paused on the frame it reached with that frame's picture, the movie and the
+# stored states as they were (user-decided, 2026-12-10, issue 802); a test of
+# its own, as the view models' test is most of its time limit already
+test(
+  'view models, long seek stop here',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=longSeekStopHere'],
+  timeout: 300,
+)
+
 # the picture on its way to the window, at 1080p: handed over and taken with
 # no lock held over the pixels, and what each costs printed (issues 771, 776)
 test(

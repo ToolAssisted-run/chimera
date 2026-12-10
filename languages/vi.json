@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "Chuyển đến khung %2 sẽ phát lại %1 khung từ khung %3, vì không có gì gần hơn được lưu.\n\nChuyển đến đó ngay?"
 		},
+		"session.long_seek_stopped": "Việc chuyển đến khung %1 đã dừng ở khung %2",
 		"session.long_seek_turbo_estimate": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), lần chuyển này sẽ mất khoảng %1, vì không vẽ khung nào trên đường đi.",
 		"session.long_seek_turbo_note": "\n\nChuyển đến nhanh đang tắt. Khi bật chuyển đến nhanh (trong ô Phát lại của TAStudio), một lần chuyển như thế này nhanh hơn nhiều, vì không vẽ khung nào trên đường đi.",
 		"session.machine_not_opened": "Không thể mở máy của dự án: %1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "Hiện lịch sử hoàn tác",
 		"tastudio.speed": "Tốc độ:",
 		"tastudio.state_history_integrity_check": "Kiểm tra tính toàn vẹn lịch sử trạng thái",
+		"tastudio.stop_here": "Dừng tại đây",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio đã bật",

@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "프레임 %2(으)로 이동하려면 더 가까운 저장 지점이 없으므로 프레임 %3부터 %1프레임을 다시 재생합니다.\n\n지금 이동할까요?"
 		},
+		"session.long_seek_stopped": "프레임 %1(으)로의 이동이 프레임 %2에서 멈췄습니다",
 		"session.long_seek_turbo_estimate": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이 이동은 약 %1 걸립니다.",
 		"session.long_seek_turbo_note": "\n\n터보 이동이 꺼져 있습니다. 터보 이동을 켜면(TAStudio의 재생 상자) 도중에 프레임을 그리지 않으므로 이런 이동이 훨씬 빨라집니다.",
 		"session.machine_not_opened": "프로젝트의 기계를 열 수 없습니다: %1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "실행 취소 기록 보기",
 		"tastudio.speed": "속도:",
 		"tastudio.state_history_integrity_check": "상태 기록 무결성 검사",
+		"tastudio.stop_here": "여기서 멈춤",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio 작동 중",

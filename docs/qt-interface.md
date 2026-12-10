@@ -200,8 +200,12 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   goes: 2026-12-09, issue 739), then shows
   a dialog with a progress bar, the frames remaining, the speed and the
   time remaining, whose Cancel or Escape puts the machine, the movie and
-  the piano roll back as they were before it began; in TAStudio, or in
-  the main window while TAStudio is hidden. It asks only when the
+  the piano roll back as they were before it began, and whose Stop here
+  ends it where it has got to, paused on the frame reached with that
+  frame's picture (user-decided, 2026-12-10, issue 802: the view model's
+  `stopLongSeek`; a branch's load keeps the branch's movie; one whose
+  replay has not got past the frame it set off from goes back as Cancel
+  does); in TAStudio, or in the main window while TAStudio is hidden. It asks only when the
   machine's state fits in memory to go back to, and otherwise goes as
   before; Pause and Cancel Seek stop it where it has got to, as before; a
   script's or an agent's seek never asks),
