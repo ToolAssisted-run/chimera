@@ -2045,6 +2045,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			runningM_ = false;
 			runOnAfterRestoreM_ = false;
 			pauseOnFrameM_ = -1;
+			drawPausedFrameOnMachine();
 			/* the speed shown is the last measured, as Chimera's keeps it while paused (issue 448) */
 			later([this] { running.set(false); seekingTo.set(-1); });
 		});
@@ -2550,6 +2551,7 @@ void SessionViewModel::holdFrameAdvance(bool down)
 				if (holdRunning_)
 				{
 					runningM_ = false;
+					drawPausedFrameOnMachine();
 					later([this] { running.set(false); });
 				}
 			}
@@ -2652,12 +2654,12 @@ void SessionViewModel::loop()
 	performanceCoresOnMachine();
 	for (;;)
 	{
-		/* paused after a frame Turbo or unthrottled did not draw: that frame
-		 * drawn, before the machine does anything else - whatever paused it:
-		 * the window, a script, an agent, the movie's end. Not when a job is
-		 * already waiting: it may move the machine (and a frame advance draws
-		 * anyway), and a redraw after it could not be sure the machine is
-		 * still the movie's at that frame */
+		/* paused after a frame Turbo or unthrottled did not draw, by a way
+		 * that did not draw it as it stopped (drawPausedFrameOnMachine): that
+		 * frame drawn, before the machine does anything else. Not when a job
+		 * is already waiting: it may move the machine (and a frame advance
+		 * draws anyway), and a redraw after it could not be sure the machine
+		 * is still the movie's at that frame */
 		if (undrawnAt_ >= 0 && s_ != nullptr && !runningM_ && holdM_ == Hold::None && turboSeekToM_ < 0)
 		{
 			bool waiting = false;
@@ -4009,6 +4011,7 @@ bool SessionViewModel::mcpMoveOnMachine()
 		runningM_ = false;
 		runOnAfterRestoreM_ = false;
 		pauseOnFrameM_ = -1;
+		drawPausedFrameOnMachine();
 		later([this] { running.set(false); seekingTo.set(-1); });
 		mcpAnswerOnMachine(id, "", true);
 		return true;
@@ -6576,6 +6579,19 @@ void SessionViewModel::drawStoppedFrameOnMachine()
 	report(-1, -1, -1, -1, -1);
 }
 
+/* The machine has just stopped where it is (Pause, Lua's client.pause, an
+ * agent's pause, the movie's end, advance_until, a seek that plays): a frame
+ * Turbo or unthrottled did not draw is drawn at once, before "paused" is
+ * sent to the window (issue 794). Drawn at the machine's next turn instead,
+ * whoever was told "paused" could still take the earlier frame's picture,
+ * and a command sent right behind the pause (the MCP server's answer to an
+ * agent's "pause") kept the frame from being drawn at all. A command waiting
+ * behind the pause runs after the redraw, on the same frame. */
+void SessionViewModel::drawPausedFrameOnMachine()
+{
+	if (undrawnAt_ >= 0 && s_ != nullptr && !runningM_ && holdM_ == Hold::None && turboSeekToM_ < 0) drawStoppedFrameOnMachine();
+}
+
 void SessionViewModel::publishPictureOnMachine()
 {
 	undrawnAt_ = -1;
@@ -8370,6 +8386,7 @@ int32_t SessionViewModel::advanceOnMachine()
 		if (doPauseM_ && atEnd)
 		{
 			runningM_ = false;
+			drawPausedFrameOnMachine();
 			later([this] { running.set(false); });
 		}
 		doPauseM_ = !atEnd;
@@ -8379,6 +8396,7 @@ int32_t SessionViewModel::advanceOnMachine()
 	{
 		pauseOnFrameM_ = -1;
 		runningM_ = false;
+		drawPausedFrameOnMachine();
 		later([this] { running.set(false); seekingTo.set(-1); });
 	}
 	/* a seek that plays (Turbo seek off) stops on its frame */
@@ -8387,6 +8405,8 @@ int32_t SessionViewModel::advanceOnMachine()
 		const bool restoring = restoringOnMachine();
 		pauseOnFrameM_ = -1;
 		runningM_ = false;
+		/* a way back after an edit may run on from here: not drawn now */
+		if (!restoring) drawPausedFrameOnMachine();
 		later([this] { running.set(false); seekingTo.set(-1); });
 		/* after the stop: a way back after an edit may run on */
 		if (restoring) restoredOnMachine();
