@@ -22416,3 +22416,41 @@ test and the translations test pass. The change is in the window's view
 models only, not the engine, so the Windows build was not compiled. The
 window's check box was not tried by hand, and nothing was tried on Windows
 or macOS.
+
+## The Linux Qt build has Qt's test library, so it can be the Windows build's host Qt (2026-12-10, issue 792)
+
+`tools/build-qt-windows.sh` cross-builds Qt for Windows and runs Qt's tools
+(moc, qmlcachegen and the others) from a Linux Qt of the same version, the
+host Qt. CI gives it aqt's Linux Qt. A Qt built by `tools/build-qt-linux.sh`
+could not be used instead: that script turned Qt's test library off, so its
+qtdeclarative had no `qmltestrunner`, and the Windows qtdeclarative, whose
+Qt does have the test library (the window's tests on Windows use it), stopped
+at configure with 'Failed to find the host tool "Qt6::qmltestrunner"'.
+
+Two ways were possible: build the test library in the Linux Qt, or leave
+`qmltestrunner` out of the Windows Qt. The first was chosen. qtdeclarative
+builds `qmltestrunner` whenever the Qt it is built against has QuickTest,
+which it has whenever the test library is there, and when cross-building it
+always asks the host Qt for its copy; Qt has no switch that leaves only the
+tool out (`QT_NO_TARGET_QMLTESTRUNNER` still asks the host for it). Leaving it
+out of the Windows Qt would mean hiding Qt's test package from its
+qtdeclarative by hand. The Linux script now passes `-DFEATURE_testlib=ON`,
+by name: the reporter found that a build folder configured before with it
+off kept it off when the flag was only taken away.
+
+The Linux bundle does not change: `tools/stage-qt-linux.py` copies only the
+Qt libraries the programs it ships need (read from their dynamic sections)
+and only the QML modules the window imports, and none of them uses the test
+library or the QtTest QML module. The release workflow's cache of the Linux
+Qt is keyed on the script's hash, so its next run builds that Qt once again.
+
+Tested on jaffanator01 in the build container, with Qt 6.12.0's source from
+`tools/fetch-qt-source.sh`, each Linux Qt built on 16 processors: main's
+script, 22 minutes, has no `qmltestrunner`; the changed script, 22 minutes,
+has it, with libQt6Test and libQt6QuickTest (251 MB installed against 248).
+Then the Windows qtdeclarative was configured with build-qt-windows.sh's own
+command against each, the Windows Qt being one built earlier by that script
+(its qtsvg hidden from the configure, as qtsvg is built after qtdeclarative
+there): against main's, it stopped with the error above; against the
+changed one's, and against aqt's, it configured. Not done: the whole Windows
+Qt was not built against the new Linux Qt, and no bundle was made from it.

@@ -90,6 +90,10 @@ out, as Ikemen GO leaves out the Intel Mac.
   `tools/fetch-llvm-mingw.sh`). Qt is built from source with the same compiler
   (`tools/build-qt-windows.sh <host qt> <qt source> <out> x64|arm64`), and
   `tools/build-bundle.sh --platform windows --cpu x64|arm64` makes the bundle.
+  The host Qt is a Linux Qt of the same version, whose tools (moc, qmlcachegen
+  and the others) run during the build. It must have Qt's test library, as
+  the Windows Qt does: aqt's has it (CI uses that one), and so does one built
+  by `tools/build-qt-linux.sh` (issue 792).
 - **macOS** is built on the kind of Mac it is for, with the cross file that
   names the CPU (`extern/meson/macos-x86_64.ini`, `macos-aarch64.ini`), and
   `tools/build-app-macos.sh` makes the app.
