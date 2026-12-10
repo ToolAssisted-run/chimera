@@ -22454,3 +22454,36 @@ command against each, the Windows Qt being one built earlier by that script
 there): against main's, it stopped with the error above; against the
 changed one's, and against aqt's, it configured. Not done: the whole Windows
 Qt was not built against the new Linux Qt, and no bundle was made from it.
+
+## A build folder can be anywhere (2026-12-10, issue 793)
+
+`meson setup <folder>` compiled only when the folder was two levels inside
+the source tree, as `build/meson-linux` is. Outside the tree, or deeper in
+it, the engine stopped with "../../extern/cjson/cJSON.h: No such file or
+directory". Twenty includes of cJSON and miniz, the two libraries the engine
+carries in `extern/`, were written as "../../extern/...". The compiler looks
+for such a path from the including file's folder first, where it was not
+there (from `source/engine/source/` it names `source/extern/`), and then from
+each include folder of the build, among them the build folder itself: from
+`build/<name>`, "../../extern" is the tree's `extern/`, which is the only
+reason it compiled.
+
+The engine now includes the two by name ("cJSON.h", "miniz.h") through
+include folders the build gives it, `extern/cjson` and `extern/miniz`
+(`engine_vendored_inc` in meson.build, on the engine library and on what
+builds against it), and every include of them in the engine is written so,
+including the five that were already right from their own file. The view
+models' two includes of miniz were right from their own file and were left.
+
+A new meson test, `includes` (`tools/check-includes.py`), reads every
+include under `source/`, `tests/` and `tools/` that climbs folders ("../")
+and fails on one that is not there from its own file: 94 are there now.
+Broken on purpose, with chimera-run's include put back, it fails and names
+that line; on main's tree it names 20.
+
+Tested on jaffanator01 in the build container: on main, a build folder
+outside the tree (/tmp) and one at build/a/b both failed on that include;
+with the change, those two and build/meson-linux compile in full (the
+window included), meson test passes 121 of 121, the witness 132 ok, 0
+failed, 1 known, and the Windows x64 build (mingw-w64, with the window)
+compiles. Not tried: the aarch64 Windows build and macOS.

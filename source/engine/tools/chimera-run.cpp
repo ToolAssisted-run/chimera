@@ -176,7 +176,7 @@
 
 #include "chimera/engine.h"
 #include "../source/file_io.hpp"
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <algorithm>
 #include <cctype>

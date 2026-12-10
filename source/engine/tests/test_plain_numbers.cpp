@@ -14,7 +14,7 @@
  */
 
 #include "../source/plain_numbers.hpp"
-#include "../../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <cassert>
 #include <clocale>

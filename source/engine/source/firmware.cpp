@@ -8,7 +8,7 @@
 #include "conditions.hpp"
 #include "thread_string.hpp"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <algorithm>
 #include <string>

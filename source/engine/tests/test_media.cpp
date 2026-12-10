@@ -11,7 +11,7 @@
 
 #include "../source/media_maker.hpp"
 
-#include "../../extern/miniz/miniz.h"
+#include "miniz.h"
 
 #include <algorithm>
 #include <cassert>

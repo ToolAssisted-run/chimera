@@ -1,7 +1,7 @@
 #include "core_functions.hpp"
 #include "language.hpp"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <cmath>
 #include <cstdio>
