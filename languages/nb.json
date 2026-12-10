@@ -2327,6 +2327,7 @@
 			"one": "Å gå til bilde %2 spiller av %1 bilde på nytt fra bilde %3, siden ingenting nærmere er lagret.\n\nGå dit nå?",
 			"other": "Å gå til bilde %2 spiller av %1 bilder på nytt fra bilde %3, siden ingenting nærmere er lagret.\n\nGå dit nå?"
 		},
+		"session.long_seek_stopped": "Søket til bilde %1 stoppet på bilde %2",
 		"session.long_seek_turbo_estimate": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) ville dette søket ta omtrent %1, siden ingen bilder tegnes underveis.",
 		"session.long_seek_turbo_note": "\n\nTurbosøk er slått av. Med turbosøk slått på (i feltet Avspilling i TAStudio) går et søk som dette mye raskere, siden ingen bilder tegnes underveis.",
 		"session.machine_not_opened": "Kunne ikke åpne prosjektets maskin: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Vis angrehistorikk",
 		"tastudio.speed": "Hastighet:",
 		"tastudio.state_history_integrity_check": "Kontroll av tilstandshistorikk",
+		"tastudio.stop_here": "Stopp her",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio er aktivert",

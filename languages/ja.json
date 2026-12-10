@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "フレーム %2 へ移動するには、それより近い保存がないため、フレーム %3 から %1 フレームを再生し直します。\n\n今すぐ移動しますか？"
 		},
+		"session.long_seek_stopped": "フレーム %1 へのシークはフレーム %2 で止まりました",
 		"session.long_seek_turbo_estimate": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このシークは約 %1 で済みます。",
 		"session.long_seek_turbo_note": "\n\nターボシークはオフです。ターボシークをオンにすると (TAStudio の再生欄)、途中のフレームを描画しないため、このようなシークはずっと速くなります。",
 		"session.machine_not_opened": "プロジェクトのマシンを開けませんでした: %1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "元に戻す履歴を表示",
 		"tastudio.speed": "速度:",
 		"tastudio.state_history_integrity_check": "ステート履歴の整合性チェック",
+		"tastudio.stop_here": "ここで停止",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio 有効",

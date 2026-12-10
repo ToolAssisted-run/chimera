@@ -22488,3 +22488,106 @@ witness 132 passed, 0 failed, 1 known. Built with GCC 14 too, where the
 three changed tests pass once each, and the view models test compiles for
 Windows (mingw-w64, x86_64). Not run on Windows, and not on the Windows
 arm64 runner where it failed.
+
+## A long seek's dialog can stop the seek where it has got to (user-decided, 2026-12-10, issue 802)
+
+A long seek is a seek the person asks for in the window that would take a
+while to replay; since issue 595 it asks first and then shows a dialog with
+its progress and a Cancel button. Cancel puts the machine back on the frame
+the seek started from. A user asked for a second way out: stop the seek
+where it has got to, keeping the progress made. The owner decided to build
+it: a "Stop here" button in the dialog; the dialog closes and the machine
+stays paused on the frame the seek has reached. Cancel keeps its meaning.
+
+**What changed.** The dialog (`LongSeek.qml`, shown in TAStudio or in the
+main window) has a Stop here button beside Cancel; Escape still cancels.
+The button calls a new view-model command, `stopLongSeek`; the dialog holds
+no logic. The session pauses the machine on the frame reached, closes the
+dialog, and says in the status line "Seek to frame N stopped on frame M".
+
+**What "here" is for each kind of long seek.** A long seek starts from the
+stored state (a saved machine state kept in the greenzone) nearest before
+the frame, or from the machine itself when it is already on the way, and
+replays the movie from there. Every kind below ends on a real frame of the
+movie, as a seek to that frame would leave it:
+- **Turbo seek, forward or going back.** The replay runs in pieces without
+  drawing. Stopped, it runs one more frame with its picture, as Pause has
+  done since issue 595, so the picture is that frame's own and not the one
+  the seek set off with.
+- **Turbo seek off (played).** Every frame is played and drawn; stopping
+  pauses after the last one.
+- **A branch's load that has to replay.** The branch's movie was put in
+  place when the load began, so the machine is on a frame of the branch's
+  movie. Stop here keeps it: the branch's movie stays, the branch is the
+  current one, its markers are taken, and Undo Branch Load puts back the
+  run from before the load, as after any load. The branch's saved state is
+  not rewritten, since the machine is not on the branch's frame, and
+  scripts are not told a branch was loaded. "Keep playing after loading a
+  branch" does not start the game: it plays on only from the branch's frame.
+  This is what Pause and the Cancel Seek hotkey already did to such a load;
+  chosen by the contributor as the meaning of "here" for a branch.
+- **Before the replay has got past where it set off.** Going back, the
+  machine is then on the stored state the replay starts from, still showing
+  the picture of the frame the seek started on, and nothing of the way has
+  been reached. Stop here then does what Cancel does: everything back as it
+  was, with Cancel's message.
+
+In every case the movie is not changed (a seek within the movie adds no
+input), no rerecord is counted (a rerecord is counted when the movie
+changes over stored states, and stopping changes no input), and the states
+stored on the way stay: they are states of the movie as it is, as they are
+after a Cancel. The machine stays paused even if it was playing before the
+seek, as the owner asked.
+
+**Scripts and agents.** They have no Cancel for a long seek to stand beside:
+a long seek is only started from the window (`seekAsking`), and Lua's and
+MCP's seeks never ask. Their Pause already stops any seek where it has got
+to. `stopLongSeek` is a view-model command like `cancelLongSeek`, so the
+tests drive it as the window does.
+
+**Translations.** The button's text (`tastudio.stop_here`) and the status
+line (`session.long_seek_stopped`) are in all 26 language tables; the
+status line follows the wording each table already uses for a long seek
+that stopped on a frame.
+
+**A finding, not changed here.** The state history check (TAStudio's
+State History Integrity Check, which replays every frame with its picture
+and compares each stored state) fails on states a Turbo seek stored, with
+or without Stop here: on the synthetic core, a seek from frame 1000 to 9581
+with one state stored in 1000, left to land, fails it between frames 3000
+and 4000, and so does one paused part way. The states a seek played with
+Turbo seek off stored in the test below pass it. Whether this is a real difference in those
+states or the check's own was not looked into.
+
+**How it was tested.** A new view-model test, `longSeekStopHere` ("view
+models, long seek stop here" in meson, 61 checks), uses the synthetic core
+with a movie of 150,000 frames in which the walker moves at frames 3100,
+50000 and 100010, so the picture differs between those stretches. For each
+kind of long seek it stops part way with `stopLongSeek` and compares the
+machine (every memory domain but the core's mailbox) and the picture with
+what a seek to the same frame makes:
+- Turbo seek forward from frame 1000: stopped on frame 8621 (in one run);
+  the states stored on the way (7, one in 1000) kept and none past the
+  frame; the picture is that frame's, not frame 1000's.
+- Turbo seek going back to 60000 from the state kept at 8000: stopped on
+  15621, with that frame's picture, not the one it set off with.
+- Turbo seek off, played from 100000 to 100100: stopped on 100031 and
+  stays there; the state history check passes over the states it stored
+  (5 states).
+- A branch's load that replays: stopped on 8121, the branch's movie in
+  place, the branch current and its load counted, no rerecord added.
+- Stopped before its replay's first frame (the machine's thread held while
+  the yes and the stop are sent): back on frame 100,000 as Cancel puts it.
+In each the movie and the rerecord count are unchanged and the status line
+says where it stopped. The window test for the dialog (`long seek`) clicks
+Stop here and sees `stopLongSeek` sent and the dialog closed.
+
+Broken on purpose four times: stopping a Turbo seek without running the
+frame for its picture fails 5 checks (the picture is the one the seek set
+off with, and the machine differs); without the Cancel before the replay
+has moved, 3; leaving a played seek running, 2; the button sending
+`cancelLongSeek`, 2 in the window test. On Linux in the build container
+(2026-12-10): meson test 121 of 121, the witness 132 ok, 0 failed, 1 known;
+the view models and their test compile for Windows (mingw-w64, x86_64).
+Not run on Windows or macOS, and the button was not tried by hand in the
+window.

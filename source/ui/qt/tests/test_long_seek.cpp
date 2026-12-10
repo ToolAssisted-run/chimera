@@ -1,7 +1,8 @@
 /* A long seek's dialogs (LongSeek.qml, issue 595): the question opens when
  * the session asks it, and Yes, No and Escape answer it; the progress dialog
- * opens while a long seek runs, shows its bar and its three lines, and Cancel
- * and Escape cancel it; neither opens where the window does not show them.
+ * opens while a long seek runs, shows its bar and its three lines, Cancel
+ * and Escape cancel it, and Stop here stops it where it is (issue 802);
+ * neither opens where the window does not show them.
  * Real keys and clicks, through Qt's test module, over a stand-in session
  * that keeps the commands it is sent. */
 #include <QGuiApplication>
@@ -65,13 +66,15 @@ bool opened(QObject *dialog) { return dialog != nullptr && dialog->property("ope
 
 } // namespace
 
-/* the window's words for the one text the test reads them in */
+/* the window's words for the texts the test reads them in */
 class Words : public QTranslator
 {
 public:
 	QString translate(const char *, const char *id, const char *, int) const override
 	{
-		return QLatin1String(id) == QLatin1String("tastudio.long_seek_title") ? QStringLiteral("Going to frame %1") : QString();
+		if (QLatin1String(id) == QLatin1String("tastudio.long_seek_title")) return QStringLiteral("Going to frame %1");
+		if (QLatin1String(id) == QLatin1String("tastudio.stop_here")) return QStringLiteral("Stop here");
+		return QString();
 	}
 	bool isEmpty() const override { return false; }
 };
@@ -165,13 +168,22 @@ int main(int argc, char **argv)
 	QTest::keyClick(window, Qt::Key_Escape);
 	CHECK(QTest::qWaitFor([&] { return calls() == QLatin1String("cancelLongSeek();cancelLongSeek();"); }, 2000));
 	stand->setProperty("longSeekTo", -1.0);
+	/* Stop here (issue 802): the session told to stop where it is, the dialog closed */
+	stand->setProperty("longSeekTo", 9000.0);
+	CHECK(QTest::qWaitFor([&] { return opened(progress); }, 2000));
+	auto *stopHere = window->findChild<QQuickItem *>(QStringLiteral("longSeekStopHere"));
+	CHECK(stopHere != nullptr && stopHere->isVisible() && stopHere->property("text").toString() == QLatin1String("Stop here"));
+	if (stopHere != nullptr) click(window, stopHere);
+	CHECK(QTest::qWaitFor([&] { return calls() == QLatin1String("cancelLongSeek();cancelLongSeek();stopLongSeek();"); }, 2000));
+	CHECK(QTest::qWaitFor([&] { return !opened(progress); }, 2000));
+	stand->setProperty("longSeekTo", -1.0);
 	/* landed: the dialog goes with nothing sent */
 	stand->setProperty("longSeekTo", 9000.0);
 	CHECK(QTest::qWaitFor([&] { return opened(progress); }, 2000));
 	stand->setProperty("longSeekTo", -1.0);
 	CHECK(QTest::qWaitFor([&] { return !opened(progress); }, 2000));
 	QTest::qWait(100);
-	CHECK(calls() == QLatin1String("cancelLongSeek();cancelLongSeek();"));
+	CHECK(calls() == QLatin1String("cancelLongSeek();cancelLongSeek();stopLongSeek();"));
 
 	/* not shown here (the other window shows them): neither opens */
 	dialogs->setProperty("shown", false);

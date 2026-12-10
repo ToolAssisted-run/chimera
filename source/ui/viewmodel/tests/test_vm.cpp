@@ -16795,6 +16795,277 @@ bool longSeek(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* Stop here (user-decided, 2026-12-10, issue 802): a long seek's dialog ends
+ * it where it has got to, the machine paused on the frame reached. For each
+ * kind of long seek - Turbo seek forward, Turbo seek going back (from the
+ * state kept before the frame), a seek played with Turbo seek off, and a
+ * branch's load - the machine is on that frame as a seek to it makes it,
+ * with that frame's picture (not the one it set off with); the movie and the
+ * rerecord count are as they were, and the states stored on the way pass the
+ * state history check. Stopped before its replay has got past where it set
+ * off, it goes back as Cancel does. */
+bool longSeekStopHere(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-stop-here-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	/* the synthetic core replays tens of thousands of frames a second: here
+	 * more than half a second is long */
+	session.longSeekSecondsForTests(0.5);
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(session.run("saveProject", {(dir / "walker.chimeraProject").string()}, error).has_value());
+	CHECK(d.until([&] { return session.hasProject.get(); }, 20));
+	const int64_t length = 150000, far = 100000;
+	CHECK(roll.run("fill", {length}, error).has_value());
+	CHECK(d.until([&] { return roll.frameCount.get() >= length; }, 20));
+	/* The walker starts at the maze's top left. Right from frame 3100 takes it
+	 * to the tenth cell along, right again from 50000 to the wall; down from
+	 * 100010 three cells down. So the picture differs between the frames
+	 * before 3100, between 3111 and 50000, and after 100013. */
+	CHECK(roll.run("paint", {int64_t{3100}, int64_t{3110}, int64_t{3}, true}, error).has_value());
+	CHECK(roll.run("paint", {int64_t{50000}, int64_t{50010}, int64_t{3}, true}, error).has_value());
+	CHECK(roll.run("paint", {int64_t{100010}, int64_t{100013}, int64_t{1}, true}, error).has_value());
+	/* nothing kept but frame 0 at first */
+	session.greenzonePeriod.set(0);
+	session.turboSeek.set(true);
+	int cancels = 0;
+	Connection cancelWatch = session.longSeekCancelled.connect([&] { cancels++; });
+	auto quiet = [&](double seconds) { d.until([] { return false; }, seconds); };
+	auto asked = [&] { return !session.longSeekQuestion.get().empty(); };
+	/* the machine as a game reads it, as in longSeek: every memory domain but the Mailbox */
+	auto stateNow = [&] {
+		std::vector<std::vector<uint8_t>> out;
+		session.onMachineWait([&](ce_session *s) {
+			for (int32_t i = 0; s != nullptr && i < ce_session_domain_count(s); i++)
+			{
+				if (std::string(ce_session_domain_name(s, i)) == "Mailbox") continue;
+				std::vector<uint8_t> bytes(static_cast<size_t>(ce_session_domain_size(s, i)));
+				ce_session_domain_read(s, i, 0, bytes.data(), static_cast<int64_t>(bytes.size()));
+				out.push_back(std::move(bytes));
+			}
+		});
+		return out;
+	};
+	auto pictureNow = [&] {
+		Picture::Frame shown;
+		session.screen.takeIfNewer(0, shown);
+		return shown.pixels;
+	};
+	auto seekTo = [&](int64_t f) {
+		CHECK(session.run("seek", {f}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == f && session.seekingTo.get() == -1; }, 120));
+		quiet(0.2);
+	};
+	/* The long seek the window asks for, said yes to, stopped once its replay
+	 * has gone `past` frames beyond where it set off: what it left, and then
+	 * what a script's seek to the same frame (from elsewhere) makes of the
+	 * machine */
+	struct Left
+	{
+		int64_t frame = -1, from = -1;
+		std::vector<std::vector<uint8_t>> state, seekState;
+		std::vector<uint32_t> picture, seekPicture;
+		std::string movie;
+		int64_t rerecords = -1, rerecordsWhileRunning = -2;
+		bool running = true;
+		std::string status;
+	};
+	auto stopAt = [&](int64_t target, int64_t past, const std::function<void()> &ask) {
+		Left l;
+		ask();
+		CHECK(d.until(asked, 30));
+		CHECK(session.run("answerLongSeek", {true}, error).has_value());
+		CHECK(d.until([&] {
+			return session.longSeekTo.get() == target && session.longSeekAt.get() > session.longSeekFrom.get() + past;
+		}, 60));
+		const int64_t from = session.longSeekFrom.get();
+		l.rerecordsWhileRunning = session.rerecords.get();
+		CHECK(session.run("stopLongSeek", {}, error).has_value());
+		CHECK(d.until([&] { return session.longSeekTo.get() == -1 && session.seekingTo.get() == -1; }, 20));
+		/* paused there: nothing moves on */
+		quiet(0.3);
+		l.frame = session.frame.get();
+		quiet(0.3);
+		CHECK(session.frame.get() == l.frame);
+		l.state = stateNow();
+		l.picture = pictureNow();
+		l.movie = inputs.text();
+		l.rerecords = session.rerecords.get();
+		l.running = session.running.get();
+		l.status = session.status.get();
+		l.from = from;
+		std::printf("stop here: the seek to %lld from %lld stopped on frame %lld (%s)\n", static_cast<long long>(target),
+			static_cast<long long>(from), static_cast<long long>(l.frame), l.status.c_str());
+		return l;
+	};
+	auto asASeek = [&](Left &l) {
+		/* from elsewhere first: a seek to the frame the machine is on does nothing */
+		seekTo(1000);
+		seekTo(l.frame);
+		l.seekState = stateNow();
+		l.seekPicture = pictureNow();
+	};
+	auto said = [&](int64_t target, int64_t at) {
+		auto n = [](int64_t v) { return SessionViewModel::countText(v); };
+		return "Seek to frame " + n(target) + " stopped on frame " + n(at);
+	};
+
+	seekTo(1000);
+	const auto picture1000 = pictureNow();
+	const std::string movie = inputs.text();
+	const int64_t rerecords = session.rerecords.get();
+
+	/* Turbo seek forward, the machine itself on the way (from frame 1000), the
+	 * greenzone storing one frame in 1000 */
+	session.greenzonePeriod.set(1000);
+	{
+		Left l = stopAt(far, 4000, [&] { CHECK(session.run("seekAsking", {far}, error).has_value()); });
+		CHECK(l.from == 1000 && l.frame > 5000 && l.frame < far && !l.running && cancels == 0);
+		CHECK(l.status == said(far, l.frame));
+		CHECK(l.movie == movie && l.rerecords == rerecords && l.rerecordsWhileRunning == rerecords);
+		CHECK(roll.currentFrame.get() == l.frame);
+		/* the states stored on the way are kept, and none past the frame reached */
+		auto hasState = [&](int64_t f) {
+			bool held = false;
+			session.onMachineWait([&](ce_session *s) { held = s != nullptr && ce_session_greenzone_nearest(s, f) == f; });
+			return held;
+		};
+		int64_t kept = 0, past = 0;
+		for (int64_t f = 2000; f < far; f += 1000)
+		{
+			if (f <= l.frame && hasState(f)) kept++;
+			if (f > l.frame + 1 && hasState(f)) past++;
+		}
+		std::printf("stop here: %lld states kept on the way, %lld past the frame reached\n", static_cast<long long>(kept),
+			static_cast<long long>(past));
+		CHECK(kept == (l.frame - 1000) / 1000 && past == 0);
+		asASeek(l);
+		CHECK(l.state == l.seekState && l.picture == l.seekPicture && !l.picture.empty());
+		/* its own picture: the walker ten cells along, not where it was on frame 1000 */
+		CHECK(l.picture != picture1000);
+	}
+	session.greenzonePeriod.set(0);
+
+	/* Turbo seek going back: from the state kept before the frame, nearest it
+	 * (one stored on the way above) */
+	seekTo(far);
+	const auto pictureFar = pictureNow();
+	{
+		const int64_t back = 60000;
+		Left l = stopAt(back, 3000, [&] { CHECK(session.run("seekAsking", {back}, error).has_value()); });
+		CHECK(l.from > 0 && l.from < 20000 && l.frame > l.from + 3000 && l.frame < back && !l.running && cancels == 0);
+		CHECK(l.status == said(back, l.frame));
+		CHECK(l.movie == movie && l.rerecords == rerecords);
+		asASeek(l);
+		CHECK(l.state == l.seekState && l.picture == l.seekPicture && !l.picture.empty());
+		/* not the picture it set off with: the walker short of the wall, while far it is at it */
+		if (l.frame < 50000) CHECK(l.picture != pictureFar);
+		else std::printf("stop here: going back, stopped past frame 50000: its picture not compared with the start's\n");
+	}
+
+	/* Turbo seek off: played at the machine's own speed, every frame drawn.
+	 * The states Turbo seek stored above are given back first: the state
+	 * history check, which plays every frame drawn, does not pass over states
+	 * a Turbo seek stored, with or without Stop here (seen 2026-12-10: a seek
+	 * from frame 1000 to 9581, left to land, fails it between frames 3000 and
+	 * 4000 as well), so it is run on states this played seek stored alone */
+	seekTo(far);
+	CHECK(session.run("clearGreenzone", {}, error).has_value());
+	quiet(0.3);
+	const auto pictureFarAgain = pictureNow();
+	session.turboSeek.set(false);
+	session.greenzonePeriod.set(10);
+	{
+		Left l = stopAt(far + 100, 20, [&] { CHECK(session.run("seekAsking", {far + 100}, error).has_value()); });
+		CHECK(l.from == far && l.frame > far + 20 && l.frame < far + 100 && !l.running && cancels == 0);
+		CHECK(l.status == said(far + 100, l.frame));
+		/* played, it added nothing to the movie */
+		CHECK(l.movie == movie && l.rerecords == rerecords);
+		session.turboSeek.set(true);
+		session.greenzonePeriod.set(0);
+		/* the states stored on the way put the machine back exactly */
+		session.status.set("");
+		CHECK(session.run("checkStateHistory", {}, error).has_value());
+		CHECK(d.until([&] { return session.status.get().rfind("The state history check", 0) == 0; }, 240));
+		std::printf("stop here: %s\n", session.status.get().c_str());
+		CHECK(session.status.get().rfind("The state history check passed: ", 0) == 0);
+		CHECK(session.status.get().find(" 1 state ") == std::string::npos);
+		asASeek(l);
+		CHECK(l.state == l.seekState && l.picture == l.seekPicture && !l.picture.empty());
+		/* the walker three cells down */
+		CHECK(l.picture != pictureFarAgain);
+	}
+	session.turboSeek.set(true);
+
+	/* a branch's load with no state to load: the branch's movie stays, the
+	 * machine on a frame of it, and the load is said done */
+	seekTo(far);
+	CHECK(branches.run("create", {std::string("far")}, error).has_value());
+	CHECK(d.until([&] { return branches.count.get() == 1; }, 20));
+	quiet(0.2);
+	for (const auto &e : fs::recursive_directory_iterator(dir / "cache", ec))
+		if (e.path().extension() == ".state") fs::remove(e.path(), ec);
+	seekTo(1000);
+	/* an input changed at frame 500: the branch's movie parts from this one there */
+	roll.run("toggle", {int64_t{500}, int64_t{0}}, error);
+	CHECK(d.until([&] { return session.frame.get() == 500; }, 30));
+	quiet(0.2);
+	const std::string movieBefore = inputs.text();
+	CHECK(movieBefore != movie);
+	const int64_t loadsBefore = branches.loads.get();
+	{
+		Left l = stopAt(far, 5000, [&] { CHECK(branches.run("loadWithWarning", {int64_t{0}}, error).has_value()); });
+		CHECK(l.from <= 500 && l.frame > l.from + 5000 && l.frame < far && !l.running && cancels == 0);
+		CHECK(l.status == said(far, l.frame));
+		/* the branch's movie, untouched by the stop, and no rerecord counted by it */
+		CHECK(l.movie == movie && l.rerecords == l.rerecordsWhileRunning);
+		CHECK(d.until([&] { return branches.loads.get() == loadsBefore + 1; }, 10));
+		CHECK(branches.current.get() == 0);
+		asASeek(l);
+		CHECK(l.state == l.seekState && l.picture == l.seekPicture && !l.picture.empty());
+	}
+
+	/* stopped before its replay has left where it set off: as Cancel. The
+	 * machine's thread is held while the yes and the stop are sent, so the
+	 * stop comes before any frame of the replay */
+	seekTo(far);
+	const auto farState = stateNow();
+	{
+		const int64_t back = 60000;
+		CHECK(session.run("seekAsking", {back}, error).has_value());
+		CHECK(d.until(asked, 30));
+		std::atomic<bool> held{false}, release{false};
+		session.onMachine([&](ce_session *) {
+			held = true;
+			while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		});
+		CHECK(d.until([&] { return held.load(); }, 10));
+		CHECK(session.run("answerLongSeek", {true}, error).has_value());
+		CHECK(session.run("stopLongSeek", {}, error).has_value());
+		release = true;
+		CHECK(d.until([&] { return cancels == 1 && session.longSeekTo.get() == -1; }, 20));
+		quiet(0.3);
+		CHECK(session.frame.get() == far && stateNow() == farState && !session.running.get());
+		CHECK(session.status.get() == "Seek to frame 60,000 cancelled: back on frame 100,000");
+	}
+
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 /* A machine a GPU drew keeps no greenzone past its session unless its package
  * says its states load in a later one, and it went without a word: the
  * project opened at frame 0 with its budget unused, as if it kept nothing. It
@@ -18707,6 +18978,7 @@ int main(int argc, char **argv)
 		bool ran = false;
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
+		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);

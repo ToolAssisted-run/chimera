@@ -2327,6 +2327,7 @@
 			"one": "Ir al fotograma %2 reproduce de nuevo %1 fotograma desde el fotograma %3, ya que no se guarda nada más cercano.\n\n¿Ir ahora?",
 			"other": "Ir al fotograma %2 reproduce de nuevo %1 fotogramas desde el fotograma %3, ya que no se guarda nada más cercano.\n\n¿Ir ahora?"
 		},
+		"session.long_seek_stopped": "La búsqueda del fotograma %1 se detuvo en el fotograma %2",
 		"session.long_seek_turbo_estimate": "\n\nLa búsqueda turbo está desactivada. Con la búsqueda turbo activada (en el recuadro Reproducción de TAStudio), esta búsqueda tardaría unos %1, ya que no se dibuja ningún fotograma por el camino.",
 		"session.long_seek_turbo_note": "\n\nLa búsqueda turbo está desactivada. Con la búsqueda turbo activada (en el recuadro Reproducción de TAStudio), una búsqueda como esta es mucho más rápida, ya que no se dibuja ningún fotograma por el camino.",
 		"session.machine_not_opened": "No se pudo abrir la máquina del proyecto: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Mostrar historial de deshacer",
 		"tastudio.speed": "Velocidad:",
 		"tastudio.state_history_integrity_check": "Comprobar la integridad del historial de estados",
+		"tastudio.stop_here": "Detener aquí",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio activo",

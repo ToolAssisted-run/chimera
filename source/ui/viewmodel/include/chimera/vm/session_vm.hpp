@@ -363,7 +363,9 @@ public:
 	 * to 1), frames left, frames a second and seconds left, and the last
 	 * three as the dialog shows them. cancelLongSeek puts everything back as
 	 * it was before it began; longSeekCancelled is said once it has (the
-	 * piano roll scrolls back where it was). */
+	 * piano roll scrolls back where it was). stopLongSeek ("Stop here",
+	 * user-decided, 2026-12-10, issue 802) ends it where it has got to,
+	 * paused there. */
 	Property<int64_t> longSeekTo{-1}, longSeekFrom{0}, longSeekAt{0}, longSeekRemaining{0};
 	Property<double> longSeekProgress{0.0}, longSeekFps{0.0}, longSeekSecondsLeft{0.0};
 	Property<std::string> longSeekRemainingText, longSeekSpeedText, longSeekTimeText;
@@ -1366,6 +1368,9 @@ private:
 	void longSeekWatchOnMachine();
 	void endLongSeekOnMachine();
 	void cancelLongSeekOnMachine();
+	/* Stop here (issue 802): paused on the frame reached, with its picture;
+	 * as Cancel while the replay has not got past where it set off */
+	void stopLongSeekOnMachine();
 	void sayLongSeekOnMachine(const LongSeek &ls, int64_t at);
 	/* the window's long seek properties back to none */
 	void clearLongSeek();

@@ -2372,6 +2372,7 @@
 			"few": "Přechod na snímek %2 znovu přehraje %1 snímky od snímku %3, protože nic bližšího není uloženo.\n\nPřejít tam teď?",
 			"other": "Přechod na snímek %2 znovu přehraje %1 snímků od snímku %3, protože nic bližšího není uloženo.\n\nPřejít tam teď?"
 		},
+		"session.long_seek_stopped": "Přechod na snímek %1 se zastavil na snímku %2",
 		"session.long_seek_turbo_estimate": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) by tento přechod trval asi %1, protože se cestou nevykresluje žádný snímek.",
 		"session.long_seek_turbo_note": "\n\nRychlý přechod je vypnutý. Se zapnutým rychlým přechodem (v rámečku Přehrávání v okně TAStudio) je takový přechod mnohem rychlejší, protože se cestou nevykresluje žádný snímek.",
 		"session.machine_not_opened": "Nelze otevřít stroj projektu: %1",
@@ -2636,6 +2637,7 @@
 		"tastudio.show_undo_history": "Zobrazit historii zpět",
 		"tastudio.speed": "Rychlost:",
 		"tastudio.state_history_integrity_check": "Kontrola celistvosti historie stavů",
+		"tastudio.stop_here": "Zastavit zde",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio zapnuto",

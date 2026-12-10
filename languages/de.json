@@ -2327,6 +2327,7 @@
 			"one": "Der Sprung zu Frame %2 spielt %1 Frame ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?",
 			"other": "Der Sprung zu Frame %2 spielt %1 Frames ab Frame %3 erneut ab, da nichts Näheres gespeichert ist.\n\nJetzt dorthin springen?"
 		},
+		"session.long_seek_stopped": "Der Sprung zu Frame %1 hielt auf Frame %2",
 		"session.long_seek_turbo_estimate": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) würde dieser Sprung etwa %1 dauern, da unterwegs kein Frame gezeichnet wird.",
 		"session.long_seek_turbo_note": "\n\nDie Turbo-Suche ist aus. Mit eingeschalteter Turbo-Suche (im Feld Wiedergabe in TAStudio) geht ein Sprung wie dieser viel schneller, da unterwegs kein Frame gezeichnet wird.",
 		"session.machine_not_opened": "Die Maschine des Projekts konnte nicht geöffnet werden: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Rückgängig-Verlauf zeigen",
 		"tastudio.speed": "Geschwindigkeit:",
 		"tastudio.state_history_integrity_check": "Integrität des Zustandsverlaufs prüfen",
+		"tastudio.stop_here": "Hier anhalten",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio aktiv",

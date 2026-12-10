@@ -2327,6 +2327,7 @@
 			"one": "Siirtyminen kuvaan %2 toistaa %1 kuvan uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa.\n\nSiirrytäänkö nyt?",
 			"other": "Siirtyminen kuvaan %2 toistaa %1 kuvaa uudelleen kuvasta %3 alkaen, koska mitään lähempää ei ole tallessa.\n\nSiirrytäänkö nyt?"
 		},
+		"session.long_seek_stopped": "Siirtyminen kuvaan %1 pysähtyi kuvaan %2",
 		"session.long_seek_turbo_estimate": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tämä siirtyminen kestäisi noin %1, koska matkalla ei piirretä yhtään kuvaa.",
 		"session.long_seek_turbo_note": "\n\nPikahaku on pois päältä. Kun pikahaku on päällä (TAStudio-ikkunan Toisto-ruudussa), tällainen siirtyminen on paljon nopeampi, koska matkalla ei piirretä yhtään kuvaa.",
 		"session.machine_not_opened": "Projektin konetta ei voitu avata: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Näytä kumoushistoria",
 		"tastudio.speed": "Nopeus:",
 		"tastudio.state_history_integrity_check": "Tilahistorian eheystarkistus",
+		"tastudio.stop_here": "Pysäytä tähän",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio käytössä",

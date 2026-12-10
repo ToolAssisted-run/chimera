@@ -2196,6 +2196,13 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			submit([this] { cancelLongSeekOnMachine(); });
 			return {};
 		});
+	command("stopLongSeek", "Stop here (issue 802): the long seek under way ends where it has got to, the machine paused "
+		"on the frame reached with that frame's picture, the movie and the states stored on the way as they are; a "
+		"branch's load keeps the branch's movie. One whose replay has not got past the frame it set off from goes back "
+		"as cancelLongSeek does", {}, [this](const Args &, std::string &) -> Value {
+			submit([this] { stopLongSeekOnMachine(); });
+			return {};
+		});
 	/* the first notch from the frame the machine is on: a target kept from an
 	 * earlier hold took the person back there after they had moved on */
 	command("wheelSeek", "the wheel turned with the right button held over TAStudio, as Chimera's: a frame back a notch "
@@ -3781,6 +3788,39 @@ void SessionViewModel::cancelLongSeekOnMachine()
 		if (cancelled) cancelled();
 	});
 	if (back) scriptTurnOnMachine(scriptsAfterM_);
+}
+
+/* Stop here (user-decided, 2026-12-10, issue 802): "the dialog closes and
+ * the machine stays paused on the frame the seek has reached". As Pause stops
+ * a seek: a Turbo seek's frame reached is run once more for its picture (a
+ * played one drew its frames), nothing is added to the movie, no rerecord is
+ * counted, and the states stored on the way stay, as they are the movie's.
+ * A branch's load ends as one stopped short: the branch's movie stays, with
+ * the machine on a frame of it. Before the replay has got past the frame it
+ * set off from, there is no frame of the way to stay on (going back, the
+ * machine is on a stored state with the start's picture still shown): it
+ * goes back as Cancel does. */
+void SessionViewModel::stopLongSeekOnMachine()
+{
+	if (!longSeekM_ || s_ == nullptr) return;
+	if (ce_session_frame(s_) <= longSeekM_->from)
+	{
+		cancelLongSeekOnMachine();
+		return;
+	}
+	const int64_t target = longSeekM_->target;
+	endTurboSeekOnMachine();
+	runningM_ = false;
+	runOnAfterRestoreM_ = false;
+	pauseOnFrameM_ = playedSeekToM_ = -1;
+	frameM_ = ce_session_frame(s_);
+	const std::string said = tr("session.long_seek_stopped", {countText(target), countText(frameM_)});
+	later([this, said] {
+		running.set(false);
+		seekingTo.set(-1);
+		status.set(said);
+	});
+	endLongSeekOnMachine();
 }
 
 void SessionViewModel::mcpServing(bool on)

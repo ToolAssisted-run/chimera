@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "前往影格 %2 需要從影格 %3 起重新播放 %1 個影格，因為沒有更近的保存。\n\n現在前往嗎？"
 		},
+		"session.long_seek_stopped": "前往影格 %1 在影格 %2 停止",
 		"session.long_seek_turbo_estimate": "\n\n急速跳轉已關閉。開啟急速跳轉後（在 TAStudio 的播放框中），這次跳轉約需 %1，因為途中不繪製任何影格。",
 		"session.long_seek_turbo_note": "\n\n急速跳轉已關閉。開啟急速跳轉後（在 TAStudio 的播放框中），這樣的跳轉會快得多，因為途中不繪製任何影格。",
 		"session.machine_not_opened": "無法開啟專案的機器：%1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "顯示復原紀錄",
 		"tastudio.speed": "速度：",
 		"tastudio.state_history_integrity_check": "狀態紀錄完整性檢查",
+		"tastudio.stop_here": "停在這裡",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio 已啟用",

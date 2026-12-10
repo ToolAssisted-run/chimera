@@ -1,7 +1,9 @@
 // A long seek (user-decided, 2026-11-15, issue 595): a seek the person asks
 // for whose replay would take long is asked about first, then shows its
 // progress - the frames remaining, the speed, the time left - with a Cancel
-// that puts everything back as it was before it began (Escape cancels too).
+// that puts everything back as it was before it began (Escape cancels too),
+// and Stop here, which ends it where it has got to (user-decided,
+// 2026-12-10, issue 802).
 // The session view model decides, estimates and puts back; this is layout
 // and bindings only. Placed in TAStudio and in the main window: `shown` says
 // which of the two shows it.
@@ -69,6 +71,11 @@ Item {
         }
         footer: DialogButtonBox {
             Button {
+                objectName: "longSeekStopHere"
+                text: qsTrId("tastudio.stop_here")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
                 id: cancelButton
                 objectName: "longSeekCancel"
                 text: qsTrId("common.cancel")
@@ -77,5 +84,7 @@ Item {
         }
         // Cancel and Escape: back to where it started
         onRejected: longSeek.session.run("cancelLongSeek")
+        // Stop here: paused on the frame reached
+        onAccepted: longSeek.session.run("stopLongSeek")
     }
 }

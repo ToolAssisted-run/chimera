@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "Pergi ke frame %2 memutar ulang %1 frame dari frame %3, karena tidak ada yang lebih dekat yang disimpan.\n\nPergi ke sana sekarang?"
 		},
+		"session.long_seek_stopped": "Pencarian ke frame %1 berhenti di frame %2",
 		"session.long_seek_turbo_estimate": "\n\nCari turbo sedang mati. Dengan cari turbo menyala (di kotak Pemutaran TAStudio), pencarian ini akan memakan waktu sekitar %1, karena tidak ada frame yang digambar di jalan.",
 		"session.long_seek_turbo_note": "\n\nCari turbo sedang mati. Dengan cari turbo menyala (di kotak Pemutaran TAStudio), pencarian seperti ini jauh lebih cepat, karena tidak ada frame yang digambar di jalan.",
 		"session.machine_not_opened": "Tidak dapat membuka mesin proyek: %1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "Tampilkan Riwayat Pembatalan",
 		"tastudio.speed": "Kecepatan:",
 		"tastudio.state_history_integrity_check": "Pemeriksaan Keutuhan Riwayat State",
+		"tastudio.stop_here": "Berhenti di sini",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio aktif",
