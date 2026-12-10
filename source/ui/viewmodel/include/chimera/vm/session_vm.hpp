@@ -1567,6 +1567,12 @@ private:
 	void showFutureOnMachine();
 	/* the machine's last picture, to the window */
 	void publishPictureOnMachine();
+	/* Paused after a frame Turbo or unthrottled ran without drawing: that
+	 * frame run again with its picture, the machine left as it was (issue
+	 * 794). undrawnAt_ is the frame the machine stood on after such a frame,
+	 * -1 when the picture shown is the frame's own or the machine has moved */
+	void drawStoppedFrameOnMachine();
+	int64_t undrawnAt_ = -1;
 	std::function<void()> scriptsIdleM_;
 	Clock::time_point idleDue_{};
 	std::atomic<bool> scriptsDuringTurboM_{true};
