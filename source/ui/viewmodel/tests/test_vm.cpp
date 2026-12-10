@@ -7590,7 +7590,12 @@ bool otherBuild(const char *package, const char *rom, const std::string &movies)
 	auto saveIt = [&] {
 		const std::string before = readFile(file);
 		session.run("saveProject", {std::string()}, error);
-		return d.until([&] { return readFile(file) != before; }, 20);
+		/* a file that cannot be read is not yet the saved one: on Windows it can be
+		 * unreadable for a moment while the save puts the new file in its place */
+		return d.until([&] {
+			const std::string now = readFile(file);
+			return !now.empty() && now != before;
+		}, 20);
 	};
 	/* a branch made on the first build, which the project keeps no state of in its file */
 	CHECK(openWith(a));
@@ -7782,7 +7787,10 @@ bool project(const char *package, const char *rom, const std::string &movies, co
 	CHECK(!roll.run("removeMarker", {int64_t{13}}, error) && error == "no marker on frame 13");
 	const std::string beforeMarkers = readFile(dir / "saved.chimeraProject");
 	session.run("saveProject", {std::string()}, error);
-	CHECK(d.until([&] { return readFile(dir / "saved.chimeraProject") != beforeMarkers; }, 20));
+	CHECK(d.until([&] {
+		const std::string now = readFile(dir / "saved.chimeraProject");
+		return !now.empty() && now != beforeMarkers;
+	}, 20));
 	CHECK(openIt(dir / "p.chimeraProject"));
 	CHECK(roll.markerCount.get() == 0); /* the other project has none */
 	/* the newest first, each once */
