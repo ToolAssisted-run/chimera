@@ -23204,3 +23204,84 @@ Not measured: Windows, macOS, an idle machine, a real game's frames, and
 a real seek in the window. The reporter's machine unpacks about twice as
 fast on one thread as this one did; how much the bands give there was not
 measured.
+
+
+## Export Save Data writes a file of any size (user-decided, 2026-12-10, issue 788)
+
+The QEMU core is gaining an export of its hard disk (issue 788), and a disk
+with a system installed on it is usually more than 2 GiB. The export is
+written by miniBox's guest kit, the code every core's Export Save Data
+window runs (`waterbox_windows.h`), and it refused any file over 2 GiB: the
+zip it writes kept sizes and places in the 32 bits the zip format first gave
+them. PCem, 86Box and DOSBox-X export their disks through the same kit. The
+owner decided to add zip64 to the kit, so a file of any size exports from
+the menu. zip64 is the zip format's extension for files and zips past 4 GiB.
+
+**How the zip is written now.** Only a value that does not fit 32 bits, one
+of 4 GiB - 1 or more, uses zip64, so a zip of smaller files is byte for byte
+the one written before:
+- a file of that size has 0xFFFFFFFF in its size fields and its sizes in a
+  zip64 field, in its own header and in the central directory (the list of
+  files at the end of the zip);
+- a file whose header starts past that point has its place in a zip64 field
+  of the central directory;
+- a central directory that starts past it (or is that long) adds the zip64
+  end record and the record that says where it is, before the end record;
+- an entry with a zip64 field says version 4.5 in both its headers.
+A file between 2 and 4 GiB is written without zip64, as the format allows.
+
+**Speed.** The kit reads each file twice, once for its CRC and once to write
+it. The CRC was worked out a bit at a time in both reads; it is now worked
+out with tables, eight bytes at a time, and only in the first read. The
+export went from 44 MB a second to about 470 (on jaffanator01, in the build
+container, a zip of 8.6 GB in 18 seconds where it took 196): a disk image of
+5 GiB takes about 11 seconds. How the kit reads and writes is otherwise as it
+was.
+
+**A failed export leaves no file.** The file picked in Chimera's dialog was
+created empty when the export began (the engine mounted it for writing), so
+an export that failed - a file over 2 GiB until now, a disk image the core
+cannot read to its end, a full disk - left an empty or cut-short zip under
+the name picked, and a file of that name was lost. A file a core's window
+writes (`ce_session_window_file`, write mode) is now written beside it as
+`<name>.part` and moved over it only when the core's answer has no "error";
+otherwise the `.part` is removed and a file that was there stays as it was.
+A core tool's outputs already worked this way. Chosen by the contributor; a
+fix, not a change of what Chimera does with a file that is written.
+
+**Chimera's own exports.** `chimera-run --export-savedata` writes the files
+into a folder, one file each, with 64-bit sizes and ranged reads: it has no
+zip and no limit, and is unchanged. Chimera has no other writer of a save
+data zip. Its reader is miniz (a save slot's zip), which takes zip64; a save
+slot refuses files over 256 MB together anyway. It reads the whole zip into
+memory before it adds up the sizes, so a zip of several GiB given to a save
+slot takes that much memory to be refused; not changed here.
+
+**How it was tested.** On jaffanator01, in the build container (Linux
+x86-64):
+- miniBox's new tests (in its commit): a test core exports through the kit's
+  window as Chimera asks it, and the zip is read back with Python's zipfile
+  (every name, size, CRC and byte), compared to the last header byte with a
+  zip written from the format's description, and tested with `unzip -t` and
+  `7z t`. Small files give the very zip main wrote (its SHA-256); a build of
+  the kit with its zip64 limit at 64 KiB makes every zip64 record with small
+  files; and, only with MINIBOX_BIG_TESTS=1 as it needs 9.7 GB of disk,
+  files of 2 GiB - 1, 3 GiB and 5 GiB: the zip of 8.6 GB in 18.1 s, `unzip -t`
+  44.9 s, `7z t` 5.3 s. miniBox's suite with it: 40 passed, 8 expected
+  failures, 0 failed.
+- miniz, as Chimera builds it, opens that 8.6 GB zip and validates every file
+  in it. A file of 5 GiB alone exports in 10.8 s, with 18 MB of memory at the
+  peak.
+- Broken on purpose, the kit's central directory with a wrong version, then
+  with a far file's place left in 32 bits: a new test fails at that byte each
+  time.
+- The failed export: the view models' test exports from the synthetic core
+  with saveFiles 3 (its note served no further than its first 7 bytes) to a
+  new file, then over an older one. Both say "the save data could not be
+  written", leave no `.part`, no new file, and the older file as it was.
+  With main's session.cpp it fails 2 checks (the new file is there, the older
+  one is overwritten); with this change, 0.
+- meson test 120 of 120; the witness 132 passed, 0 failed, 1 known.
+  Chimera compiles for Windows (mingw-w64, x86-64), the window included.
+- Not run on aarch64, macOS or Windows, and not with a real QEMU disk: the
+  QEMU core's export of its disk is another change.

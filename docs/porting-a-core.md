@@ -712,7 +712,10 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
       `files.choose`. It is open in the sandbox under the name `"file"` gives
       (`window-file`) for this request only: read it, or write it (it starts
       empty, and what is written goes to the disk), with the C library's own
-      calls, before answering. `"name"` is the file's own name, for the
+      calls, before answering. A file written is put where the person picked
+      only when the answer has no `"error"`: answer with one when the file
+      was not written whole, and nothing is left there (a file that was
+      there before stays as it was). `"name"` is the file's own name, for the
       window to show; where it is, the core is never told.
 
     Every string in an answer that is a key of the package's tables is put
@@ -773,7 +776,11 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
     once, which Chimera hands to the core again after every frame) and the
     Surface Viewer (`GetSurface*`, `RenderSurface`; the picture is drawn by
     Chimera's picture item). The kit keeps its state in invisible memory.
-    Its exports are found through weak references (`weakref`), so the
+    Export Save Data takes files of any size (issue 788): a size or place
+    in the zip past 4 GiB goes in its zip64 fields (the zip format's
+    extension for big files). A `ReadSaveDataFile` that gives nothing
+    before a file's end fails the export, and no file is left where the
+    person picked. Its exports are found through weak references (`weakref`), so the
     core's own definitions stay global, as the host needs them.
   - The synthetic core is the example: its window "monitor"
     (`tests/synth/package-box/windows/Monitor.qml` and the `WindowRequest`

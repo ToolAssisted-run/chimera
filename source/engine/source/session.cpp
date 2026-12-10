@@ -6236,6 +6236,24 @@ const char *ce_session_window_file(ce_session *s, const char *request, uint64_t 
 		s->error = tr("engine.tool_host_too_old");
 		return nullptr;
 	}
+	/* A file to write is written beside the one picked, as <path>.part, and
+	 * moved over it only when the core's answer has no "error" (issue 788): an
+	 * export that fails part way leaves no file, and a file of that name that
+	 * was there before stays as it was, as with a core tool's outputs. */
+	const bool writes = writable != 0 && writable != 2;
+	std::string target = host_path;
+	if (writes)
+	{
+		std::error_code ec;
+		const auto asked = std::filesystem::u8path(target);
+		/* moving a file over a link would replace the link, not what it names */
+		if (std::filesystem::is_symlink(asked, ec))
+		{
+			const auto real = std::filesystem::weakly_canonical(asked, ec);
+			if (!ec) target = real.u8string();
+		}
+	}
+	const std::string part = target + ".part";
 	chimera::WbxReturn r;
 	if (writable == 2)
 	{
@@ -6246,14 +6264,14 @@ const char *ce_session_window_file(ce_session *s, const char *request, uint64_t 
 		}
 		host->wbx_mount_file_path_appending(s->obj, mount_name, host_path, &r);
 	}
-	else if (writable != 0)
+	else if (writes)
 	{
 		if (host->wbx_mount_file_path_writable == nullptr)
 		{
 			s->error = tr("engine.tool_host_too_old");
 			return nullptr;
 		}
-		host->wbx_mount_file_path_writable(s->obj, mount_name, host_path, &r);
+		host->wbx_mount_file_path_writable(s->obj, mount_name, part.c_str(), &r);
 	}
 	else
 		host->wbx_mount_file_path(s->obj, mount_name, host_path, &r);
@@ -6266,6 +6284,31 @@ const char *ce_session_window_file(ce_session *s, const char *request, uint64_t 
 	/* given for this one request: closed, a writable one's last bytes on the disk */
 	chimera::WbxReturn u;
 	host->wbx_unmount_file(s->obj, mount_name, nullptr, 0, &u);
+	if (writes)
+	{
+		bool written = answer != nullptr && u.ok();
+		if (written)
+		{
+			cJSON *a = cJSON_Parse(answer);
+			written = a != nullptr && cJSON_GetObjectItemCaseSensitive(a, "error") == nullptr;
+			cJSON_Delete(a);
+		}
+		if (!written)
+			chimera::removeFile(part.c_str());
+		else if (!chimera::replaceFile(part.c_str(), target.c_str()))
+		{
+			/* tried once more, for the reason to give */
+			std::error_code ec;
+			std::filesystem::rename(std::filesystem::u8path(part), std::filesystem::u8path(target), ec);
+			if (ec)
+			{
+				chimera::removeFile(part.c_str());
+				s->error = ec.message();
+				if (len_out != nullptr) *len_out = 0;
+				return nullptr;
+			}
+		}
+	}
 	if (!u.ok() && answer != nullptr)
 	{
 		s->error = u.errorMessage;

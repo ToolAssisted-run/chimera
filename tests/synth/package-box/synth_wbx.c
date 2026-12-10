@@ -246,6 +246,7 @@ static void add_windows(void); /* the core's own window, below */
 static char g_note[256] = "gridWalker was here\n";
 static size_t g_noteLen = sizeof "gridWalker was here\n" - 1;
 static int32_t g_saveCount = 2;
+static int g_noteBroken; /* the note served no further than its first window */
 static void add_functions(void); /* its own Lua functions, below */
 ECL_EXPORT int Init(void) {
 	add_windows();
@@ -280,13 +281,16 @@ ECL_EXPORT int Init(void) {
 		fclose(l);
 	}
 	/* How many save files it holds: 2, or 1 (its card alone) where a package's
-	 * setting "saveFiles" says so, for an export of one file. And save data
+	 * setting "saveFiles" says so, for an export of one file; 3 is the two
+	 * with the note served no further than its first 7 bytes, as a disk that
+	 * cannot be read, for an export that fails part way. And save data
 	 * given back (issue 716): a package made from this one may declare a
 	 * "savedata" slot. It takes only the names this core exports, as Opera's
 	 * and Pokket's take only theirs - notes.txt, card/slot1.sav, or slot1.sav
 	 * given as a file of its own - and refuses any other with a sentence of
 	 * its own. notes.txt is the note exported from then on. */
 	g_saveCount = wbx_setting_long("saveFiles", 2) == 1 ? 1 : 2;
+	g_noteBroken = wbx_setting_long("saveFiles", 2) == 3;
 	for (int i = 0, n = wbx_slot_count("savedata"); i < n; i++) {
 		char entry[256];
 		if (!wbx_slot_name("savedata", i, entry, (int)sizeof entry)) continue;
@@ -782,6 +786,7 @@ ECL_EXPORT int64_t ReadSaveDataFile(int32_t i, int64_t offset, int64_t len)
 	const uint8_t *from = save_bytes(i);
 	const int64_t size = GetSaveDataFileSize(i);
 	if (!from || offset < 0 || offset >= size || len <= 0) return 0;
+	if (i == 1 && g_noteBroken && offset >= (int64_t)sizeof g_saveWindow) return 0;
 	int64_t n = size - offset < len ? size - offset : len;
 	if (n > (int64_t)sizeof g_saveWindow) n = (int64_t)sizeof g_saveWindow;
 	memcpy(g_saveWindow, from + offset, (size_t)n);

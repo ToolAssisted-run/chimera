@@ -1389,10 +1389,13 @@ CE_API const char *ce_session_window_request(ce_session *s, const char *request,
  * host_path is mounted in the core's sandbox under mount_name, to read
  * (writable 0), created empty to write (writable 1), or kept as it is and
  * written at its end (writable 2, a log the core adds to after every frame);
- * the core's writes go to the disk as it makes them. For the length of one
- * request - the window's "file" request - and unmounted after it. The answer as
- * ce_session_window_request's; null with ce_session_last_error saying why
- * when the file could not be given. */
+ * the core's writes go to the disk as it makes them. A file to write is
+ * written as host_path.part and moved over host_path only when the answer has
+ * no "error"; otherwise it is removed, and a file at host_path before is left
+ * as it was. For the length of one request - the window's "file" request - and
+ * unmounted after it. The answer as ce_session_window_request's; null with
+ * ce_session_last_error saying why when the file could not be given, or could
+ * not be put in its place. */
 CE_API const char *ce_session_window_file(ce_session *s, const char *request, uint64_t len, const char *mount_name,
 	const char *host_path, int32_t writable, uint64_t *len_out);
 /* A picture a core's window shows: its "get" answer names, for each, its

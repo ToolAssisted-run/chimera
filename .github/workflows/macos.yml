@@ -99,8 +99,19 @@ jobs:
 
       - name: Install build tools
         # coreutils: the tests' scripts use GNU timeout, which macOS 15 does not have;
-        # nasm and pkg-config: the ffmpeg build (nasm for x264 and x265's x86-64 assembly)
-        run: brew install meson ninja cmake coreutils nasm pkg-config
+        # nasm and pkg-config: the ffmpeg build (nasm for x264 and x265's x86-64 assembly).
+        # Homebrew no longer builds ready-made packages for Intel Macs, so it compiles
+        # whatever it installs or upgrades there (on 2026-12-10 a job spent its two hours
+        # compiling cmake and the Python that Homebrew's meson needs). So meson comes
+        # from pipx, and the tools the runner already has are kept as they are.
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          pipx install meson
+          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+          brew install ninja cmake coreutils nasm pkg-config
 
       - name: Cache Qt
         uses: actions/cache@v6
