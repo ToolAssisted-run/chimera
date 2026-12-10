@@ -2451,11 +2451,12 @@ bool speedAndSound(const char *package, const char *rom)
 		auto [frames, drawn] = ran(0.5);
 		std::printf("running: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
 		CHECK(frames > 20 && drawn == frames);
-		/* unthrottled: one in three, as Turbo; every frame when asked */
+		/* unthrottled: one in three, as Turbo; every frame when asked. Paused
+		 * on a frame not drawn, that frame is drawn too (issue 794): one more */
 		session.unthrottled.set(true);
 		std::tie(frames, drawn) = ran(0.3);
 		std::printf("unthrottled: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
-		CHECK(frames > 200 && std::llabs(drawn * 3 - frames) <= 6);
+		CHECK(frames > 200 && (std::llabs(drawn * 3 - frames) <= 6 || std::llabs((drawn - 1) * 3 - frames) <= 6));
 		session.fastDrawOneIn.set(1);
 		std::tie(frames, drawn) = ran(0.3);
 		CHECK(frames > 200 && drawn == frames);
@@ -18618,7 +18619,8 @@ bool longMovieCounters(const char *package, const char *rom)
  * frame's own (issue 794), at the machine's speed, unthrottled and with
  * Turbo held: the last two draw one frame in fastDrawOneIn while the machine
  * runs, and a frame advanced by hand was counted among them, so two advances
- * in three showed the picture of a frame before. The walker moves a cell
+ * in three showed the picture of a frame before; and a pause on a frame they
+ * did not draw left an earlier frame's picture up. The walker moves a cell
  * every frame, so a picture one or two frames old is another picture; each
  * frame's own is the one recorded with every frame drawn.
  * CHIMERA_TEST_ONLY=framePictures */
@@ -18657,6 +18659,28 @@ static bool framePictures(const char *package, const char *rom)
 		own[session.frame.get()] = picture();
 	}
 	session.recordingMode.set(false);
+	/* the machine on frame 160 as recording left it: its state, the movie and its lag flags */
+	struct Machine
+	{
+		std::vector<uint8_t> state;
+		int64_t states = 0;
+		uint64_t rerecords = 0;
+		std::vector<std::pair<Buttons, bool>> movie;
+	};
+	auto machine = [&] {
+		Machine m;
+		session.onMachineWait([&](ce_session *s) {
+			uint64_t len = 0;
+			const uint8_t *p = s != nullptr ? ce_session_save_state(s, &len) : nullptr;
+			if (p != nullptr) m.state.assign(p, p + len);
+			m.states = s != nullptr ? ce_session_greenzone_count(s) : 0;
+			m.rerecords = s != nullptr ? ce_session_rerecords(s) : 0;
+		});
+		for (int64_t f = 0; f < static_cast<int64_t>(inputs.size()); f++) m.movie.push_back({inputs.at(f), inputs.lagAt(f)});
+		return m;
+	};
+	const Machine recorded = machine();
+	CHECK(!recorded.state.empty() && recorded.movie.size() == 160);
 	int differ = 0;
 	for (int64_t f = 3; f <= 160; f++) differ += own[f] != 0 && own[f] != own[f - 1] ? 1 : 0;
 	std::printf("frame pictures: %d of 158 frames recorded differ from the frame before\n", differ);
@@ -18708,8 +18732,41 @@ static bool framePictures(const char *package, const char *rom)
 		check("advanced with Turbo held");
 	}
 	session.holdTurbo(false);
-	std::printf("frame pictures: %d pictures looked at, %d not the frame's own\n", shown, wrong);
-	CHECK(shown == 27 && wrong == 0);
+	/* paused unthrottled, and with Turbo held, on the movie's end: the frame
+	 * it stopped on is drawn (user-decided, 2026-12-10), by running it again,
+	 * and the machine, the movie, its lag flags, the rerecords and the states
+	 * the greenzone holds are as they were. One frame in ten drawn, from three
+	 * starting frames each, so most stops are on a frame not drawn */
+	session.fastDrawOneIn.set(10);
+	session.pauseAtEnd.set(true);
+	int same = 0;
+	for (int mode = 0; mode < 2; mode++)
+		for (int64_t from : {100, 103, 107})
+		{
+			seek(from);
+			const Machine was = machine();
+			if (mode == 0) session.unthrottled.set(true);
+			else session.holdTurbo(true);
+			CHECK(session.run("play", {}, error).has_value());
+			CHECK(d.until([&] { return !session.running.get() && session.frame.get() == 160; }, 30));
+			d.until([] { return false; }, 0.3);
+			check(mode == 0 ? "paused unthrottled" : "paused with Turbo held");
+			if (mode == 0) session.unthrottled.set(false);
+			else session.holdTurbo(false);
+			const Machine now = machine();
+			const bool kept = now.state == recorded.state && now.movie == recorded.movie && now.rerecords == was.rerecords && now.states == was.states;
+			if (!kept)
+				std::printf("frame pictures: paused from %lld, the machine is not as it was (state %s, movie %s, rerecords %llu then %llu, "
+							"states %lld then %lld)\n",
+					static_cast<long long>(from), now.state == recorded.state ? "same" : "different", now.movie == recorded.movie ? "same" : "different",
+					static_cast<unsigned long long>(was.rerecords), static_cast<unsigned long long>(now.rerecords), static_cast<long long>(was.states),
+					static_cast<long long>(now.states));
+			same += kept ? 1 : 0;
+		}
+	session.pauseAtEnd.set(false);
+	session.fastDrawOneIn.set(3);
+	std::printf("frame pictures: %d pictures looked at, %d not the frame's own; the machine as it was after %d of 6 pauses\n", shown, wrong, same);
+	CHECK(shown == 33 && wrong == 0 && same == 6);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	return failures == before;

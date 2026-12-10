@@ -2652,6 +2652,22 @@ void SessionViewModel::loop()
 	performanceCoresOnMachine();
 	for (;;)
 	{
+		/* paused after a frame Turbo or unthrottled did not draw: that frame
+		 * drawn, before the machine does anything else - whatever paused it:
+		 * the window, a script, an agent, the movie's end. Not when a job is
+		 * already waiting: it may move the machine (and a frame advance draws
+		 * anyway), and a redraw after it could not be sure the machine is
+		 * still the movie's at that frame */
+		if (undrawnAt_ >= 0 && s_ != nullptr && !runningM_ && holdM_ == Hold::None && turboSeekToM_ < 0)
+		{
+			bool waiting = false;
+			{
+				std::lock_guard<std::mutex> lock(m_);
+				waiting = !jobs_.empty();
+			}
+			if (waiting) undrawnAt_ = -1;
+			else drawStoppedFrameOnMachine();
+		}
 		/* a long seek's dialog told how far it is, or its end seen (issue 595) */
 		longSeekWatchOnMachine();
 		/* the MCP server's calls, between frames */
@@ -6523,8 +6539,46 @@ void SessionViewModel::showFutureOnMachine()
 	if (drawn) publishPictureOnMachine();
 }
 
+/* Paused on a frame Turbo or unthrottled ran without drawing (user-decided,
+ * 2026-12-10, issue 794), the picture shown was an earlier frame's. The frame
+ * is run again with its picture, as a seek to it does: back to the state
+ * stored nearest before it, the frames to it replayed drawing nothing, and
+ * the frame itself run drawn. A replay plays the movie's own input, so the
+ * machine ends on the frame it was on, as the movie makes it; the movie is
+ * not touched, a seek counts no rerecord, a replayed frame the history
+ * already holds stores nothing, and the lag the engine notes for it is the
+ * one it had. No sound is played, and no Lua callback or hook of the
+ * window's runs: to them the machine has not moved (the engine's frame
+ * watches, an agent's RAM search among them, see the frames run again, as
+ * they do in any seek). A core drawing on a graphics card draws
+ * this frame just after a load, as after any seek, and shows a picture kept
+ * for the frame from an earlier pass if there is one (kept_pictures.hpp).
+ * Not done when the nearest stored state is more than redrawReach frames
+ * before: the picture stays the last one drawn. */
+static constexpr int64_t redrawReach = 60;
+
+void SessionViewModel::drawStoppedFrameOnMachine()
+{
+	const int64_t at = undrawnAt_;
+	undrawnAt_ = -1;
+	if (s_ == nullptr || at <= 0 || displayNothingM_.load() || recordingM_.load()) return;
+	if (ce_session_frame(s_) != at || at > ce_session_movie_length(s_) || ce_session_movie_mode(s_) == 2) return;
+	/* only from a state stored close by: with the greenzone off or sparse the
+	 * replay could be minutes long, for one picture */
+	const int64_t base = ce_session_greenzone_nearest(s_, at - 1);
+	if (base < 0 || at - 1 - base > redrawReach) return;
+	const int32_t sought = ce_session_seek(s_, at - 1);
+	const int32_t lag = sought == 0 ? ce_session_movie_advance(s_, 0, nullptr, 1) : -1;
+	frameM_ = ce_session_frame(s_);
+	if (lag >= 0 && frameM_ == at) publishPictureOnMachine();
+	else if (const char *death = ce_session_guest_death(s_); death != nullptr && *death != '\0')
+		machineStoppedOnMachine(death);
+	report(-1, -1, -1, -1, -1);
+}
+
 void SessionViewModel::publishPictureOnMachine()
 {
+	undrawnAt_ = -1;
 	const uint32_t *px = ce_session_video(s_);
 	const int32_t w = ce_session_video_width(s_), h = ce_session_video_height(s_);
 	if (px == nullptr || w <= 0 || h <= 0) return;
@@ -8297,6 +8351,8 @@ int32_t SessionViewModel::advanceOnMachine()
 	playingM_ = !seeking;
 	endHoldM_ = false;
 	const int32_t lag = stepOnMachine(!seeking, recordingM_.load() || draw, true, seeking);
+	/* a frame Turbo or unthrottled ran without drawing: drawn once paused here (issue 794) */
+	if (lag >= 0 && s_ != nullptr) undrawnAt_ = !(recordingM_.load() || draw) && !displayNothingM_.load() ? ce_session_frame(s_) : -1;
 	playingM_ = false;
 	if (heldShownM_)
 	{

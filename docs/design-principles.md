@@ -22728,11 +22728,11 @@ driver gives them, where the Vulkan bridge settles them, 2026-10-19); and
 after a load, kept pictures for the first frames. None of these was
 reproduced here (no graphics card, Mesa's llvmpipe only).
 
-**What is left as it was.** Paused while Turbo or the unthrottled speed
-ran, the picture is the last one drawn, which may be a frame or two old:
-the frame the machine stopped on already ran undrawn, and drawing it would
-mean loading a state and running it again. Whether to do that is put to
-the owner.
+**What was left for the owner.** Paused while Turbo or the unthrottled
+speed ran, the picture was the last one drawn, which may be a frame or two
+old: the frame the machine stopped on already ran undrawn. The owner chose
+to have it drawn: see "A pause on a frame Turbo did not draw shows that
+frame" below.
 
 **The test.** A new view-model test, `framePictures` ("view models, frame
 pictures" in meson), records 160 frames of the synthetic core's walker
@@ -22822,3 +22822,80 @@ with the change, those two and build/meson-linux compile in full (the
 window included), meson test passes 121 of 121, the witness 132 ok, 0
 failed, 1 known, and the Windows x64 build (mingw-w64, with the window)
 compiles. Not tried: the aarch64 Windows build and macOS.
+
+## A pause on a frame Turbo did not draw shows that frame (user-decided, 2026-12-10, issue 794)
+
+**What was asked.** With Turbo held or the unthrottled speed on, most
+frames are not drawn (one in "Turbo/Unthrottled Draws"), so a pause usually
+lands on a frame whose picture was never made, and the picture left up was
+an earlier frame's. Of three ways put to the owner (leave it; run that
+frame again with its picture; make the GL bridge's answers about the
+graphics card's progress independent of timing), the owner chose the
+second.
+
+**What changed.** When the machine stands paused on a frame that Turbo or
+the unthrottled speed ran without drawing, and no job waits (the next may
+be a Frame Advance, which draws anyway), the frame is run again with its
+picture (`drawStoppedFrameOnMachine` in session_vm.cpp). It is done the way
+TAStudio's seek to a frame is: back to the state the greenzone holds
+nearest before the frame, the frames to it replayed without drawing, and
+the frame itself run drawn. So:
+- the machine ends on the same frame, as the movie makes it, which for a
+  machine that does what its input says is the same memory;
+- the movie is not touched: a replay plays the movie's own input;
+- a seek counts no rerecord, and a replayed frame the greenzone already
+  holds stores nothing;
+- the lag flag the engine notes for the frame is the one it had; the
+  window's own lag flags are not written;
+- the frame's sound is not played again, and no Lua callback or hook of
+  the window's runs for it: to scripts the machine has not moved. The
+  engine's own per-frame watches (an agent's RAM search counting changes)
+  see the frames run again, as they do in any seek.
+
+It does not happen with Display Nothing on (nothing is drawn then), while
+the encoder records (every frame is drawn then), while Frame Advance or
+Rewind is held, during a turbo seek, or when the machine has moved since
+(a branch loaded, a seek). It is also not done when another command is
+already waiting at the moment of the pause (it may move the machine, and a
+Frame Advance draws anyway), or when the nearest state the greenzone holds
+is more than 60 frames before the frame (with the greenzone off or sparse
+the replay could take minutes for one picture); then the picture stays the
+last one drawn, as before. Every way of pausing takes it, since the check
+is made where the machine waits while paused: the window's Pause, Lua's
+`client.pause`, an agent's MCP `pause` (which is the window's Pause), and
+"pause at the end of the movie". It is made right after the pause, before
+the machine does anything else; a picture asked for in the moment between
+(the time a load and a frame take) is still the earlier one.
+
+**Cores drawing on a graphics card.** The frame is drawn just after a
+state was loaded, as after any seek. If the greenzone keeps a picture of
+that frame from an earlier pass, that picture is shown, as after a seek
+(kept_pictures.hpp); otherwise it is the core's own picture of a frame run
+right after a load, which on a core whose renderer is late after a load
+can be wrong, as it is for a seek to that frame. A load also costs time:
+0.2 to 1 s on some GPU cores, once per pause. The frames advanced after the
+pause are within the settle that follows a load, so a picture kept for
+them is shown, as after a seek. None of this was tried on a graphics card.
+
+**The test.** "view models, frame pictures" goes on: with one frame in ten
+drawn and "pause at the end of the movie" on, the game plays from frames
+100, 103 and 107 to the movie's end (frame 160), unthrottled and then with
+Turbo held. After each of the six pauses the picture must be frame 160's
+own, the machine's state must be byte for byte the one recording left on
+frame 160, the movie and its lag flags the same, and the rerecords and the
+number of states the greenzone holds as they were before playing.
+(The synthetic core keeps its picture in its state, so a frame run
+without drawing saves a different state from the same frame drawn: the
+state after the pause is the drawn frame's, as recording left it.)
+
+**Tested.** With the redraw turned off on purpose the test fails: 2 of
+the 6 pauses show the frame before's picture (in those 2 the saved state
+also differs from the recorded one). With it: 33 pictures, all the
+frame's own, and the machine as it was after 6 of 6 pauses. All 122
+meson tests pass and the witness reports 132 ok, 0 failed, 1 known; it
+compiles with GCC 14 (the test passes there too) and for Windows. A first
+version replayed from however far back the nearest stored state was; with
+the greenzone off, the "machine" view-model test saw the window wait
+861 ms after an unthrottled replay stopped, which is why the redraw now
+gives up past 60 frames (3 ms after the change). Not tried on a graphics
+card, nor with a core other than the synthetic one.
