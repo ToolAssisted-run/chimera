@@ -388,7 +388,16 @@ jobs:
         run: git submodule update --init --recursive extern
 
       - name: Install build tools
-        run: brew install meson ninja cmake coreutils nasm pkg-config
+        # as in macos.yml: Homebrew no longer builds ready-made packages for Intel
+        # Macs, so meson comes from pipx and the runner's own tools are not upgraded
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          pipx install meson
+          pipx environment --value PIPX_BIN_DIR >> "$GITHUB_PATH"
+          brew install ninja cmake coreutils nasm pkg-config
 
       - name: Cache Qt
         uses: actions/cache@v6

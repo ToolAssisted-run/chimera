@@ -38,8 +38,11 @@ meson install -C build/meson-macos-x86_64
 meson test -C build/meson-macos-x86_64
 ```
 
-Requirements: Xcode's command line tools, and Homebrew's meson, ninja and
-cmake (and coreutils, nasm and pkg-config for the app and its ffmpeg). The cross file works on an Intel Mac as well. On either kind of Mac the
+Requirements: Xcode's command line tools, meson, ninja and cmake (and
+coreutils, nasm and pkg-config for the app and its ffmpeg), from Homebrew or
+elsewhere. On an Intel Mac Homebrew no longer has ready-made packages and
+compiles each one, which for meson means compiling Python: install meson with
+pipx (`pipx install meson`) instead, as CI does. The cross file works on an Intel Mac as well. On either kind of Mac the
 tests run, because the result can be run (on Apple silicon through Rosetta 2).
 
 ## The window (Qt)
