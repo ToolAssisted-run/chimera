@@ -70,10 +70,12 @@ void BandPool::grow(size_t want)
 		}
 		catch (const std::exception &)
 		{
-			/* a thread that will not start is not an error: fewer help */
+			/* a thread that will not start is not an error: fewer help, and
+			 * no more are tried (want was worked out from the old m_most) */
 			m_most = m_threads.size();
 			std::fprintf(stderr, "[helpers] %s could not start a thread; %zu help\n", m_name, m_most);
 			std::fflush(stderr);
+			break;
 		}
 	}
 }
