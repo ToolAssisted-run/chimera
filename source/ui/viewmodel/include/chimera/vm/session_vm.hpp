@@ -1577,6 +1577,9 @@ private:
 	 * 794). undrawnAt_ is the frame the machine stood on after such a frame,
 	 * -1 when the picture shown is the frame's own or the machine has moved */
 	void drawStoppedFrameOnMachine();
+	/* the machine just stopped where it is: that frame drawn now, if it was
+	 * not, before the stop is told to the window or a command behind it runs */
+	void drawPausedFrameOnMachine();
 	int64_t undrawnAt_ = -1;
 	std::function<void()> scriptsIdleM_;
 	Clock::time_point idleDue_{};

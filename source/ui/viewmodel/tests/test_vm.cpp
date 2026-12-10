@@ -19066,8 +19066,9 @@ static bool framePictures(const char *package, const char *rom)
 			if (mode == 0) session.unthrottled.set(true);
 			else session.holdTurbo(true);
 			CHECK(session.run("play", {}, error).has_value());
+			/* looked at as soon as the window is told it paused: the frame is
+			 * drawn before that, not after */
 			CHECK(d.until([&] { return !session.running.get() && session.frame.get() == 160; }, 30));
-			d.until([] { return false; }, 0.3);
 			check(mode == 0 ? "paused unthrottled" : "paused with Turbo held");
 			if (mode == 0) session.unthrottled.set(false);
 			else session.holdTurbo(false);
@@ -19082,9 +19083,37 @@ static bool framePictures(const char *package, const char *rom)
 			same += kept ? 1 : 0;
 		}
 	session.pauseAtEnd.set(false);
+	/* paused by hand, unthrottled, with a command right behind the pause, as
+	 * the MCP server sends its answer to "pause" behind it: the frame paused
+	 * on is drawn before that command runs. Each frame made to take 10 ms, so
+	 * that the pause comes well before the movie's end */
+	{
+		const int slow = session.addMachineHooks([](ce_session *) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }, {});
+		for (int64_t from : {100, 103, 107})
+		{
+			seek(from);
+			session.unthrottled.set(true);
+			CHECK(session.run("play", {}, error).has_value());
+			CHECK(d.until([&] { return session.running.get() && session.frame.get() >= from + 5; }, 30));
+			session.run("pause", {}, error);
+			int64_t at = -1;
+			session.onMachineWait([&](ce_session *s) { at = s != nullptr ? ce_session_frame(s) : -1; });
+			const uint64_t now = picture();
+			shown++;
+			CHECK(at > from && at <= 160);
+			if (own.count(at) == 0 || own[at] != now)
+			{
+				wrong++;
+				std::printf("frame pictures: paused by hand with a command behind, frame %lld shows another frame's picture\n", static_cast<long long>(at));
+			}
+			CHECK(d.until([&] { return !session.running.get(); }, 5));
+			session.unthrottled.set(false);
+		}
+		session.removeMachineHooks(slow);
+	}
 	session.fastDrawOneIn.set(3);
 	std::printf("frame pictures: %d pictures looked at, %d not the frame's own; the machine as it was after %d of 6 pauses\n", shown, wrong, same);
-	CHECK(shown == 33 && wrong == 0 && same == 6);
+	CHECK(shown == 36 && wrong == 0 && same == 6);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	return failures == before;

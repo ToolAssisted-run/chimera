@@ -22871,9 +22871,8 @@ frame again with its picture; make the GL bridge's answers about the
 graphics card's progress independent of timing), the owner chose the
 second.
 
-**What changed.** When the machine stands paused on a frame that Turbo or
-the unthrottled speed ran without drawing, and no job waits (the next may
-be a Frame Advance, which draws anyway), the frame is run again with its
+**What changed.** When the machine stops on a frame that Turbo or
+the unthrottled speed ran without drawing, the frame is run again with its
 picture (`drawStoppedFrameOnMachine` in session_vm.cpp). It is done the way
 TAStudio's seek to a frame is: back to the state the greenzone holds
 nearest before the frame, the frames to it replayed without drawing, and
@@ -22893,17 +22892,16 @@ the frame itself run drawn. So:
 It does not happen with Display Nothing on (nothing is drawn then), while
 the encoder records (every frame is drawn then), while Frame Advance or
 Rewind is held, during a turbo seek, or when the machine has moved since
-(a branch loaded, a seek). It is also not done when another command is
-already waiting at the moment of the pause (it may move the machine, and a
-Frame Advance draws anyway), or when the nearest state the greenzone holds
-is more than 60 frames before the frame (with the greenzone off or sparse
-the replay could take minutes for one picture); then the picture stays the
-last one drawn, as before. Every way of pausing takes it, since the check
-is made where the machine waits while paused: the window's Pause, Lua's
-`client.pause`, an agent's MCP `pause` (which is the window's Pause), and
-"pause at the end of the movie". It is made right after the pause, before
-the machine does anything else; a picture asked for in the moment between
-(the time a load and a frame take) is still the earlier one.
+(a branch loaded, a seek). It is also not done when the nearest state the
+greenzone holds is more than 60 frames before the frame (with the greenzone
+off or sparse the replay could take minutes for one picture); then the
+picture stays the last one drawn, as before. Every way of pausing takes
+it: the window's Pause, Lua's `client.pause`, an agent's MCP `pause` (which
+is the window's Pause) and its cancelled moves, "pause at the end of the
+movie", MCP's `advance_until`, a seek that plays, and Frame Advance held
+and let go. The frame is drawn as the machine stops, before the window is
+told it paused and before any command waiting behind the pause runs (see
+"Drawn before the pause is told" below).
 
 **Cores drawing on a graphics card.** The frame is drawn just after a
 state was loaded, as after any seek. If the greenzone keeps a picture of
@@ -22937,6 +22935,71 @@ the greenzone off, the "machine" view-model test saw the window wait
 861 ms after an unthrottled replay stopped, which is why the redraw now
 gives up past 60 frames (3 ms after the change). Not tried on a graphics
 card, nor with a core other than the synthetic one.
+
+**Drawn before the pause is told (2026-12-10).** At first the frame was
+drawn at the machine's next turn after the pause, when the window had
+already been sent "paused", and not at all if a command was waiting behind
+the pause. Two things went wrong. On jaffanator01 with the machine very
+busy (load average about 385 on 256 processors) the "view models" test
+failed once, counting 31 pictures for 30 frames just after its Turbo test.
+That test ends with a pause, which can fall on a frame Turbo did not draw;
+the test then sees "paused" and begins counting the pictures of its next
+run, and a redraw that comes after that is counted as one of them. With a
+200 ms wait put in front of the redraw on purpose (a scratch build, not
+kept) the count came out one too many whenever the pause fell on a frame
+not drawn (in 1 of 3 runs: 18 frames, 19 pictures). Whether that is what
+happened in the first failure is not proved (see below). And an agent's
+MCP `pause` never got the frame drawn: the MCP server sends its answer as
+a command right behind the pause, so a command was always waiting. Now the frame is drawn where
+the machine stops (`drawPausedFrameOnMachine` in session_vm.cpp), before
+"paused" is sent and before a command waiting behind it runs, which then
+finds the machine on the same frame. The check at the machine's next turn
+stays for any other way the machine stops. The cost: a pause followed at
+once by a command that moves the machine (a script's pause and then a
+seek) replays up to 61 frames for nothing.
+
+"view models, frame pictures" now looks at the picture as soon as the
+window is told it paused (it waited 0.3 s before), and adds three pauses by
+hand, unthrottled with one frame in ten drawn and each frame made to take
+10 ms, each with a command sent right behind the pause as the MCP server
+sends its answer; the picture must be the frame's own when that command
+runs. Before the change it failed: 4 of 36 pictures were another frame's
+(both pauses at the movie's end showed the frame before's, and 2 of the 3
+pauses with a command behind; in all 3 the redraw was skipped; the third
+probably showed a picture that looks the same, as the walker is back in the
+same place every 8 frames). With the change turned off on purpose it fails
+again (2 of 36).
+
+**Tested with the change.** All 123 meson tests pass, the witness reports
+132 ok, 0 failed, 1 known, and it compiles for Windows (x64). The two
+parts of the tests this touches (the Speed/Skip part of "view models" and
+"view models, frame pictures"), run 10 times each on 8 processors kept busy by 16 loops of our own
+while the machine was loaded by others (load average about 400): before the
+change "frame pictures" failed 10 of 10 times and the Turbo part of "view
+models" 0 of 10 (its pause did not once fall on a frame not drawn); after
+it "frame pictures" passed 10 of 10 (36 of 36 pictures right) and the
+pictures counted in "view models" matched the frames run 10 of 10 times.
+One of those 10 runs failed another check of that test, the speed kept by
+a machine that keeps up (47.2 frames a second where 54 to 66 are asked):
+it measures a run at 100% speed, which draws every frame and so never
+redraws, and the same check failed 8 of 10 times before the change with
+the processors busier. With the 200 ms wait in front of the redraw, 3 runs
+of the "view models" parts passed, 2 of them with the Turbo part's pause on
+a frame not drawn (31 frames, 31 pictures), and "frame pictures" passed 3
+of 3.
+
+Not all is explained. The whole "view models" test was also run 40 times
+with the change, ten at a time on 16 processors kept busy by 16 loops of
+our own (far busier than the machine of the first failure). Once in the 40
+the same count came out one too many (30 frames, 31 pictures), in a run
+where two other checks failed too: a gamepad's model not seen in time, and
+the fast forward's pictures one fewer than its frames. The fast forward's
+check failed in 3 of the 40. With extra messages added to a scratch build
+the one-too-many did not come again in 30 runs, so what caused it that
+time is not known: it should not be the redraw (which now comes before
+"paused"), and it may be how the first failure came about as well. The
+change is kept for what it was seen to fix: the picture a moment late after
+"paused", and an agent's pause that never drew the frame.
 
 ## Locate Project Files' columns can be widened, and a name cut short shows whole (user-decided, 2026-12-10, issue 799)
 
