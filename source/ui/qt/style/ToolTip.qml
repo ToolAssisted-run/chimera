@@ -12,7 +12,10 @@
 //   opaque, as a menu's is (issue 687, see drawOpaque). Everywhere else the
 //   tooltip is drawn inside its window, as before;
 // - as a window of its own, raised over every other window each time it
-//   shows, as a menu's is (issue 755, see style/Menu.qml).
+//   shows, as a menu's is (issue 755, see style/Menu.qml);
+// - its own window hidden by this file when it closes, and when the item it
+//   is about leaves its window, which Qt did not do once the menu holding
+//   that item had closed (issue 791, see hideOwnWindow).
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.impl
@@ -59,12 +62,43 @@ T.ToolTip {
      * windows; a menu raised since would cover it (issue 755) */
     onOpened: {
         const w = control.contentItem ? control.contentItem.Window.window : null
-        if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip)
+        if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip) {
+            control.ownWindow = w
             w.raise()
+        }
+    }
+
+    /* The tooltip's own window while it shows as one, hidden here when the
+     * tooltip closes and when the item it is about leaves its window (issue
+     * 791). Clicking a menu's row closes the menu, and the row then leaves
+     * the menu's window before its tooltip closes. Qt takes the tooltip out
+     * of its own window then, and forgets which window that window belongs
+     * to, and it hides a tooltip's own window as the tooltip closes only
+     * while it knows that: the window stayed on the screen, empty, in the
+     * tooltip's colour, until the next tooltip over a menu's row showed in
+     * it and closed. */
+    property QtObject ownWindow: null
+    function hideOwnWindow() {
+        if (control.ownWindow && control.ownWindow.visible)
+            control.ownWindow.visible = false
+        control.ownWindow = null
+    }
+    onClosed: control.hideOwnWindow()
+    function leftWindow() {
+        if (control.contentItem && control.contentItem.Window.window !== null)
+            return
+        control.close()
+        control.hideOwnWindow()
     }
 
     contentItem: Text {
-        Window.onWindowChanged: control.drawOpaque(Window.window)
+        Window.onWindowChanged: {
+            control.drawOpaque(Window.window)
+            /* taken out of its own window while it shows (issue 791): once Qt
+             * is done, closed if it has not closed by then */
+            if (Window.window === null && control.ownWindow !== null)
+                Qt.callLater(control.leftWindow)
+        }
         text: control.text
         font: control.font
         wrapMode: Text.Wrap

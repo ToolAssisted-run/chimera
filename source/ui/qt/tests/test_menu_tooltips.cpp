@@ -9,7 +9,15 @@
  * window of its own, opaque (issue 687), clear of the row and of its full
  * size, and close when the pointer leaves the row. A tooltip in the window
  * itself stays drawn inside the window, as before. It runs on an X server
- * (x-server-run.py), where windows are placed as on a desktop. */
+ * (x-server-run.py), where windows are placed as on a desktop.
+ *
+ * A row clicked while its tooltip shows closes the menus, and the tooltip's
+ * window goes with them (issue 791): it stayed on the screen, an empty grey
+ * box, until another tooltip showed. Both ways a project opens from the
+ * menu are tried: the list of recent projects left as it was, and the list
+ * made again with the project at its top, which takes away the row the
+ * tooltip was for, as opening a project does. The row taken away while its
+ * tooltip shows, the menu open, takes the tooltip's window away too. */
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -38,6 +46,11 @@ ApplicationWindow {
     property alias fileMenu: fileMenu
     property alias recentMenu: recentMenu
     property alias pickMenu: pickMenu
+    property var recent: ["D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject",
+                          "D:\\Games\\Emulators\\TAS\\Movies\\Xbox\\Soulcalibur-II.chimeraProject"]
+    // the projects opened from the menu; whether opening one makes the rows again
+    property var opened: []
+    property bool remake: false
     function openPickMenu() { pickMenu.popup(40, 60) }
     // the tooltip every item shares
     readonly property ToolTip tip: plain.ToolTip.toolTip
@@ -49,16 +62,25 @@ ApplicationWindow {
             delegate: MenuEntry {}
             Action { text: "New Chimera Project..." }
             Action { text: "Open Project..." }
-            // as Main.qml's: the path is the row's text and its tooltip
+            // as Main.qml's: the path is the row's text and its tooltip; a
+            // project opened is put at the top, and the rows are made again,
+            // once the menu has closed
             Menu {
                 id: recentMenu
                 title: "Recent Projects"
-                MenuItem {
-                    objectName: "recentRow"
-                    text: "D:\\Games\\Emulators\\TAS\\Movies\\J2ME\\Bookworm\\Bookworm (PopCap) (1.0.0) (CLDC-1.0, MIDP-1.0).chimeraProject"
-                    ToolTip.visible: hovered
-                    ToolTip.delay: 500
-                    ToolTip.text: text
+                Instantiator {
+                    model: recent
+                    delegate: MenuItem {
+                        required property string modelData
+                        objectName: modelData.indexOf("Bookworm") >= 0 ? "recentRow" : "otherRow"
+                        text: modelData
+                        onTriggered: { opened = opened.concat([modelData]); if (remake) Qt.callLater(() => recent = [modelData].concat(recent.filter((p) => p !== modelData))) }
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: modelData
+                    }
+                    onObjectAdded: (index, object) => recentMenu.insertItem(index, object)
+                    onObjectRemoved: (index, object) => recentMenu.removeItem(object)
                 }
             }
             Action { text: "Save Project" }
@@ -92,6 +114,15 @@ QPoint middle(QQuickItem *item)
 QRect onScreen(QQuickItem *item)
 {
 	return QRectF(item->mapToGlobal(QPointF(0, 0)), item->size()).toAlignedRect();
+}
+
+/* the tooltip windows on the screen */
+int shownTipWindows()
+{
+	int n = 0;
+	for (QWindow *w : QGuiApplication::allWindows())
+		if ((w->flags() & Qt::WindowType_Mask) == Qt::ToolTip && w->isVisible()) n++;
+	return n;
 }
 
 /* the row of the menu with this object name */
@@ -130,8 +161,9 @@ void tipOverRow(QObject *tip, QQuickItem *where, const char *text)
 	            rowRect.x(), rowRect.y(), rowRect.width(), rowRect.height(), menuWindow->x(), menuWindow->y(), menuWindow->width(),
 	            menuWindow->height(), tipRect.x(), tipRect.y(), tipRect.width(), tipRect.height(), width, height, implicitWidth,
 	            implicitHeight, tipWindow == menuWindow ? "the menu's" : "its own");
-	/* a window of its own, a tooltip's, opaque as a menu's (issue 687) */
+	/* a window of its own, a tooltip's, opaque as a menu's (issue 687), on the screen */
 	CHECK(tipWindow != menuWindow);
+	CHECK(tipWindow->isVisible());
 	CHECK((tipWindow->flags() & Qt::WindowType_Mask) == Qt::ToolTip);
 	std::printf("  tooltip window: colour alpha %d, alpha channel asked %d\n", tipWindow->color().alpha(),
 	            tipWindow->requestedFormat().alphaBufferSize());
@@ -197,6 +229,74 @@ int main(int argc, char **argv)
 	}
 	QMetaObject::invokeMethod(fileMenu, "close");
 	CHECK(QTest::qWaitFor([&] { return !fileMenu->property("visible").toBool() && !recentMenu->property("visible").toBool(); }, 2000));
+
+	/* A project opened from File > Recent Projects while its row's tooltip
+	 * shows: the menus close, and no tooltip window is left on the screen
+	 * (issue 791). First with the list left as it is, then with the list made
+	 * again, the project put at its top, which takes away the tooltip's row */
+	for (const bool remake : {false, true})
+	{
+		std::printf("A recent project opened while its tooltip shows, the rows %s\n", remake ? "made again" : "left as they were");
+		window->setProperty("remake", remake);
+		const int openedBefore = window->property("opened").toList().size();
+		QTest::mouseMove(window, QPoint(600, 350));
+		QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, middle(barItem));
+		CHECK(QTest::qWaitFor([&] { return fileMenu->property("opened").toBool(); }, 2000));
+		QTest::mouseMove(recentEntry->window(), middle(recentEntry));
+		QTest::mouseClick(recentEntry->window(), Qt::LeftButton, Qt::NoModifier, middle(recentEntry));
+		CHECK(QTest::qWaitFor([&] { return recentMenu->property("opened").toBool(); }, 2000));
+		QQuickItem *project = row(recentMenu, QStringLiteral("otherRow"));
+		CHECK(project != nullptr && project->window() != nullptr);
+		if (project == nullptr || project->window() == nullptr) break;
+		const QString path = project->property("text").toString();
+		QTest::mouseMove(project->window(), middle(project));
+		CHECK(QTest::qWaitFor([&] { return tip->property("opened").toBool() && tip->property("text").toString() == path; }, 3000));
+		std::printf("  tooltip shown: %d tooltip window(s) on the screen\n", shownTipWindows());
+		CHECK(shownTipWindows() == 1);
+		QTest::mouseClick(project->window(), Qt::LeftButton, Qt::NoModifier, middle(project));
+		CHECK(QTest::qWaitFor([&] { return window->property("opened").toList().size() == openedBefore + 1; }, 2000));
+		CHECK(QTest::qWaitFor([&] { return !fileMenu->property("visible").toBool() && !recentMenu->property("visible").toBool(); }, 2000));
+		/* the tooltip closed, and its window with it; given time to linger */
+		CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool() && shownTipWindows() == 0; }, 2000));
+		QTest::qWait(300);
+		std::printf("  project opened: tooltip %s, %d tooltip window(s) on the screen\n",
+		            tip->property("visible").toBool() ? "open" : "closed", shownTipWindows());
+		CHECK(!tip->property("visible").toBool());
+		CHECK(shownTipWindows() == 0);
+	}
+
+	/* the row taken away while its tooltip shows, the menus left open: the
+	 * tooltip closes, and its window goes (issue 791) */
+	{
+		std::printf("A recent project's row taken away while its tooltip shows\n");
+		QTest::mouseMove(window, QPoint(600, 350));
+		QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, middle(barItem));
+		CHECK(QTest::qWaitFor([&] { return fileMenu->property("opened").toBool(); }, 2000));
+		QTest::mouseMove(recentEntry->window(), middle(recentEntry));
+		QTest::mouseClick(recentEntry->window(), Qt::LeftButton, Qt::NoModifier, middle(recentEntry));
+		CHECK(QTest::qWaitFor([&] { return recentMenu->property("opened").toBool(); }, 2000));
+		QQuickItem *project = row(recentMenu, QStringLiteral("otherRow"));
+		CHECK(project != nullptr && project->window() != nullptr);
+		if (project != nullptr && project->window() != nullptr)
+		{
+			const QString path = project->property("text").toString();
+			QTest::mouseMove(project->window(), middle(project));
+			CHECK(QTest::qWaitFor([&] { return tip->property("opened").toBool() && tip->property("text").toString() == path; }, 3000));
+			CHECK(shownTipWindows() == 1);
+			QVariantList kept;
+			for (const QVariant &p : window->property("recent").toList())
+				if (p.toString() != path) kept.append(p);
+			window->setProperty("recent", kept);
+			CHECK(QTest::qWaitFor([&] { return !tip->property("visible").toBool() && shownTipWindows() == 0; }, 2000));
+			QTest::qWait(300);
+			std::printf("  row taken away: tooltip %s, %d tooltip window(s) on the screen, %d row(s) left\n",
+			            tip->property("visible").toBool() ? "open" : "closed", shownTipWindows(), recentMenu->property("count").toInt());
+			CHECK(!tip->property("visible").toBool());
+			CHECK(shownTipWindows() == 0);
+		}
+		QMetaObject::invokeMethod(fileMenu, "close");
+		CHECK(QTest::qWaitFor([&] { return !fileMenu->property("visible").toBool() && !recentMenu->property("visible").toBool(); }, 2000));
+	}
 
 	/* a menu of its own, a tooltip on every row */
 	QMetaObject::invokeMethod(window, "openPickMenu");

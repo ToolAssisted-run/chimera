@@ -267,7 +267,11 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   row: drawn inside the menu's window, which is only as big as its rows,
   Qt pushed it over the row it was about and cut it off (File > Recent
   Projects with one project, issue 756). A tooltip anywhere else is drawn
-  inside its window, as before. A menu's window, and a tooltip's, is
+  inside its window, as before. A tooltip's own window is hidden when the
+  tooltip closes, and when the item it is about leaves its window: a
+  recent project clicked while its tooltip showed left that window on the
+  screen, an empty grey box, because the row left the menu's window before
+  the tooltip closed and Qt then no longer hid it (issue 791). A menu's window, and a tooltip's, is
   raised over every other window each time it opens: Qt makes it once and
   then hides and shows it, and on Windows it came back behind a window
   set to stay on top (TAStudio's Settings > Stay on Top) that had been

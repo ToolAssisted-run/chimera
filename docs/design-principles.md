@@ -22488,3 +22488,49 @@ witness 132 passed, 0 failed, 1 known. Built with GCC 14 too, where the
 three changed tests pass once each, and the view models test compiles for
 Windows (mingw-w64, x86_64). Not run on Windows, and not on the Windows
 arm64 runner where it failed.
+
+## A tooltip's own window goes when the tooltip closes (2026-12-10, issue 791)
+
+A recent project opened from File > Recent Projects while its tooltip (the
+project's whole path) showed left the tooltip's window on the screen: an
+empty box in the tooltip's grey, its text gone, until the next tooltip over
+a menu's row showed in it and closed. The reporter saw it on Windows 11; it
+happens on Linux under an X server too.
+
+Since issue 756 a tooltip over a menu's row is a window of its own
+(style/ToolTip.qml). Clicking the row closes the menu, and the row then
+leaves the menu's window before its tooltip closes. Qt (6.12) then takes
+the tooltip out of its own window and forgets which window that window
+belongs to (its transient parent, the window it is shown for), and as the
+tooltip closes it hides the tooltip's window only while it knows that. So
+the window stayed, empty. Qt also kept resizing it to the size of later
+tooltips drawn inside other windows, which is why the box changed shape in
+the reporter's third picture. Seen with logging added to the test below:
+the tooltip itself closed each time; only its window stayed. A first try,
+keeping the tooltip a window of its own until it had closed, changed
+nothing, for that reason.
+
+**The fix**, in style/ToolTip.qml: the tooltip remembers its own window
+while it shows as one, and hides it itself when the tooltip closes. When
+the item it is about leaves its window while the tooltip shows, the
+tooltip is also closed, once Qt is done, and its window hidden, in case
+nothing else closes it. A tooltip drawn inside a window has no window of
+its own and is not touched.
+
+Tested: the window test of tooltips over menus ("menu tooltips", on an X
+server of its own, Xvfb) has a Recent Projects menu made as Main.qml makes
+it, and now opens a recent project while its tooltip shows, twice: with
+the list left as it was, and with the list made again with the project at
+its top once the menu has closed, as opening a project does. It also takes
+a row away while its tooltip shows, with the menu open. Each time the
+tooltip must close and no tooltip window may be left on the screen, and
+every tooltip shown afterwards over a menu's row must still be on the
+screen in a window of its own. With the fix: 109 checks, none failed. With
+main's ToolTip.qml: 7 failed, a tooltip window left on the screen in all
+three cases (in the third, the tooltip stayed open too). Broken on purpose
+(the window never hidden by the tooltip): 9 failed. On Linux in the build
+container: meson test 120 of 120, the witness 132 ok, 0 failed, 1 known (no decimal-comma locale here); built with GCC 14 too,
+where the changed tests pass. The change is in the window's QML only, which
+the Windows build does not build, so that was not compiled. Not tried on
+Windows or macOS, nor with Main.qml's own menu by hand: the reporter's
+steps were followed in the test's copy of that menu.
