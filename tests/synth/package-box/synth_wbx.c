@@ -41,7 +41,12 @@ extern uint32_t (*synth_on_access)(int write, uint32_t addr, uint32_t value, int
 #define FB_H 120
 
 static synth_t *g_synth;
-static uint32_t g_video[FB_W * FB_H];
+/* The picture handed out (GetVideoBgra), written whole on every frame drawn:
+ * in no state. In a state, one stored on a frame run without drawing (a Turbo
+ * seek's) held the last picture drawn before it, and one stored while playing
+ * the frame's own, so the two were not the same bytes and the state history
+ * check failed on the first (2026-12-10). */
+ECL_INVISIBLE static uint32_t g_video[FB_W * FB_H];
 
 /* Reads the whole mounted "rom" file into a buffer (caller frees). */
 static uint8_t *read_rom(uint32_t *out_len) {

@@ -214,6 +214,24 @@ Things that break them: host pointers stored in guest memory (some emulators do
 this deliberately - it is fine inside the arena, but it makes raw memory differ
 between flavors), GPU objects, and anything the core caches across `Init`.
 
+**Keep the picture you hand out out of the state** (2026-12-10). With Turbo
+seek on, Chimera runs the frames of a seek without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way. If the buffer
+`GetVideoBgra` returns is ordinary guest memory, a state stored on such a
+frame holds the last picture drawn before the seek rather than its own
+frame's, and a state stored while playing holds the right one. The machine is
+the same, but the two states are not the same bytes, and TAStudio's state
+history check, which plays every frame drawn and compares whole states,
+fails on them. A drawing switch kept in ordinary memory does the same. When
+every frame drawn writes the whole picture again, declare the buffer and the
+switch `ECL_INVISIBLE`: no state holds them, and the states get smaller (the
+synthetic core's went from 155 to 94 KB). A buffer that a later frame reads
+to draw (a renderer that redraws only the rows that changed) is not only
+output: it stays in the state, and turbo must not skip writing it. To check
+a core, Turbo seek a movie whose picture changes, with states stored on the
+way, and run the check (the view models' test `turboSeekStoredStates` does
+this with the synthetic core).
+
 A core that draws on a real card needs a third comparison, and the two above
 do not make it: **a run with a rewind in it against a straight run, on the
 card**. Play a movie straight; play it again with a state taken every few
@@ -1058,7 +1076,8 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
   which is the case for a renderer whose picture lives on a GPU outside the
   sandbox, because what it draws persists there and a frame skipped is a
   picture lost - then declare `video.drawEveryFrame` and let it skip the
-  readback alone. docs/gpu-bridge.md has the measurements.
+  readback alone. docs/gpu-bridge.md has the measurements. The picture handed
+  out and the switch belong in `ECL_INVISIBLE` memory (see "Savestates").
 - **`video.glProfile`** - `"compatibility"` for a renderer written for the
   old OpenGL (immediate mode, the matrix stacks, fixed-function lighting,
   display lists, the assembly shader programs): the GPU bridge then makes a

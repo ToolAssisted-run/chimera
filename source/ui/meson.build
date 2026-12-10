@@ -445,6 +445,17 @@ test(
   timeout: 300,
 )
 
+# the states a Turbo seek stores are the ones playing stores, and pass the
+# state history check (2026-12-10); a test of its own, as the view models'
+# test is most of its time limit already
+test(
+  'view models, turbo seek states',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=turboSeekStoredStates'],
+  timeout: 120,
+)
+
 # the picture on its way to the window, at 1080p: handed over and taken with
 # no lock held over the pixels, and what each costs printed (issues 771, 776)
 test(

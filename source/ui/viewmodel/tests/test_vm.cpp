@@ -13258,6 +13258,73 @@ bool turboSeekCancel(const char *package, const char *rom)
 	return true;
 }
 
+/* The states a Turbo seek stores are the ones playing stores (2026-12-10).
+ * A Turbo seek runs its frames without drawing them, and the synthetic core
+ * kept the picture it hands out in memory a state holds: a state stored on
+ * the way carried the last picture drawn before the seek, not its own frame's,
+ * and TAStudio's state history check, which runs every frame drawn, failed on
+ * the first one stored after the picture changed. The walker moves right on
+ * frames 3100 to 3110, so the picture of frame 4000 is not the one of frame
+ * 1000 the seek set off from. */
+bool turboSeekStoredStates(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-turbo-stored-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	std::string error;
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(session.run("saveProject", {(dir / "walker.chimeraProject").string()}, error).has_value());
+	CHECK(d.until([&] { return session.hasProject.get(); }, 20));
+	CHECK(roll.run("fill", {int64_t{5000}}, error).has_value());
+	CHECK(d.until([&] { return roll.frameCount.get() >= 5000; }, 20));
+	CHECK(roll.run("paint", {int64_t{3100}, int64_t{3110}, int64_t{3}, true}, error).has_value());
+	auto seekTo = [&](int64_t f) {
+		CHECK(session.run("seek", {f}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == f && session.seekingTo.get() == -1 && !session.running.get(); }, 60));
+	};
+	/* frame 1000 drawn, then a Turbo seek to 4500 storing one frame in 1000 on the way */
+	session.turboSeek.set(true);
+	session.greenzonePeriod.set(0);
+	seekTo(1000);
+	session.greenzonePeriod.set(1000);
+	seekTo(4500);
+	/* the state stored on frame 4000, and the machine played there from frame 3000 with every frame drawn */
+	std::vector<uint8_t> stored, played;
+	session.onMachineWait([&](ce_session *s) {
+		auto save = [&] {
+			uint64_t len = 0;
+			const uint8_t *p = ce_session_save_state(s, &len);
+			return p != nullptr ? std::vector<uint8_t>(p, p + len) : std::vector<uint8_t>();
+		};
+		if (s == nullptr || ce_session_greenzone_nearest(s, 4000) != 4000 || ce_session_greenzone_nearest(s, 3000) != 3000) return;
+		ce_session_greenzone_restore(s, 4000);
+		stored = save();
+		ce_session_greenzone_restore(s, 3000);
+		for (int64_t f = 3000; f < 4000; f++)
+			if (ce_session_movie_advance(s, 0, nullptr, 1) < 0) return;
+		if (ce_session_frame(s) == 4000) played = save();
+	});
+	std::printf("turbo seek states: %zu bytes stored on frame 4000, %zu played\n", stored.size(), played.size());
+	CHECK(!stored.empty() && stored == played);
+	/* and the check passes over every state the seek stored */
+	CHECK(session.run("checkStateHistory", {(dir / "integrity").string()}, error).has_value());
+	CHECK(d.until([&] { return session.status.get().rfind("The state history check", 0) == 0; }, 60));
+	std::printf("turbo seek states: %s\n", session.status.get().c_str());
+	CHECK(session.status.get().rfind("The state history check passed", 0) == 0 && !fs::exists(dir / "integrity"));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 bool luaTastudio(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -19245,6 +19312,7 @@ int main(int argc, char **argv)
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
+		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);

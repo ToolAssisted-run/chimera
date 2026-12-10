@@ -23348,3 +23348,84 @@ x86-64):
   Chimera compiles for Windows (mingw-w64, x86-64), the window included.
 - Not run on aarch64, macOS or Windows, and not with a real QEMU disk: the
   QEMU core's export of its disk is another change.
+
+## A state a Turbo seek stores is the same as one stored while playing (2026-12-10)
+
+TAStudio's state history check failed on states a Turbo seek had stored,
+and passed on states stored while playing. It was seen on the synthetic
+core (the small test core in `tests/synth`) while working on issue 802: a
+seek from frame 1000 to 9581 with Turbo seek on, a state stored every 1000
+frames on the way, then the check, which failed "between frames 3000 and
+4000". The stored states are what a seek and a branch's load land on, so a
+stored state that is not what playing the movie makes could make a movie
+play differently.
+
+**What differed.** Turbo seek runs the frames of a seek without drawing
+them: `ce_session_seek` runs each frame with `advanceCore(..., 0)` and stores
+a state after it, and `advanceCore` asks the core for its picture only on a
+frame that is drawn (`copyVideo`, in `session.cpp`). The synthetic core
+writes the picture it hands out into `g_video`, a buffer in ordinary guest
+memory, inside `GetVideoBgra` (`synth_wbx.c`). A frame that is not drawn
+leaves the buffer as it was, so a state stored during a Turbo seek held the
+last picture drawn before the seek (frame 1000's), while a state stored
+while playing held the frame's own. The check plays every frame drawn and
+compares whole states byte for byte (`checkHistoryOnMachine`), so it failed
+on the first state stored after the picture changed: the walker moves on
+frame 3100, and 4000 was the first frame stored after that.
+
+Measured with a test written for it: a Turbo seek's states and the states a
+played seek stored on the same frames were 155,160 bytes each, and 384 of
+those bytes differed, all of them inside `g_video`. Every memory domain of
+the machine was the same. So the machine was right and nothing would have
+played differently; the states differed only in a picture that nothing reads
+back from a state (Chimera reads it only right after a frame drawn).
+
+**Which side was wrong.** The core. Turbo's rule (2026-08-29, above) is that
+a frame run without drawing leaves the machine exactly as drawing it would,
+"not a byte of memory" changed, and a picture buffer that a state holds
+breaks it on every frame not drawn. The check is right to compare whole
+states: that is how it finds a state that loads into a different machine.
+The engine stores the machine as it is; making it draw the frames it is
+going to store would cost a draw for each stored frame of every Turbo seek,
+which is what turbo is there to save.
+
+**What changed.** `g_video` is `ECL_INVISIBLE`, so no state holds it. The
+core writes the whole picture again on every frame it draws, so nothing
+needs the old picture after a load. A state of the synthetic core is 93,720
+bytes instead of 155,160. docs/porting-a-core.md says the same for any core:
+keep the picture handed out, and the drawing switch, out of the state,
+unless a later frame draws from what an earlier one drew.
+
+**Real cores.** The same seek and check, in the view models' test code with
+a real core's package (on jaffanator01, in the build container):
+- Gearboy, Bugs Bunny - Crazy Castle II, boot ROM off, Start pressed on
+  frame 3500: the check failed at the first state the seek stored (frame
+  2000), on one byte: the core's drawing switch (`g_render` in its
+  `gearboy.cpp`, kept in ordinary memory), 1 while playing and 0 in the
+  stored state. From frame 4000 on, 31,061 to 36,293 bytes of each stored
+  state differed from the state playing stored on that frame (the picture
+  had changed); all four memory domains were the same.
+- Gearsystem, the homebrew game mai_nurse: the check failed at frame 2000 on
+  984 bytes; its picture (`g_frame`) is in ordinary memory and is not drawn
+  while turbo is on. With Galactic Protector the check passed, but that
+  game's picture did not change in the test at all, so it shows nothing.
+- By reading their code, Gambatte keeps both its switch and its picture in
+  ordinary memory, and BlueMSX, GearColeco, Geargrafx and Gearlynx their
+  picture; not run. mGBA was not tried (the test did not give it the
+  firmware it asks for).
+Those cores are each their own repository, and nothing here changes them.
+
+**How it was tested.** On jaffanator01, in the build container (Linux
+x86-64):
+- A new view models' test (`turboSeekStoredStates`, its own meson test):
+  the walker's movie, frame 1000 drawn, a Turbo seek to 4500 storing a state
+  every 1000 frames; the state stored on frame 4000 must be byte for byte the
+  one made by playing frames 3000 to 4000 drawn, and the check must pass.
+  With the synthetic core as main has it, it fails both (155,160-byte states
+  that differ; the check fails between frames 3000 and 3110); with this
+  change it passes both (93,720 bytes; 5 states checked).
+- meson test 121 of 121; the witness 132 passed, 0 failed, 1 known.
+  Chimera compiles for Windows (mingw-w64, x86-64), the window included.
+- Not run on aarch64, macOS or Windows. The real cores above were tried
+  only as said there, with the packages built on jaffanator01; none of them
+  is changed here, so their check still fails after a Turbo seek.
