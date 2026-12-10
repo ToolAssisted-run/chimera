@@ -22,9 +22,19 @@
  * while its picture is still being packed is waited for, anything that
  * forgets pictures waits for what is in flight first, and when the helper is
  * three pictures behind the next one is simply not kept.
+ *
+ * A large picture is cut into horizontal bands of whole rows, each packed as
+ * a zstd frame of its own (chimera issue 801, user-decided 2026-12-10). The
+ * thread that shows it unpacks one band and a few workers unpack the others
+ * at the same time (band_pool.hpp), and the helper packs them the same way.
+ * At 1920x1080 a whole picture took about 8 ms to unpack and 28 ms to pack
+ * on one thread. The bands are in memory only, like everything here; how
+ * many a picture gets is bandsFor() below, and what is shown is the same
+ * bytes whatever the number.
  */
 #pragma once
 
+#include "band_pool.hpp"
 #include "work_thread.hpp"
 #include "zstd_dyn.hpp"
 
@@ -64,6 +74,25 @@ public:
 	 * true, with its size, when there is one and it fits. */
 	bool show(int64_t frame, uint32_t *out, size_t capacity, int32_t *w, int32_t *h);
 
+	/* How many bands a w x h picture is cut into: one per BandBytes of it,
+	 * at least 1, at most `most` (MaxBands) and never more than its rows.
+	 * Both numbers were measured (docs/design-principles.md, issue 801). */
+	static constexpr size_t BandBytes = size_t{ 512 } << 10;
+	static constexpr int32_t MaxBands = 8;
+	/* A picture that packs to less than this a band is packed again whole,
+	 * as one band: a flat picture (a loading screen, black) unpacks faster
+	 * than workers can be woken, and zstd unpacks it faster in one frame
+	 * than in eight (0.55 against 0.82 ms at 1080p, measured). */
+	static constexpr size_t WholeBytes = size_t{ 64 } << 10;
+	static int32_t bandsFor(int32_t w, int32_t h, int32_t most = MaxBands);
+	/* For the tests and measurements: how many bands the frame's picture has
+	 * (0: none kept), and at most how many the pictures kept from now on get
+	 * (1: one zstd frame a picture, as before 2026-12-10). */
+	int32_t bands(int64_t frame);
+	void mostBands(int32_t most) { m_mostBands = most < 1 ? 1 : (most > MaxBands ? MaxBands : most); }
+	/* the workers that pack and unpack bands (for the tests) */
+	const chimera::BandPool &pool() const { return *m_pool; }
+
 	/* The timeline changed after this frame: what was drawn past it was drawn
 	 * for input that is no longer the movie's. */
 	void dropAfter(int64_t frame);
@@ -74,7 +103,9 @@ private:
 	struct Picture
 	{
 		int32_t w = 0, h = 0;
-		std::vector<uint8_t> packed;
+		std::vector<uint8_t> packed; /* its bands' zstd frames, one after the other */
+		std::vector<uint32_t> ends;  /* where each band's frame ends in `packed` */
+		int32_t rows = 0;            /* rows a band, the last one's may be fewer */
 		uint64_t used = 0; /* when it was last kept or shown */
 	};
 	/* what the helper hands back: owned by whoever holds it, never the store's */
@@ -83,6 +114,8 @@ private:
 		int64_t frame = 0;
 		int32_t w = 0, h = 0;
 		std::vector<uint8_t> bytes; /* empty: it could not be packed */
+		std::vector<uint32_t> ends;
+		int32_t rows = 0;
 	};
 	struct Outbox
 	{
@@ -97,20 +130,25 @@ private:
 	};
 	static constexpr size_t SpareBlocks = 3;
 	/* What the helper packs with, kept from one picture to the next: the room
-	 * a picture is packed into and zstd's context. Made new for every picture
-	 * they were 9 MB and more of memory the helper faulted in, and freed
-	 * again: about a fifth of the packing's time at 1080p with every block
-	 * fresh from the system, as on Windows (issue 772). Only the helper
-	 * touches them, one picture at a time, and clear() once it has stopped. */
+	 * each band is packed into, and a zstd context for each thread packing
+	 * (the band pool's slots). Made new for every picture they were 9 MB and
+	 * more of memory the helper faulted in, and freed again: about a fifth of
+	 * the packing's time at 1080p with every block fresh from the system, as
+	 * on Windows (issue 772). One picture is packed at a time, band i's room
+	 * only by the thread that took band i and a slot's context only by its
+	 * thread; clear() frees them once the helper has stopped. */
 	struct Packer
 	{
-		const chimera::ZstdApi *z = nullptr;
-		void *stream = nullptr;
-		std::vector<uint8_t> room;
+		const chimera::ZstdApi *z = nullptr; /* set by the helper before any band is packed */
+		std::vector<uint8_t> rooms[MaxBands];
+		void *streams[MaxBands] = {};
 		std::atomic<uint64_t> made{ 0 }; /* rooms made, for the tests */
 		~Packer();
-		/* `n` bytes packed into room: how many it took, 0 when it could not */
-		size_t pack(const chimera::ZstdApi *api, const void *src, size_t n);
+		void release();
+		/* `n` bytes packed into band i's room with slot's context: how many it
+		 * took, 0 when it could not. `grow` false: in the room it has, 0 when
+		 * it does not fit. */
+		size_t pack(size_t i, size_t slot, const void *src, size_t n, bool grow = true);
 	};
 
 	std::map<int64_t, Picture> m_byFrame;
@@ -118,9 +156,25 @@ private:
 	uint64_t m_budget = 0, m_bytes = 0, m_clock = 0;
 	std::shared_ptr<Outbox> m_outbox = std::make_shared<Outbox>();
 	std::shared_ptr<Packer> m_packer = std::make_shared<Packer>();
+	/* zstd's contexts that unpack bands, one for each thread unpacking (the
+	 * band pool's slots), kept from one picture shown to the next. One
+	 * picture is shown at a time; freed by clear(). */
+	struct Unpacker
+	{
+		const chimera::ZstdApi *z = nullptr;
+		void *streams[MaxBands] = {};
+		~Unpacker() { release(); }
+		void release();
+		/* a zstd frame unpacked, with slot's context, into exactly `n` bytes at `to` */
+		bool unpack(size_t slot, const uint8_t *src, size_t len, void *to, size_t n);
+	};
+	Unpacker m_unpacker;
 	std::set<int64_t> m_packing; /* frames posted and not taken in yet */
 	uint64_t m_waits = 0;        /* settles that had something still out, for the tests */
 	uint64_t m_blocksMade = 0;   /* copies keep() could not make in a spare block, for the tests */
+	int32_t m_mostBands = MaxBands;
+	/* declared before the helper, so that it is stopped after it: the helper's jobs use it */
+	std::shared_ptr<chimera::BandPool> m_pool = std::make_shared<chimera::BandPool>("picture-bands");
 	chimera::WorkThread m_helper{ "pictures" };
 
 	void touch(int64_t frame, Picture &p);

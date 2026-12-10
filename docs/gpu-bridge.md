@@ -1034,11 +1034,22 @@ copy. The copy goes into a block the helper is done with, not a new one
 each frame: a new 8 MB block for a 1080p picture is memory the copy faults
 in page by page, and on Windows it comes straight from the system every
 time (issue 770). The helper likewise packs into room and a zstd context it
-keeps from one picture to the next (issue 772). Packing a 1080p picture
-still takes the helper 14 to 35 ms (level 1, on jaffanator01, by how busy
-it is), so a game drawing 1080p at 30 frames a second keeps it busy much
-of the time, and a frame whose picture finds three still waiting keeps
-none.
+keeps from one picture to the next (issue 772). A frame whose picture finds
+three still waiting to be packed keeps none.
+
+A large picture is kept in horizontal bands, each packed as a zstd frame of
+its own: one band per 512 KiB of picture, at most 8 (a 1920x1080 picture has
+8, 640x480 has 2, 320x240 one). Showing one after a load, the machine's
+thread unpacks a band and a few worker threads unpack the others at the same
+time; the helper packs the bands the same way. There are never more workers
+than the processors less one, at most 7; packing uses at most half the
+processors, so that on a small machine it does not crowd the machine's
+thread. The workers start with the first picture that has bands and stop
+when the pictures are switched off or the session closes. A picture that
+packs to almost nothing (a flat one: black, a loading screen) is packed
+again whole, as one band, which unpacks faster. The bands are in memory
+only, and what is shown is the same bytes as before (issue 801;
+docs/design-principles.md, "A kept picture is kept in bands").
 
 How long a renderer is wrong is measured, not presumed: `chimera-run
 --settle-probe <frame>,<count>` on the card in question, with

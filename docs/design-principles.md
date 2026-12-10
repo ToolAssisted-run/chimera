@@ -23094,3 +23094,113 @@ has moved, 3; leaving a played seek running, 2; the button sending
 the view models and their test compile for Windows (mingw-w64, x86_64).
 Not run on Windows or macOS, and the button was not tried by hand in the
 window.
+
+## A kept picture is kept in bands, unpacked and packed on a few threads at once (user-decided, 2026-12-10, issue 801)
+
+Issue 801 (a core drawing 1920x1080, on Windows 11 with an i7-14700K):
+after a load (a seek, a rewind, a branch or savestate load) the session
+shows the picture it kept for that frame (see "The pictures of frames
+already drawn are kept", above). Showing one meant unpacking the whole
+picture with zstd on the thread that runs the machine: about 8.3 ms for a
+detailed scene there, against 0.33 ms to copy the same 8 MB. Keeping one
+cost the helper thread about 28 ms of zstd level 1, close to a whole frame
+at 60 frames a second, so the helper fell behind and kept fewer pictures.
+The reporter listed five ways out. The owner chose the first, "bands in
+parallel": cut each picture into horizontal bands, pack each band as its
+own zstd frame, and unpack and pack the bands at the same time on a small
+pool of threads. No new library, and no memory per picture beyond zstd's
+few bytes a band. Not chosen: LZ4, keeping the newest pictures unpacked,
+half-size copies, unpacking into the window's own buffer.
+
+What changed (`kept_pictures.cpp`, and `band_pool.hpp`, which is new):
+
+- **A picture is cut into bands of whole rows**, one band per 512 KiB of
+  picture, at most 8, never more than it has rows: 1920x1080 has 8 bands of
+  135 rows, 1280x720 has 7, 640x480 has 2, 320x240 one. Each band is a zstd
+  frame at level 1, as before; the frames are stored one after the other
+  with where each ends. 512 KiB is zstd level 1's window, so a band loses
+  almost nothing in packing: the test's 1080p picture is 3,221 KiB in 8
+  bands against 3,216 KiB whole. Smaller bands were not measured.
+- **A picture that packs to almost nothing is packed again whole**, as one
+  band: under 64 KiB a band (a black or loading screen). zstd unpacks such
+  a picture faster in one frame than in eight (0.55 against 0.82 ms for a
+  flat 1080p picture, measured with zstd alone), and it is too quick for
+  other threads to be worth waking.
+- **The band pool** (`chimera::BandPool`): the thread that asks takes bands
+  itself, and workers that are free take the others; the next band goes to
+  whichever thread asks first, so a busy worker is never waited for, and
+  with no worker the caller does them all in order. Showing, the machine's
+  thread takes part and every worker may help, and its bands go ahead of
+  any being packed. Packing, the helper takes part and at most half the
+  processors work on it in all, so that on a small machine packing does not
+  crowd the machine's thread, the window or the GPU's driver; on two
+  processors no worker packs. There are never more workers than the
+  processors this process may run on, less one (on Linux its affinity, so
+  `taskset` counts), and never more than 7. With `CHIMERA_HELPERS=0` there
+  are none.
+- **The workers start late and stop with the pictures.** None is started
+  until a picture with more than one band is packed or shown; idle, they
+  sleep. Switching the pictures off (a budget of 0) and closing the session
+  join them. Each thread that takes part has its own zstd context, kept
+  from one picture to the next and freed with the pictures: up to 8 for
+  packing and 8 for unpacking, where there was one for packing before.
+- What is shown is the same bytes as before, and nothing here reaches a
+  file: the kept pictures are in no savestate, history file, project or
+  movie, so no file has to be read in an old form. Display only: what the
+  machine runs and what a movie records do not change.
+
+**Measured** with `test_kept_pictures --measure` (new): a 1920x1080
+picture, 31 kept and shown 101 times, medians; then 240 pictures handed in
+at 60 a second while the machine's thread is busy 8 ms of every frame. The
+detailed picture is made to pack like the reporter's (40%: 3,216 KiB of
+8,100), the flat one to under 1 KiB. "Before" is the kept pictures of
+ee6bfeb7 built into the same measuring code. On jaffanator01 in chimera-dev,
+while other jobs kept about 150 of its 256 processors busy, three runs of
+each; on all its processors and, with `taskset`, on 8, 4 and 2:
+
+| Detailed picture | Show, before | Show, after | Pack, before | Pack, after | Kept of 240 at 60/s, before | after |
+|---|---|---|---|---|---|---|
+| all processors | 16.5-16.7 ms | 1.6-1.7 ms | 38.9-39.7 ms | 6.7-6.9 ms | 104-105 | 240 |
+| 8 processors | 16.4-16.6 ms | 3.0-3.1 ms | 39.3-39.4 ms | 7.3-10.0 ms | 105 | 240 |
+| 4 processors | 12.7-16.7 ms | 2.5-3.0 ms | 30.0-39.3 ms | 16.1-17.3 ms | 105-140 | 236-240 |
+| 2 processors | 12.1-16.7 ms | 5.9 ms | 28.5-39.4 ms | 28.9-29.8 ms | 83-124 | 119-151 |
+
+A single thread here ran at two speeds from run to run (about 12 and about
+16.5 ms to show one, by how busy the machine was); the new code limited to
+one band measured 11.7 to 16.7 ms, the same as before. On 2 processors
+packing is the helper alone, as before, and the helper still keeps only
+about half the pictures at 60 a second with a 1080p picture this detailed;
+showing one is twice as fast. The flat picture: shown in 0.21 to 0.31 ms
+against 0.30 to 0.44 before, packed in 1.8 to 3.9 ms against 1.2 to 2.6
+(it is packed twice), and every picture kept, before and after.
+
+Earlier the same day, with every processor of the machine busy with other
+jobs, the same measuring gave less: showing went from 20 to 22 ms to 4.0
+to 5.9 on all processors and from 21 to 28 ms to 10 to 13.5 on 2, because
+a worker woken on a busy processor waits for its turn. A busy computer
+gains less than an idle one. The thread that asks takes every band no
+worker has taken yet, so a worker slow to start does not hold it up; one
+that has taken a band and is then made to wait does.
+
+How many bands: with all processors 8 bands showed in 1.6 ms, 4 in 3.0 to
+3.2, 2 in 6.0 to 8.3; on 8, 4 and 2 processors 8 bands were as fast as 4
+or faster, so 8 it is. A context for each band rather than each thread was
+tried first: on 8 processors 8 bands then showed in 4.1 ms and packed in
+11 to 13 ms, against 3.0 and 7.3 to 10.0 with a context a thread.
+
+`test_kept_pictures` checks that pictures kept in bands come back the same
+bytes as pictures kept whole and as given (detailed and flat 1080p, rows
+that do not divide by the bands, fewer rows than bands, a row a band),
+that the pool does every piece once with any number of workers and from
+two threads at once, that the workers are never more than the processors
+less one (the test puts itself on one and on two processors for this),
+start only for a picture with bands, are gone after a budget of 0, and
+that no thread is left when the pictures are gone. Broken on purpose, it
+fails: with the last band unpacked as if it were whole, at the 1001x777
+picture; with the workers not stopped at a budget of 0, at the check
+that they are gone.
+
+Not measured: Windows, macOS, an idle machine, a real game's frames, and
+a real seek in the window. The reporter's machine unpacks about twice as
+fast on one thread as this one did; how much the bands give there was not
+measured.
