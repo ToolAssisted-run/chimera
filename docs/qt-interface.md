@@ -507,7 +507,9 @@ field such as the greenzone's period, so the hotkeys work again (issue
 462).
 An input roll with more columns than room scrolls along them, the frame
 numbers with them, by a scroll bar at its foot (at its right when turned on
-its side) or a sideways turn of the wheel. A click on a button's cell picks
+its side) or a sideways turn of the wheel. Its rows end where that bar
+begins, and the frames counted in view are the ones above it, so the last
+frame scrolled to is whole above the bar (issue 795). A click on a button's cell picks
 that frame as a click on its number does, Shift extending from where
 picking began, as the window of Chimera's TAStudio did. A drag that goes
 past the top or bottom of the roll, on a cell, a frame number or the thin

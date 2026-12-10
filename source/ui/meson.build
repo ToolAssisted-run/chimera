@@ -1047,7 +1047,8 @@ endif
     test('roll double click', test_roll_double_click, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
     # the piano roll scrolled along its columns, a cell press picking its
     # frame, a drag past the edge scrolling the rows, the middle button
-    # (issue 621)
+    # (issue 621); its rows end where the scroll bar along its foot begins
+    # (issue 795)
     test_roll_scroll = executable(
       'test-roll-scroll',
       ['qt/tests/test_roll_scroll.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',

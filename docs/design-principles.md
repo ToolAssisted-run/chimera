@@ -22534,3 +22534,35 @@ where the changed tests pass. The change is in the window's QML only, which
 the Windows build does not build, so that was not compiled. Not tried on
 Windows or macOS, nor with Main.qml's own menu by hand: the reporter's
 steps were followed in the test's copy of that menu.
+
+## The piano roll's rows end where its scroll bar along the columns begins (2026-12-10, issue 795)
+
+With more columns than room, TAStudio's piano roll has a scroll bar along
+its foot (issue 621). The roll already counted the frames in view as those
+above that bar, so the scroll bar down the side and the End key scrolled
+far enough for the last frame to be whole. But it drew one row more, the
+one cut short at the bottom, and that row went on under the bar. The bar
+is drawn see-through over the roll, so the row showed faintly through it
+and looked hidden: the reporter saw frame 37 under the bar in an Xbox
+project. The log for issue 724 said the piano roll stopped at its own bar;
+only its grid lines did.
+
+**The fix** (piano_roll_item.cpp): nothing of the roll is drawn where that
+bar lies. The rows end where it begins, the row cut short with them, as any
+list's rows end at its bottom edge. Turned on its side, the same holds for
+the bar at its right.
+
+Tested: the roll's window test ("roll scroll") gives the roll the bar's
+room as TAStudio.qml does (10 pixels in a roll 160 high, rows of 14),
+paints its rows in a colour of their own and reads the picture. From the
+first frame, the rows must end above the bar: they end on line 149 with the
+bar from line 150 (on main they went on to line 153, under it). 9 frames
+are counted whole in view (10 without the bar), and scrolled to the end
+with the End key, frames 991 to 999 are in view, the last ending on line
+139, above the bar. With the fix: 26 checks, none failed; on main, and
+broken on purpose (drawing allowed down over the bar's room), 1 failed. On
+Linux in the build container: meson test 120 of 120, the witness 132 ok, 0 failed, 1 known;
+built with GCC 14 too, where the changed tests pass. The roll is part of
+the window, which the Windows build does not build, so that was not
+compiled. Not tried on Windows or macOS, nor with the roll turned on its
+side (the same clip is used there).

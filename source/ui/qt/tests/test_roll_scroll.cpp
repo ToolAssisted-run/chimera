@@ -3,8 +3,14 @@
  * a cell picks that frame, as a press on the frame number does; a drag held
  * past the bottom of the roll scrolls its rows on and goes on setting cells;
  * the middle button is a signal of its own (TAStudio plays or pauses). The
- * clicks go through a real window, the way Qt delivers them. */
+ * clicks go through a real window, the way Qt delivers them.
+ *
+ * With the scroll bar along its foot, the rows end where the bar begins: the
+ * row cut short at the bottom was drawn on under the bar, and the bar, drawn
+ * see-through over it, hid it (issue 795). The frames counted in view are
+ * those above the bar, and the last frame, scrolled to, is whole above it. */
 #include <QGuiApplication>
+#include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
@@ -155,6 +161,52 @@ int main(int argc, char **argv)
 	CHECK(dragged == 2);
 	QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(150, y2 + 2 * h));
 	QObject::disconnect(counter);
+
+	/* the bar along the foot, as TAStudio.qml gives the roll its room; the rows
+	 * in red, so that where they are drawn can be told from the roll's own
+	 * background (issue 795) */
+	roll.setSelectFirst(-1);
+	roll.setSelectLast(-1);
+	roll.setColors(QStringLiteral("{\"TasDefaultRow\":\"#ff0000\"}"));
+	const int wholeWithout = roll.visibleRows();
+	const int bar = 10, height = static_cast<int>(roll.height()), foot = height - bar;
+	roll.setBarSpace(bar);
+	const int whole = roll.visibleRows();
+	/* the lowest line of the picture with a row's red on it, and whether any is under the bar */
+	auto lowestRed = [&](bool &underBar) {
+		const QImage picture = window.grabWindow();
+		int lowest = -1;
+		underBar = false;
+		for (int y = 0; y < height; y++)
+			for (int x = 0; x < static_cast<int>(roll.width()); x++)
+				if (picture.pixelColor(x, y) == QColor(255, 0, 0))
+				{
+					lowest = y;
+					if (y >= foot) underBar = true;
+					break;
+				}
+		return lowest;
+	};
+	bool underBar = false;
+	roll.setTopRow(0);
+	int lowest = lowestRed(underBar);
+	std::printf("bar along the foot: %d frames whole in view (%d without the bar), rows of %d pixels; from the first frame the rows "
+	            "end at line %d, the bar begins at %d, %s\n",
+	            whole, wholeWithout, h, lowest, foot, underBar ? "rows drawn under it" : "none under it");
+	CHECK(whole > 3 && whole <= wholeWithout);
+	CHECK(lowest >= 0 && lowest < foot && !underBar);
+	/* the end of the frames, as the scroll bar down the side and the End key scroll to */
+	roll.navigate(Qt::Key_End, false);
+	roll.setSelectFirst(-1);
+	roll.setSelectLast(-1);
+	std::printf("at the end: frames %lld to %lld whole in view\n", static_cast<long long>(roll.topRow()),
+	            static_cast<long long>(roll.topRow() + whole - 1));
+	CHECK(roll.topRow() == 1000 - whole);
+	lowest = lowestRed(underBar);
+	std::printf("  the last frame's row ends at line %d, the bar begins at %d, %s\n", lowest, foot,
+	            underBar ? "rows drawn under it" : "none under it");
+	CHECK(lowest >= foot - h && lowest < foot && !underBar);
+	roll.setBarSpace(0);
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
