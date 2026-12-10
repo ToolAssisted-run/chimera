@@ -22626,3 +22626,65 @@ Firmware window, New Project's firmware table, Pre-Compiled Modules and
 Project Files were checked by reading their QML only (and New Project's
 table by its window test's existing check of its rows); no window test
 narrows them.
+
+## Opening a project over itself waits for its own crash copy to be written (2026-12-10)
+
+Opening the project a window has open again from its file, with changes
+not saved, could offer the window's own unsaved work back as if it had
+crashed. Fixing it was the owner's decision (user-decided, 2026-12-10).
+
+**Why.** When a project opens, Chimera first looks in the project's
+recovery folder (where unsaved work is kept against a crash) for work a
+crash left. A folder whose record (`session.json`) names a process that is
+still running is another window's, or this window's own, and is left
+alone; a folder with no record that can be read is taken for a crash's.
+The copy kept against a crash is written on a thread of its own, and that
+write ends by renaming a new record over the old one. The open looked at
+the folder before waiting for that write; only the step after it, which
+lets the old project go, waited. On Linux and macOS the rename is one
+step, so the old record or the new one is always there to read. On
+Windows a reader can be refused at the moment a file is renamed over, and
+then this window's own work looked like a crash's. It was found with a
+test-only change (below) while fixing the crash tests on 2026-12-09; it
+was not seen on Windows itself.
+
+**What changed.**
+- The open waits for this window's copy to be written before it looks for
+  a crash's work (`recoveredCopyOnMachine`), as letting the folder go,
+  starting a journal, saving, and keeping the work after the core stopped
+  already did. The other places in the session that read the record
+  already waited.
+- On Windows only, a record that is there but cannot be opened is tried
+  again, five times 10 ms apart, before it is taken for no record. This is
+  for what the wait cannot cover: another Chimera window writing the same
+  project's folder, and the cache manager, which reads the record from the
+  window's own thread to tell whether a folder is in use (a folder not in
+  use can be removed). A Windows rename takes far less than that. On Linux
+  and macOS the record is read once, with no wait. The session and the
+  cache manager read it through one function now (`readProcessRecord`).
+- The crash-recovery test opens the project over itself while its copy's
+  write is held at its start, with the record made unreadable meanwhile
+  (not on Windows, where that would make the rename fail).
+
+**How it was tested.** On Linux in the build container (jaffanator01).
+The test-only change used on 2026-12-09, not committed, makes the record
+unreadable for 300 ms before each rename, in every test folder at once:
+- The stored-states test's "opened over it" check failed 3 of 3 runs
+  before this change and passed 15 of 15 after it.
+- The new crash-recovery check, with no test-only change, failed 3 of 3
+  runs before this change (the work was offered back as a crash's) and
+  passed 15 of 15 after it; 5 of 5 with the record also made unreadable
+  before every rename. The crash-copy test passed 8 of 8.
+- The retry alone, built to run on Linux for the test, with the wait taken
+  out and the record unreadable for 30 ms: the "opened over it" check
+  passed 5 of 5; with neither, it failed 3 of 3.
+- meson test 120 of 120; the witness 132 passed, 0 failed, 1 known. Built
+  with GCC 14 too, where the three recovery tests pass 2 of 2 each. The
+  view models and their test compile for Windows (mingw-w64, x86_64).
+
+Not run on Windows, so the refused open there, the retry, and how long a
+rename takes there were not seen; the stand-in only removes read
+permission. Seen while testing, not changed: after opening over itself
+with changes not saved, a copy of the project as opened is kept once more
+in the recovery folder before the window marks it saved; the record names
+this window, and the folder goes when the project closes.

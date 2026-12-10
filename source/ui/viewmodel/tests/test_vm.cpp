@@ -3866,6 +3866,34 @@ bool crashRecovery(const char *package, const char *rom)
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
 	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
+	/* Opened again over itself while its own copy is being written: the
+	 * open waits for that write, and the window's own unsaved work is not
+	 * taken for a crash's. The write puts a new record (session.json) in
+	 * place last, by renaming it over the old one, and Windows can refuse to
+	 * open the old one at that moment. Here the record is made unreadable
+	 * while the write is held, as it would be then; not on Windows, where
+	 * that would make the rename itself fail. */
+	session.run("seek", {int64_t{32}}, error);
+	CHECK(d.until([&] { return session.frame.get() == 32; }, 20));
+	CHECK(advance(34) && session.unsaved.get());
+	CHECK(d.until([&] { return fs::exists(kept / "snapshot.chimeraProject") && recordIsMine(kept); }, 10));
+	held = false;
+	hold = true;
+	CHECK(d.until([&] { return held.load(); }, 10));
+#ifndef _WIN32
+	{
+		std::error_code unreadable;
+		fs::permissions(kept / "session.json", fs::perms::none, unreadable);
+		CHECK(!unreadable);
+	}
+#endif
+	const int64_t opensBefore = session.opens.get();
+	session.run("openProject", {project.string(), std::string(package)}, error);
+	d.until([] { return false; }, 0.5);
+	hold = false;
+	CHECK(d.until([&] { return session.opens.get() > opensBefore || !session.recoveredCopy.get().empty(); }, 30));
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
+	CHECK(session.recoveredCopy.get().empty() && !session.unsaved.get());
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	removeTree(dir);

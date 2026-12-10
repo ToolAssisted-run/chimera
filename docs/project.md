@@ -720,10 +720,15 @@ it:
   there; the copy shares their text with the project instead of copying it
   (issue 744). Each file is written beside as `<name>.new` and then put in
   place, so a crash while one is written leaves the last whole one. Letting the
-  folder go, starting a journal, saving the project, and keeping the work after
-  the core stopped wait for a write that is still going.
+  folder go, starting a journal, saving the project, keeping the work after
+  the core stopped, and opening a project (which looks for a crash's work)
+  wait for a write that is still going.
 - `session.json` - the process that owns the folder and the project's title, so
   a project open in another running Chimera is never mistaken for a crash.
+  Each write puts a new one in place by renaming it over the old one. On
+  Windows a reader can be refused at that moment, so there a record that is
+  there but will not open is tried again for up to about 50 ms before it is
+  taken for no record (2026-12-10).
 
 The folder is a cache entry of its own ("Unsaved work" in the cache manager),
 locked by default: the auto-clean never takes it, it is in use while its
