@@ -2372,6 +2372,7 @@
 			"few": "Mersul la cadrul %2 rulează din nou %1 cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape.\n\nMergi acolo acum?",
 			"other": "Mersul la cadrul %2 rulează din nou %1 de cadre de la cadrul %3, deoarece nu este păstrat nimic mai aproape.\n\nMergi acolo acum?"
 		},
+		"session.long_seek_stopped": "Saltul la cadrul %1 s-a oprit la cadrul %2",
 		"session.long_seek_turbo_estimate": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), această căutare ar dura aproximativ %1, deoarece pe drum nu se desenează niciun cadru.",
 		"session.long_seek_turbo_note": "\n\nCăutarea turbo este oprită. Cu căutarea turbo pornită (în caseta Redare din TAStudio), o căutare ca aceasta este mult mai rapidă, deoarece pe drum nu se desenează niciun cadru.",
 		"session.machine_not_opened": "Nu s-a putut deschide mașina proiectului: %1",
@@ -2636,6 +2637,7 @@
 		"tastudio.show_undo_history": "Arată istoricul anulărilor",
 		"tastudio.speed": "Viteză:",
 		"tastudio.state_history_integrity_check": "Verificarea integrității istoricului stărilor",
+		"tastudio.stop_here": "Oprește aici",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio este activat",

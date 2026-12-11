@@ -2,7 +2,7 @@
  * See language.hpp and docs/translations.md. */
 #include "language.hpp"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 #include "chimera/engine.h"
 #include "file_io.hpp"
 #include "host_dyn.hpp"

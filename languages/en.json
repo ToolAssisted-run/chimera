@@ -2327,6 +2327,7 @@
 			"one": "Going to frame %2 replays %1 frame from frame %3, as nothing nearer to it is kept.\n\nGo there now?",
 			"other": "Going to frame %2 replays %1 frames from frame %3, as nothing nearer to it is kept.\n\nGo there now?"
 		},
+		"session.long_seek_stopped": "Seek to frame %1 stopped on frame %2",
 		"session.long_seek_turbo_estimate": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), this seek would take about %1, as no frame is drawn on the way.",
 		"session.long_seek_turbo_note": "\n\nTurbo seek is off. With Turbo seek on (in TAStudio's Playback box), a seek like this is much faster, as no frame is drawn on the way.",
 		"session.machine_not_opened": "Could not open the project's machine: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Show Undo History",
 		"tastudio.speed": "Speed:",
 		"tastudio.state_history_integrity_check": "State History Integrity Check",
+		"tastudio.stop_here": "Stop here",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio engaged",

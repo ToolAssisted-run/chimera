@@ -618,7 +618,7 @@ void CacheManagerViewModel::survey()
 			json::Json record;
 			std::string err;
 			int64_t pid = 0, started = -1;
-			if (json::parse(readText(it->path() / "session.json"), record, err))
+			if (json::parse(readProcessRecord(it->path() / "session.json"), record, err))
 			{
 				if (const json::Json *p = record.find("projectPath")) item.projectPath = p->text;
 				pid = whole(record.find("processId"), 0);

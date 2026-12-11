@@ -2327,6 +2327,7 @@
 			"one": "Ir ao quadro %2 reproduz de novo %1 quadro a partir do quadro %3, pois nada mais próximo está guardado.\n\nIr agora?",
 			"other": "Ir ao quadro %2 reproduz de novo %1 quadros a partir do quadro %3, pois nada mais próximo está guardado.\n\nIr agora?"
 		},
+		"session.long_seek_stopped": "A busca do quadro %1 parou no quadro %2",
 		"session.long_seek_turbo_estimate": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), esta busca levaria cerca de %1, pois nenhum quadro é desenhado pelo caminho.",
 		"session.long_seek_turbo_note": "\n\nA busca turbo está desligada. Com a busca turbo ligada (no quadro Reprodução do TAStudio), uma busca como esta é muito mais rápida, pois nenhum quadro é desenhado pelo caminho.",
 		"session.machine_not_opened": "Não foi possível abrir a máquina do projeto: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Mostrar histórico de desfazer",
 		"tastudio.speed": "Velocidade:",
 		"tastudio.state_history_integrity_check": "Verificar a integridade do histórico de estados",
+		"tastudio.stop_here": "Parar aqui",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio ativo",

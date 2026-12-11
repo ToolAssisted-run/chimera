@@ -8,7 +8,9 @@
 // and Locate... (or a double-click), Scan Folder... (Include sub-folders),
 // Open (Open Anyway past a mismatch, never past a missing file) and
 // Cancel. A dialog of the main window; Enter opens, Escape cancels.
-// Layout and bindings only, over the session's waiting project.
+// A column's heading dragged by its right edge makes it wider or narrower,
+// and a name a column cuts short is shown whole under the pointer (issue
+// 799). Layout and bindings only, over the session's waiting project.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -21,14 +23,25 @@ ApplicationWindow {
     property Window mainWindow: null
     property var themeColor: (role, fallback) => fallback
     title: qsTrId("project_files.locate_project_files")
-    width: 600
+    // wide enough at first for a firmware's name with its file's (issue 799)
+    width: 780
     height: 360
     minimumWidth: 480
     minimumHeight: 270
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.mainWindow
     visible: win.session.resolvingFiles
-    readonly property var widths: [200, 90, 280]
+    // the columns' widths, a heading's right edge dragged to change its column's (issue 799)
+    property var widths: [460, 80, 210]
+    readonly property real columnsWidth: win.widths.reduce((sum, w) => sum + w, 0)
+    // a column's width as shown in a room so wide: the last takes what the others leave,
+    // so the headings end where the list does
+    function shownWidth(index, room) {
+        if (index < win.widths.length - 1) return win.widths[index]
+        let left = 0
+        for (let i = 0; i < index; i++) left += win.widths[i]
+        return Math.max(win.widths[index], room - left)
+    }
     // what the scan last said, in Chimera's words, over the line about the file picked
     property string scanSaid: ""
     property int picked: -1
@@ -72,16 +85,27 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 1
                 spacing: 0
-                Row {
-                    Repeater {
-                        model: [qsTrId("project_files.file"), qsTrId("project_files.slot"), qsTrId("common.status")]
-                        delegate: Label {
-                            required property int index
-                            required property string modelData
-                            text: modelData
-                            width: win.widths[index]
-                            leftPadding: 4; topPadding: 2; bottomPadding: 2
-                            background: Rectangle { color: palette.button; border.color: palette.mid }
+                // the headings, which move sideways with the rows (issue 796); a heading's
+                // right edge dragged makes its column wider or narrower (issue 799)
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: fileHeadings.implicitHeight
+                    clip: true
+                    Row {
+                        id: fileHeadings
+                        objectName: "projectFileHeadings"
+                        x: -files.contentX
+                        Repeater {
+                            model: [qsTrId("project_files.file"), qsTrId("project_files.slot"), qsTrId("common.status")]
+                            delegate: ColumnHeading {
+                                required property int index
+                                required property string modelData
+                                objectName: "projectFileHeading" + index
+                                text: modelData
+                                width: win.shownWidth(index, files.width)
+                                background: Rectangle { color: palette.button; border.color: palette.mid }
+                                onResizing: (w) => { const all = win.widths.slice(); all[index] = w; win.widths = all }
+                            }
                         }
                     }
                 }
@@ -96,6 +120,16 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar { id: filesBar }
                     // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                     readonly property real rowWidth: width - (filesBar.visible ? filesBar.width : 0)
+                    // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
+                    // columns; the last row scrolls above that bar, and the last column out from under the bar
+                    // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
+                    // list's width less the side bar's width, whether that bar shows or not: going by whether it
+                    // shows, which hangs on the scrolling room, was a binding loop
+                    contentWidth: Math.max(win.columnsWidth, width - filesBar.width)
+                    flickableDirection: Flickable.AutoFlickIfNeeded
+                    ScrollBar.horizontal: ScrollBar { id: filesAcross; objectName: "projectFilesAcross"; policy: win.columnsWidth > files.width - filesBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                    bottomMargin: filesAcross.visible ? filesAcross.height : 0
+                    rightMargin: filesBar.width
                     onCountChanged: Qt.callLater(win.recount)
                     delegate: Rectangle {
                         id: row
@@ -106,7 +140,7 @@ ApplicationWindow {
                         required property string statusText
                         required property string sha1
                         required property string actualSha1
-                        width: files.rowWidth
+                        width: Math.max(win.columnsWidth, files.rowWidth)
                         height: 20
                         readonly property bool isPicked: row.index === win.picked
                         color: row.isPicked ? palette.highlight : "transparent"
@@ -117,9 +151,24 @@ ApplicationWindow {
                         onStatusChanged: Qt.callLater(win.recount)
                         Row {
                             anchors.verticalCenter: parent.verticalCenter
-                            Label { text: row.name; width: win.widths[0]; leftPadding: 4; elide: Text.ElideMiddle; color: row.ink }
-                            Label { text: row.slot; width: win.widths[1]; leftPadding: 4; elide: Text.ElideRight; color: row.ink }
-                            Label { text: row.statusText; width: win.widths[2]; leftPadding: 4; elide: Text.ElideRight; color: row.ink }
+                            Repeater {
+                                model: [row.name, row.slot, row.statusText]
+                                // a name cut short shows whole in a tooltip, and only one cut short (issue 799)
+                                delegate: Label {
+                                    required property int index
+                                    required property string modelData
+                                    objectName: "projectFileCell" + index
+                                    text: modelData
+                                    width: win.shownWidth(index, Math.max(win.columnsWidth, files.rowWidth))
+                                    leftPadding: 4
+                                    elide: index === 0 ? Text.ElideMiddle : Text.ElideRight
+                                    color: row.ink
+                                    HoverHandler { id: cellHover }
+                                    ToolTip.visible: cellHover.hovered && truncated
+                                    ToolTip.delay: 600
+                                    ToolTip.text: modelData
+                                }
+                            }
                         }
                         TapHandler {
                             onTapped: { win.picked = row.index; win.scanSaid = "" }

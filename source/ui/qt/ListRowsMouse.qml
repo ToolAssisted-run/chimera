@@ -26,6 +26,8 @@ MouseArea {
     Component.onCompleted: parent = list
     anchors.fill: parent
     anchors.rightMargin: list.ScrollBar.vertical && list.ScrollBar.vertical.visible ? list.ScrollBar.vertical.width : 0
+    // nor the bar along the bottom, when the columns are wider than the list (issue 796)
+    anchors.bottomMargin: list.ScrollBar.horizontal && list.ScrollBar.horizontal.visible ? list.ScrollBar.horizontal.height : 0
     z: 1
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     // the list would take a drag to scroll itself
@@ -39,7 +41,7 @@ MouseArea {
     function dragTo(y) {
         lastY = y
         if (list.count === 0) return
-        let r = rowAt(Math.max(0, Math.min(y, list.height - 1)))
+        let r = rowAt(Math.max(0, Math.min(y, area.height - 1)))
         if (r < 0) r = y < 0 ? 0 : list.count - 1
         if (r === lastRow) return
         lastRow = r
@@ -76,10 +78,10 @@ MouseArea {
     Timer {
         interval: 50
         repeat: true
-        running: area.dragging && (area.lastY < 0 || area.lastY >= area.list.height)
+        running: area.dragging && (area.lastY < 0 || area.lastY >= area.height)
         onTriggered: {
             const l = area.list
-            const most = Math.max(l.originY, l.originY + l.contentHeight - l.height)
+            const most = Math.max(l.originY, l.originY + l.contentHeight + l.bottomMargin - l.height)
             l.contentY = Math.max(l.originY, Math.min(most, l.contentY + (area.lastY < 0 ? -22 : 22)))
             area.dragTo(area.lastY)
         }

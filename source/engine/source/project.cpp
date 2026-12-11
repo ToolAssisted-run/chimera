@@ -26,8 +26,8 @@
 #include "thread_string.hpp"
 #include "language.hpp"
 
-#include "../../extern/cjson/cJSON.h"
-#include "../../extern/miniz/miniz.h"
+#include "cJSON.h"
+#include "miniz.h"
 
 using chimera::lang::tr;
 

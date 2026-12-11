@@ -28,7 +28,7 @@
 #include "language.hpp"
 #include "core_functions.hpp"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 using chimera::lang::tr;
 

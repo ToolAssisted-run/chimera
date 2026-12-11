@@ -22489,6 +22489,785 @@ three changed tests pass once each, and the view models test compiles for
 Windows (mingw-w64, x86_64). Not run on Windows, and not on the Windows
 arm64 runner where it failed.
 
+## A tooltip's own window goes when the tooltip closes (2026-12-10, issue 791)
+
+A recent project opened from File > Recent Projects while its tooltip (the
+project's whole path) showed left the tooltip's window on the screen: an
+empty box in the tooltip's grey, its text gone, until the next tooltip over
+a menu's row showed in it and closed. The reporter saw it on Windows 11; it
+happens on Linux under an X server too.
+
+Since issue 756 a tooltip over a menu's row is a window of its own
+(style/ToolTip.qml). Clicking the row closes the menu, and the row then
+leaves the menu's window before its tooltip closes. Qt (6.12) then takes
+the tooltip out of its own window and forgets which window that window
+belongs to (its transient parent, the window it is shown for), and as the
+tooltip closes it hides the tooltip's window only while it knows that. So
+the window stayed, empty. Qt also kept resizing it to the size of later
+tooltips drawn inside other windows, which is why the box changed shape in
+the reporter's third picture. Seen with logging added to the test below:
+the tooltip itself closed each time; only its window stayed. A first try,
+keeping the tooltip a window of its own until it had closed, changed
+nothing, for that reason.
+
+**The fix**, in style/ToolTip.qml: the tooltip remembers its own window
+while it shows as one, and hides it itself when the tooltip closes. When
+the item it is about leaves its window while the tooltip shows, the
+tooltip is also closed, once Qt is done, and its window hidden, in case
+nothing else closes it. A tooltip drawn inside a window has no window of
+its own and is not touched.
+
+Tested: the window test of tooltips over menus ("menu tooltips", on an X
+server of its own, Xvfb) has a Recent Projects menu made as Main.qml makes
+it, and now opens a recent project while its tooltip shows, twice: with
+the list left as it was, and with the list made again with the project at
+its top once the menu has closed, as opening a project does. It also takes
+a row away while its tooltip shows, with the menu open. Each time the
+tooltip must close and no tooltip window may be left on the screen, and
+every tooltip shown afterwards over a menu's row must still be on the
+screen in a window of its own. With the fix: 109 checks, none failed. With
+main's ToolTip.qml: 7 failed, a tooltip window left on the screen in all
+three cases (in the third, the tooltip stayed open too). Broken on purpose
+(the window never hidden by the tooltip): 9 failed. On Linux in the build
+container: meson test 120 of 120, the witness 132 ok, 0 failed, 1 known (no decimal-comma locale here); built with GCC 14 too,
+where the changed tests pass. The change is in the window's QML only, which
+the Windows build does not build, so that was not compiled. Not tried on
+Windows or macOS, nor with Main.qml's own menu by hand: the reporter's
+steps were followed in the test's copy of that menu.
+
+## The piano roll's rows end where its scroll bar along the columns begins (2026-12-10, issue 795)
+
+With more columns than room, TAStudio's piano roll has a scroll bar along
+its foot (issue 621). The roll already counted the frames in view as those
+above that bar, so the scroll bar down the side and the End key scrolled
+far enough for the last frame to be whole. But it drew one row more, the
+one cut short at the bottom, and that row went on under the bar. The bar
+is drawn see-through over the roll, so the row showed faintly through it
+and looked hidden: the reporter saw frame 37 under the bar in an Xbox
+project. The log for issue 724 said the piano roll stopped at its own bar;
+only its grid lines did.
+
+**The fix** (piano_roll_item.cpp): nothing of the roll is drawn where that
+bar lies. The rows end where it begins, the row cut short with them, as any
+list's rows end at its bottom edge. Turned on its side, the same holds for
+the bar at its right.
+
+Tested: the roll's window test ("roll scroll") gives the roll the bar's
+room as TAStudio.qml does (10 pixels in a roll 160 high, rows of 14),
+paints its rows in a colour of their own and reads the picture. From the
+first frame, the rows must end above the bar: they end on line 149 with the
+bar from line 150 (on main they went on to line 153, under it). 9 frames
+are counted whole in view (10 without the bar), and scrolled to the end
+with the End key, frames 991 to 999 are in view, the last ending on line
+139, above the bar. With the fix: 26 checks, none failed; on main, and
+broken on purpose (drawing allowed down over the bar's room), 1 failed. On
+Linux in the build container: meson test 120 of 120, the witness 132 ok, 0 failed, 1 known;
+built with GCC 14 too, where the changed tests pass. The roll is part of
+the window, which the Windows build does not build, so that was not
+compiled. Not tried on Windows or macOS, nor with the roll turned on its
+side (the same clip is used there).
+
+## A list whose columns are wider than it scrolls sideways (2026-12-10, issue 796)
+
+RAM Watch with every column shown in a narrow window hid the columns past
+its right edge, with nothing to say they were there and no way to reach
+them but to make the window wider. RAM Search, the Firmware window, New
+Project's firmware table, Pre-Compiled Modules and Project Files have
+columns of fixed widths that can be wider than the window too, and did the
+same. TAStudio's Branches and Markers lists and the Cache Manager already
+scrolled sideways; the Core Manager fits its columns to its width (issue
+505).
+
+Now each of those six lists has a scroll bar along its bottom while its
+columns are wider than it (less the bar down its side), as TAStudio's
+lists do: its
+rows are as wide as its columns, its headings move sideways with its rows,
+the last row scrolls above the new bar (the list's bottom margin is the
+bar's height) and the last column out from under the bar down the side
+(its right margin is that bar's width). When the columns fit, nothing
+changes: no bar along the bottom, and the last column takes the rest of
+the width, up to the bar down the side (issue 724). The mouse handling over
+RAM Watch's and RAM Search's rows (ListRowsMouse.qml) keeps off the new
+bar, and a drag held past the bottom scrolls on to the last row above it;
+RAM Watch's OSD boxes keep their clicks when the list is scrolled sideways.
+How far a list scrolls sideways, whether the bar along the bottom is
+there, and the right margin go by the list's width less the width of the
+bar down the side, whether that bar shows or not. A first version went by
+the rows' room, which depends on whether the bar down the side shows; that
+bar shows or not as the scrolling room changes, and the window tests that
+load every window and refuse QML warnings (CHIMERA_QT_STRICT_QML) caught
+the binding loop in three of the lists. What this costs: with the bar down
+the side hidden, a list scrolled to its right end shows that bar's width
+(10 pixels) of empty room after its last column, and with the columns
+within that width of the list's own, the bar along the bottom shows with
+nothing to scroll.
+
+Tested: RAM Watch's window test ("ram watch window") opens with the columns
+it has at first (505 pixels in a list of 560): no bar along the bottom.
+With every column shown (731 pixels) and 42 watches, there is one; the
+list scrolls 181 pixels sideways, and at its end the rows end at the bar
+down the side (x 550) and the headings start where the rows do; scrolled
+down, the last row ends where the bar along the bottom begins (y 448). The
+check that rows end where the bar down the side begins (rows_and_bar.hpp,
+issue 724) now scrolls a list that scrolls sideways to its end first. The
+check of every window's QML ("list rows qml") requires the six lists to
+scroll sideways, with the bar, both margins, headings that follow the rows
+and a scrolling room that does not go by the bar down the side. With the
+change: RAM Watch's test 76 checks, none failed, and the QML check passes
+(25 lists with rows given a width, 6 scrolling sideways). On main, RAM
+Watch's test fails (no bar along the bottom, no headings that move) and
+the QML check fails for all 6 lists (36 checks). Broken on purpose (RAM
+Watch's bottom margin left at 0): the last row ended at y 458, 10 pixels
+under the bar (1 check failed), and the QML check failed too. On Linux in the build
+container: meson test 120 of 120, with no binding loop reported, the witness 132 ok, 0 failed, 1 known; built with GCC 14
+too, where the changed tests pass. The Windows build builds no window, so
+it was not compiled. Not tried on Windows or macOS. RAM Search, the
+Firmware window, New Project's firmware table, Pre-Compiled Modules and
+Project Files were checked by reading their QML only (and New Project's
+table by its window test's existing check of its rows); no window test
+narrows them.
+
+## Opening a project over itself waits for its own crash copy to be written (2026-12-10)
+
+Opening the project a window has open again from its file, with changes
+not saved, could offer the window's own unsaved work back as if it had
+crashed. Fixing it was the owner's decision (user-decided, 2026-12-10).
+
+**Why.** When a project opens, Chimera first looks in the project's
+recovery folder (where unsaved work is kept against a crash) for work a
+crash left. A folder whose record (`session.json`) names a process that is
+still running is another window's, or this window's own, and is left
+alone; a folder with no record that can be read is taken for a crash's.
+The copy kept against a crash is written on a thread of its own, and that
+write ends by renaming a new record over the old one. The open looked at
+the folder before waiting for that write; only the step after it, which
+lets the old project go, waited. On Linux and macOS the rename is one
+step, so the old record or the new one is always there to read. On
+Windows a reader can be refused at the moment a file is renamed over, and
+then this window's own work looked like a crash's. It was found with a
+test-only change (below) while fixing the crash tests on 2026-12-09; it
+was not seen on Windows itself.
+
+**What changed.**
+- The open waits for this window's copy to be written before it looks for
+  a crash's work (`recoveredCopyOnMachine`), as letting the folder go,
+  starting a journal, saving, and keeping the work after the core stopped
+  already did. The other places in the session that read the record
+  already waited.
+- On Windows only, a record that is there but cannot be opened is tried
+  again, five times 10 ms apart, before it is taken for no record. This is
+  for what the wait cannot cover: another Chimera window writing the same
+  project's folder, and the cache manager, which reads the record from the
+  window's own thread to tell whether a folder is in use (a folder not in
+  use can be removed). A Windows rename takes far less than that. On Linux
+  and macOS the record is read once, with no wait. The session and the
+  cache manager read it through one function now (`readProcessRecord`).
+- The crash-recovery test opens the project over itself while its copy's
+  write is held at its start, with the record made unreadable meanwhile
+  (not on Windows, where that would make the rename fail).
+
+**How it was tested.** On Linux in the build container (jaffanator01).
+The test-only change used on 2026-12-09, not committed, makes the record
+unreadable for 300 ms before each rename, in every test folder at once:
+- The stored-states test's "opened over it" check failed 3 of 3 runs
+  before this change and passed 15 of 15 after it.
+- The new crash-recovery check, with no test-only change, failed 3 of 3
+  runs before this change (the work was offered back as a crash's) and
+  passed 15 of 15 after it; 5 of 5 with the record also made unreadable
+  before every rename. The crash-copy test passed 8 of 8.
+- The retry alone, built to run on Linux for the test, with the wait taken
+  out and the record unreadable for 30 ms: the "opened over it" check
+  passed 5 of 5; with neither, it failed 3 of 3.
+- meson test 120 of 120; the witness 132 passed, 0 failed, 1 known. Built
+  with GCC 14 too, where the three recovery tests pass 2 of 2 each. The
+  view models and their test compile for Windows (mingw-w64, x86_64).
+
+Not run on Windows, so the refused open there, the retry, and how long a
+rename takes there were not seen; the stand-in only removes read
+permission. Seen while testing, not changed: after opening over itself
+with changes not saved, a copy of the project as opened is kept once more
+in the recovery folder before the window marks it saved; the record names
+this window, and the folder goes when the project closes.
+
+## A frame advanced by hand is drawn at any speed (2026-12-10, issue 794)
+
+**What was reported.** With a core whose picture a graphics card draws,
+the picture the window showed right after Pause and after each Frame
+Advance was often the picture of the frame before, or the one before it,
+compared with chimera-run's picture of the same frame (one run of the
+reporter's: 41 of 84 frame advances, 13 of 57 pauses). The machine itself
+was not affected.
+
+**What was wrong.** Turbo held and the unthrottled speed draw one frame in
+"Turbo/Unthrottled Draws" (1 in 3 at first) while the machine runs; a frame
+not drawn leaves the last picture on the screen. The count did not tell a
+frame the machine ran by itself from one the person advanced by hand
+(`advanceOnMachine` in session_vm.cpp), so with either on, two Frame
+Advances in three left the picture of an earlier frame showing.
+
+**What changed.** A frame advanced by hand (Frame Advance, pressed or the
+first frame of one held, and the lag frames Skip Lag Frames runs past) is
+drawn whatever the speed, and starts the count again. Frames run while
+playing, and the frames a held Frame Advance repeats, keep the setting.
+Display Nothing still draws nothing.
+
+**What the code reading found otherwise.** At the machine's own speed and
+at fast forward, every frame is drawn, and the picture handed to the
+window after a frame is the engine's picture of that frame: it is handed
+over before the frame number the window shows moves on, and Lua's
+`savePicture` takes the newest one. The window's own drawing takes the
+newest picture when it next draws. So with these speeds a picture that is
+not chimera-run's for the same frame is a different picture coming out of
+the core. What a core can see differently in the window: states taken
+between frames (the greenzone, branches, the crash copy), which call its
+StateSaving, and whose number the near band's stride sets from measured
+time (stride_tuner.h), so it differs between playing and frame advancing;
+the time between frames, which a core asking OpenGL how far the graphics
+card has got sees (the GL bridge passes those answers through as the
+driver gives them, where the Vulkan bridge settles them, 2026-10-19); and
+after a load, kept pictures for the first frames. None of these was
+reproduced here (no graphics card, Mesa's llvmpipe only).
+
+**What was left for the owner.** Paused while Turbo or the unthrottled
+speed ran, the picture was the last one drawn, which may be a frame or two
+old: the frame the machine stopped on already ran undrawn. The owner chose
+to have it drawn: see "A pause on a frame Turbo did not draw shows that
+frame" below.
+
+**The test.** A new view-model test, `framePictures` ("view models, frame
+pictures" in meson), records 160 frames of the synthetic core's walker
+moving a cell each frame, every frame drawn, so each frame's picture
+differs from the one before (158 of 158 compared), and keeps each frame's
+picture. Then it looks at 27 pictures: after a seek, after a pause and
+after three frame advances from frames 10, 50 and 90 at the machine's
+speed, and after six frame advances unthrottled and six with Turbo held.
+Before the change 7 of the 27 were not the frame's own, all among the 12
+unthrottled and Turbo advances (4 of them the picture of the frame
+before); after it, none.
+
+**Tested.** On Linux in the build container (2026-12-10): meson test 121
+of 121, the witness 132 ok, 0 failed, 1 known; built with GCC 14 too,
+where the new test passes; the Windows build compiles. Only the synthetic
+core was tried, which draws in software: no core drawing on a graphics
+card was run in the window, and the reporter's own case, at the machine's
+own speed with a graphics card, was not reproduced.
+
+## The Linux Qt build has Qt's test library, so it can be the Windows build's host Qt (2026-12-10, issue 792)
+
+`tools/build-qt-windows.sh` cross-builds Qt for Windows and runs Qt's tools
+(moc, qmlcachegen and the others) from a Linux Qt of the same version, the
+host Qt. CI gives it aqt's Linux Qt. A Qt built by `tools/build-qt-linux.sh`
+could not be used instead: that script turned Qt's test library off, so its
+qtdeclarative had no `qmltestrunner`, and the Windows qtdeclarative, whose
+Qt does have the test library (the window's tests on Windows use it), stopped
+at configure with 'Failed to find the host tool "Qt6::qmltestrunner"'.
+
+Two ways were possible: build the test library in the Linux Qt, or leave
+`qmltestrunner` out of the Windows Qt. The first was chosen. qtdeclarative
+builds `qmltestrunner` whenever the Qt it is built against has QuickTest,
+which it has whenever the test library is there, and when cross-building it
+always asks the host Qt for its copy; Qt has no switch that leaves only the
+tool out (`QT_NO_TARGET_QMLTESTRUNNER` still asks the host for it). Leaving it
+out of the Windows Qt would mean hiding Qt's test package from its
+qtdeclarative by hand. The Linux script now passes `-DFEATURE_testlib=ON`,
+by name: the reporter found that a build folder configured before with it
+off kept it off when the flag was only taken away.
+
+The Linux bundle does not change: `tools/stage-qt-linux.py` copies only the
+Qt libraries the programs it ships need (read from their dynamic sections)
+and only the QML modules the window imports, and none of them uses the test
+library or the QtTest QML module. The release workflow's cache of the Linux
+Qt is keyed on the script's hash, so its next run builds that Qt once again.
+
+Tested on jaffanator01 in the build container, with Qt 6.12.0's source from
+`tools/fetch-qt-source.sh`, each Linux Qt built on 16 processors: main's
+script, 22 minutes, has no `qmltestrunner`; the changed script, 22 minutes,
+has it, with libQt6Test and libQt6QuickTest (251 MB installed against 248).
+Then the Windows qtdeclarative was configured with build-qt-windows.sh's own
+command against each, the Windows Qt being one built earlier by that script
+(its qtsvg hidden from the configure, as qtsvg is built after qtdeclarative
+there): against main's, it stopped with the error above; against the
+changed one's, and against aqt's, it configured. Not done: the whole Windows
+Qt was not built against the new Linux Qt, and no bundle was made from it.
+
+## A build folder can be anywhere (2026-12-10, issue 793)
+
+`meson setup <folder>` compiled only when the folder was two levels inside
+the source tree, as `build/meson-linux` is. Outside the tree, or deeper in
+it, the engine stopped with "../../extern/cjson/cJSON.h: No such file or
+directory". Twenty includes of cJSON and miniz, the two libraries the engine
+carries in `extern/`, were written as "../../extern/...". The compiler looks
+for such a path from the including file's folder first, where it was not
+there (from `source/engine/source/` it names `source/extern/`), and then from
+each include folder of the build, among them the build folder itself: from
+`build/<name>`, "../../extern" is the tree's `extern/`, which is the only
+reason it compiled.
+
+The engine now includes the two by name ("cJSON.h", "miniz.h") through
+include folders the build gives it, `extern/cjson` and `extern/miniz`
+(`engine_vendored_inc` in meson.build, on the engine library and on what
+builds against it), and every include of them in the engine is written so,
+including the five that were already right from their own file. The view
+models' two includes of miniz were right from their own file and were left.
+
+A new meson test, `includes` (`tools/check-includes.py`), reads every
+include under `source/`, `tests/` and `tools/` that climbs folders ("../")
+and fails on one that is not there from its own file: 94 are there now.
+Broken on purpose, with chimera-run's include put back, it fails and names
+that line; on main's tree it names 20.
+
+Tested on jaffanator01 in the build container: on main, a build folder
+outside the tree (/tmp) and one at build/a/b both failed on that include;
+with the change, those two and build/meson-linux compile in full (the
+window included), meson test passes 121 of 121, the witness 132 ok, 0
+failed, 1 known, and the Windows x64 build (mingw-w64, with the window)
+compiles. Not tried: the aarch64 Windows build and macOS.
+
+## A recent project's tooltip shows only when the menu cuts its path short (user-decided, 2026-12-10, issue 791)
+
+Each row of File > Recent Projects showed the project's whole path in a
+tooltip, even when the row already showed that path whole. The reporter of
+issue 791 asked what the tooltip was for. The menu is as wide as its
+longest path, up to 70% of the screen, so on most screens most paths are
+shown whole and the tooltip only said them again.
+
+**Decided by the owner (user-decided, 2026-12-10):** a row shows its
+tooltip only when the menu cuts its path short. The other choices put to
+the owner were to keep the tooltip on every row, or to take it away.
+
+**The change**, in Main.qml: the row's tooltip shows while the pointer is
+on the row and the row needs more room than it has
+(`implicitWidth > width + 0.5`). A row's `implicitWidth` is what its whole
+path needs and its `width` is what the menu gives it, so this holds only
+when the path is cut short.
+
+Tested: the window test of tooltips over menus ("menu tooltips", on an X
+server of its own, Xvfb, its screen 1600 wide) now gives its copy of the
+Recent Projects menu Main.qml's width and the same rule, and reads
+Main.qml to check that Main.qml has that rule's line, so the two agree.
+The menu is 1120 wide there. A short path (its row needs 200 of 1118)
+shows no tooltip with the pointer on it for 1.5 seconds, three times the
+tooltip's delay. A long path (1281 of 1118) shows its tooltip whole, in a
+window of its own, clear of the row. Moving from the long path to the
+short one closes the tooltip and leaves no tooltip window. The checks of
+issue 791's first fix use long paths and still pass. With the change: 120
+checks, none failed. Broken on purpose, Main.qml's rule put back to
+"hovered": 1 failed (the rule's line not found in Main.qml). Broken on
+purpose, the test's copy of the menu given the old rule: 5 failed (the
+short path showed its tooltip, and its window stayed while the pointer was
+on that row). On Linux in the build container: meson test 122 of 122, the
+witness 132 ok, 0 failed, 1 known (no decimal-comma locale here). The
+change is in the window's QML only, which the Windows build does not
+build, so that was not compiled. Not tried on Windows or macOS, nor with
+Main.qml's own menu by hand.
+
+## A pause on a frame Turbo did not draw shows that frame (user-decided, 2026-12-10, issue 794)
+
+**What was asked.** With Turbo held or the unthrottled speed on, most
+frames are not drawn (one in "Turbo/Unthrottled Draws"), so a pause usually
+lands on a frame whose picture was never made, and the picture left up was
+an earlier frame's. Of three ways put to the owner (leave it; run that
+frame again with its picture; make the GL bridge's answers about the
+graphics card's progress independent of timing), the owner chose the
+second.
+
+**What changed.** When the machine stops on a frame that Turbo or
+the unthrottled speed ran without drawing, the frame is run again with its
+picture (`drawStoppedFrameOnMachine` in session_vm.cpp). It is done the way
+TAStudio's seek to a frame is: back to the state the greenzone holds
+nearest before the frame, the frames to it replayed without drawing, and
+the frame itself run drawn. So:
+- the machine ends on the same frame, as the movie makes it, which for a
+  machine that does what its input says is the same memory;
+- the movie is not touched: a replay plays the movie's own input;
+- a seek counts no rerecord, and a replayed frame the greenzone already
+  holds stores nothing;
+- the lag flag the engine notes for the frame is the one it had; the
+  window's own lag flags are not written;
+- the frame's sound is not played again, and no Lua callback or hook of
+  the window's runs for it: to scripts the machine has not moved. The
+  engine's own per-frame watches (an agent's RAM search counting changes)
+  see the frames run again, as they do in any seek.
+
+It does not happen with Display Nothing on (nothing is drawn then), while
+the encoder records (every frame is drawn then), while Frame Advance or
+Rewind is held, during a turbo seek, or when the machine has moved since
+(a branch loaded, a seek). It is also not done when the nearest state the
+greenzone holds is more than 60 frames before the frame (with the greenzone
+off or sparse the replay could take minutes for one picture); then the
+picture stays the last one drawn, as before. Every way of pausing takes
+it: the window's Pause, Lua's `client.pause`, an agent's MCP `pause` (which
+is the window's Pause) and its cancelled moves, "pause at the end of the
+movie", MCP's `advance_until`, a seek that plays, and Frame Advance held
+and let go. The frame is drawn as the machine stops, before the window is
+told it paused and before any command waiting behind the pause runs (see
+"Drawn before the pause is told" below).
+
+**Cores drawing on a graphics card.** The frame is drawn just after a
+state was loaded, as after any seek. If the greenzone keeps a picture of
+that frame from an earlier pass, that picture is shown, as after a seek
+(kept_pictures.hpp); otherwise it is the core's own picture of a frame run
+right after a load, which on a core whose renderer is late after a load
+can be wrong, as it is for a seek to that frame. A load also costs time:
+0.2 to 1 s on some GPU cores, once per pause. The frames advanced after the
+pause are within the settle that follows a load, so a picture kept for
+them is shown, as after a seek. None of this was tried on a graphics card.
+
+**The test.** "view models, frame pictures" goes on: with one frame in ten
+drawn and "pause at the end of the movie" on, the game plays from frames
+100, 103 and 107 to the movie's end (frame 160), unthrottled and then with
+Turbo held. After each of the six pauses the picture must be frame 160's
+own, the machine's state must be byte for byte the one recording left on
+frame 160, the movie and its lag flags the same, and the rerecords and the
+number of states the greenzone holds as they were before playing.
+(The synthetic core keeps its picture in its state, so a frame run
+without drawing saves a different state from the same frame drawn: the
+state after the pause is the drawn frame's, as recording left it.)
+
+**Tested.** With the redraw turned off on purpose the test fails: 2 of
+the 6 pauses show the frame before's picture (in those 2 the saved state
+also differs from the recorded one). With it: 33 pictures, all the
+frame's own, and the machine as it was after 6 of 6 pauses. All 122
+meson tests pass and the witness reports 132 ok, 0 failed, 1 known; it
+compiles with GCC 14 (the test passes there too) and for Windows. A first
+version replayed from however far back the nearest stored state was; with
+the greenzone off, the "machine" view-model test saw the window wait
+861 ms after an unthrottled replay stopped, which is why the redraw now
+gives up past 60 frames (3 ms after the change). Not tried on a graphics
+card, nor with a core other than the synthetic one.
+
+**Drawn before the pause is told (2026-12-10).** At first the frame was
+drawn at the machine's next turn after the pause, when the window had
+already been sent "paused", and not at all if a command was waiting behind
+the pause. Two things went wrong. On jaffanator01 with the machine very
+busy (load average about 385 on 256 processors) the "view models" test
+failed once, counting 31 pictures for 30 frames just after its Turbo test.
+That test ends with a pause, which can fall on a frame Turbo did not draw;
+the test then sees "paused" and begins counting the pictures of its next
+run, and a redraw that comes after that is counted as one of them. With a
+200 ms wait put in front of the redraw on purpose (a scratch build, not
+kept) the count came out one too many whenever the pause fell on a frame
+not drawn (in 1 of 3 runs: 18 frames, 19 pictures). Whether that is what
+happened in the first failure is not proved (see below). And an agent's
+MCP `pause` never got the frame drawn: the MCP server sends its answer as
+a command right behind the pause, so a command was always waiting. Now the frame is drawn where
+the machine stops (`drawPausedFrameOnMachine` in session_vm.cpp), before
+"paused" is sent and before a command waiting behind it runs, which then
+finds the machine on the same frame. The check at the machine's next turn
+stays for any other way the machine stops. The cost: a pause followed at
+once by a command that moves the machine (a script's pause and then a
+seek) replays up to 61 frames for nothing.
+
+"view models, frame pictures" now looks at the picture as soon as the
+window is told it paused (it waited 0.3 s before), and adds three pauses by
+hand, unthrottled with one frame in ten drawn and each frame made to take
+10 ms, each with a command sent right behind the pause as the MCP server
+sends its answer; the picture must be the frame's own when that command
+runs. Before the change it failed: 4 of 36 pictures were another frame's
+(both pauses at the movie's end showed the frame before's, and 2 of the 3
+pauses with a command behind; in all 3 the redraw was skipped; the third
+probably showed a picture that looks the same, as the walker is back in the
+same place every 8 frames). With the change turned off on purpose it fails
+again (2 of 36).
+
+**Tested with the change.** All 123 meson tests pass, the witness reports
+132 ok, 0 failed, 1 known, and it compiles for Windows (x64). The two
+parts of the tests this touches (the Speed/Skip part of "view models" and
+"view models, frame pictures"), run 10 times each on 8 processors kept busy by 16 loops of our own
+while the machine was loaded by others (load average about 400): before the
+change "frame pictures" failed 10 of 10 times and the Turbo part of "view
+models" 0 of 10 (its pause did not once fall on a frame not drawn); after
+it "frame pictures" passed 10 of 10 (36 of 36 pictures right) and the
+pictures counted in "view models" matched the frames run 10 of 10 times.
+One of those 10 runs failed another check of that test, the speed kept by
+a machine that keeps up (47.2 frames a second where 54 to 66 are asked):
+it measures a run at 100% speed, which draws every frame and so never
+redraws, and the same check failed 8 of 10 times before the change with
+the processors busier. With the 200 ms wait in front of the redraw, 3 runs
+of the "view models" parts passed, 2 of them with the Turbo part's pause on
+a frame not drawn (31 frames, 31 pictures), and "frame pictures" passed 3
+of 3.
+
+Not all is explained. The whole "view models" test was also run 40 times
+with the change, ten at a time on 16 processors kept busy by 16 loops of
+our own (far busier than the machine of the first failure). Once in the 40
+the same count came out one too many (30 frames, 31 pictures), in a run
+where two other checks failed too: a gamepad's model not seen in time, and
+the fast forward's pictures one fewer than its frames. The fast forward's
+check failed in 3 of the 40. With extra messages added to a scratch build
+the one-too-many did not come again in 30 runs, so what caused it that
+time is not known: it should not be the redraw (which now comes before
+"paused"), and it may be how the first failure came about as well. The
+change is kept for what it was seen to fix: the picture a moment late after
+"paused", and an agent's pause that never drew the frame.
+
+## Locate Project Files' columns can be widened, and a name cut short shows whole (user-decided, 2026-12-10, issue 799)
+
+Locate Project Files lists a project's files and firmware that were not
+found, under File, Slot and Status. Its columns had fixed widths, and the
+File column (200 pixels in a window 600 wide) cut a firmware's name short
+in the middle: the reporter could not read which firmware file the project
+expected. They asked for columns that can be widened. The owner decided
+to do it (user-decided, 2026-12-10).
+
+**The change**, in ProjectFiles.qml, made the way New Project's firmware
+table already works:
+
+- each heading is a ColumnHeading, the heading the other lists use: its
+  right edge dragged makes its column wider or narrower (at least 24
+  pixels), and the cells below follow. The last column takes whatever room
+  the others leave, so the headings end where the list does;
+- a name a column cuts short is shown whole in a tooltip while the pointer
+  is on it, and a name shown whole has none, as File > Recent Projects
+  does since issue 791 (the cell's `truncated`);
+- columns dragged wider than the list scroll sideways, with a bar along
+  the bottom, as since issue 796;
+- the window opens 780 wide (was 600) with the File column 460 wide (was
+  200), Slot 80 (was 90) and Status 210 (was 280; the last column takes
+  the rest). In the test, 460 holds a Windows XP disc image's name of 66
+  characters (445 pixels) and the test's firmware name (306 pixels). Its
+  smallest width stays 480.
+
+The widths a person drags stay while the program runs; they are not saved.
+
+Tested: a new window test, "project files window", loads ProjectFiles.qml
+over a stand-in for the session (its rows as the session gives them: the
+reporter's disc image, hard disk image and a firmware named "[SCSI] Rancho
+RT1000B (rtbios_version_8.10R.bin)"), with a real pointer through Qt's
+test module. At the first size the disc's and the firmware's names are
+whole and there is no bar along the bottom; the pointer on the firmware's
+name for 1.5 seconds shows no tooltip. The File column dragged 200 pixels
+narrower (460 to 260) cuts the name short, the Slot heading and cells move
+with it, and the name shows whole in a tooltip; on the Slot cell beside
+it, the tooltip goes and none shows. Dragged 400 wider (660; the columns
+950 in a list 762 wide), the bar along the bottom shows, and the list
+scrolls 198 pixels to its end with the rows ending at the side bar and the
+headings in line with them; the last row ends above the bar. No QML
+warnings. 27 checks, none failed. Broken on purpose: the tooltip on every
+name, 3 failed (a tooltip over a name shown whole); the headings' drag not
+passed to the columns, 7 failed. With fixes-1210's ProjectFiles.qml
+(before this change) the test finds no headings to drag and stops. The QML
+check of the lists (list-rows.py) still passes for this list. On Linux in
+the build container: meson test 123 of 123, the witness 132 ok, 0 failed,
+1 known (no decimal-comma locale here). The change is in the window's QML
+and a window test, which the Windows build does not build, so that was not
+compiled. Not tried on Windows or macOS, where the fonts differ: whether
+460 pixels holds a typical name there was not seen; nor by hand with a
+real project.
+
+## A long seek's dialog can stop the seek where it has got to (user-decided, 2026-12-10, issue 802)
+
+A long seek is a seek the person asks for in the window that would take a
+while to replay; since issue 595 it asks first and then shows a dialog with
+its progress and a Cancel button. Cancel puts the machine back on the frame
+the seek started from. A user asked for a second way out: stop the seek
+where it has got to, keeping the progress made. The owner decided to build
+it: a "Stop here" button in the dialog; the dialog closes and the machine
+stays paused on the frame the seek has reached. Cancel keeps its meaning.
+
+**What changed.** The dialog (`LongSeek.qml`, shown in TAStudio or in the
+main window) has a Stop here button beside Cancel; Escape still cancels.
+The button calls a new view-model command, `stopLongSeek`; the dialog holds
+no logic. The session pauses the machine on the frame reached, closes the
+dialog, and says in the status line "Seek to frame N stopped on frame M".
+
+**What "here" is for each kind of long seek.** A long seek starts from the
+stored state (a saved machine state kept in the greenzone) nearest before
+the frame, or from the machine itself when it is already on the way, and
+replays the movie from there. Every kind below ends on a real frame of the
+movie, as a seek to that frame would leave it:
+- **Turbo seek, forward or going back.** The replay runs in pieces without
+  drawing. Stopped, it runs one more frame with its picture, as Pause has
+  done since issue 595, so the picture is that frame's own and not the one
+  the seek set off with.
+- **Turbo seek off (played).** Every frame is played and drawn; stopping
+  pauses after the last one.
+- **A branch's load that has to replay.** The branch's movie was put in
+  place when the load began, so the machine is on a frame of the branch's
+  movie. Stop here keeps it: the branch's movie stays, the branch is the
+  current one, its markers are taken, and Undo Branch Load puts back the
+  run from before the load, as after any load. The branch's saved state is
+  not rewritten, since the machine is not on the branch's frame, and
+  scripts are not told a branch was loaded. "Keep playing after loading a
+  branch" does not start the game: it plays on only from the branch's frame.
+  This is what Pause and the Cancel Seek hotkey already did to such a load;
+  chosen by the contributor as the meaning of "here" for a branch.
+- **Before the replay has got past where it set off.** Going back, the
+  machine is then on the stored state the replay starts from, still showing
+  the picture of the frame the seek started on, and nothing of the way has
+  been reached. Stop here then does what Cancel does: everything back as it
+  was, with Cancel's message.
+
+In every case the movie is not changed (a seek within the movie adds no
+input), no rerecord is counted (a rerecord is counted when the movie
+changes over stored states, and stopping changes no input), and the states
+stored on the way stay: they are states of the movie as it is, as they are
+after a Cancel. The machine stays paused even if it was playing before the
+seek, as the owner asked.
+
+**Scripts and agents.** They have no Cancel for a long seek to stand beside:
+a long seek is only started from the window (`seekAsking`), and Lua's and
+MCP's seeks never ask. Their Pause already stops any seek where it has got
+to. `stopLongSeek` is a view-model command like `cancelLongSeek`, so the
+tests drive it as the window does.
+
+**Translations.** The button's text (`tastudio.stop_here`) and the status
+line (`session.long_seek_stopped`) are in all 26 language tables; the
+status line follows the wording each table already uses for a long seek
+that stopped on a frame.
+
+**A finding, not changed here.** The state history check (TAStudio's
+State History Integrity Check, which replays every frame with its picture
+and compares each stored state) fails on states a Turbo seek stored, with
+or without Stop here: on the synthetic core, a seek from frame 1000 to 9581
+with one state stored in 1000, left to land, fails it between frames 3000
+and 4000, and so does one paused part way. The states a seek played with
+Turbo seek off stored in the test below pass it. Whether this is a real difference in those
+states or the check's own was not looked into.
+
+**How it was tested.** A new view-model test, `longSeekStopHere` ("view
+models, long seek stop here" in meson, 61 checks), uses the synthetic core
+with a movie of 150,000 frames in which the walker moves at frames 3100,
+50000 and 100010, so the picture differs between those stretches. For each
+kind of long seek it stops part way with `stopLongSeek` and compares the
+machine (every memory domain but the core's mailbox) and the picture with
+what a seek to the same frame makes:
+- Turbo seek forward from frame 1000: stopped on frame 8621 (in one run);
+  the states stored on the way (7, one in 1000) kept and none past the
+  frame; the picture is that frame's, not frame 1000's.
+- Turbo seek going back to 60000 from the state kept at 8000: stopped on
+  15621, with that frame's picture, not the one it set off with.
+- Turbo seek off, played from 100000 to 100100: stopped on 100031 and
+  stays there; the state history check passes over the states it stored
+  (5 states).
+- A branch's load that replays: stopped on 8121, the branch's movie in
+  place, the branch current and its load counted, no rerecord added.
+- Stopped before its replay's first frame (the machine's thread held while
+  the yes and the stop are sent): back on frame 100,000 as Cancel puts it.
+In each the movie and the rerecord count are unchanged and the status line
+says where it stopped. The window test for the dialog (`long seek`) clicks
+Stop here and sees `stopLongSeek` sent and the dialog closed.
+
+Broken on purpose four times: stopping a Turbo seek without running the
+frame for its picture fails 5 checks (the picture is the one the seek set
+off with, and the machine differs); without the Cancel before the replay
+has moved, 3; leaving a played seek running, 2; the button sending
+`cancelLongSeek`, 2 in the window test. On Linux in the build container
+(2026-12-10): meson test 121 of 121, the witness 132 ok, 0 failed, 1 known;
+the view models and their test compile for Windows (mingw-w64, x86_64).
+Not run on Windows or macOS, and the button was not tried by hand in the
+window.
+
+## A kept picture is kept in bands, unpacked and packed on a few threads at once (user-decided, 2026-12-10, issue 801)
+
+Issue 801 (a core drawing 1920x1080, on Windows 11 with an i7-14700K):
+after a load (a seek, a rewind, a branch or savestate load) the session
+shows the picture it kept for that frame (see "The pictures of frames
+already drawn are kept", above). Showing one meant unpacking the whole
+picture with zstd on the thread that runs the machine: about 8.3 ms for a
+detailed scene there, against 0.33 ms to copy the same 8 MB. Keeping one
+cost the helper thread about 28 ms of zstd level 1, close to a whole frame
+at 60 frames a second, so the helper fell behind and kept fewer pictures.
+The reporter listed five ways out. The owner chose the first, "bands in
+parallel": cut each picture into horizontal bands, pack each band as its
+own zstd frame, and unpack and pack the bands at the same time on a small
+pool of threads. No new library, and no memory per picture beyond zstd's
+few bytes a band. Not chosen: LZ4, keeping the newest pictures unpacked,
+half-size copies, unpacking into the window's own buffer.
+
+What changed (`kept_pictures.cpp`, and `band_pool.hpp`, which is new):
+
+- **A picture is cut into bands of whole rows**, one band per 512 KiB of
+  picture, at most 8, never more than it has rows: 1920x1080 has 8 bands of
+  135 rows, 1280x720 has 7, 640x480 has 2, 320x240 one. Each band is a zstd
+  frame at level 1, as before; the frames are stored one after the other
+  with where each ends. 512 KiB is zstd level 1's window, so a band loses
+  almost nothing in packing: the test's 1080p picture is 3,221 KiB in 8
+  bands against 3,216 KiB whole. Smaller bands were not measured.
+- **A picture that packs to almost nothing is packed again whole**, as one
+  band: under 64 KiB a band (a black or loading screen). zstd unpacks such
+  a picture faster in one frame than in eight (0.55 against 0.82 ms for a
+  flat 1080p picture, measured with zstd alone), and it is too quick for
+  other threads to be worth waking.
+- **The band pool** (`chimera::BandPool`): the thread that asks takes bands
+  itself, and workers that are free take the others; the next band goes to
+  whichever thread asks first, so a busy worker is never waited for, and
+  with no worker the caller does them all in order. Showing, the machine's
+  thread takes part and every worker may help, and its bands go ahead of
+  any being packed. Packing, the helper takes part and at most half the
+  processors work on it in all, so that on a small machine packing does not
+  crowd the machine's thread, the window or the GPU's driver; on two
+  processors no worker packs. There are never more workers than the
+  processors this process may run on, less one (on Linux its affinity, so
+  `taskset` counts), and never more than 7. With `CHIMERA_HELPERS=0` there
+  are none.
+- **The workers start late and stop with the pictures.** None is started
+  until a picture with more than one band is packed or shown; idle, they
+  sleep. Switching the pictures off (a budget of 0) and closing the session
+  join them. Each thread that takes part has its own zstd context, kept
+  from one picture to the next and freed with the pictures: up to 8 for
+  packing and 8 for unpacking, where there was one for packing before.
+- What is shown is the same bytes as before, and nothing here reaches a
+  file: the kept pictures are in no savestate, history file, project or
+  movie, so no file has to be read in an old form. Display only: what the
+  machine runs and what a movie records do not change.
+
+**Measured** with `test_kept_pictures --measure` (new): a 1920x1080
+picture, 31 kept and shown 101 times, medians; then 240 pictures handed in
+at 60 a second while the machine's thread is busy 8 ms of every frame. The
+detailed picture is made to pack like the reporter's (40%: 3,216 KiB of
+8,100), the flat one to under 1 KiB. "Before" is the kept pictures of
+ee6bfeb7 built into the same measuring code. On jaffanator01 in chimera-dev,
+while other jobs kept about 150 of its 256 processors busy, three runs of
+each; on all its processors and, with `taskset`, on 8, 4 and 2:
+
+| Detailed picture | Show, before | Show, after | Pack, before | Pack, after | Kept of 240 at 60/s, before | after |
+|---|---|---|---|---|---|---|
+| all processors | 16.5-16.7 ms | 1.6-1.7 ms | 38.9-39.7 ms | 6.7-6.9 ms | 104-105 | 240 |
+| 8 processors | 16.4-16.6 ms | 3.0-3.1 ms | 39.3-39.4 ms | 7.3-10.0 ms | 105 | 240 |
+| 4 processors | 12.7-16.7 ms | 2.5-3.0 ms | 30.0-39.3 ms | 16.1-17.3 ms | 105-140 | 236-240 |
+| 2 processors | 12.1-16.7 ms | 5.9 ms | 28.5-39.4 ms | 28.9-29.8 ms | 83-124 | 119-151 |
+
+A single thread here ran at two speeds from run to run (about 12 and about
+16.5 ms to show one, by how busy the machine was); the new code limited to
+one band measured 11.7 to 16.7 ms, the same as before. On 2 processors
+packing is the helper alone, as before, and the helper still keeps only
+about half the pictures at 60 a second with a 1080p picture this detailed;
+showing one is twice as fast. The flat picture: shown in 0.21 to 0.31 ms
+against 0.30 to 0.44 before, packed in 1.8 to 3.9 ms against 1.2 to 2.6
+(it is packed twice), and every picture kept, before and after.
+
+Earlier the same day, with every processor of the machine busy with other
+jobs, the same measuring gave less: showing went from 20 to 22 ms to 4.0
+to 5.9 on all processors and from 21 to 28 ms to 10 to 13.5 on 2, because
+a worker woken on a busy processor waits for its turn. A busy computer
+gains less than an idle one. The thread that asks takes every band no
+worker has taken yet, so a worker slow to start does not hold it up; one
+that has taken a band and is then made to wait does.
+
+How many bands: with all processors 8 bands showed in 1.6 ms, 4 in 3.0 to
+3.2, 2 in 6.0 to 8.3; on 8, 4 and 2 processors 8 bands were as fast as 4
+or faster, so 8 it is. A context for each band rather than each thread was
+tried first: on 8 processors 8 bands then showed in 4.1 ms and packed in
+11 to 13 ms, against 3.0 and 7.3 to 10.0 with a context a thread.
+
+`test_kept_pictures` checks that pictures kept in bands come back the same
+bytes as pictures kept whole and as given (detailed and flat 1080p, rows
+that do not divide by the bands, fewer rows than bands, a row a band),
+that the pool does every piece once with any number of workers and from
+two threads at once, that the workers are never more than the processors
+less one (the test puts itself on one and on two processors for this),
+start only for a picture with bands, are gone after a budget of 0, and
+that no thread is left when the pictures are gone. Broken on purpose, it
+fails: with the last band unpacked as if it were whole, at the 1001x777
+picture; with the workers not stopped at a budget of 0, at the check
+that they are gone.
+
+Not measured: Windows, macOS, an idle machine, a real game's frames, and
+a real seek in the window. The reporter's machine unpacks about twice as
+fast on one thread as this one did; how much the bands give there was not
+measured.
+
 
 ## Export Save Data writes a file of any size (user-decided, 2026-12-10, issue 788)
 

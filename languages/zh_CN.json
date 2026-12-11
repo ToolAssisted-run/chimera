@@ -2282,6 +2282,7 @@
 		"session.long_seek_question_untimed": {
 			"other": "前往第 %2 帧需要从第 %3 帧起重新播放 %1 帧，因为没有更近的保存。\n\n现在前往吗？"
 		},
+		"session.long_seek_stopped": "前往第 %1 帧在第 %2 帧停止",
 		"session.long_seek_turbo_estimate": "\n\n加速定位已关闭。开启加速定位后（在 TAStudio 的回放框中），这次定位约需 %1，因为途中不绘制任何帧。",
 		"session.long_seek_turbo_note": "\n\n加速定位已关闭。开启加速定位后（在 TAStudio 的回放框中），这样的定位会快得多，因为途中不绘制任何帧。",
 		"session.machine_not_opened": "无法打开项目的机器：%1",
@@ -2542,6 +2543,7 @@
 		"tastudio.show_undo_history": "显示撤销历史",
 		"tastudio.speed": "速度：",
 		"tastudio.state_history_integrity_check": "状态历史完整性检查",
+		"tastudio.stop_here": "停在这里",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio 已启用",

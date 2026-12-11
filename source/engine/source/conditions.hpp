@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 /* {"slot": id[, "extension": e]}, {"setting": n, "is"/"in"}, all/any/not;
  * anything malformed evaluates false. */

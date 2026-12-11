@@ -1,5 +1,12 @@
 #include "chimera/vm/process_stamp.hpp"
 
+#include <fstream>
+#include <iterator>
+#ifdef _WIN32
+#include <chrono>
+#include <thread>
+#endif
+
 #ifdef _WIN32
 #include <windows.h>
 #elif defined(__APPLE__)
@@ -78,5 +85,24 @@ int64_t processStarted(int64_t pid)
 	}
 }
 #endif
+
+std::string readProcessRecord(const std::filesystem::path &file)
+{
+	for (int tries = 1;; tries++)
+	{
+		std::ifstream in(file, std::ios::binary);
+		if (in) return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+#ifdef _WIN32
+		/* not there at all: no record. There and refused: most likely being
+		 * renamed over this moment, which takes far less than the wait */
+		std::error_code ec;
+		if (tries >= 5 || std::filesystem::status(file, ec).type() == std::filesystem::file_type::not_found) return {};
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#else
+		(void)tries;
+		return {};
+#endif
+	}
+}
 
 } // namespace chimera::vm

@@ -476,7 +476,9 @@ ApplicationWindow {
                     id: recentMenu
                     title: qsTrId("main.recent_projects"); icon.source: "qrc:/chimera/menu/RecentProjects.png"
                     enabled: root.session.recentProjects !== ""
-                    // as wide as the longest path, up to most of the screen; each path whole in its tooltip
+                    // as wide as the longest path, up to most of the screen; a path the
+                    // menu cuts short shows whole in its tooltip, and only that one: a
+                    // tooltip over a path shown whole only said it again (issue 791)
                     property real widest: 0
                     width: Math.min(Math.max(200, recentMenu.widest), Math.max(400, Screen.desktopAvailableWidth * 0.7))
                     function fitWidth() {
@@ -493,7 +495,7 @@ ApplicationWindow {
                             required property string modelData
                             text: modelData
                             onTriggered: root.openProject(modelData)
-                            ToolTip.visible: hovered
+                            ToolTip.visible: hovered && implicitWidth > width + 0.5
                             ToolTip.delay: 500
                             ToolTip.text: modelData
                         }

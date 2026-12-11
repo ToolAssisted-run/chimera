@@ -22,6 +22,8 @@ ApplicationWindow {
     minimumWidth: Math.max(620, buttonRow.implicitWidth + 16)
     minimumHeight: 340
     readonly property var widths: [300, 180, 150, 80, 100]
+    // with the tick box's
+    readonly property real columnsWidth: 22 + win.widths.reduce((sum, w) => sum + w, 0)
     // the games ticked by their folders, and the one picked
     property var ticked: ({})
     property string picked: ""
@@ -58,18 +60,27 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 1
                 spacing: 0
-                Row {
-                    Repeater {
-                        model: [qsTrId("precompiled_modules.game"), qsTrId("precompiled_modules.compiled_by"), qsTrId("precompiled_modules.when"), qsTrId("precompiled_modules.modules"), qsTrId("common.size")]
-                        delegate: Label {
-                            required property int index
-                            required property string modelData
-                            text: modelData
-                            width: win.widths[index] + (index === 0 ? 22 : 0)
-                            leftPadding: 4; topPadding: 2; bottomPadding: 2
-                            horizontalAlignment: index >= 3 ? Text.AlignRight : Text.AlignLeft
-                            rightPadding: index >= 3 ? 4 : 0
-                            background: Rectangle { color: palette.button; border.color: palette.mid }
+                // the headings, which move sideways with the rows (issue 796)
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: gameHeadings.implicitHeight
+                    clip: true
+                    Row {
+                        id: gameHeadings
+                        objectName: "precompiledHeadings"
+                        x: -list.contentX
+                        Repeater {
+                            model: [qsTrId("precompiled_modules.game"), qsTrId("precompiled_modules.compiled_by"), qsTrId("precompiled_modules.when"), qsTrId("precompiled_modules.modules"), qsTrId("common.size")]
+                            delegate: Label {
+                                required property int index
+                                required property string modelData
+                                text: modelData
+                                width: win.widths[index] + (index === 0 ? 22 : 0)
+                                leftPadding: 4; topPadding: 2; bottomPadding: 2
+                                horizontalAlignment: index >= 3 ? Text.AlignRight : Text.AlignLeft
+                                rightPadding: index >= 3 ? 4 : 0
+                                background: Rectangle { color: palette.button; border.color: palette.mid }
+                            }
                         }
                     }
                 }
@@ -84,6 +95,16 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar { id: gameBar }
                     // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                     readonly property real rowWidth: width - (gameBar.visible ? gameBar.width : 0)
+                    // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
+                    // columns; the last row scrolls above that bar, and the last column out from under the bar
+                    // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
+                    // list's width less the side bar's width, whether that bar shows or not: going by whether it
+                    // shows, which hangs on the scrolling room, was a binding loop
+                    contentWidth: Math.max(win.columnsWidth, width - gameBar.width)
+                    flickableDirection: Flickable.AutoFlickIfNeeded
+                    ScrollBar.horizontal: ScrollBar { id: gameAcross; objectName: "precompiledAcross"; policy: win.columnsWidth > list.width - gameBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                    bottomMargin: gameAcross.visible ? gameAcross.height : 0
+                    rightMargin: gameBar.width
                     delegate: Rectangle {
                         id: row
                         required property int index
@@ -95,7 +116,7 @@ ApplicationWindow {
                         required property string folder
                         required property string note
                         required property string look
-                        width: list.rowWidth
+                        width: Math.max(win.columnsWidth, list.rowWidth)
                         height: 22
                         readonly property bool isPicked: row.folder === win.picked
                         color: isPicked ? palette.highlight : "transparent"

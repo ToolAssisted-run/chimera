@@ -2372,6 +2372,7 @@
 			"few": "Przejście do klatki %2 odtwarza ponownie %1 klatki od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?",
 			"many": "Przejście do klatki %2 odtwarza ponownie %1 klatek od klatki %3, bo nic bliższego nie jest zachowane.\n\nPrzejść tam teraz?"
 		},
+		"session.long_seek_stopped": "Przejście do klatki %1 zatrzymało się na klatce %2",
 		"session.long_seek_turbo_estimate": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) to przejście trwałoby około %1, bo po drodze nie jest rysowana żadna klatka.",
 		"session.long_seek_turbo_note": "\n\nSzybkie przeskakiwanie jest wyłączone. Z włączonym szybkim przeskakiwaniem (w polu Odtwarzanie w oknie TAStudio) takie przejście jest dużo szybsze, bo po drodze nie jest rysowana żadna klatka.",
 		"session.machine_not_opened": "Nie można otworzyć maszyny projektu: %1",
@@ -2636,6 +2637,7 @@
 		"tastudio.show_undo_history": "Pokaż historię cofania",
 		"tastudio.speed": "Prędkość:",
 		"tastudio.state_history_integrity_check": "Sprawdzenie spójności historii stanów",
+		"tastudio.stop_here": "Zatrzymaj tutaj",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio włączone",

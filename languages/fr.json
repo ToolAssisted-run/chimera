@@ -2327,6 +2327,7 @@
 			"one": "Aller à l'image %2 rejoue %1 image depuis l'image %3, car rien de plus proche n'est conservé.\n\nY aller maintenant ?",
 			"other": "Aller à l'image %2 rejoue %1 images depuis l'image %3, car rien de plus proche n'est conservé.\n\nY aller maintenant ?"
 		},
+		"session.long_seek_stopped": "La recherche de l'image %1 s'est arrêtée à l'image %2",
 		"session.long_seek_turbo_estimate": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), cette recherche prendrait environ %1, car aucune image n'est dessinée en chemin.",
 		"session.long_seek_turbo_note": "\n\nLa recherche turbo est désactivée. Avec la recherche turbo activée (dans le cadre Lecture de TAStudio), une recherche comme celle-ci est bien plus rapide, car aucune image n'est dessinée en chemin.",
 		"session.machine_not_opened": "Impossible d'ouvrir la machine du projet : %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Afficher l'historique d'annulation",
 		"tastudio.speed": "Vitesse :",
 		"tastudio.state_history_integrity_check": "Vérifier l'intégrité de l'historique des états",
+		"tastudio.stop_here": "Arrêter ici",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio actif",

@@ -33,6 +33,7 @@ ApplicationWindow {
 
     // the columns, as wide as Chimera's
     readonly property var widths: [26, 200, 150, 95, 150, 110, 105]
+    readonly property real columnsWidth: win.widths.reduce((sum, w) => sum + w, 0)
 
     // Chimera's marks: a tick, a warning triangle, a cross, a circle
     component Mark: Canvas {
@@ -115,19 +116,27 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.margins: 1
                 spacing: 0
-                // the column headings
-                Row {
-                    Repeater {
-                        model: ["", qsTrId("firmware_config.firmware"), qsTrId("firmware_config.release"), qsTrId("firmware_config.expected_sha1"), qsTrId("firmware_config.found"), qsTrId("firmware_config.where"), qsTrId("common.status")]
-                        delegate: Label {
-                            required property int index
-                            required property string modelData
-                            text: modelData
-                            width: win.widths[index]
-                            leftPadding: 4
-                            topPadding: 2; bottomPadding: 2
-                            elide: Text.ElideRight
-                            background: Rectangle { color: palette.button; border.color: palette.mid }
+                // the column headings, which move sideways with the rows (issue 796)
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: lineHeadings.implicitHeight
+                    clip: true
+                    Row {
+                        id: lineHeadings
+                        objectName: "firmwareLineHeadings"
+                        x: -list.contentX
+                        Repeater {
+                            model: ["", qsTrId("firmware_config.firmware"), qsTrId("firmware_config.release"), qsTrId("firmware_config.expected_sha1"), qsTrId("firmware_config.found"), qsTrId("firmware_config.where"), qsTrId("common.status")]
+                            delegate: Label {
+                                required property int index
+                                required property string modelData
+                                text: modelData
+                                width: win.widths[index]
+                                leftPadding: 4
+                                topPadding: 2; bottomPadding: 2
+                                elide: Text.ElideRight
+                                background: Rectangle { color: palette.button; border.color: palette.mid }
+                            }
                         }
                     }
                 }
@@ -150,6 +159,16 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar { id: lineBar }
                     // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                     readonly property real rowWidth: width - (lineBar.visible ? lineBar.width : 0)
+                    // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
+                    // columns; the last row scrolls above that bar, and the last column out from under the bar
+                    // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
+                    // list's width less the side bar's width, whether that bar shows or not: going by whether it
+                    // shows, which hangs on the scrolling room, was a binding loop
+                    contentWidth: Math.max(win.columnsWidth, width - lineBar.width)
+                    flickableDirection: Flickable.AutoFlickIfNeeded
+                    ScrollBar.horizontal: ScrollBar { id: lineAcross; objectName: "firmwareAcross"; policy: win.columnsWidth > list.width - lineBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                    bottomMargin: lineAcross.visible ? lineAcross.height : 0
+                    rightMargin: lineBar.width
                     // a group a core: its name and its line
                     section.property: "heading"
                     section.delegate: Label {
@@ -175,7 +194,7 @@ ApplicationWindow {
                         required property string where
                         required property string status
                         required property int state
-                        width: list.rowWidth
+                        width: Math.max(win.columnsWidth, list.rowWidth)
                         height: 20
                         readonly property bool isPicked: line.index === win.vm.picked
                         color: isPicked ? palette.highlight : "transparent"

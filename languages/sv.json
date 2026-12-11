@@ -2327,6 +2327,7 @@
 			"one": "Att gå till bildruta %2 spelar om %1 bildruta från bildruta %3, eftersom inget närmare är sparat.\n\nGå dit nu?",
 			"other": "Att gå till bildruta %2 spelar om %1 bildrutor från bildruta %3, eftersom inget närmare är sparat.\n\nGå dit nu?"
 		},
+		"session.long_seek_stopped": "Sökningen till bildruta %1 stannade på bildruta %2",
 		"session.long_seek_turbo_estimate": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) skulle den här sökningen ta ungefär %1, eftersom ingen bildruta ritas på vägen.",
 		"session.long_seek_turbo_note": "\n\nTurbosökning är av. Med turbosökning på (i rutan Uppspelning i TAStudio) går en sökning som den här mycket snabbare, eftersom ingen bildruta ritas på vägen.",
 		"session.machine_not_opened": "Projektets maskin kunde inte öppnas: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Visa ångrahistoriken",
 		"tastudio.speed": "Hastighet:",
 		"tastudio.state_history_integrity_check": "Kontroll av tillståndshistorikens integritet",
+		"tastudio.stop_here": "Stanna här",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio aktiverat",

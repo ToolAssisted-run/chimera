@@ -7,7 +7,7 @@
 
 #include "chimera/engine.h"
 
-#include "../../extern/cjson/cJSON.h"
+#include "cJSON.h"
 
 #include <algorithm>
 #include <cctype>

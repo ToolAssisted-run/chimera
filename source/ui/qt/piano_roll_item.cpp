@@ -468,6 +468,11 @@ void PianoRollItem::paint(QPainter *p)
 	 * drawn the right way round: names level, numbers turned, as Chimera's */
 	const int w = logicalWidth() + scroll_, h = logicalHeight(), hs = headerSize();
 	if (horizontal_) p->setTransform(QTransform(0, 1, 1, 0, 0, 0));
+	/* nothing is drawn where the scroll bar along the columns lies: the row
+	 * cut short at the foot went on under the bar, which is see-through, and
+	 * the bar hid it (issue 795). The rows end where the bar begins, as every
+	 * list's do (issue 724) */
+	p->setClipRect(QRect(0, 0, logicalWidth(), h));
 	/* scrolled along the columns: the frame numbers go with them */
 	p->translate(-scroll_, 0);
 	auto label = [&](const QRect &r, int flags, const QString &s, bool turn) {

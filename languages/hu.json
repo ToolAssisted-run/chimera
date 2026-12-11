@@ -2327,6 +2327,7 @@
 			"one": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?",
 			"other": "A(z) %2. képkockára ugrás %1 képkockát játszik le újra a(z) %3. képkockától, mert ennél közelebbi nincs megőrizve.\n\nUgrás most?"
 		},
+		"session.long_seek_stopped": "A(z) %1. képkockára ugrás a(z) %2. képkockán állt meg",
 		"session.long_seek_turbo_estimate": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) ez az ugrás kb. %1 ideig tartana, mert útközben egy képkocka sem rajzolódik ki.",
 		"session.long_seek_turbo_note": "\n\nA gyors ugrás ki van kapcsolva. Bekapcsolt gyors ugrással (a TAStudio ablak Lejátszás mezőjében) egy ilyen ugrás sokkal gyorsabb, mert útközben egy képkocka sem rajzolódik ki.",
 		"session.machine_not_opened": "A projekt gépét nem sikerült megnyitni: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Visszavonási előzmények megjelenítése",
 		"tastudio.speed": "Sebesség:",
 		"tastudio.state_history_integrity_check": "Állapottörténet épségének ellenőrzése",
+		"tastudio.stop_here": "Megállás itt",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio bekapcsolva",

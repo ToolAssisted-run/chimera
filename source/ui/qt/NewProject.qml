@@ -501,6 +501,7 @@ ApplicationWindow {
                     // each column's width: its heading's right edge dragged
                     // makes it wider or narrower, as the other lists' (issue 706)
                     property var widths: [190, 130, 110, 180]
+                    readonly property real columnsWidth: widths.reduce((sum, w) => sum + w, 0)
                     // a column's width as shown in a room so wide: the last takes what
                     // the others leave, so the headings end where the table does (issue 723)
                     function shownWidth(index, room) {
@@ -514,13 +515,16 @@ ApplicationWindow {
                         anchors.margins: 1
                         spacing: 0
                         // the headings, cut at the table's right edge when the columns are
-                        // wider than the table, as its rows are (issue 723)
+                        // wider than the table, as its rows are (issue 723), and moved
+                        // sideways with them (issue 796)
                         Item {
                             Layout.fillWidth: true
                             implicitHeight: firmwareHeadings.implicitHeight
                             clip: true
                             Row {
                                 id: firmwareHeadings
+                                objectName: "firmwareNeedHeadings"
+                                x: -firmwareList.contentX
                                 Repeater {
                                     model: [qsTrId("new_project.firmware"), qsTrId("new_project.expected_file"), qsTrId("new_project.sha1"), qsTrId("common.status")]
                                     delegate: ColumnHeading {
@@ -546,6 +550,16 @@ ApplicationWindow {
                             ScrollBar.vertical: ScrollBar { id: firmwareBar }
                             // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                             readonly property real rowWidth: width - (firmwareBar.visible ? firmwareBar.width : 0)
+                            // columns wider than the table: a scroll bar along the bottom, and the rows as wide as the
+                            // columns; the last row scrolls above that bar, and the last column out from under the bar
+                            // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
+                            // table's width less the side bar's width, whether that bar shows or not: going by whether it
+                            // shows, which hangs on the scrolling room, was a binding loop
+                            contentWidth: Math.max(firmwareTable.columnsWidth, width - firmwareBar.width)
+                            flickableDirection: Flickable.AutoFlickIfNeeded
+                            ScrollBar.horizontal: ScrollBar { id: firmwareAcross; objectName: "firmwareAcross"; policy: firmwareTable.columnsWidth > firmwareList.width - firmwareBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                            bottomMargin: firmwareAcross.visible ? firmwareAcross.height : 0
+                            rightMargin: firmwareBar.width
                             delegate: Rectangle {
                                 id: need
                                 required property int index
@@ -559,7 +573,7 @@ ApplicationWindow {
                                 required property string description
                                 required property string file
                                 readonly property bool isPicked: need.index === win.firmwarePicked
-                                width: firmwareList.rowWidth
+                                width: Math.max(firmwareTable.columnsWidth, firmwareList.rowWidth)
                                 height: 22
                                 color: isPicked ? palette.highlight : "transparent"
                                 // green against red says found or not, in line
@@ -574,7 +588,7 @@ ApplicationWindow {
                                             required property string modelData
                                             text: modelData
                                             color: need.ink
-                                            width: firmwareTable.shownWidth(index, firmwareList.rowWidth)
+                                            width: firmwareTable.shownWidth(index, Math.max(firmwareTable.columnsWidth, firmwareList.rowWidth))
                                             leftPadding: 4
                                             elide: Text.ElideRight
                                         }
@@ -585,7 +599,7 @@ ApplicationWindow {
                                     if (!needHover.hovered) return -1
                                     let right = 0
                                     for (let i = 0; i < firmwareTable.widths.length; i++) {
-                                        right += firmwareTable.shownWidth(i, firmwareList.rowWidth)
+                                        right += firmwareTable.shownWidth(i, Math.max(firmwareTable.columnsWidth, firmwareList.rowWidth))
                                         if (needHover.point.position.x < right) return i
                                     }
                                     return -1

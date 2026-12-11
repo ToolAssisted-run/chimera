@@ -308,6 +308,12 @@ shared_library(
 # ABI in engine/include/chimera/engine.h is a frozen spec.
 # ---------------------------------------------------------------------------
 engine_inc = include_directories('source/engine/include')
+# the two libraries the engine carries in its own source (extern/), included
+# by name ("cJSON.h", "miniz.h") through these folders. A path such as
+# "../../extern/cjson/cJSON.h" was found only through the build folder's own
+# place in the tree, so a build folder anywhere but build/<name> did not
+# compile (issue 793).
+engine_vendored_inc = include_directories('extern/cjson', 'extern/miniz')
 engine_src = files(
   'source/engine/source/engine.cpp',
   'source/engine/source/fixed_memory.cpp',
@@ -343,6 +349,7 @@ engine_src = files(
   'source/engine/source/host_machine.cpp',
   'source/engine/source/performance_cores.cpp',
   'source/engine/source/kept_pictures.cpp',
+  'source/engine/source/band_pool.cpp',
   'source/engine/source/game_properties.cpp',
   'source/engine/source/local_pipe.cpp',
   'source/engine/source/mcp.cpp',
@@ -475,7 +482,7 @@ endif
 engine_lib = static_library(
   'chimera_engine',
   engine_src + gl_bridge_src,
-  include_directories: engine_inc,
+  include_directories: [engine_inc, engine_vendored_inc],
   cpp_args: engine_build_args,
   c_args: engine_build_args,
   dependencies: [dl_dep] + gl_bridge_deps,
@@ -485,7 +492,7 @@ engine_lib = static_library(
 engine_dep = declare_dependency(
   link_whole: engine_lib,
   sources: engine_generated,
-  include_directories: engine_inc,
+  include_directories: [engine_inc, engine_vendored_inc],
   dependencies: [dl_dep] + gl_bridge_deps,  # zstd_dyn loads libzstd from beside the library
 )
 chimera_shared = shared_library(
@@ -545,6 +552,9 @@ if not cross_build_for_other_os
   # no text written in the code: every text a person reads is a key in the
   # language tables (docs/translations.md, owner 2026-10-28)
   test('texts', find_program('python3'), args: [files('tools/check-texts.py'), meson.project_source_root()])
+  # an include that climbs folders is there from its own file, not only from a
+  # build folder two levels down (issue 793)
+  test('includes', find_program('python3'), args: [files('tools/check-includes.py'), meson.project_source_root()])
   # every change to the machine that its movie does not hold goes through one
   # engine function, which records it (user-decided, 2026-12-02)
   test('machine changes', find_program('python3'), args: [files('tools/check-machine-changes.py'), meson.project_source_root()])

@@ -11,8 +11,8 @@
 #include "file_io.hpp"
 #include "thread_string.hpp"
 
-#include "../../extern/cjson/cJSON.h"
-#include "../../extern/miniz/miniz.h"
+#include "cJSON.h"
+#include "miniz.h"
 
 #include <algorithm>
 #include <atomic>

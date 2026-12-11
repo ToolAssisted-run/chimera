@@ -2327,6 +2327,7 @@
 			"one": "Anar al fotograma %2 torna a reproduir %1 fotograma des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?",
 			"other": "Anar al fotograma %2 torna a reproduir %1 fotogrames des del fotograma %3, perquè no es conserva res més a prop.\n\nHi vols anar ara?"
 		},
+		"session.long_seek_stopped": "El salt al fotograma %1 s'ha aturat al fotograma %2",
 		"session.long_seek_turbo_estimate": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), aquest salt trigaria uns %1, perquè no es dibuixa cap fotograma pel camí.",
 		"session.long_seek_turbo_note": "\n\nEl salt ràpid està desactivat. Amb el salt ràpid activat (al quadre Reproducció del TAStudio), un salt com aquest és molt més ràpid, perquè no es dibuixa cap fotograma pel camí.",
 		"session.machine_not_opened": "No s'ha pogut obrir la màquina del projecte: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Mostra l'historial de desfer",
 		"tastudio.speed": "Velocitat:",
 		"tastudio.state_history_integrity_check": "Comprovació de la integritat de l'historial d'estats",
+		"tastudio.stop_here": "Atura't aquí",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio activat",

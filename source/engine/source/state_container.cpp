@@ -16,7 +16,7 @@
 
 #include <algorithm>
 
-#include "../../extern/miniz/miniz.h"
+#include "miniz.h"
 
 #include <cstdlib>
 #include <cstring>

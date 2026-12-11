@@ -2327,6 +2327,7 @@
 			"one": "Andare al fotogramma %2 riproduce di nuovo %1 fotogramma dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?",
 			"other": "Andare al fotogramma %2 riproduce di nuovo %1 fotogrammi dal fotogramma %3, perché non è conservato nulla di più vicino.\n\nAndarci ora?"
 		},
+		"session.long_seek_stopped": "La ricerca del fotogramma %1 si è fermata al fotogramma %2",
 		"session.long_seek_turbo_estimate": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), questa ricerca richiederebbe circa %1, perché lungo la strada non viene disegnato alcun fotogramma.",
 		"session.long_seek_turbo_note": "\n\nLa ricerca turbo è disattivata. Con la ricerca turbo attiva (nel riquadro Riproduzione di TAStudio), una ricerca come questa è molto più veloce, perché lungo la strada non viene disegnato alcun fotogramma.",
 		"session.machine_not_opened": "Impossibile aprire la macchina del progetto: %1",
@@ -2589,6 +2590,7 @@
 		"tastudio.show_undo_history": "Mostra cronologia annullamenti",
 		"tastudio.speed": "Velocità:",
 		"tastudio.state_history_integrity_check": "Verifica l'integrità della cronologia degli stati",
+		"tastudio.stop_here": "Ferma qui",
 		"tastudio.tastudio": "TAStudio",
 		"tastudio.tastudio_2": "TAStudio - %1%2",
 		"tastudio.tastudio_engaged": "TAStudio attivo",

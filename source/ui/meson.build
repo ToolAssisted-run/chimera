@@ -422,6 +422,29 @@ test(
   timeout: 120,
 )
 
+# the picture after a pause and after each Frame Advance is the frame's own,
+# unthrottled and with Turbo held too (issue 794); a test of its own, as the
+# view models' test is most of its time limit already
+test(
+  'view models, frame pictures',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=framePictures'],
+  timeout: 120,
+)
+
+# Stop here in a long seek's dialog: each kind of long seek stopped part way,
+# paused on the frame it reached with that frame's picture, the movie and the
+# stored states as they were (user-decided, 2026-12-10, issue 802); a test of
+# its own, as the view models' test is most of its time limit already
+test(
+  'view models, long seek stop here',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=longSeekStopHere'],
+  timeout: 300,
+)
+
 # the picture on its way to the window, at 1080p: handed over and taken with
 # no lock held over the pixels, and what each costs printed (issues 771, 776)
 test(
@@ -1048,7 +1071,8 @@ endif
     test('roll double click', test_roll_double_click, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
     # the piano roll scrolled along its columns, a cell press picking its
     # frame, a drag past the edge scrolling the rows, the middle button
-    # (issue 621)
+    # (issue 621); its rows end where the scroll bar along its foot begins
+    # (issue 795)
     test_roll_scroll = executable(
       'test-roll-scroll',
       ['qt/tests/test_roll_scroll.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
@@ -1105,8 +1129,11 @@ endif
       test('window shortcuts', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_window_shortcuts], timeout: 60)
     endif
     # a tooltip over a menu's row is a window of its own, whole and clear of
-    # the row; a tooltip in a window stays inside it (issue 756). On an X
-    # server (Xvfb), Linux only, as the test above
+    # the row; a tooltip in a window stays inside it (issue 756); a recent
+    # project opened while its tooltip shows leaves no tooltip window on the
+    # screen (issue 791); a recent project's tooltip shows only when the menu
+    # cuts its path short (issue 791, 2026-12-10). On an X server (Xvfb),
+    # Linux only, as the test above
     test_menu_tooltips = executable(
       'test-menu-tooltips',
       ['qt/tests/test_menu_tooltips.cpp', qt_rcc],
@@ -1164,7 +1191,8 @@ endif
     test('ram watch drop', test_ram_watch_drop, args: [meson.current_build_dir() / 'ram-watch-drop-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # RAM Watch's window: separators span their rows, Edit Separator starts
-    # from the separator's text (issue 690); Undo and Redo on their keys (issue 682)
+    # from the separator's text (issue 690); Undo and Redo on their keys (issue 682);
+    # every column shown, wider than the window, scrolled sideways (issue 796)
     test_ram_watch_window = executable(
       'test-ram-watch-window',
       ['qt/tests/test_ram_watch_window.cpp', 'qt/qml_view_model.cpp',
@@ -1174,6 +1202,18 @@ endif
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
     test('ram watch window', test_ram_watch_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # Locate Project Files: the firmware's name whole at the window's first
+    # size, a column's heading dragged makes it narrower or wider, a name cut
+    # short shows whole in a tooltip and only then, columns wider than the
+    # list scroll sideways (issue 799)
+    test_project_files_window = executable(
+      'test-project-files-window',
+      ['qt/tests/test_project_files_window.cpp', qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    test('project files window', test_project_files_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # a core's own windows (issue 610): what their locked-down QML engine
     # lets a core's QML reach (core-windows.py writes the cases, listens for
