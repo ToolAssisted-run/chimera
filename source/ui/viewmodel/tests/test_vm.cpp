@@ -17004,8 +17004,12 @@ bool longSeekStopHere(const char *package, const char *rom)
 	/* Turbo seek forward, the machine itself on the way (from frame 1000), the
 	 * greenzone storing one frame in 1000 */
 	session.greenzonePeriod.set(1000);
+	/* where this first stop lands depends on the machine's speed (8621 on one,
+	 * 20000 and more on CI's), and with it the state the seek back starts from */
+	int64_t firstStop = 0;
 	{
 		Left l = stopAt(far, 4000, [&] { CHECK(session.run("seekAsking", {far}, error).has_value()); });
+		firstStop = l.frame;
 		CHECK(l.from == 1000 && l.frame > 5000 && l.frame < far && !l.running && cancels == 0);
 		CHECK(l.status == said(far, l.frame));
 		CHECK(l.movie == movie && l.rerecords == rerecords && l.rerecordsWhileRunning == rerecords);
@@ -17039,7 +17043,7 @@ bool longSeekStopHere(const char *package, const char *rom)
 	{
 		const int64_t back = 60000;
 		Left l = stopAt(back, 3000, [&] { CHECK(session.run("seekAsking", {back}, error).has_value()); });
-		CHECK(l.from > 0 && l.from < 20000 && l.frame > l.from + 3000 && l.frame < back && !l.running && cancels == 0);
+		CHECK(l.from > 0 && l.from <= firstStop && l.frame > l.from + 3000 && l.frame < back && !l.running && cancels == 0);
 		CHECK(l.status == said(back, l.frame));
 		CHECK(l.movie == movie && l.rerecords == rerecords);
 		asASeek(l);
