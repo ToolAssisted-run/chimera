@@ -848,6 +848,16 @@
       "kind": "game",
       "repo": "ToolAssisted-run/chimera-core-opensurge",
       "tested": ""
+    },
+    {
+      "id": "codenameengine",
+      "name": "Codename Engine",
+      "systems": [
+        { "id": "CodenameEngine", "name": "Codename Engine (Friday Night Funkin')" }
+      ],
+      "kind": "game",
+      "repo": "ToolAssisted-run/chimera-core-codenameengine",
+      "tested": ""
     }
   ]
 }
