@@ -23411,8 +23411,8 @@ a real core's package (on jaffanator01, in the build container):
   game's picture did not change in the test at all, so it shows nothing.
 - By reading their code, Gambatte keeps both its switch and its picture in
   ordinary memory, and BlueMSX, GearColeco, Geargrafx and Gearlynx their
-  picture; not run. mGBA was not tried (the test did not give it the
-  firmware it asks for).
+  picture; not run. mGBA was not tried in this test (the test did not give
+  it the firmware it asks for); the check below found it affected too.
 Those cores are each their own repository, and nothing here changes them.
 
 **How it was tested.** On jaffanator01, in the build container (Linux
@@ -23429,3 +23429,60 @@ x86-64):
 - Not run on aarch64, macOS or Windows. The real cores above were tried
   only as said there, with the packages built on jaffanator01; none of them
   is changed here, so their check still fails after a Turbo seek.
+
+**What the owner decided** (user-decided, 2026-12-10; asked on the 10th,
+answered on the 11th):
+- Fix each core: every core that has this problem keeps its picture buffer
+  and its drawing switch out of its states (`ECL_INVISIBLE`), in its own
+  repository. The engine is not changed to draw the frames it stores.
+- Add a check: every core's test script compares a state stored after
+  frames run without drawing with one stored after the same frames drawn, so
+  that a core with this problem fails its own CI.
+
+**The check** (`chimera-run --check-turbo-states <frame>[,<frame>...]`, run
+on a project). It plays the project's movie from power-on to the last frame
+given drawing every frame, and again drawing none, as a Turbo seek runs
+them; it stores a state on each frame given and compares the two byte for
+byte. Where they differ it prints the guest addresses and the names the
+core's symbol table gives them, and it exits with an error. The comparison
+is page by page in the engine (`ce_session_state_difference`, engine.h),
+which knows the state's layout and asks the sandbox which pages are
+invisible; the names come from the symbol table of the package's
+`core.wbx`, read by chimera-run.
+- Why chimera-run and not the window: a core's test script runs headless,
+  on a CI runner with no display, and already runs chimera-run on a project
+  (`--check-functions` is the same kind of check). The window's state
+  history check needs a person to seek with Turbo on first; this needs one
+  line in a script.
+- Why the movie is played four times (drawn, undrawn, drawn, undrawn, each
+  but the first from frame 0's state loaded again) and the last two are
+  compared: the two compared then start from the same machine whatever a
+  load does with pages written since the state was taken. Measured with the
+  synthetic core, a load forgets them; a page written while drawing only is
+  then in only one of the states, and counts whole.
+- The synthetic core has a `drawnInState` setting that counts the pictures
+  it hands over in memory a state holds, so the check is seen to fail in the
+  witness (the end-to-end test script, `tests/synth/run-witness.sh`) as well
+  as to pass.
+
+**How the check was tested.** On jaffanator01, in the build container:
+- The synthetic core with its picture in the state (as main has it) fails
+  at every frame given, naming `g_video` (61,440 bytes differ); with this
+  change it passes (states of 93,724 bytes the same). With `drawnInState`
+  it fails, naming `g_drawnInState`. The witness's new test (E:turbo-states)
+  holds both.
+- Real packages from the shared build (`~/chimera/build/Cores`), a movie of
+  600 frames with nothing pressed, frames 300 and 600 compared:
+  - Gearboy (Bugs Bunny - Crazy Castle II, boot ROM off): fails, `g_render`
+    (1 byte) and pages of `g_picture`; 2.4 s from start to end.
+  - Gearsystem (mai_nurse): fails, pages of `g_frame` (372,736 bytes);
+    3.7 s.
+  - mGBA (Another World, BIOS off): fails, `g_render` (1 byte) and
+    `g_picture` (155,920 bytes); 3.0 s.
+- Reading the guest adapters of the 81 official cores (not running them;
+  74 have a checkout on this machine): 60 keep the picture they hand out,
+  or the switch, or both, in ordinary memory, or skip writing the picture
+  while turbo is on, and will fail the check until each is fixed in its
+  own repository; 3 (Dolphin, RPCS3, Azahar) differ only in a cached
+  picture size, and only when the size changes during undrawn frames; 11
+  draw every frame whatever the switch says, and pass.

@@ -156,5 +156,7 @@ source/ui/viewmodel/src/session_vm.cpp SessionViewModel::showFutureOnMachine 1
 source/engine/source/session.cpp ce_session::greenzoneRestore 1
 # --rerecord, and a state file saved and loaded straight back
 source/engine/tools/chimera-run.cpp main 3
+# --check-turbo-states: frame 0's state again before each run of the movie
+source/engine/tools/chimera-run.cpp checkTurboStates 1
 # the view models' test of them, which loads one that is not there and one that is not a state
 source/ui/viewmodel/tests/test_vm.cpp historyKeepsNoChangedMachine 2

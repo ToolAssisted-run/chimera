@@ -3679,6 +3679,94 @@ const uint8_t *ce_session_save_state(ce_session *s, uint64_t *len_out)
 	return s->stateBuf.data();
 }
 
+/* Two states compared page by page (miniBox's MACHINE-SPEC.md, section 6:
+ * the host's start, the program break, the ELF's hash, then the memory
+ * block - its hash, its address range, a status byte and a dirty byte for
+ * each page, and the bytes of every dirty page a state holds). Which dirty
+ * pages are invisible the state does not say, so the host is asked, as the
+ * history's own check does (canonicalDigest, state_history.cpp). */
+int64_t ce_session_state_difference(const ce_session *s, const uint8_t *a, uint64_t a_len, const uint8_t *b, uint64_t b_len,
+	ce_state_span *spans, int32_t span_cap, int32_t *spans_out, int32_t *rest_out)
+{
+	if (spans_out != nullptr) *spans_out = 0;
+	if (rest_out != nullptr) *rest_out = 0;
+	if (s == nullptr || s->host == nullptr || a == nullptr || b == nullptr || s->host->wbx_get_page_len == nullptr
+		|| s->host->wbx_get_page_data == nullptr)
+		return -1;
+	static const char hostStart[] = "ActivatedWaterboxHost_v1";
+	static const char blockMagic[] = "ActivatedMemoryBlock";
+	const size_t head = (sizeof hostStart - 1) + 10 + 13 + sizeof(uintptr_t) + 9 + 32;
+	const size_t maps = head + (sizeof blockMagic - 1) + 32 + 2 * sizeof(uintptr_t);
+	auto layout = [&](const uint8_t *st, uint64_t n, uintptr_t &start, size_t &pages) {
+		if (n < maps || std::memcmp(st, hostStart, sizeof hostStart - 1) != 0 || std::memcmp(st + head, blockMagic, sizeof blockMagic - 1) != 0)
+			return false;
+		uintptr_t size = 0;
+		std::memcpy(&start, st + maps - 2 * sizeof(uintptr_t), sizeof(uintptr_t));
+		std::memcpy(&size, st + maps - sizeof(uintptr_t), sizeof(uintptr_t));
+		pages = static_cast<size_t>(size >> 12);
+		return maps + 2 * pages <= n;
+	};
+	uintptr_t startA = 0, startB = 0;
+	size_t pagesA = 0, pagesB = 0;
+	if (!layout(a, a_len, startA, pagesA) || !layout(b, b_len, startB, pagesB) || startA != startB || pagesA != pagesB) return -1;
+	chimera::WbxReturn pr{};
+	s->host->wbx_get_page_len(s->obj, &pr);
+	if (!pr.ok() || static_cast<size_t>(pr.data) != pagesA) return -1;
+	std::vector<uint8_t> invisible(pagesA, 0);
+	for (size_t i = 0; i < pagesA; i++)
+	{
+		chimera::WbxReturn qr{};
+		s->host->wbx_get_page_data(s->obj, i, &qr);
+		if (qr.ok() && (qr.data & 0x40) != 0) invisible[i] = 1;
+	}
+	const uint8_t *dirtyA = a + maps + pagesA, *dirtyB = b + maps + pagesB;
+	size_t atA = maps + 2 * pagesA, atB = maps + 2 * pagesB;
+	int64_t differ = 0;
+	int32_t found = 0;
+	bool spanOpen = false;
+	uint64_t spanStart = 0, spanEnd = 0;
+	auto flush = [&] {
+		if (!spanOpen) return;
+		if (spans != nullptr && found < span_cap) spans[found] = ce_state_span{ spanStart, spanEnd - spanStart };
+		found++;
+		spanOpen = false;
+	};
+	auto mark = [&](uint64_t address, uint64_t length) {
+		differ += static_cast<int64_t>(length);
+		if (spanOpen && address <= spanEnd + 16)
+		{
+			spanEnd = address + length;
+			return;
+		}
+		flush();
+		spanOpen = true;
+		spanStart = address;
+		spanEnd = address + length;
+	};
+	for (size_t i = 0; i < pagesA; i++)
+	{
+		const bool inA = dirtyA[i] != 0 && invisible[i] == 0, inB = dirtyB[i] != 0 && invisible[i] == 0;
+		if ((inA && atA + 4096 > a_len) || (inB && atB + 4096 > b_len)) return -1;
+		const uint64_t address = static_cast<uint64_t>(startA) + (static_cast<uint64_t>(i) << 12);
+		if (inA && inB)
+		{
+			for (size_t k = 0; k < 4096; k++)
+				if (a[atA + k] != b[atB + k]) mark(address + k, 1);
+		}
+		else if (inA || inB)
+			mark(address, 4096);
+		if (inA) atA += 4096;
+		if (inB) atB += 4096;
+	}
+	flush();
+	if (spans_out != nullptr) *spans_out = found;
+	if (rest_out != nullptr)
+		*rest_out = std::memcmp(a, b, head) != 0 || std::memcmp(a + maps, b + maps, pagesA) != 0 || a_len - atA != b_len - atB
+				|| std::memcmp(a + atA, b + atB, static_cast<size_t>(a_len - atA)) != 0
+			? 1 : 0;
+	return differ;
+}
+
 static int32_t loadState(ce_session *s, const uint8_t *data, uint64_t len)
 {
 	s->error.clear();

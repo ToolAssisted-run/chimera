@@ -281,3 +281,28 @@ day a game of sprites arrived and the fix was itself the bug - it expanded the
 palette a second time, and Street Fighter Zero 3 drew a white gi as magenta.
 Two plausible readings of the same code cannot both be right, and nothing but
 running it decides which.
+
+## Checks every core's test script runs
+
+Some checks are the same for every core, so Chimera's headless runner
+(`chimera-run`) has them built in, and a core's test script calls them with
+its own test project:
+
+- **The turbo states check** (user-decided, 2026-12-10). A state stored
+  after frames run without drawing, as a Turbo seek runs them, must be the
+  same bytes as one stored after the same frames drawn. Every core's test
+  script runs
+
+      chimera-run --project <p.chimeraProject> <package> --check-turbo-states <frame>[,<frame>...]
+
+  on a movie whose picture changes before the frames given, and fails when
+  it fails. It is D above: a test that only ever plays drawn frames never
+  sees a core that keeps its picture or its drawing switch in a state. See
+  porting-a-core.md, "Keep the picture you hand out out of the state".
+- **The functions check**, for a core that has Lua functions of its own:
+  `--check-functions` calls each with its example and fails on one that says
+  it only reads and changes the machine (porting-a-core.md).
+
+Like any test, each is seen to fail once in the core's own repository: put
+the picture back into the state (or the switch into ordinary memory) and
+watch the check name it.

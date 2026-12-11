@@ -252,6 +252,13 @@ Three, and a core is not done with fewer:
 
       <chimera>/build/meson-linux/source/ui/test-packages <folder holding the package>
 
+One of the core's test scripts (the core gate or the frontend gate) also runs
+the turbo states check on the core's own test project, a movie whose picture
+changes (user-decided, 2026-12-10; gates.md, "Checks every core's test script
+runs"):
+
+    chimera-run --project <p.chimeraProject> <package> --check-turbo-states <frame>[,<frame>...]
+
 Content: what a gate runs is named, never "the first file in the folder".
 What may be distributed lives in the repository (`tests/`); what may not lives
 outside it (`tests/roms-local`, or a path in an environment variable), its

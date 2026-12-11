@@ -172,6 +172,14 @@
  * A line each, "check-function <name> ok|changed|failed ...", and the run
  * ends in an error naming every one that did not pass. For a core's own
  * test script.
+ * --check-turbo-states <frame>[,<frame>...] plays the movie from power-on to
+ * the last frame given, drawing every frame and again drawing none (as a
+ * Turbo seek runs them), and compares the two states stored at each frame
+ * given, byte for byte. Each frame gets a line, "turbo-states frame <n>: the
+ * same" or "differs" with where in the guest's memory, by address and by the
+ * name the core's symbol table gives it; the run ends in an error when any
+ * differs. For every core's own test script (user-decided, 2026-12-10;
+ * docs/porting-a-core.md).
  */
 
 #include "chimera/engine.h"
@@ -191,6 +199,12 @@
 #include <map>
 #include <string>
 #include <vector>
+
+#if defined(__has_include)
+#if __has_include(<cxxabi.h>)
+#include <cxxabi.h>
+#endif
+#endif
 
 #ifdef _WIN32
 #include <direct.h>
@@ -374,6 +388,202 @@ std::vector<std::string> utf8Arguments()
 	return out;
 }
 #endif
+
+/* The guest's named variables and functions, from the symbol table of the
+ * package's core.wbx (a static ELF64), to say what a guest address is part
+ * of. Empty when the package has none to give. */
+struct GuestSymbol
+{
+	uint64_t start = 0, size = 0;
+	std::string name;
+};
+
+std::vector<GuestSymbol> guestSymbols(const char *packagePath)
+{
+	std::vector<GuestSymbol> out;
+	const char *error = nullptr;
+	ce_package *p = ce_package_open(packagePath, &error);
+	if (p == nullptr) return out;
+	uint64_t len = 0;
+	const uint8_t *elf = ce_package_entry(p, "core.wbx", &len);
+	auto u16 = [&](uint64_t at) { uint16_t v = 0; std::memcpy(&v, elf + at, 2); return v; };
+	auto u32 = [&](uint64_t at) { uint32_t v = 0; std::memcpy(&v, elf + at, 4); return v; };
+	auto u64 = [&](uint64_t at) { uint64_t v = 0; std::memcpy(&v, elf + at, 8); return v; };
+	if (elf != nullptr && len >= 64 && std::memcmp(elf, "\x7f" "ELF", 4) == 0 && elf[4] == 2)
+	{
+		const uint64_t shoff = u64(0x28), shentsize = u16(0x3A), shnum = u16(0x3C);
+		for (uint64_t i = 0; shentsize >= 64 && i < shnum && shoff + (i + 1) * shentsize <= len; i++)
+		{
+			const uint64_t sh = shoff + i * shentsize;
+			if (u32(sh + 4) != 2 /* SHT_SYMTAB */) continue;
+			const uint64_t symOff = u64(sh + 24), symSize = u64(sh + 32), link = u32(sh + 40);
+			if (link >= shnum || symOff + symSize > len) break;
+			const uint64_t strSh = shoff + link * shentsize, strOff = u64(strSh + 24), strSize = u64(strSh + 32);
+			if (strOff + strSize > len) break;
+			for (uint64_t at = symOff; at + 24 <= symOff + symSize; at += 24)
+			{
+				const uint32_t name = u32(at);
+				const uint64_t value = u64(at + 8), size = u64(at + 16);
+				if (name == 0 || name >= strSize || size == 0 || value == 0) continue;
+				const char *text = reinterpret_cast<const char *>(elf + strOff + name);
+				GuestSymbol g;
+				g.start = value;
+				g.size = size;
+				const void *end = std::memchr(text, 0, static_cast<size_t>(strSize - name));
+				g.name.assign(text, end != nullptr ? static_cast<const char *>(end) - text : static_cast<size_t>(strSize - name));
+#if defined(__has_include)
+#if __has_include(<cxxabi.h>)
+				int status = -1;
+				char *plain = abi::__cxa_demangle(g.name.c_str(), nullptr, nullptr, &status);
+				if (status == 0 && plain != nullptr) g.name = plain;
+				std::free(plain);
+#endif
+#endif
+				out.push_back(std::move(g));
+			}
+			break;
+		}
+	}
+	ce_package_free(p);
+	std::sort(out.begin(), out.end(), [](const GuestSymbol &x, const GuestSymbol &y) { return x.start < y.start; });
+	return out;
+}
+
+/* What a stretch of guest memory is part of: the symbol its first byte is in
+ * ("g_audio + 0x12c0 (of 8192 bytes)") and every other one it reaches into
+ * ("g_picture (of 92160 bytes)"), four at most; "" for none */
+std::string guestSymbolsIn(const std::vector<GuestSymbol> &symbols, uint64_t address, uint64_t length)
+{
+	const uint64_t end = address + length;
+	/* the first that may reach it: a few before the last that starts at or
+	 * before it (a small symbol can start inside a big one) */
+	auto it = std::upper_bound(symbols.begin(), symbols.end(), address, [](uint64_t a, const GuestSymbol &g) { return a < g.start; });
+	for (int back = 0; it != symbols.begin() && back < 64; back++) --it;
+	std::string out;
+	int named = 0, more = 0;
+	for (; it != symbols.end() && it->start < end; ++it)
+	{
+		if (it->start + it->size <= address) continue;
+		if (named == 4)
+		{
+			more++;
+			continue;
+		}
+		char at[96];
+		const char *unit = it->size == 1 ? "byte" : "bytes";
+		if (it->start < address)
+			std::snprintf(at, sizeof at, " + 0x%llx (of %llu %s)", static_cast<unsigned long long>(address - it->start),
+				static_cast<unsigned long long>(it->size), unit);
+		else
+			std::snprintf(at, sizeof at, " (of %llu %s)", static_cast<unsigned long long>(it->size), unit);
+		out += (named++ == 0 ? "" : ", ") + it->name + at;
+	}
+	if (more > 0) out += " and " + std::to_string(more) + " more";
+	return out;
+}
+
+/* --check-turbo-states (user-decided, 2026-12-10): a state stored after
+ * frames run without drawing - as a Turbo seek runs them - must be the same,
+ * byte for byte, as one stored after the same frames drawn. The movie is
+ * played from power-on to the last frame asked four times: drawn, undrawn,
+ * drawn and undrawn, each but the first from frame 0's state loaded again,
+ * and the states of the last two runs are compared at every frame asked. The
+ * first two runs make the two compared start from the same machine whatever
+ * a load does with the pages written since the state it loads was taken
+ * (it forgot them, measured with the synthetic core; were one remembered,
+ * a page one state holds and the other does not would be a difference turbo
+ * did not make). A page written in only one of the two runs is in only one
+ * of the states, and counts whole. */
+int checkTurboStates(ce_session *session, const char *packagePath, std::vector<int64_t> frames, const std::string &metaPath)
+{
+	const auto began = std::chrono::steady_clock::now();
+	std::sort(frames.begin(), frames.end());
+	frames.erase(std::unique(frames.begin(), frames.end()), frames.end());
+	const int64_t length = ce_movie_log_count(ce_session_movie_log(session));
+	if (frames.empty() || frames.front() < 1 || frames.back() > length)
+		return fail(metaPath, "--check-turbo-states wants frames from 1 to the movie's length (" + std::to_string(length) + ")");
+	const int64_t last = frames.back();
+	auto save = [&](std::vector<uint8_t> &out) {
+		uint64_t len = 0;
+		const uint8_t *p = ce_session_save_state(session, &len);
+		if (p == nullptr) return false;
+		out.assign(p, p + len);
+		return true;
+	};
+	std::vector<uint8_t> start;
+	if (!save(start)) return fail(metaPath, std::string("turbo states: no state of frame 0: ") + ce_session_last_error(session));
+	std::map<int64_t, std::vector<uint8_t>> drawn, undrawn;
+	auto run = [&](int32_t render, bool fromStart, std::map<int64_t, std::vector<uint8_t>> *keep) -> std::string {
+		if (fromStart && (ce_session_load_movie_state(session, start.data(), start.size()) != 0 || ce_session_movie_at(session, 0) != 0))
+			return std::string("frame 0's state would not load again: ") + ce_session_last_error(session);
+		size_t next = 0;
+		for (int64_t f = 0; f < last; f++)
+		{
+			if (ce_session_movie_advance(session, 0, nullptr, render) < 0)
+				return "frame " + std::to_string(f + 1) + " did not run: " + ce_session_last_error(session);
+			if (keep != nullptr && next < frames.size() && frames[next] == f + 1)
+			{
+				if (!save((*keep)[f + 1])) return "no state of frame " + std::to_string(f + 1) + ": " + ce_session_last_error(session);
+				next++;
+			}
+		}
+		return "";
+	};
+	std::string why = run(1, false, nullptr);
+	if (why.empty()) why = run(0, true, nullptr);
+	if (why.empty()) why = run(1, true, &drawn);
+	if (why.empty()) why = run(0, true, &undrawn);
+	if (!why.empty()) return fail(metaPath, "turbo states: " + why);
+	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+	const std::vector<GuestSymbol> symbols = guestSymbols(packagePath);
+	std::string problems;
+	for (int64_t f : frames)
+	{
+		const std::vector<uint8_t> &a = drawn[f], &b = undrawn[f];
+		std::vector<ce_state_span> spans(8);
+		int32_t count = 0, rest = 0;
+		const int64_t bytes = ce_session_state_difference(session, a.data(), a.size(), b.data(), b.size(), spans.data(),
+			static_cast<int32_t>(spans.size()), &count, &rest);
+		if (bytes < 0)
+		{
+			const bool same = a == b;
+			std::printf("turbo-states frame %lld: %s (the states could not be read page by page)\n", static_cast<long long>(f),
+				same ? "the same" : "differs");
+			if (!same) problems += (problems.empty() ? "" : "; ") + std::string("frame ") + std::to_string(f);
+			continue;
+		}
+		if (bytes == 0 && rest == 0)
+		{
+			std::printf("turbo-states frame %lld: the same (%zu bytes)\n", static_cast<long long>(f), a.size());
+			continue;
+		}
+		std::printf("turbo-states frame %lld: differs: %lld byte%s of memory in %d place%s%s\n", static_cast<long long>(f),
+			static_cast<long long>(bytes), bytes == 1 ? "" : "s", count, count == 1 ? "" : "s", rest != 0 ? ", and outside the memory (the processor, the page map or the threads)" : "");
+		for (int32_t i = 0; i < count && i < static_cast<int32_t>(spans.size()); i++)
+		{
+			const std::string name = guestSymbolsIn(symbols, spans[i].address, spans[i].length);
+			std::printf("turbo-states   0x%llx, %llu byte%s%s%s\n", static_cast<unsigned long long>(spans[i].address),
+				static_cast<unsigned long long>(spans[i].length), spans[i].length == 1 ? "" : "s", name.empty() ? "" : ": ", name.c_str());
+		}
+		if (count > static_cast<int32_t>(spans.size())) std::printf("turbo-states   and %d places more\n", count - static_cast<int32_t>(spans.size()));
+		std::string first = "frame " + std::to_string(f);
+		if (count > 0)
+		{
+			char at[32];
+			std::snprintf(at, sizeof at, ", first at 0x%llx", static_cast<unsigned long long>(spans[0].address));
+			const std::string name = guestSymbolsIn(symbols, spans[0].address, spans[0].length);
+			first += at + (name.empty() ? std::string() : ", in " + name);
+		}
+		else
+			first += ", outside the memory";
+		problems += (problems.empty() ? "" : "; ") + first;
+	}
+	std::printf("turbo-states: 4 runs of %lld frames in %.2f s\n", static_cast<long long>(last), seconds);
+	if (!problems.empty())
+		return fail(metaPath, "turbo states: a state stored after frames run without drawing is not the one stored after them drawn: " + problems
+			+ " (docs/porting-a-core.md, \"Keep the picture you hand out out of the state\")");
+	return 0;
+}
 
 } // namespace
 
@@ -869,6 +1079,8 @@ int main(int argc, char **argv)
 	/* --call-function <name> <arguments>, --check-functions (issue 711) */
 	std::vector<std::pair<std::string, std::string>> functionCalls;
 	bool checkFunctions = false;
+	/* --check-turbo-states <frame>[,<frame>...] (user-decided, 2026-12-10) */
+	std::vector<int64_t> turboStateFrames;
 	std::vector<std::string> fileDirs;
 	bool allowCoreMismatch = false;
 	bool wantGpu = false;
@@ -952,6 +1164,16 @@ int main(int argc, char **argv)
 			i += 2;
 		}
 		else if (arg == "--check-functions") checkFunctions = true;
+		else if (arg == "--check-turbo-states" && i + 1 < argc)
+		{
+			const std::string list = argv[++i];
+			for (size_t at = 0; at <= list.size();)
+			{
+				const size_t comma = std::min(list.find(',', at), list.size());
+				turboStateFrames.push_back(wholeNumber(list.substr(at, comma - at), arg));
+				at = comma + 1;
+			}
+		}
 		else if (arg == "--final-bus" && i + 1 < argc)
 		{
 			std::string spec = argv[++i];
@@ -1518,6 +1740,19 @@ int main(int argc, char **argv)
 	 * old one back. Enabling again empties the history and anchors it here. */
 	if (greenzoneOn && historyIn.empty() && (!stateIn.empty() || !stateFileIn.empty() || !propertySet.empty()))
 		ce_session_greenzone_enable(session, greenzoneBudget);
+
+	/* --check-turbo-states: its own runs of the movie, from power-on, and nothing else */
+	if (!turboStateFrames.empty())
+	{
+		if (rerecord || seekFrame >= 0 || rewindTo >= 0 || !recordPath.empty() || !stateIn.empty() || !stateFileIn.empty() || greenzoneOn)
+			return fail(metaPath, "--check-turbo-states runs the movie its own way: give it without --rerecord, --seek, --rewind-loop, --record, "
+				"--state, --state-file or the greenzone's options");
+		const int code = checkTurboStates(session, packagePath, turboStateFrames, metaPath);
+		ce_session_free(session);
+		ce_movie_log_free(movie);
+		ce_project_free(project);
+		return code;
+	}
 
 	std::vector<uint8_t> state;
 	if (rerecord)

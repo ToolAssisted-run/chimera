@@ -810,10 +810,21 @@ ECL_EXPORT void SetRenderingEnabled(int on) { g_render = on != 0; }
  * palette-index framebuffer is what the witness hashes; this is display only). */
 ECL_INVISIBLE static uint32_t g_read;  /* pictures handed over while drawing, this session: in no state */
 
+/* The mistake chimera-run's --check-turbo-states finds (2026-12-10), made on
+ * purpose with the drawnInState setting: a count of the pictures handed over,
+ * kept where a state holds it, on a page of its own. A frame run without
+ * drawing does not count, so a state stored after undrawn frames is not the
+ * one stored after them drawn, and the check must name g_drawnInState. Off by
+ * default. */
+static uint32_t g_drawnInState[1024] __attribute__((aligned(4096)));
+ECL_INVISIBLE static int g_drawnInStateOn = -1;   /* the setting, once asked */
+
 ECL_EXPORT uint32_t *GetVideoBgra(void)
 {
 	die_if_armed(1, "GetVideoBgra");
 	if (g_render) g_read++;
+	if (g_drawnInStateOn < 0) g_drawnInStateOn = (int)wbx_setting_long("drawnInState", 0);
+	if (g_render && g_drawnInStateOn) g_drawnInState[0]++;
 	if (g_render) synth_get_video_bgra(g_synth, g_video);
 	if (g_render && g_garbleNow)
 		for (int i = 0; i < FB_W * FB_H; i++) g_video[i] ^= 0x00FFFFFFu ^ (uint32_t)(i * 2654435761u >> 8 & 0x00FFFFFFu);

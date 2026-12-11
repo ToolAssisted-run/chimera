@@ -1062,6 +1062,30 @@ TOOLPROJPY
 			report "E:core-functions" FAIL "exit $fstatus: $(grep -m4 -E '^check-function|^function|core functions' "$work/functions.log" | tr '\n' '|')"
 		fi
 
+		# a state stored after frames run without drawing, as a Turbo seek runs
+		# them, is the one stored after them drawn (chimera-run
+		# --check-turbo-states, user-decided 2026-12-10): the synth passes on
+		# frames 20 and 70 of the walker's movie, the picture having changed;
+		# with its drawnInState setting it counts the pictures it hands over in
+		# memory a state holds, on a page of its own, and the check fails,
+		# naming that variable: the page is written only while drawing, so it
+		# is in the drawn run's states alone and differs whole.
+		crun_game "$epkg" "$here/roms/gridWalker.testrom" "$here/movies/gridWalker.win.txt" \
+			--check-turbo-states 20,70 > "$work/turbo-states.log" 2>&1
+		tsrc=$?
+		crun_game "$epkg" "$here/roms/gridWalker.testrom" "$here/movies/gridWalker.win.txt" \
+			--settings '{"drawnInState":1}' --check-turbo-states 20,70 > "$work/turbo-states-bad.log" 2>&1
+		tsbad=$?
+		if [ "$tsrc" -eq 0 ] && grep -q "^turbo-states frame 20: the same" "$work/turbo-states.log" \
+			&& grep -q "^turbo-states frame 70: the same" "$work/turbo-states.log" \
+			&& [ "$tsbad" -ne 0 ] && grep -q "^turbo-states frame 70: differs: 4096 bytes of memory in 1 place$" "$work/turbo-states-bad.log" \
+			&& grep -q "^turbo-states   0x[0-9a-f]*, 4096 bytes: g_drawnInState (of 4096 bytes)$" "$work/turbo-states-bad.log" \
+			&& grep -q "turbo states: a state stored after frames run without drawing is not the one stored after them drawn: frame 20, first at 0x[0-9a-f]*, in g_drawnInState (of 4096 bytes); frame 70" "$work/turbo-states-bad.log"; then
+			report "E:turbo-states" PASS "states stored after frames run undrawn are the drawn ones' byte for byte; a count of pictures kept in a state is found and named (g_drawnInState)"
+		else
+			report "E:turbo-states" FAIL "exit $tsrc/$tsbad: $(grep -m3 -E '^turbo-states|turbo states|chimera-run' "$work/turbo-states.log" "$work/turbo-states-bad.log" | tr '\n' '|')"
+		fi
+
 		# a bus can be dumped (chimera-run --dump): a bus is an address space
 		# and may be 4 GiB, so what is written is a fingerprint of every
 		# 64 KiB of it, eight bytes each - enough to say whether two runs of
