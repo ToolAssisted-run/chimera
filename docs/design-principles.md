@@ -23486,3 +23486,129 @@ invisible; the names come from the symbol table of the package's
   own repository; 3 (Dolphin, RPCS3, Azahar) differ only in a cached
   picture size, and only when the size changes during undrawn frames; 11
   draw every frame whatever the switch says, and pass.
+
+## Two loads of one state give a core that draws on the card the same names (owner, 2026-12-11)
+
+The turbo states check (the section above) could never pass on a core that
+draws through the GPU bridge, OpenGL or Vulkan. The check plays a movie
+four times and compares the states of the last two runs, and each of those
+runs starts by loading the same state. The two states differed even when
+drawing changed nothing: measured by the two analyses that found the cause,
+in fresh processes a state stored drawn and one stored undrawn differed
+only where two drawn runs also differed (Odin 13 bytes, Azahar with
+opengl-hw 8, Ruffle 16, PPSSPP with vulkan-hw 8). So the loads were the
+cause, not the drawing. (PPSSPP's Vulkan renderer turned out to have a
+difference that drawing makes as well, of its own; see below.)
+
+**What differed.** After every load the bridge gives the core a new context
+(2026-10-19) with a new id (2026-09-15), and the core makes its objects
+again. Three numbers the bridge hands the core then depended on what the
+process had done before, not on the state loaded:
+- The OpenGL names. In the new context the bridge takes every name the core
+  may still hold, empty, so that no new object gets a number a stale call in
+  the restored state could reach (`reserveNames`, gl_bridge.cpp). It took
+  them up to the highest name this process had seen the core hold, or up to
+  the restored state's marks (chimera#367) when those were higher. The
+  process's highest includes the objects the frames after the state made,
+  which nothing in the restored machine names, and grows with every run. So
+  the second load took more names than the first, the core's new objects got
+  higher names, and the core keeps names in its memory, as the guest kit
+  keeps its marks (`g_name_marks`).
+- The context id, new on every load. Cores keep it in their own memory to
+  compare (`g_glContext` in Azahar, `g_vulkanDevice` in PPSSPP).
+- The Vulkan handles. A handle the guest holds carries the number of the
+  context it was made in (miniBox source/vk), and a load numbered the new
+  context by how many contexts the process had made.
+
+**What the owner decided** (owner, 2026-12-11: "Fix the bridge"):
+- After a load the bridge takes names only up to the restored state's own
+  marks, when the guest keeps marks; a guest that keeps none (built before
+  2026-10-24) still gets every name the process saw it hold, so old packages
+  stay safe. Every name the restored machine holds is at or below its marks
+  (the guest kit raises a mark for every call that makes a name, the same
+  list the host watches), so a stale call in the restored state still never
+  reaches a new object.
+- Each core keeps the context id out of its states: `ECL_INVISIBLE` on the
+  variable it keeps it in.
+- The same for the Vulkan bridge.
+
+**What changed.**
+- Engine (`gl_bridge.cpp`, `reserveNames`): the top of the names taken is the
+  restored state's mark for a kind the guest keeps a mark of, and the highest
+  the process saw otherwise.
+- miniBox (the sandbox, a submodule; its own commit): a new bridge question,
+  `VKB_OP_CONTEXT_MARK`. The guest kit (`vk-guest.c`) keeps a small table in
+  its own memory, so every state holds it, and tells the host where it is
+  when the bridge is installed. The host raises it to the current context's
+  number whenever it hands the guest a handle, and after a load numbers the
+  new context one past the restored state's mark. A guest built before it
+  gets the process's next number, as before; a host built before it refuses
+  the question once and nothing else changes. Writing it is the host's job,
+  not the guest's, because handles come back to the guest in many places
+  (parameters, arrays, structures), all written by the host.
+- docs/gpu-bridge.md ("Two loads of one state give the core the same
+  names"), docs/porting-a-core.md (what a core that draws on the card keeps
+  out of its state), miniBox's source/vk/README.md and vk-bridge.h.
+- Azahar and PPSSPP, each in its own repository: the variable that keeps the
+  id is `ECL_INVISIBLE`. Both already rebuild after a load when the kept id is
+  not the current one or their `StateLoaded()` flag is set, so with the
+  variable out of the state they still rebuild: after a load in the same
+  process it holds the id from before the load, and in a fresh process the
+  flag is set.
+
+**How it was tested** (jaffanator01, the build container, Linux x86-64,
+software GL and Vulkan: llvmpipe and lavapipe from Mesa 25.2.8; no real
+card):
+- The engine's tests: a new part of `test_gl_session` loads one state
+  three times in a session whose guest keeps marks, the first run making six
+  more textures after the load, and expects the same two new names after
+  each load (3 and 4) and none at or below the state's own. Broken on
+  purpose (the names taken up to the process's highest again) it fails, at
+  `first == second && second == third`.
+- miniBox's Vulkan test: one state loaded three times gives the same new
+  instance each time (600000001), and the state's own instance is refused
+  after each load. Its two new broken builds fail: the mark not read (the
+  new instance is 800000001, c00000001, f00000001) and the new context
+  given the mark's own number (the state's instance answers).
+- `meson test`: 125 of 125. The witness: 133 passed, 0 failed, 1 known.
+  miniBox's system tests: 24 passed, 10 expected failures, 0 failed, 1
+  skipped (opt-in). Chimera compiles for Windows (mingw-w64, x86-64). Not
+  run on aarch64, macOS or Windows.
+- The turbo states check on real cores, `--gpu`, a movie with nothing
+  pressed (the packages built here from each core's main, and again with
+  its variable `ECL_INVISIBLE`):
+  - Azahar, opengl-hw, The Legend of Dark Witch, 1500 frames, compared at
+    600, 1000 and 1500. Chimera main with the core's main: differs, 54
+    bytes in 36 places (`g_name_marks`, `g_glContext`, the renderer's names).
+    The engine change alone: 8 bytes, `g_glContext`. The core's change
+    alone: 46 bytes in 35 places. Both: the same at all three frames
+    (states of about 140 MB; 126 s for the four runs).
+  - PPSSPP, vulkan-hw, pspautotests triangle.prx, 300 frames, compared at
+    100, 200 and 300. With both changes it still fails, for a reason of
+    its own: a frame that is drawn reads the picture back from the device
+    (its `ReadbackVideo`), and that leaves 1 MiB of memory and the guest's
+    heap different from an undrawn frame (1,048,897 to 1,048,980 bytes in
+    57 to 70 places, against 1,049,068 to 1,049,151 in 168 to 179 before).
+    With both compared runs drawn (a diagnostic build of the check, not
+    kept), the states differ in `g_vulkanDevice` and in about 110 one-byte
+    places (the handles) with the package built from main, and are the
+    same with both changes. Its software renderer passes the check either
+    way. Fixing its readback is PPSSPP's own work and is not done here.
+- The rewind against a straight run (docs/porting-a-core.md), before and
+  after: Azahar's FCRAM after 1500 frames and PPSSPP's RAM after 300 are
+  the same in a straight run, with a state history (a state every 100
+  frames), with one rewind (to frame 1000, to frame 150), and after a load
+  of a state of that frame in a fresh process; the picture at the end of
+  that load's run is the straight run's (Azahar's title screen, 3199 of
+  27,428 sampled pixels lit; PPSSPP's triangle). So a core whose id is out
+  of its state still makes its renderer again after a load, in the same
+  process and in a fresh one.
+- Not checked: the other cores that draw on the card. By a search of
+  their adapters, Dolphin, RPCS3, xemu, PCSX2, flycast, Vita3K, Cemu, ares,
+  DuckStation and Eden read the context id too; Odin and Ruffle were
+  measured keeping something that differs (13 and 16 bytes). Each needs
+  the same change in its own repository, and was not looked at further.
+  Nor was a Vulkan core whose drawn and undrawn frames are otherwise the
+  same, which would show the Vulkan half passing the check outright. A core that keeps a GL fence (a sync name) in its state could
+  still differ after two loads: the bridge names fences with a count kept
+  by the process. Azahar does not show it; no core was seen to.

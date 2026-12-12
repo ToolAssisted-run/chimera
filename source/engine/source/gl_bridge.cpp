@@ -2262,35 +2262,55 @@ static_assert(int(CHIMERA_GL_NAME_TEXTURE) == int(kNameTexture) && int(CHIMERA_G
 	&& int(CHIMERA_GL_NAME_LIST) == int(kNameList) && int(CHIMERA_GL_NAME_ASM_PROGRAM) == int(kNameAsmProgram)
 	&& int(CHIMERA_GL_NAME_KINDS) == int(kNameKinds), "the guest's kinds of name are the host's");
 
+/* Whether the restored machine's guest keeps a mark for a kind of name: one
+ * built before the marks keeps none, and one built before the compatibility
+ * profile's kinds keeps only the first ten. */
+static bool keepsMark(int kind)
+{
+	const ChimeraGlNameMarks *m = g_nameMarks;
+	return m != nullptr && m->magic == CHIMERA_GL_NAME_MARKS_MAGIC && kind >= 0 && (uint32_t)kind < m->kinds
+		&& kind < (int)(sizeof m->high / sizeof m->high[0]);
+}
+
 /* the restored machine's highest name of a kind, 0 when its guest keeps no marks */
 static uint32_t nameMark(int kind)
 {
-	const ChimeraGlNameMarks *m = g_nameMarks;
-	if (m == nullptr || m->magic != CHIMERA_GL_NAME_MARKS_MAGIC || kind < 0 || (uint32_t)kind >= m->kinds
-		|| kind >= (int)(sizeof m->high / sizeof m->high[0]))
-		return 0;
-	return m->high[kind];
+	return keepsMark(kind) ? g_nameMarks->high[kind] : 0;
 }
 
 /* In a fresh context (renewContext), every name the core held is taken
  * again, empty, before the core runs: names are handed out from 1 in a new
  * context, so a new object could otherwise get a number a stale call in the
  * restored state still uses. The driver hands out the lowest free names, so
- * taking up to the highest and giving back the ones the core does not hold
- * leaves exactly the core's. Programs and shaders share one namespace and
- * are taken as empty programs. Answers how many names are kept. */
+ * taking every name up to the restored machine's mark leaves the next ones
+ * for new objects. Programs and shaders share one namespace and are taken as
+ * empty programs. Answers how many names are kept. */
 static size_t reserveNames()
 {
 	size_t kept = 0, missed = 0;
 	for (int k = 0; k < kNameKinds; k++)
 	{
-		/* and every name up to the restored machine's own marks: the names
-		 * seen made are only this process's, and a state another process
-		 * took holds names this one never saw (chimera#367). A name below a
-		 * mark that the machine had let go is kept too, empty: a number held
-		 * back costs nothing */
+		/* Every name up to the restored machine's own mark, when its guest
+		 * keeps one: every name that machine holds is at or below it,
+		 * whichever process took the state (chimera#367). A name below the
+		 * mark that the machine had let go is taken too, empty: a number
+		 * held back costs nothing.
+		 *
+		 * Only up to the mark, and not up to the highest name this process
+		 * saw made (owner, 2026-12-11). The frames after the restored one
+		 * made names the restored machine never held, more with every run;
+		 * taking those too meant that two loads of the same state gave the
+		 * core different names for the objects it then made again, and the
+		 * states after them differed (the Turbo states check could never
+		 * pass on a core that draws on the card). With the mark, a fresh
+		 * context after any load of one state hands out the same names.
+		 *
+		 * A guest that keeps no mark of the kind (built before the marks)
+		 * gets every name this process saw it hold, as before: those are the
+		 * only names known to be in its memory. */
+		const bool marked = keepsMark(k);
 		const uint32_t mark = nameMark(k);
-		const uint32_t top = std::max(glNames().highest(k), mark);
+		const uint32_t top = marked ? mark : glNames().highest(k);
 		if (top == 0) continue;
 		std::vector<GLuint> got;
 		if (k == kNameList)
