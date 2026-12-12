@@ -42,6 +42,7 @@
 
 #include <cstdio>   /* snprintf: both flavours report why there is no context */
 #include <cstdlib>
+#include <algorithm>
 #include <chrono>
 #include <vector>
 #include <ctime>    /* one ingredient of a context's identity */
@@ -1109,6 +1110,9 @@ static void renewContext();
  * declares otherwise, so nothing changes for a core that says nothing. */
 static bool g_rebuildOnStateLoad = true;
 static bool g_syncReap; /* see syncReap */
+/* False when the fence count must be set again before the next fence: a new
+ * session, a load, a fresh context (see syncSeed). */
+static bool g_syncSeeded;
 static bool g_shadowReap; /* see shadowReap */
 
 extern "C" void ce_gl_rebuild_on_state_load(int32_t on)
@@ -1145,6 +1149,8 @@ extern "C" void ce_gl_state_loaded(int64_t to)
 		mint_context_id();
 		g_syncReap = true;
 	}
+	/* the restored machine's fence mark decides the next names (syncSeed) */
+	g_syncSeeded = false;
 	/* mappings left open in a context that is kept (shadowReap) */
 	g_shadowReap = true;
 	if (!glAudit()) return;
@@ -1524,9 +1530,15 @@ static uintptr_t glRefused(uintptr_t op, const char *name, const char *why)
 struct SyncSlot
 {
 	GLsync sync;   /* the driver's pointer; null when the slot is free */
-	uint32_t gen;  /* bumped on every reuse, so an old name stays old */
+	uint32_t gen;  /* the generation of the name it was last given */
 };
 static std::vector<SyncSlot> g_syncs;
+/* The generation the last fence was named with: one count for every slot, so
+ * a slot's next name is always newer than any name handed out before it. */
+static uint32_t g_syncGen;
+/* the guest's marks (GL_OP_NAME_MARKS), below */
+static bool keepsMark(int kind);
+static uint32_t nameMark(int kind);
 /* slots with no sync, to be taken without a search. A function's static, not
  * a file's: as a second vector among this file's globals it made the mingw
  * GCC 13 that CI uses fail with an internal error in the file's static
@@ -1561,11 +1573,53 @@ static void syncReap()
 	}
 }
 
+/* Where the generations start again, at the first fence after a new session, a
+ * load or a fresh context (2026-12-12).
+ *
+ * A guest built since 2026-12-12 keeps the highest generation it was handed
+ * among its own marks (CHIMERA_GL_NAME_SYNC, raised by the generated
+ * glFenceSync). Every fence name in the guest's memory has that generation or
+ * a lower one, so new names are counted from it and none of the old ones can
+ * name a live fence. With no live fence left (a fresh context has none) the
+ * slots start empty too, so what follows depends on the restored machine
+ * alone: two runs of one movie, or two loads of one state, in any process,
+ * name their fences alike and store the same states. Before, the count started
+ * from a number taken from the process (below) and went on across loads, and
+ * every state of a core that keeps a fence differed (Ruffle's did).
+ *
+ * A guest built before keeps no such mark, and gets what it got before: the
+ * count starts where this process says, not at 0. Every process named its
+ * first fence 0x100000001, so a name in a state from another process could be
+ * a live, unrelated fence here (engine analysis, 2026-10-18). The context id
+ * is this process's own. */
+static void syncSeed()
+{
+	g_syncSeeded = true;
+	bool live = false;
+	for (const SyncSlot &slot : g_syncs) live = live || slot.sync != nullptr;
+	if (!live)
+	{
+		g_syncs.clear();
+		syncFree().clear();
+	}
+#ifndef CE_GL_TEST_BREAK_SYNC_MARK   /* a test build: the mark is not read */
+	if (keepsMark(CHIMERA_GL_NAME_SYNC))
+	{
+		const uint32_t mark = nameMark(CHIMERA_GL_NAME_SYNC);
+		g_syncGen = live ? std::max(g_syncGen, mark) : mark;
+		return;
+	}
+#endif
+	static const uint32_t base = static_cast<uint32_t>(g_context_id ^ (g_context_id >> 32));
+	if (g_syncGen == 0) g_syncGen = base;
+}
+
 /* The name for a driver sync: generation in the high half, slot+1 in the low,
  * so a name is never zero and never collides with a name from a past life. */
 static uintptr_t syncName(GLsync sync)
 {
 	if (g_syncReap) syncReap();
+	if (!g_syncSeeded) syncSeed();
 	size_t at;
 	if (!syncFree().empty())
 	{
@@ -1574,16 +1628,11 @@ static uintptr_t syncName(GLsync sync)
 	}
 	else
 	{
-		/* A new slot's generations start where this process says, not at 0:
-		 * every process named its first fence 0x100000001, so a name in a state
-		 * from another process could be a live, unrelated fence here (engine
-		 * analysis, 2026-10-18). The context id is this process's own. */
-		static const uint32_t base = static_cast<uint32_t>(g_context_id ^ (g_context_id >> 32));
 		at = g_syncs.size();
-		g_syncs.push_back(SyncSlot{ nullptr, base });
+		g_syncs.push_back(SyncSlot{ nullptr, 0 });
 	}
 	g_syncs[at].sync = sync;
-	g_syncs[at].gen++;
+	g_syncs[at].gen = ++g_syncGen;
 	return (uintptr_t)ce_gl_sync_name_make((uint64_t)at, g_syncs[at].gen);
 }
 
@@ -3239,14 +3288,11 @@ static void forgetContext()
 {
 	bufferPool().reset();
 	for (BoundRecord &r : g_bound) r.name = 0;
+	/* the fences went with the context; the next one starts the names again
+	 * (syncSeed) */
 	syncFree().clear();
-	for (size_t i = 0; i < g_syncs.size(); i++)
-	{
-		SyncSlot &slot = g_syncs[i];
-		if (slot.sync != nullptr) slot.gen++;
-		slot.sync = nullptr;
-		syncFree().push_back((uint32_t)i);
-	}
+	g_syncs.clear();
+	g_syncSeeded = false;
 	g_syncReap = false;
 	/* one large readback kept the scratch at its size for the process */
 	free(g_bounce);

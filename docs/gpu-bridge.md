@@ -1163,6 +1163,45 @@ a fresh process, a state stored on the way (frame 1000 and frame 150); and
 the picture after that load is the straight run's (a title screen and a
 triangle, not black).
 
+## What the bridge writes into a state is the machine's own (2026-12-12)
+
+With the changes above, two runs of one movie in two processes, both drawing
+every frame, still stored different states: Xenia (Vulkan, Mirror's Edge)
+in 45 bytes, Ruffle (OpenGL) in 4. Every one of those bytes was something of
+the host process that the bridge or the sandbox had put into guest memory:
+
+- **Fence names (OpenGL).** The bridge hands the guest a name for each
+  fence, `generation << 32 | slot + 1`. The generations started from a
+  number taken from the process (so that a name in a state from another
+  process is not a live fence here) and went on counting across loads. Ruffle
+  keeps fence names, so its states differed. Now the guest kit keeps the
+  highest generation it was handed among its marks (`CHIMERA_GL_NAME_SYNC`,
+  miniBox `gl-bridge.h`), and the bridge counts generations from 0 in a new
+  session and from the restored mark after a load, with the slots empty. A
+  name in the restored memory is at or below the mark, so it is never a live
+  fence. A package built before keeps no such mark and gets the old
+  numbering. A core picks this up when its generated GL files are made again
+  against miniBox (for Ruffle, `waterbox/generated`).
+- **Padding the driver wrote (Vulkan).** A structure without handles is
+  filled in by the driver where it lies, in guest memory, and lavapipe fills
+  `VkPhysicalDeviceProperties` by copying a whole structure of its own: its
+  padding held host stack and heap addresses. miniBox's bridge now writes
+  every structure the driver filled in again, member by member, over zeros.
+- **The memory budget (Vulkan).** `VK_EXT_memory_budget` was the driver's
+  reading of the machine's memory, and Xenia's allocator keeps it. miniBox's
+  bridge now answers with the guest's own: what it has allocated and not
+  freed, and the whole heap as its budget.
+- **The sandbox's fault trampoline** (not the bridge's, but found with it).
+  A guest that handles its own faults (Xenia does) runs its handler on its
+  own stack, and the frame the host built there held the host's AVX-512
+  registers and a return address into the host library. See miniBox's
+  `docs/MACHINE-SPEC.md`, "Guest fault forwarding".
+
+After the changes, on jaffanator01 with llvmpipe and lavapipe (no real card),
+two such runs store the same state (Xenia at frame 300, Ruffle at frame
+200), and `chimera-run --gpu --check-turbo-states` passes for both (Xenia at
+300 and 600, Ruffle at 100, 200 and 239).
+
 ## The Vulkan bridge (user-decided, 2026-10-10)
 
 For a core whose renderer has no OpenGL. The owner, on a request for an
