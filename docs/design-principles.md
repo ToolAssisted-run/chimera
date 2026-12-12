@@ -23756,3 +23756,27 @@ were and would still put host values in a state of a core that handles its
 faults. A Vulkan driver other than lavapipe may put the machine's state into
 other answers than these two. Other cores that draw on the card were not
 run.
+
+**The callee-saved registers on every way in (later the same day).** The
+PCSX2 core's turbo states tests failed in CI on aarch64 only: 8 bytes at
+`intJmpBuf + 0x18`. The first guess was that the sandbox hands the guest
+the host's callee-saved registers. It does not: every call into guest code
+goes through `mb_guarded_call` (miniBox `guarded.S`, `guarded_aarch64.S`),
+which saves the host's and gives the guest zeros (rbx, rbp and r12-r15;
+x19-x28 on aarch64), and has since 2026-10-18. The 8 bytes were x20, into
+which the core had put the GPU bridge's context id, which it got by asking;
+it stayed there until PCSX2's own `fastjmp_set` saved it into memory. That
+was fixed in the core (chimera-core-pcsx2 ffda421). The meaning of the
+context id was not changed: that is the owner's to decide.
+
+One way in did skip the clearing: when the pool of call-in thunks was full,
+a 0-argument entry the host makes itself (`_start`, `co_clean`, `ecl_seal`)
+went through the interop blob alone (`mb_call_guest_simple`). It now takes
+`mb_guarded_call` too, from C (`mb_guarded_call_c`), and
+`mb_call_guest_simple` is gone. miniBox's conformance test now loads a
+known value into every callee-saved register before calling the guest
+(`CalleeSavedOnEntry`, and the seal's `co_clean`), and a new test,
+`conformance-full-pool`, seals with the pool full. Before the change that
+test failed (`co_clean` found host values); with the clearing in
+`guarded.S` taken out on purpose both tests fail, the pattern showing in
+what the guest read. Tested on jaffanator01 (x86-64); aarch64 only compiled.
