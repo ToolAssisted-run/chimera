@@ -526,7 +526,10 @@ context it takes every one of them again, empty, before the core runs. A
 stale name then names nothing, and no new object gets one. The driver hands
 out the lowest free names, so taking names up to the highest the core holds
 and giving back the rest leaves exactly the core's; a driver that did not
-would be said once on standard error.
+would be said once on standard error. (Since 2026-12-11, for a guest that
+keeps marks of its names, the bridge takes every name up to the restored
+state's marks instead: see "Two loads of one state give the core the same
+names", below.)
 
 What a fresh context finds out about a core is whether it really rebuilds.
 A core that let an object survive the rebuild, kept a binding, or set some of
@@ -1081,6 +1084,84 @@ it, and after a load the bridge keeps every number up to those marks from new
 objects. A core gets this when it is built again; until then it has only the
 names seen in the process, as before. The core gate test for it is Dolphin's
 gl:load-in-new-process.
+
+## Two loads of one state give the core the same names (owner, 2026-12-11)
+
+The turbo states check (`chimera-run --check-turbo-states`,
+docs/porting-a-core.md) plays a movie four times and compares the states of
+the last two runs, each of which starts by loading the same state. On every
+core that draws through the bridge the two states differed, whether or not
+the frames were drawn, so the check could never pass there. Two things made
+them differ, and both are numbers the bridge hands the core after a load:
+
+- **The names of the objects the core makes again.** After a load the
+  bridge took, in the fresh context, every name up to the highest of each
+  kind this process had seen the core hold, or up to the restored state's
+  marks if those were higher. The process's highest included the objects
+  the frames after the state had made, which nothing in the restored machine
+  names, and it grew with every run. So the second load took more names
+  than the first, the core's new objects got higher numbers, and the core
+  kept those numbers in its memory (and the guest kit its marks).
+- **The context id.** It is new on every load, as it must be: it is how a
+  core knows to make its objects again. A core keeps it in its own memory to
+  compare, so every state held a different one.
+
+The owner decided (2026-12-11):
+
+- After a load, the bridge takes the names up to the restored state's own
+  marks, when the guest keeps marks. Every name the restored machine holds
+  is at or below its marks, so a stale call still reaches nothing, and two
+  loads of one state hand out the same names. A guest that keeps no marks
+  (a package built before 2026-10-24) still gets every name the process saw
+  it hold, as before.
+- A core keeps the context id out of its states: the variable it keeps it
+  in is `ECL_INVISIBLE`. After a load the variable then still holds the id
+  from before the load, which is never the new one, so the core still makes
+  its objects again; in a fresh process it holds 0 or the id the process
+  started with, and the core's `StateLoaded()` flag (the frame-0 anchor,
+  above) makes it rebuild. A core that declares `video.rebuildOnStateLoad`
+  false is the exception: its id moves only per session, and the id a state
+  brings back is what tells it the state came from another process.
+- The Vulkan bridge, which had the same problem, does the same. Its handles
+  carry the number of the context they were made in, and a load numbered
+  the new context by how many this process had made, so every handle the
+  core made again differed between two loads. A guest built with miniBox's
+  context mark (`VKB_OP_CONTEXT_MARK`, 2026-12-11) keeps the highest context
+  number of any handle it was given in its own memory, the host raises it as
+  it hands out handles, and after a load the new context is numbered one
+  past the restored state's mark. Every handle in the restored memory names
+  nothing, and two loads of one state give the same handles. A package built
+  before it gets the next number of the process, as before. The core keeps
+  the Vulkan context id (`chimera_vk_context_id`) out of its states the same
+  way.
+
+What was not changed: the context is still new after every load, the id
+still moves on every load, and the names the core holds from before the load
+still name nothing in the new context.
+
+Measured on jaffanator01, in the build container, with software GL and
+Vulkan (llvmpipe and lavapipe, Mesa 25.2.8; no real card): the check's four
+runs of a movie with nothing pressed, `--gpu`.
+
+| | Chimera main, core main | the bridge fixed, core main | Chimera main, id kept out | both |
+|---|---|---|---|---|
+| Azahar, opengl-hw, The Legend of Dark Witch, 1500 frames, at 600, 1000 and 1500 | differs, 54 bytes in 36 places: `g_name_marks`, `g_glContext`, the renderer's names | differs, 8 bytes: `g_glContext` | differs, 46 bytes in 35 places: `g_name_marks`, the renderer's names | the same |
+| PPSSPP, vulkan-hw, pspautotests triangle.prx, 300 frames, at 100, 200 and 300 | differs: `g_vulkanDevice`, the handles, and more (below) | differs in the same places | differs: the handles, and more | differs, only in the more |
+
+The "more" is PPSSPP's own and is not the bridge's: a frame that is drawn
+reads the picture back from the device, and that leaves 1 MiB of memory and
+the guest's heap different from a frame that is not drawn (the software
+renderer passes the check). With both compared runs drawn (a diagnostic
+build of the check, not kept), PPSSPP's states differ in `g_vulkanDevice`
+and in about 110 one-byte places (the handles) with a package built before
+the change, and are the same with both changes.
+
+The changes do not change a machine: with both, Azahar's FCRAM after 1500
+frames, and PPSSPP's RAM after 300, are the same in a straight run, in a run
+with a state history, in a run with one rewind, and in a run that loads, in
+a fresh process, a state stored on the way (frame 1000 and frame 150); and
+the picture after that load is the straight run's (a title screen and a
+triangle, not black).
 
 ## The Vulkan bridge (user-decided, 2026-10-10)
 

@@ -228,6 +228,49 @@ int main()
 		assert(isTexture(fresh) && isVertexArray(arrays[0]) && isVertexArray(arrays[1]));
 	}
 	ce_gl_session_end();
+
+	/* ---- two loads of the same state hand out the same names (owner,
+	 * 2026-12-11): the names taken in the fresh context go up to the
+	 * restored machine's marks, not up to the highest this process saw
+	 * made, which the frames after the state raise with every run. Before,
+	 * the second load's new objects got higher names than the first's, the
+	 * core kept them in its memory, and the states after the two loads
+	 * differed ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static ChimeraGlNameMarks marks = { CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&marks), sizeof marks, 0, 0, 0) == 1);
+		ce_gl_release();
+		/* the marks rise as the guest kit's wrappers raise them */
+		auto made = [&](GLuint name) {
+			if (name > marks.high[CHIMERA_GL_NAME_TEXTURE]) marks.high[CHIMERA_GL_NAME_TEXTURE] = name;
+			return name;
+		};
+		const GLuint held1 = made(texture()), held2 = made(texture());
+		ce_gl_release();
+		const ChimeraGlNameMarks state = marks;   /* the state: the marks are in it */
+		/* a run from the state: load, the core makes its objects again, and
+		 * the frames after make more that the state never held */
+		auto runFromState = [&](int more) {
+			marks = state;
+			ce_gl_state_loaded(3);
+			std::vector<GLuint> got;
+			for (int i = 0; i < 2 + more; i++) got.push_back(made(texture()));
+			ce_gl_release();
+			return std::vector<GLuint>(got.begin(), got.begin() + 2);
+		};
+		const std::vector<GLuint> first = runFromState(6);
+		const std::vector<GLuint> second = runFromState(0);
+		const std::vector<GLuint> third = runFromState(0);
+		std::printf("test_gl_session: the state holds textures %u and %u; after three loads of it the core's"
+			" first two new ones are %u %u, %u %u and %u %u\n", (unsigned)held1, (unsigned)held2,
+			(unsigned)first[0], (unsigned)first[1], (unsigned)second[0], (unsigned)second[1],
+			(unsigned)third[0], (unsigned)third[1]);
+		assert(first == second && second == third);
+		/* and still none is a name the state holds */
+		for (GLuint f : first) assert(f > held2);
+	}
+	ce_gl_session_end();
 	/* two sessions holding the context: a load keeps it, with the other's objects */
 	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
 	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);

@@ -248,6 +248,30 @@ core with this problem fails its own CI. Give it frames after the picture has
 changed at least once; a few hundred frames is enough for most games, and
 600 frames of a Game Boy game take about 2.5 seconds.
 
+**A core that draws on the card keeps the context id out of its state**
+(owner, 2026-12-11). Of the four runs of the check, the last three each
+start with a load, and after every load Chimera gives a core that draws
+through the GPU bridge a new context with a new id (`chimera_gl_context_id`,
+`chimera_vk_context_id`). A core that keeps that id in ordinary memory, to
+see when it must make its renderer's objects again, stores a different id
+after each load of the same state, and the check fails on those 8 bytes.
+Declare the variable `ECL_INVISIBLE`. After a load it then still holds the
+id from before the load, which is never the new one, so the core still sees
+the change. In a fresh process it holds the id that process started with, or
+0, so read it together with the flag the optional `StateLoaded()` export
+sets (docs/gpu-bridge.md, "the frame-0 anchor"), as every bridged core
+already does. One exception: a core that declares `video.rebuildOnStateLoad`
+false keeps its objects across a load, its id does not move on a load in
+the same session, and the id a state brings back is what tells it the state
+came from another process; it keeps the id in its state. The names and
+handles the bridge gives a core after a load are the same after every load
+of one state (docs/gpu-bridge.md, "Two loads of one state give the core the
+same names"); for the Vulkan bridge only in a package built with miniBox's
+context mark (2026-12-11), so build the core again. Run the check with
+`--gpu` and the core's renderer that draws on the card (`--settings
+'{"renderer":"opengl-hw"}'` when the project is made) as well as with its
+default one.
+
 A core that draws on a real card needs a third comparison, and the two above
 do not make it: **a run with a rewind in it against a straight run, on the
 card**. Play a movie straight; play it again with a state taken every few
