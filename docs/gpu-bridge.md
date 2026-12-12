@@ -1181,7 +1181,10 @@ the host process that the bridge or the sandbox had put into guest memory:
   name in the restored memory is at or below the mark, so it is never a live
   fence. A package built before keeps no such mark and gets the old
   numbering. A core picks this up when its generated GL files are made again
-  against miniBox (for Ruffle, `waterbox/generated`).
+  against miniBox (for Ruffle, `waterbox/generated`). A core that keeps its
+  context across a load (`video.rebuildOnStateLoad` false) and has a fence
+  still live at the load still gets fence names that depend on the process:
+  the count then goes on from the higher of the mark and the process's own.
 - **Padding the driver wrote (Vulkan).** A structure without handles is
   filled in by the driver where it lies, in guest memory, and lavapipe fills
   `VkPhysicalDeviceProperties` by copying a whole structure of its own: its
@@ -1194,7 +1197,9 @@ the host process that the bridge or the sandbox had put into guest memory:
 - **The sandbox's fault trampoline** (not the bridge's, but found with it).
   A guest that handles its own faults (Xenia does) runs its handler on its
   own stack, and the frame the host built there held the host's AVX-512
-  registers and a return address into the host library. See miniBox's
+  registers and a return address into the host library. The sandbox now
+  clears those registers whenever it passes control to the guest, and the
+  handler returns through a fixed address. See miniBox's
   `docs/MACHINE-SPEC.md`, "Guest fault forwarding".
 
 After the changes, on jaffanator01 with llvmpipe and lavapipe (no real card),

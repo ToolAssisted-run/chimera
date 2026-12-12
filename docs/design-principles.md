@@ -23643,11 +23643,37 @@ state the processor has, AVX-512 included, and called the handler with a
 functions) leaves host heap pointers in the AVX-512 registers, and the
 return address is in the host library, at a different place in every
 process: 39 of Xenia's bytes, in 7 places below one guest thread's stack
-pointer. Now the guest's copy of the trampoline saves only what a guest can
-have (x87, SSE and AVX; guests are built for x86-64-v3 at most), and
-returns through a fixed address in the sandbox's interop area that jumps
-back into it. The rule followed: host code does not write host values on a
-guest stack; the stack is not scrubbed afterwards.
+pointer. The handler now returns through a fixed address in the sandbox's
+interop area that jumps back into the trampoline. The rule followed: host
+code does not write host values on a guest stack; the stack is not scrubbed
+afterwards.
+
+For the registers, the first commit of this change saved only x87, SSE and
+AVX on the guest stack. In review it was
+pointed out that guest code may use AVX-512 too, because a JIT in the guest
+picks its instructions by CPUID (Xenia's x64 backend uses k1 when the
+processor has AVX-512), and the code a fault interrupted must get those
+registers back after a handler that changes them or calls host code. A new
+test showed it (`RunFaultAvx512`: k1 and zmm16 came back changed), and also
+that host values in the upper halves of ymm0-15 still reached the AVX part
+of the frame (16 copies of a marker put in zmm8-15). So the trampoline saves
+the whole vector state again, and instead the sandbox clears what host code
+leaves in the wide registers every time control passes from the host to the
+guest: the entry into guest code, the return from a system call and the
+return from a call out to the host. A routine written into the interop area
+at start-up runs `vzeroall` where the system turned AVX on (zmm0-15 above
+their low 128 bits), and where it turned AVX-512 on also clears k0-k7 and
+zmm16-31; the blob's three exits call it. All of these registers are scratch
+across a call in the guest's ABI, so no guest can count on them there. This
+was the reviewer's preferred one of two ways; the other, keeping the
+AVX-512 part of the frame in host memory per guest thread, was not tried. Cost, measured
+with Ruffle's `run-wbx --bench-crossings` (a call out to the host that does
+nothing, 20 million times, on jaffanator01's processor with AVX-512, the
+machine busy with other work): the sandbox built with the clearing taken out
+and as it is, run in turn six times each, 47.9 to 49.2 ns a crossing without
+it and 53.5 to 55.0 with it (the first pair, 63.7 and 72.7, left out as a
+warm-up), about 6 ns more. Measured earlier at a different time, the commit
+before took 67.8 to 68.4 ns and this one 74.4 to 77.3.
 
 **2. Padding the Vulkan driver wrote** (miniBox, source/vk). A structure with
 no handle is filled in by the driver where it lies. Lavapipe fills
@@ -23689,7 +23715,12 @@ repository.
 - New tests, each seen to fail before its change: miniBox `threads`
   (`RunFaultStack`: the host's AVX-512 registers filled with a marker, a
   fault handled, then 16 KiB below the guest's stack pointer searched; before,
-  1 address in the host library and 64 copies of the marker), miniBox
+  1 address in the host library and 64 copies of the marker; with zmm8-15
+  filled too, 16 copies with only x87, SSE and AVX saved;
+  `RunFaultAvx512`: k1 and zmm16 kept across a fault whose handler changes
+  them and calls mprotect, 0x6 (both changed) with only x87, SSE and AVX
+  saved; with the clearing taken out on purpose, `RunFaultStack` finds 112
+  copies), miniBox
   `vk-bridge` (steps 150 to 156: the padding of `VkPhysicalDeviceProperties`
   filled with 0xa5 must come back zero, and the budget must be the heap
   sizes, with no usage, a mebibyte after a mebibyte is allocated, and none
