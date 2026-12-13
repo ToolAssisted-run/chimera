@@ -433,6 +433,19 @@ test(
   timeout: 120,
 )
 
+# Encode Video's One file at the largest size: a picture that changes size
+# gives several files without it and one with it, at the largest size, the
+# smaller picture in the middle or stretched (user-decided, 2026-12-13, issue
+# 815); a test of its own, as the view models' test is most of its time
+# limit already
+test(
+  'view models, one file at the largest size',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=encodeLargest', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg')],
+  timeout: 300,
+)
+
 # Stop here in a long seek's dialog: each kind of long seek stopped part way,
 # paused on the frame it reached with that frame's picture, the movie and the
 # stored states as they were (user-decided, 2026-12-10, issue 802); a test of
@@ -894,6 +907,15 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('media maker', test_media_maker, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
+    # Encode Video's One file at the largest size: the box sets it and offers
+    # Pad, and is greyed with a note while a size is set (issue 815)
+    test_encode_window = executable(
+      'test-encode-window',
+      ['qt/tests/test_encode_window.cpp', qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    test('encode video window', test_encode_window, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
     # a long seek's dialogs: the question answered by Yes, No or Escape, the
     # progress shown and cancelled by Cancel or Escape (issue 595)
     test_long_seek = executable(

@@ -4418,13 +4418,14 @@ bool SessionViewModel::openEngineAgainOnMachine(const std::string &movieText, ui
 }
 
 void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame, std::function<void()> finishing,
-	std::function<void(int, std::string)> done)
+	std::function<void(int, std::string)> done, int passes, std::function<bool(std::string &why)> between)
 {
 	/* lent from now until it is given back: a script asking at once sees it (client.encodingvideo) */
 	borrowedM_.store(true);
 	borrowStopM_.store(false);
 	borrowFramesM_.store(0);
-	submit([this, from, to, frame = std::move(frame), finishing = std::move(finishing), done = std::move(done)] {
+	submit([this, from, to, frame = std::move(frame), finishing = std::move(finishing), done = std::move(done), passes,
+			   between = std::move(between)] {
 		namespace fs = std::filesystem;
 		/* refused before a frame: what the caller made ready for the frames
 		 * (an encoder) is closed as at the end */
@@ -4485,62 +4486,76 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 		std::string why;
 		bool play = true;
 		bool lost = false;
-		if (fresh)
+		/* the stretch played once, or twice: each time from `from`, the same way */
+		for (int pass = 0; pass < std::max(1, passes) && play && ended == 0; pass++)
 		{
-			closeEngineOnMachine();
-			if (!openEngineAgainOnMachine(movieWas, rerecordsWas, why))
+			if (pass > 0)
 			{
-				/* the person's machine is still to be given back: tried once more, from the same project */
-				const std::string reason = why;
-				why = tr("session.encode_no_power_on", {reason});
-				ended = 2;
-				play = false;
-				std::string again;
-				if (!openEngineAgainOnMachine(movieWas, rerecordsWas, again))
+				if (s_ == nullptr) break;
+				if (between && !between(why))
 				{
-					lost = true;
-					why = tr("session.encode_not_put_back", {again});
+					ended = 2;
+					break;
 				}
+				borrowFramesM_.store(0);
+			}
+			if (fresh)
+			{
+				closeEngineOnMachine();
+				if (!openEngineAgainOnMachine(movieWas, rerecordsWas, why))
+				{
+					/* the person's machine is still to be given back: tried once more, from the same project */
+					const std::string reason = why;
+					why = tr("session.encode_no_power_on", {reason});
+					ended = 2;
+					play = false;
+					std::string again;
+					if (!openEngineAgainOnMachine(movieWas, rerecordsWas, again))
+					{
+						lost = true;
+						why = tr("session.encode_not_put_back", {again});
+					}
+				}
+				else
+					ce_session_greenzone_capture_period(s_, 0);
 			}
 			else
-				ce_session_greenzone_capture_period(s_, 0);
-		}
-		else
-			seekOnMachine(from, false);
-		while (play && s_ != nullptr)
-		{
-			if (borrowStopM_.load())
+				seekOnMachine(from, false);
+			while (play && s_ != nullptr)
 			{
-				ended = 1;
-				break;
+				if (borrowStopM_.load())
+				{
+					ended = 1;
+					break;
+				}
+				if (ce_session_frame(s_) > to) break;
+				/* the scripts have their turns, as each frame Chimera encodes is a frame it plays */
+				ce_session *const machine = s_;
+				scriptTurnOnMachine(scriptsBeforeM_);
+				if (s_ == nullptr || s_ != machine)
+				{
+					/* a script closed the machine or opened another: not an encode that finished */
+					ended = 2;
+					why = tr("session.closed_while_encoding");
+					break;
+				}
+				const int32_t lag = stepOnMachine(false, true, false);
+				if (lag < 0 && diedM_)
+				{
+					ended = 2;
+					why = tr("session.machine_stopped");
+					break;
+				}
+				/* the window's counters follow, as what it draws over the picture may be in the video */
+				report(-1, -1, -1, -1, -1);
+				scriptTurnOnMachine(scriptsAfterM_);
+				if (!frame(s_, why))
+				{
+					ended = 2;
+					break;
+				}
+				borrowFramesM_.fetch_add(1);
 			}
-			if (ce_session_frame(s_) > to) break;
-			/* the scripts have their turns, as each frame Chimera encodes is a frame it plays */
-			ce_session *const machine = s_;
-			scriptTurnOnMachine(scriptsBeforeM_);
-			if (s_ == nullptr || s_ != machine)
-			{
-				/* a script closed the machine or opened another: not an encode that finished */
-				ended = 2;
-				why = tr("session.closed_while_encoding");
-				break;
-			}
-			const int32_t lag = stepOnMachine(false, true, false);
-			if (lag < 0 && diedM_)
-			{
-				ended = 2;
-				why = tr("session.machine_stopped");
-				break;
-			}
-			/* the window's counters follow, as what it draws over the picture may be in the video */
-			report(-1, -1, -1, -1, -1);
-			scriptTurnOnMachine(scriptsAfterM_);
-			if (!frame(s_, why))
-			{
-				ended = 2;
-				break;
-			}
-			borrowFramesM_.fetch_add(1);
 		}
 		if (ended == 0 && s_ == nullptr)
 		{

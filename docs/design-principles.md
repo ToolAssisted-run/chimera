@@ -24001,3 +24001,103 @@ heard until OK; with `putBackSoundSettings` made to do nothing, 7 fail.
 `meson test` 126 of 126; the witness 133 passed, 0 failed, 1 known. All on
 jaffanator01, in the build container (Linux x86-64, Qt's offscreen platform
 and OpenAL's null device, so nothing was listened to through speakers).
+
+## Encode Video can write one file at the largest picture size (user-decided, 2026-12-13, issue 815)
+
+A DuckStation export of one run came out as 12 files, `name.mp4` and
+`name_1.mp4` to `name_11.mp4` (issue 815). The encoder starts a new file
+whenever the picture's size changes, because a video file holds pictures of
+one size, and PlayStation games change size often (menus, videos, the game).
+Setting an output size in the window already gave one file, but the person
+had to know a size to pick. The owner decided:
+- `docs/encode-video.md` says plainly that a new picture size starts a new
+  file (`_1`, `_2`, ...), and that an output size, or the new option, gives
+  one file;
+- a new option, "One file at the largest size", off by default and kept
+  with the window's other settings. With it on and no output size set,
+  Start Encode first plays the marked range once without encoding, drawing
+  each frame only to learn its size, and finds the largest width and
+  height; it then writes one file at that size, a smaller picture centered
+  with borders or scaled up, by the window's Pad box;
+- the window's progress shows that first pass as its own step, and Stop
+  works during it;
+- without the option nothing changes, and with an output size set the
+  option changes nothing, which the window makes clear.
+
+**How it works.** The first pass reuses what Start Encode already does to
+play a range: wind the machine to the first marker (from frame 0 by powering
+it on again, issue 639), play read only as fast as it goes, then give the
+machine back. `SessionViewModel::borrowMachine` can now play the range twice
+in one borrowing: the second time is wound from the first marker exactly as
+the first was, and between the two a function runs on the machine's thread
+(here, the one that settles the size). The machine is saved and given back
+once, not twice, and nothing else can move it between the passes. In the
+first pass each frame's picture is looked at for its size and pixel shape
+only; with Capture OSD the window draws it, as the size written then is the
+picture area's. The status line says "Step 1 of 2, finding the largest
+picture" and then "Step 2 of 2, writing at W x H", the progress bar starting
+again for the second step; the view model's `step` property is 1, then 2.
+Stop in the first step writes nothing and says so.
+
+**Chosen by the contributor, within that.**
+- Pad ticked puts a smaller picture in the middle at its own size, with black
+  borders round it: "centered with borders" read as not scaled. Pad not
+  ticked stretches it to the whole size, as Resize to does without Pad. The
+  Pad box is no longer greyed while the option is on.
+- Pixel shape (the `pixelShape` of a picture: how wide its pixels are shown
+  against how tall). If every picture of the range has pixels of one shape,
+  the file keeps that shape, as a file of one size always has. If the shapes
+  differ, the file has square pixels, and each picture counts at its shown
+  shape, stretched along the side that keeps all its pixels: a 640x240
+  picture shown as tall as 640x480 counts, and is written, as 640x480, so the
+  largest size is the largest picture as it is seen, not as it is stored.
+- A picture larger in the second pass than any in the first (a script that
+  draws differently, the window resized with Capture OSD on) is made smaller
+  to fit, kept in shape, so the file stays one file.
+- Scripts have their turns in both passes, as in every encode: the first
+  pass is the same reproduction, so a script that changes the game changes
+  the sizes measured the same way. A script therefore sees the range played
+  twice, and `client.encodingvideo()` is true in both.
+- The option is the encoder's `oneFile` setting, kept with the window's other
+  settings (`config.keep`), and Restore Defaults turns it off.
+
+**The synthetic core's picture can change size.** The test needed a picture
+that changes size as the run goes. The synthetic core (`tests/synth`) has a
+new setting, `changingSize`, 0 by default: 1 makes its picture 128x120 and
+64x60 by turns, ten frames each; 2 adds 128x60, whose pixels are shown twice
+as tall as wide. It goes by the core's count of frames run, which a state
+keeps, so a frame has the same size however it is reached. With the setting
+at 0 the core is as it was.
+
+**How it was tested.** On jaffanator01, in the build container (Linux
+x86-64):
+- a new view models test, `view models, one file at the largest size`,
+  encodes frames 0 to 39 of a synthetic core project whose picture is 128x120
+  and 64x60 by turns (2 sizes, 4 changes of size) to raw BGRA pictures, and
+  compares every pixel with the pictures the machine drew for those frames.
+  Without the option: 5 files, each picture as drawn. With it and Pad: one
+  file of 40 pictures at 128x120, 20 whole and 20 in the middle with black
+  borders; the `step` property went 1, 2, then 0. Without Pad: each 64x60
+  picture stretched to 128x120, 0 pixels wrong. With a size set (200x150):
+  one file at that size and no first step. Stop at once: "Stopped while
+  finding the largest picture. No file was written.", no file, the machine
+  back on its frame. With the third size, 128x60: one file at 128x120, the
+  10 pictures of 128x60 stretched to 128x120 row by row, and a Matroska file
+  of it that ffmpeg reads as 128x120 with square pixels.
+- a new window test, `encode video window`: the box ticked sets the option
+  and offers Pad; with Resize to ticked the box is greyed and the note shows.
+- Broken on purpose: with the size never settled after the first pass, the
+  view models test fails 7 checks (5 files each time); with the box never
+  greyed and no note, the window test fails 2.
+- `meson test` 128 of 128; the witness 133 passed, 0 failed, 1 known (its
+  synthetic core rebuilt with the new setting, at 0). Chimera compiles for
+  Windows (mingw-w64, x86-64), the window included.
+
+**Not proved.** No PlayStation game, nor any real core, was encoded: the
+picture sizes and shapes came from the synthetic core. Every file the test
+checks is raw pictures or FFV1, not the default MP4: a size that is odd, as
+the largest size can be, is refused by the default H.264 4:2:0 command as
+it always was for a picture of that size. The "Step 1 of 2" and "Step 2 of
+2" lines of the status were not checked by a test, only the `step` property
+under them; the window was not looked at on a screen. Nothing was run on
+aarch64, macOS or Windows.

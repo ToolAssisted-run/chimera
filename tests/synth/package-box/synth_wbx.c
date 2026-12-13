@@ -819,6 +819,21 @@ ECL_INVISIBLE static uint32_t g_read;  /* pictures handed over while drawing, th
 static uint32_t g_drawnInState[1024] __attribute__((aligned(4096)));
 ECL_INVISIBLE static int g_drawnInStateOn = -1;   /* the setting, once asked */
 
+/* A picture whose size changes as the machine runs, as a PlayStation's does
+ * between its menus and its game, for Encode Video's One file at the largest
+ * size (issue 815). By the changingSize setting: 0, the default, never; 1 the
+ * whole 128x120 and half of it, 64x60 (every other pixel of every other row),
+ * by turns, ten frames each; 2 those two and 128x60 (every other row: its
+ * pixels shown twice as tall as wide), by turns. It goes by the frames run,
+ * which a state keeps, so a frame's size is the same however it is reached. */
+ECL_INVISIBLE static int g_sizesOn = -1;   /* the setting, once asked */
+static int size_phase(void)
+{
+	if (g_sizesOn < 0) g_sizesOn = (int)wbx_setting_long("changingSize", 0);
+	if (g_sizesOn <= 0) return 0;
+	return (int)(g_framesRun / 10 % (g_sizesOn == 2 ? 3u : 2u));
+}
+
 ECL_EXPORT uint32_t *GetVideoBgra(void)
 {
 	die_if_armed(1, "GetVideoBgra");
@@ -828,6 +843,15 @@ ECL_EXPORT uint32_t *GetVideoBgra(void)
 	if (g_render) synth_get_video_bgra(g_synth, g_video);
 	if (g_render && g_garbleNow)
 		for (int i = 0; i < FB_W * FB_H; i++) g_video[i] ^= 0x00FFFFFFu ^ (uint32_t)(i * 2654435761u >> 8 & 0x00FFFFFFu);
+	/* a smaller picture, its rows as long as its width (GetVideoWidth below);
+	 * each pixel moves to an earlier place, so it is done in place */
+	const int phase = g_render ? size_phase() : 0;
+	if (phase == 1)
+		for (int y = 0; y < FB_H / 2; y++)
+			for (int x = 0; x < FB_W / 2; x++) g_video[y * (FB_W / 2) + x] = g_video[2 * y * FB_W + 2 * x];
+	else if (phase == 2)
+		for (int y = 0; y < FB_H / 2; y++)
+			for (int x = 0; x < FB_W; x++) g_video[y * FB_W + x] = g_video[2 * y * FB_W + x];
 	return g_video;
 }
 
@@ -844,8 +868,8 @@ ECL_EXPORT int32_t GetVsyncNumerator(void)
 	return r != 0 ? r : 60;
 }
 ECL_EXPORT int32_t GetVsyncDenominator(void) { return 1; }
-ECL_EXPORT int GetVideoWidth(void)  { return FB_W; }
-ECL_EXPORT int GetVideoHeight(void) { return FB_H; }
+ECL_EXPORT int GetVideoWidth(void)  { return size_phase() == 1 ? FB_W / 2 : FB_W; }
+ECL_EXPORT int GetVideoHeight(void) { return size_phase() == 0 ? FB_H : FB_H / 2; }
 
 /* --- self-described memory domains (guest ABI v1) ---
  * The generic Chimera adapter queries these AFTER Init, because a core's domain

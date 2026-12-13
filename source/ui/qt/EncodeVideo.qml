@@ -5,8 +5,10 @@
 // is said in the status line in the error colour, as Chimera's. Capture Lua
 // puts what scripts draw into the video at the machine's own size; Capture
 // OSD writes the picture as the window shows it, at the size of its picture
-// area, the counters and messages with it, as Chimera's. Layout and bindings
-// only, over the encoder view model.
+// area, the counters and messages with it, as Chimera's. A picture whose
+// size changes starts a new file, unless a size is set or One file at the
+// largest size is ticked, which plays the range once first to find that
+// size (issue 815). Layout and bindings only, over the encoder view model.
 import QtQuick
 import QtQuick.Controls
 import ChimeraDialogs
@@ -24,9 +26,9 @@ ApplicationWindow {
     property var themeColor: (role, fallback) => fallback
     title: qsTrId("encode_video.encode_video")
     width: 600
-    height: 470
+    height: 500
     minimumWidth: 600
-    minimumHeight: 450
+    minimumHeight: 480
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint | Qt.WindowCloseButtonHint
     property Window mainWindow: null
     transientParent: win.mainWindow
@@ -167,7 +169,20 @@ ApplicationWindow {
             Button { text: qsTrId("encode_video.current_size"); enabled: win.vm.resize
                      onClicked: win.vm.run("currentSize", [win.picture ? win.picture.pictureWidth : 0, win.picture ? win.picture.pictureHeight : 0, win.pictureScale]) }
             Label { text: win.writtenWidth > 0 ? qsTrId("encode_video.now_x").arg(win.writtenWidth).arg(win.writtenHeight) : "" }
-            CheckBox { text: qsTrId("encode_video.pad"); checked: win.vm.pad; enabled: win.vm.resize; onToggled: win.vm.pad = checked }
+            CheckBox { objectName: "padBox"; text: qsTrId("encode_video.pad"); checked: win.vm.pad; enabled: win.vm.resize || win.vm.oneFile; onToggled: win.vm.pad = checked }
+        }
+        // one file at the largest picture size, found by a first pass over the
+        // range (issue 815); a size set gives one file already, so it is greyed then
+        RowLayout {
+            enabled: !win.running
+            CheckBox { objectName: "oneFileBox"; text: qsTrId("encode_video.one_file_at_the_largest_size"); checked: win.vm.oneFile; enabled: !win.vm.resize; onToggled: win.vm.oneFile = checked }
+            Label {
+                objectName: "oneFileNote"
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: win.vm.resize ? qsTrId("encode_video.a_size_is_set_one_file") : ""
+                color: palette.placeholderText
+            }
         }
         // the video at a frame rate of its own: the game's frames repeated to
         // keep to it, so a 35 frames-a-second game at 60 keeps every frame (issue 547)

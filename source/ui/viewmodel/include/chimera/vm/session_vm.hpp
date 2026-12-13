@@ -988,10 +988,15 @@ public:
 	 * machine's thread: the file closed), and the machine given back on the
 	 * frame it was on, its picture, running or paused as it was. `done`
 	 * comes on the view's thread: 0 every frame written, 1 stopped, 2 failed,
-	 * with why. Nothing else moves the machine meanwhile. */
+	 * with why. Nothing else moves the machine meanwhile. With `passes` 2 the
+	 * stretch is played twice in the one borrowing, from `from` each time and
+	 * the same way: between the two, `between` runs on the machine's thread
+	 * (false, with why, fails it) and the count of frames starts again (Encode
+	 * Video's One file at the largest size measures the pictures in the first,
+	 * issue 815). */
 	using BorrowFrame = std::function<bool(ce_session *, std::string &why)>;
 	void borrowMachine(int64_t from, int64_t to, BorrowFrame frame, std::function<void()> finishing,
-		std::function<void(int, std::string)> done);
+		std::function<void(int, std::string)> done, int passes = 1, std::function<bool(std::string &why)> between = {});
 	/* the borrowed run ends after the frame it is on */
 	void stopBorrow() { borrowStopM_.store(true); }
 	/* frames run since the borrowed run reached `from`, for its progress */
