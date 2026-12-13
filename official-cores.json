@@ -19,7 +19,7 @@
         { "id": "NES", "name": "Nintendo Entertainment System" },
         { "id": "FDS", "name": "Famicom Disk System" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-neshawk",
+      "repo": "ToolAssisted-run/chimera-core-quickerneshawk",
       "tested": ""
     },
     {
