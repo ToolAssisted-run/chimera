@@ -1243,6 +1243,18 @@ endif
     )
     test('ram watch window', test_ram_watch_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # the Sound Configuration window: a change heard at once, kept by OK and
+    # put back by Cancel or by closing the window (issue 813)
+    test_sound_window = executable(
+      'test-sound-window',
+      ['qt/tests/test_sound_window.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('sound window', test_sound_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # Locate Project Files: the firmware's name whole at the window's first
     # size, a column's heading dragged makes it narrower or wider, a name cut
     # short shows whole in a tooltip and only then, columns wider than the

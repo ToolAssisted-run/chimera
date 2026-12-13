@@ -574,6 +574,36 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		if (fastVolume.get() < 0 || fastVolume.get() > 100) fastVolume.set(std::clamp<int64_t>(fastVolume.get(), 0, 100));
 		fastVolumeM_ = fastVolume.get();
 	});
+	/* the Sound window: each change is heard at once, and Cancel, or closing
+	 * it any way but OK, puts back what was there when it opened (user-decided,
+	 * 2026-12-13, issue 813) */
+	command("holdSoundSettings", "remembers the sound settings as they are now, for putBackSoundSettings (the Sound window, as it opens)", {},
+		[this](const Args &, std::string &) -> Value {
+			heldSound_ = HeldSound{soundOn.get(), muteFrameAdvance.get(), soundNormalOn.get(), soundFastOn.get(), volume.get(),
+				fastVolume.get(), soundBufferMs.get(), soundDevice.get()};
+			holdingSound_ = true;
+			return {};
+		});
+	command("putBackSoundSettings", "the sound settings back as holdSoundSettings found them (the Sound window's Cancel)", {},
+		[this](const Args &, std::string &) -> Value {
+			if (!holdingSound_) return {};
+			holdingSound_ = false;
+			const HeldSound h = heldSound_;
+			soundOn.set(h.on);
+			muteFrameAdvance.set(h.muteAdvance);
+			soundNormalOn.set(h.normalOn);
+			soundFastOn.set(h.fastOn);
+			volume.set(h.volume);
+			fastVolume.set(h.fastVolume);
+			soundBufferMs.set(h.bufferMs);
+			soundDevice.set(h.device);
+			return {};
+		});
+	command("keepSoundSettings", "the sound settings stay as they are now, and what holdSoundSettings remembered is let go (the Sound window's OK)", {},
+		[this](const Args &, std::string &) -> Value {
+			holdingSound_ = false;
+			return {};
+		});
 	command("findSoundDevices", "looks for the sound devices again (soundDevices)", {}, [this](const Args &, std::string &) -> Value {
 		submit([this] {
 			if (!soundM_) soundM_ = std::make_unique<Sound>(soundDeviceM_, static_cast<int32_t>(soundBufferMsM_));
@@ -8306,6 +8336,11 @@ void SessionViewModel::closeOnMachine()
 		projectSwitched();
 		status.set(tr(notKept ? "session.greenzone_not_kept" : "session.closed"));
 	});
+}
+
+int64_t SessionViewModel::heardVolume(bool fast) const
+{
+	return frameVolume(soundOnM_ && soundNormalOnM_, volumeM_.load(), fast, soundFastOnM_, fastVolumeM_.load(), false, muteAdvanceM_);
 }
 
 int64_t SessionViewModel::frameVolume(bool soundOn, int64_t volume, bool fast, bool fastOn, int64_t fastVolume, bool advanced,

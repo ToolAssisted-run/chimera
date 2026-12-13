@@ -23957,3 +23957,47 @@ in 11 minutes before it was stopped.
 Not proved: that this is what made menus invisible on the reporters'
 machines. It was never seen here, on Linux or in the VM; a real graphics
 card under a heavy core was not tried.
+
+## Sound Configuration's changes are heard at once (user-decided, 2026-12-13, issue 813)
+
+The Sound Configuration window (Config > Sound) worked on a copy of the
+settings: nothing changed until OK, which also closed the window. To try a
+volume a person had to set it, press OK, listen, and open the window again
+(issue 813). The owner decided:
+- moving a volume slider or ticking a box applies at once, so it is heard
+  while the window is open;
+- OK keeps the changes;
+- Cancel, or closing the window any way other than OK, puts every sound
+  setting back as it was when the window opened.
+
+**How it works.** The window sets the session's sound settings directly as
+they change, as Configure On Screen Messages already does with its places
+and colours. What is put back is held by the session view model, not by
+the window: as the window opens it runs `holdSoundSettings`, which
+remembers all eight settings (Sound Master Enable, Mute Frame Advance,
+Normal and RW & FF on or off, both volumes, the buffer and the device); OK
+runs `keepSoundSettings`, which lets them go; any other close runs
+`putBackSoundSettings`, which sets them back. A setting already at its old
+value is not set again, so a device or buffer left alone is not reopened.
+
+**Chosen by the contributor, within that.** The device list and the buffer
+size apply at once too, not only the sliders and boxes: the window then
+behaves one way for everything in it, and a device is chosen best by
+hearing it. Changing either opens the sound again, as OK did before; the
+buffer box does that once for each step it moves.
+
+**How it was tested.** A new window test, `sound window`, opens the real
+window over the session view model the program uses, and asks the session
+the volume its next frame is played at (`heardVolume`, added for this):
+- the Normal slider moved up 5 with the keys is heard at once (volume 65,
+  the machine at 65), and RW & FF ticked off silences fast forward at once;
+  Cancel puts back 60 and RW & FF on;
+- the slider moved down 10 and OK: 50 is kept;
+- Sound Master Enable ticked off is silent at once; the window closed by its
+  title bar puts it back on.
+22 checks, 0 failed. Broken on purpose twice: with main's window (object
+names added so the test finds its controls) 9 checks fail, as nothing is
+heard until OK; with `putBackSoundSettings` made to do nothing, 7 fail.
+`meson test` 126 of 126; the witness 133 passed, 0 failed, 1 known. All on
+jaffanator01, in the build container (Linux x86-64, Qt's offscreen platform
+and OpenAL's null device, so nothing was listened to through speakers).

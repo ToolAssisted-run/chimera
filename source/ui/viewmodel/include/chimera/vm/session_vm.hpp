@@ -181,6 +181,10 @@ public:
 	 * frame advanced by hand when that is muted */
 	static int64_t frameVolume(bool soundOn, int64_t volume, bool fast, bool fastOn, int64_t fastVolume, bool advanced,
 		bool muteAdvance);
+	/* the volume the machine plays its next frame at, by that rule, from the
+	 * settings it has been given: at its own speed, or fast forwarding (any
+	 * thread; the Sound window's test asks it) */
+	int64_t heardVolume(bool fast) const;
 	/* the size the machine's picture is shown at, at 1x, as Chimera's: its
 	 * own height at the shape the machine says it is now, else its declared
 	 * virtual size (a 640x400 picture declared 640x480 is shown 640x480,
@@ -1723,6 +1727,16 @@ private:
 	/* the sound opened again on the device and buffer asked for; the devices said */
 	void reopenSoundOnMachine();
 	Connection soundDeviceWatch_, soundBufferWatch_, soundNormalWatch_, soundFastWatch_, muteAdvanceWatch_, fastVolumeWatch_;
+	/* the sound settings as the Sound window found them when it opened, put
+	 * back unless it is closed by OK (issue 813) */
+	struct HeldSound
+	{
+		bool on = true, muteAdvance = true, normalOn = true, fastOn = true;
+		int64_t volume = 100, fastVolume = 50, bufferMs = 100;
+		std::string device;
+	};
+	HeldSound heldSound_;
+	bool holdingSound_ = false;
 	Connection fastSpeedWatch_, fastDrawWatch_;
 	/* frames run fast since the last one drawn (fastDrawOneIn) */
 	int64_t fastUndrawn_ = 0;
