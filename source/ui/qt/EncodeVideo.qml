@@ -48,15 +48,19 @@ ApplicationWindow {
         if (!visible) return
         fromBox.currentIndex = Math.max(0, fromBox.find(qsTrId("encode_video.run_start")))
         toBox.currentIndex = Math.max(0, toBox.find(qsTrId("encode_video.run_end")))
-        // a file named for the project (else the game), until one is chosen
-        const named = win.vm.output.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "")
-        if (named === "") {
-            const project = win.session.projectPath.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "")
-            win.vm.run("suggest", [win.paths.run("resolve", ["A/V Dumps"]) || ".",
-                                   project !== "" ? project : win.session.gameName !== "" ? win.session.gameName : "video"])
-        }
+        win.suggestFile()
         // not resizing: the size shown is the picture's own
         if (!win.vm.resize || win.vm.width === 0) useCurrentSize()
+    }
+    // a file named for the project (else the game) in the A/V folder; one
+    // chosen by hand is kept while the same project is open (the view model decides)
+    function suggestFile() {
+        win.vm.run("suggestForProject", [win.paths.run("resolve", ["A/V Dumps"]) || "."])
+    }
+    // the project saved under another name, or another opened, while the window is open
+    Connections {
+        target: win.session
+        function onProjectPathChanged() { if (win.visible && !win.running) win.suggestFile() }
     }
     onClosing: if (win.running) win.vm.run("stop")
     function useCurrentSize() {

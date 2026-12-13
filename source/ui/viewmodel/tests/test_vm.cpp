@@ -13920,6 +13920,55 @@ void nutMuxer()
 	CHECK(EncoderViewModel::progressText(9, 10, 2) == "frame 9 / 10   2 fps   about 0s remaining");
 }
 
+/* Encode Video's suggested file (issue 816): named for the open project, in
+ * the folder the window gives; a file chosen by hand kept while the same
+ * project is open; a new name after Save As or another project, which
+ * before kept the first project's name until Chimera restarted */
+void encoderSuggestsProjectName()
+{
+	namespace fs = std::filesystem;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	EncoderViewModel encoder(d, session, ".");
+	std::string error;
+	const std::string folder = (fs::path("dumps") / "av").string();
+	const auto in = [&](const std::string &name) { return (fs::path(folder) / name).string(); };
+	const auto open = [&] {
+		const auto v = encoder.run("suggestForProject", {folder}, error);
+		return error.empty() && v == Value(encoder.output.get());
+	};
+	/* nothing open: "video" */
+	CHECK(open() && encoder.output.get() == in("video.mp4"));
+	/* a game with no project: the game's name */
+	session.gameName.set("Castlevania");
+	CHECK(open() && encoder.output.get() == in("Castlevania.mp4"));
+	/* a project: its name, again and again while it is open */
+	session.projectPath.set((fs::path("runs") / "castle.v2.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("castle.v2.mp4"));
+	CHECK(open() && encoder.output.get() == in("castle.v2.mp4"));
+	/* a file chosen by hand stays while the same project is open */
+	encoder.output.set((fs::path("elsewhere") / "mine.mkv").string());
+	CHECK(open() && encoder.output.get() == (fs::path("elsewhere") / "mine.mkv").string());
+	/* Save As: the new name, as the issue asked */
+	session.projectPath.set((fs::path("runs") / "castle v3.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("castle v3.mp4"));
+	/* a Windows path's backslashes are folders too */
+	session.projectPath.set("C:\\runs\\castle v4.chimeraProject");
+	CHECK(open() && encoder.output.get() == in("castle v4.mp4"));
+	/* the command's container gives the extension */
+	encoder.commandLine.set("-c:v ffv1 -f matroska");
+	session.projectPath.set((fs::path("runs") / "other.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("other.mkv"));
+	/* an emptied box is filled again */
+	encoder.output.set("");
+	CHECK(open() && encoder.output.get() == in("other.mkv"));
+	/* the first time the window opens, a file already given (by a script) is kept, as before */
+	EncoderViewModel scripted(d, session, ".");
+	scripted.output.set("given.mp4");
+	CHECK(scripted.run("suggestForProject", {folder}, error) == Value(std::string("given.mp4")) && error.empty());
+}
+
 /* Chimera's idle eye: nothing drawn without the mark; with it, the faint
  * mark, its eye sliding towards the pointer, a blink now and then, and no
  * new picture while nothing changes */
@@ -19400,6 +19449,7 @@ int main(int argc, char **argv)
 	crashNotes();
 	idleEye();
 	nutMuxer();
+	encoderSuggestsProjectName();
 	padFacesShown();
 	const bool ranPads = gamepads();
 	if (ranPads) padCatch();
