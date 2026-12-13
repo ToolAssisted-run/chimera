@@ -2514,13 +2514,25 @@ bool speedAndSound(const char *package, const char *rom)
 		const double slowFree = rate(1, 2.5);
 		session.unthrottled.set(false);
 		const double keeps = rate(2, 2.0);
+		/* a runner that is slow for a moment cannot keep up with 25 ms
+		 * frames (macOS x86_64, 2026-12-13: 45.9 a second, its waits of
+		 * 25 ms taking longer): below 54, the same frames unthrottled say
+		 * what the machine could do, and the throttle must lose nothing to
+		 * that, as with the slow frames above */
+		double keepsFree = -1;
+		if (keeps < 54)
+		{
+			session.unthrottled.set(true);
+			keepsFree = rate(2, 2.0);
+			session.unthrottled.set(false);
+		}
 		const double stalled = rate(3, 2.0);
 		pattern = 0;
 		session.removeMachineHooks(hook);
 		std::printf("slow and quick frames: %.1f a second at 100%%, %.1f unthrottled; "
-			"%.1f a second keeping up; %.1f with a stall of 600 ms\n", slow, slowFree, keeps, stalled);
+			"%.1f a second keeping up (%.1f unthrottled); %.1f with a stall of 600 ms\n", slow, slowFree, keeps, keepsFree, stalled);
 		CHECK(slowFree > 15 && slow >= slowFree * 0.93);
-		CHECK(keeps >= 54 && keeps <= 66);
+		CHECK(keeps <= 66 && (keeps >= 54 || (keepsFree > 0 && keepsFree < 60 && keeps >= keepsFree * 0.93)));
 		/* 2 s less the stall at 60 a second, and four frames made up, is
 		 * 44 a second; made up in full, it would be 60 */
 		CHECK(stalled <= 51);
