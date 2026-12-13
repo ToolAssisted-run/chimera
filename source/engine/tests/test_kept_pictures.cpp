@@ -116,10 +116,27 @@ int threadsNow()
 int threadsSettled(int want)
 {
 	int n = threadsNow();
-	for (int i = 0; i < 200 && n != want; i++)
+	for (int i = 0; i < 200 && n > want; i++)
 	{
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 		n = threadsNow();
+	}
+	return n;
+}
+
+/* the count once threads joined before it have left the list: the same for
+ * 100 ms (at most 2 s). Counted at once, a thread the test before joined
+ * can still be listed, and the count after then never comes down to it
+ * (seen on the x64 runner, 2026-12-13) */
+int threadsSteady()
+{
+	int n = threadsNow(), same = 0;
+	for (int i = 0; i < 200 && same < 10; i++)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		const int m = threadsNow();
+		same = m == n ? same + 1 : 0;
+		n = m;
 	}
 	return n;
 }
@@ -361,7 +378,7 @@ void theWorkersComeAndGoWithThePictures()
 {
 	const size_t cpus = chimera::BandPool::processors();
 #ifdef __linux__
-	const int before = threadsNow();
+	const int before = threadsSteady();
 #endif
 	{
 		CeKeptPictures kept;
@@ -388,8 +405,9 @@ void theWorkersComeAndGoWithThePictures()
 #ifdef __linux__
 	/* the helper and every worker joined: no thread left behind */
 	const int after = threadsSettled(before);
-	if (after != before) std::printf("threads: %d before, %d after\n", before, after);
-	assert(after == before);
+	/* to stderr: a failed assert aborts, and printf's buffer is lost */
+	if (after != before) std::fprintf(stderr, "threads: %d before, %d after\n", before, after);
+	assert(after <= before);
 
 	/* on two processors, one worker; on one, none, and the picture still
 	 * comes back whole (the process is put on fewer processors for this) */

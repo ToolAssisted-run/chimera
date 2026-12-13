@@ -2381,13 +2381,21 @@ bool speedAndSound(const char *package, const char *rom)
 		for (int i = 0; i < 10; i++) session.run("frameAdvance", {}, error);
 		d.until([] { return false; }, 0.3);
 		CHECK(session.averageFpsText.get().empty());
-		framesIn(1.0);
+		const int64_t ranFirst = framesIn(1.0);
 		const double first = average();
 		d.until([] { return false; }, 1.0);
-		framesIn(0.5);
+		const int64_t ranSecond = framesIn(0.5);
 		const double second = average();
-		std::printf("average: %.1f fps, %.1f after a second paused\n", first, second);
-		CHECK(first > 50 && first < 70 && second > 50 && second < 70);
+		/* compared with the frames that really ran, not with 60 a second: a
+		 * shared runner can be slow for a moment (macOS arm64, 2026-12-12: 60
+		 * fps in the first second and 49.3 after the second stretch, which ran
+		 * about 14 frames). Counting the paused second would give the frames
+		 * over 2.5 s instead of 1.5 s, 40% less, well outside the margin. */
+		const double ranRate = static_cast<double>(ranFirst + ranSecond) / 1.5;
+		std::printf("average: %.1f fps, %.1f after a second paused; %lld and %lld frames ran, %.1f a second\n", first, second,
+			static_cast<long long>(ranFirst), static_cast<long long>(ranSecond), ranRate);
+		CHECK(ranFirst > 10 && first > ranFirst * 0.85 && first < ranFirst * 1.15);
+		CHECK(second > ranRate * 0.85 && second < ranRate * 1.15);
 		session.run("resetAverageFps", {}, error);
 		CHECK(session.averageFpsText.get().empty());
 		session.speedPercent.set(400);
@@ -2449,6 +2457,9 @@ bool speedAndSound(const char *package, const char *rom)
 		 * run is drawn, at the machine's speed and unthrottled alike */
 		CHECK(!session.run("setFrameSkip", {int64_t{2}}, error).has_value() && !session.get("frameSkip").has_value());
 		auto [frames, drawn] = ran(0.5);
+		/* a shared runner can be slow for a moment (macOS arm64, 2026-12-13:
+		 * 10 frames in half a second, all drawn): run longer before judging */
+		if (frames <= 20) std::tie(frames, drawn) = ran(2.0);
 		std::printf("running: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
 		CHECK(frames > 20 && drawn == frames);
 		/* unthrottled: one in three, as Turbo; every frame when asked. Paused
