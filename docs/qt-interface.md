@@ -266,7 +266,15 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   Qt makes for a menu by default, so that on Windows it is drawn the way
   the main window is, not as a layered window through DirectComposition:
   menus that went invisible after a while, with a real graphics card and a
-  core using it hard, are why (issue 687). A tooltip over a menu's row
+  core using it hard, are why (issue 687). A menu's window, and a
+  tooltip's, also lets go of what it draws with once it is hidden: its
+  graphics device (on Windows a Direct3D 11 device of its own), its
+  picture buffers and the thread that draws it, all made anew when it shows
+  again (source/ui/qt/popup_graphics.hpp). Qt keeps them for a hidden
+  window by default, so every menu ever opened, in every window, kept a
+  device for the rest of the session; menus went invisible for people with
+  many tool windows open, RAM Watch and the Lua Console among them (issue
+  687, 2026-12-13). A tooltip over a menu's row
   is a window of its own too, opaque as a menu's, shown whole above the
   row: drawn inside the menu's window, which is only as big as its rows,
   Qt pushed it over the row it was about and cut it off (File > Recent

@@ -23871,3 +23871,89 @@ of them fail. The witness's "no server" test found that cancelling at once
 when the input ends lost the answer of a program that closes its side and
 still reads, which is why the calls get 10 seconds first. Not tried: a real
 minimized window on Windows, and the reporter's agent program.
+
+## A menu's window gives back its graphics device while it is hidden (2026-12-13, issue 687)
+
+Menus still went invisible on Windows after the change of 2026-12-07
+above: one person saw it on that day's build (the Tools menu, invisible
+but still taking the arrow keys and Enter), and another found that it
+comes with the number of Chimera windows open: "If you open RAM Watch and
+Lua Console and open some resources in them, you'll eventually get
+invisible dropdowns", in every Chimera window except TAStudio.
+
+What a window costs, read in Qt 6.12.0's source and counted. Each menu is
+a window of its own (issue 593). Qt makes that window the first time the
+menu opens and keeps it, hidden, for the rest of the session; a tooltip
+over a menu's row is one more (issue 756). Every Qt Quick window draws on
+a thread of its own with a graphics device of its own (on Windows a
+Direct3D 11 device and its swap chain, the buffers it shows), and by
+default a hidden window keeps all of it. So every menu and submenu ever
+opened, in any window, kept a device and a thread until Chimera closed.
+Counted:
+
+- On Linux (Xvfb, Qt's OpenGL on Mesa's llvmpipe, Qt's threaded drawing
+  as on Windows), the main window, RAM Watch and the Lua Console open, and
+  their menus and submenus opened with the keyboard for 10 rounds: the
+  windows grew from 5 to 23 and stayed there, each one a device kept; the
+  process's threads went from 77 to 91-95 and its open files from 16 to
+  30-34.
+- On Windows 11 Home in a KVM VM on jaffanator01 (Microsoft Basic Display
+  Adapter, so Direct3D 11 in software), with a NES project open: 3 devices
+  at the start, 18 after the main window's, the Lua Console's and
+  TAStudio's menus had been opened once, 42 with six tool windows open
+  (RAM Watch, RAM Search, Hex Editor, Macro Tool, Undo History, the log)
+  and their menus opened, for 9 windows on the screen. Threads went from
+  37 to 67, handles from 952 to 2,627, GDI objects from 21 to 60, private
+  memory from 448 to 731 MB. With Lua forms (each a window) added 10 at a
+  time, each 10 cost more than the 10 before (66 MB for the first, 600 MB
+  for the eighth): 3,409 MB and 122 devices with 80 forms. GDI and USER objects never came near Windows' limit of
+  10,000 (at most 140 and 701).
+
+Not seen: a menu that went invisible. The VM checked 186 menus in that
+run and every one was drawn (a menu hidden on purpose was caught; 98
+more could not be checked, being under a tool window), and
+Direct3D in software has none of a graphics card's own limits. So which
+limit the reports hit is not known. What is known is that every menu kept
+a device for the whole session, that those added up with each window and
+menu, and that a device that broke stayed broken in a window kept hidden
+and shown again.
+
+What changed: source/ui/qt/popup_graphics.hpp, an application-wide event
+filter, tells each menu's and tooltip's own window, as it is shown, not to
+keep its device and scene while hidden (Qt's persistentGraphics and
+persistentSceneGraph, which QML cannot reach). When the menu closes, Qt
+then lets go of the scene, the device, the swap chain and the thread; the
+next time it opens they are made anew. The windows of Chimera itself, its
+tool windows and Lua's forms are not touched. Chosen by the contributor.
+
+Measured with the change, the same runs:
+
+- Linux: windows 5 to 23 as before, but threads 77 to 75-79 and open
+  files 16 to 14-18; each opening made its device anew (69 made in 5
+  rounds, none kept).
+- The VM: with the six tool windows open and their menus opened, threads
+  went from 37 to 33, handles from 943 to 1,351, GDI objects from 21 to
+  27 and private memory from 430 to 478 MB (against 67, 2,627, 60 and
+  731 MB before). With 80 Lua forms as well: 113 threads and 3,169 MB
+  (against 145 and 3,409 MB). All 284 menus checked were drawn.
+
+The cost is that a menu makes its device each time it opens. On the VM,
+in software, every menu still showed within the second the check waits.
+
+Tested: a new window test, "popup graphics" (test_popup_graphics.cpp),
+opens six menus and a tooltip over a menu's row on an X server with
+Qt's own OpenGL devices and threaded drawing, and checks that each drew
+in its own window, that none holds a device once hidden, and that a menu
+opened again draws and lets go again. It passes (80 checks); with the two
+calls of the change taken out it failed 4 checks (all 7 windows kept their
+device). In the chimera-dev container on jaffanator01: meson test 126 of
+126; the witness 133 ok, 0 failed, 1 known; the window built for Windows
+x64.
+
+Also seen, not changed: in the VM, with 80 Lua forms open, `forms.destroyall()`
+did not return, and Chimera's private memory grew from 3.4 GB to 19.4 GB
+in 11 minutes before it was stopped.
+
+Not proved: that this is what made menus invisible on the reporters'
+machines. It was never seen here, on Linux or in the VM; a real graphics
+card under a heavy core was not tried.

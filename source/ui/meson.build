@@ -574,6 +574,7 @@ if qt_dep.found()
     'qt/key_names.cpp',
     'qt/key_filter.cpp',
     'qt/menu_letters.cpp',
+    'qt/popup_graphics.cpp',
     'qt/shortcut_owners.cpp',
     'qt/single_instance.cpp',
     'qt/theme_palette.cpp',
@@ -1161,6 +1162,18 @@ endif
     # screen (issue 791); a recent project's tooltip shows only when the menu
     # cuts its path short (issue 791, 2026-12-10). On an X server (Xvfb),
     # Linux only, as the test above
+    # a menu's and a tooltip's own window give back their graphics device,
+    # scene and drawing thread once hidden, and draw again when shown (issue
+    # 687). On an X server (Xvfb) with Qt's OpenGL devices: Linux only
+    test_popup_graphics = executable(
+      'test-popup-graphics',
+      ['qt/tests/test_popup_graphics.cpp', 'qt/popup_graphics.cpp', qt_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    if host_machine.system() == 'linux'
+      test('popup graphics', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_popup_graphics], timeout: 60)
+    endif
     test_menu_tooltips = executable(
       'test-menu-tooltips',
       ['qt/tests/test_menu_tooltips.cpp', qt_rcc],

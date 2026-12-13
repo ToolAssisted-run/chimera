@@ -135,6 +135,7 @@
 #endif
 #include "key_names.hpp"
 #include "menu_letters.hpp"
+#include "popup_graphics.hpp"
 #include "shortcut_owners.hpp"
 #include "picture_item.hpp"
 #include "piano_roll_item.hpp"
@@ -1310,6 +1311,10 @@ int main(int argc, char **argv)
 	/* the menus' letters, drawn while the keyboard works the menus (issue 405) */
 	qt::MenuLetters menuLetters;
 	app.installEventFilter(&menuLetters);
+	/* a menu's or a tooltip's own window lets go of its graphics device and
+	 * drawing thread while hidden (issue 687) */
+	qt::PopupGraphics popupGraphics;
+	app.installEventFilter(&popupGraphics);
 	/* a key held on a button clicks it once (issue 494) */
 	qt::HeldKeyClicksOnce heldKeyClicksOnce;
 	app.installEventFilter(&heldKeyClicksOnce);
