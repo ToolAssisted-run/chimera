@@ -2139,6 +2139,82 @@ std::string padPrefix(const Gamepads &pads, const std::string &name)
 } // namespace
 #endif
 
+/* Lua's forms closed: the window is told which rows went, never to read a
+ * whole list again (a reset), which made it rebuild every form's window;
+ * forms.destroyall tells each list once, however many forms there are. A
+ * copy of the handles kept as a view keeps them, by the signals alone,
+ * stays the same as the list (a removal from the end first, each in the
+ * numbers the rows had then). CHIMERA_TEST_ONLY=formsClosedRowByRow */
+bool formsClosedRowByRow()
+{
+	ManualDispatcher d;
+	FormsViewModel forms(d);
+	std::string error;
+	RowModel &formRows = *forms.rowLists()[0].model, &controlRows = *forms.rowLists()[1].model;
+	struct Seen
+	{
+		RowModel &rows;
+		std::vector<int64_t> handles;
+		int resets = 0, removals = 0;
+		std::vector<Connection> watches;
+		explicit Seen(RowModel &r) : rows(r)
+		{
+			watches.push_back(rows.reset.connect([this] {
+				resets++;
+				handles.clear();
+				for (int64_t i = 0; i < rows.rowCount(); i++) handles.push_back(std::get<int64_t>(rows.cell(i, 0)));
+			}));
+			watches.push_back(rows.appended.connect([this](int64_t first, int64_t last) {
+				for (int64_t i = first; i <= last; i++) handles.push_back(std::get<int64_t>(rows.cell(i, 0)));
+			}));
+			watches.push_back(rows.removed.connect([this](int64_t first, int64_t last) {
+				removals++;
+				handles.erase(handles.begin() + first, handles.begin() + last + 1);
+			}));
+		}
+		bool same() const
+		{
+			if (static_cast<int64_t>(handles.size()) != rows.rowCount()) return false;
+			for (int64_t i = 0; i < rows.rowCount(); i++)
+				if (handles[static_cast<size_t>(i)] != std::get<int64_t>(rows.cell(i, 0))) return false;
+			return true;
+		}
+	} formsSeen(formRows), controlsSeen(controlRows);
+	auto form = [&] { return std::get<int64_t>(*forms.run("newForm", {int64_t{100}, int64_t{100}, std::string("t")}, error)); };
+	auto button = [&](int64_t f) { return std::get<int64_t>(*forms.run("button", {f, std::string("b")}, error)); };
+	/* three forms, their controls mixed: a, b, a, c, b */
+	const int64_t a = form(), b = form(), c = form();
+	button(a), button(b), button(a), button(c), button(b);
+	CHECK(formRows.rowCount() == 3 && controlRows.rowCount() == 5 && formsSeen.same() && controlsSeen.same());
+	/* the middle form closed: its two controls apart, then its own row */
+	CHECK(forms.run("destroy", {b}, error) == Value(true));
+	CHECK(formRows.rowCount() == 2 && controlRows.rowCount() == 3);
+	CHECK(formsSeen.same() && controlsSeen.same());
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	CHECK(formsSeen.removals == 1 && controlsSeen.removals == 2);
+	/* closed by the person, as the window says */
+	CHECK(forms.run("closed", {c}, error).has_value());
+	CHECK(formsSeen.same() && controlsSeen.same() && formRows.rowCount() == 1 && controlRows.rowCount() == 2);
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	/* 80 forms of five controls each, all closed at once: each list told once */
+	for (int i = 0; i < 80; i++)
+	{
+		const int64_t f = form();
+		for (int k = 0; k < 5; k++) button(f);
+	}
+	CHECK(formRows.rowCount() == 81 && controlRows.rowCount() == 402);
+	formsSeen.removals = controlsSeen.removals = 0;
+	CHECK(forms.run("destroyAll", {}, error).has_value());
+	CHECK(formRows.rowCount() == 0 && controlRows.rowCount() == 0 && formsSeen.same() && controlsSeen.same());
+	std::printf("forms.destroyall of 81 forms: %d removals of forms, %d of controls, %d resets\n", formsSeen.removals,
+		controlsSeen.removals, formsSeen.resets + controlsSeen.resets);
+	CHECK(formsSeen.removals == 1 && controlsSeen.removals == 1);
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	/* nothing left to close: nothing said */
+	CHECK(forms.run("destroyAll", {}, error).has_value() && formsSeen.removals == 1 && controlsSeen.removals == 1);
+	return true;
+}
+
 /* A binding shown by the pad in use: each face button as the pad prints it,
  * the saved names untouched */
 bool padFacesShown()
@@ -19796,6 +19872,7 @@ int main(int argc, char **argv)
 		const std::string name = only;
 		bool ran = false;
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
+		else if (name == "formsClosedRowByRow") ran = formsClosedRowByRow();
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
@@ -19889,6 +19966,7 @@ int main(int argc, char **argv)
 	idleEye();
 	nutMuxer();
 	encoderSuggestsProjectName();
+	formsClosedRowByRow();
 	padFacesShown();
 	const bool ranPads = gamepads();
 	if (ranPads) padCatch();

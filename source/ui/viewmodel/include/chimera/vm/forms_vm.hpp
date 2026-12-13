@@ -66,7 +66,10 @@ private:
 	Item *find(int64_t handle);
 	int64_t add(Item item, std::string &error);
 	void changed(const Item &item);
+	/* a form and its controls taken out, the window told of the rows that went */
 	void removeForm(int64_t handle);
+	/* the items of a list that go, taken out and said as rows removed */
+	void takeOut(std::vector<Item> &list, Rows &rows, const std::function<bool(const Item &)> &goes);
 	std::vector<Item> forms_, controls_;
 	int64_t next_ = 1000;
 	Rows formRows_{*this, true}, controlRows_{*this, false};

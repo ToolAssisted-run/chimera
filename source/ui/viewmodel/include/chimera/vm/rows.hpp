@@ -58,6 +58,11 @@ public:
 	Signal<int64_t, int64_t> changed;
 	/* rows were added at the end; the new count is rowCount() */
 	Signal<int64_t, int64_t> appended;
+	/* rows first..last (inclusive, as they were numbered) were taken out, the
+	 * rows after them moved up; the new count is rowCount(). A view keeps
+	 * what it built for every other row, where a reset builds every row anew
+	 * (Lua's forms: closing one of 80 rebuilt the other 79 windows) */
+	Signal<int64_t, int64_t> removed;
 
 	/* the rows read again, the columns as they were: changed in place while
 	 * there are as many rows as before, else the whole list again. A reset

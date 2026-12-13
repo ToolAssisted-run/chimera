@@ -2,6 +2,7 @@
 #include "chimera/vm/tr.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 
 namespace chimera::vm {
@@ -148,8 +149,13 @@ FormsViewModel::FormsViewModel(Dispatcher &dispatcher) : ViewModel("forms", disp
 			if (!arg(a, 0, name, error) || !arg(a, 1, folder, error) || !arg(a, 2, filter, error)) return {};
 			return openFile ? openFile(name, folder, nameFilters(filter)) : std::string();
 		});
+	/* every form at once: the controls go, then the forms, each list told once.
+	 * Closing them one by one told the window of every list again for each
+	 * form, and it rebuilt every window left each time: with 80 forms,
+	 * forms.destroyall ran for minutes and took gigabytes */
 	command("destroyAll", "closes every form", {}, [this](const Args &, std::string &) -> Value {
-		while (!forms_.empty()) removeForm(forms_.front().handle);
+		takeOut(controls_, controlRows_, [](const Item &) { return true; });
+		takeOut(forms_, formRows_, [](const Item &) { return true; });
 		return {};
 	});
 	command("getText", "a form's title or a control's text (a dropdown's item chosen)", {"handle"},
@@ -400,10 +406,29 @@ void FormsViewModel::changed(const Item &item)
 
 void FormsViewModel::removeForm(int64_t handle)
 {
-	std::erase_if(controls_, [handle](const Item &c) { return c.form == handle; });
-	std::erase_if(forms_, [handle](const Item &f) { return f.handle == handle; });
-	controlRows_.reset.emit();
-	formRows_.reset.emit();
+	takeOut(controls_, controlRows_, [handle](const Item &c) { return c.form == handle; });
+	takeOut(forms_, formRows_, [handle](const Item &f) { return f.handle == handle; });
+}
+
+void FormsViewModel::takeOut(std::vector<Item> &list, Rows &rows, const std::function<bool(const Item &)> &goes)
+{
+	/* from the end, a run of rows next to each other at a time, so that the
+	 * rows before a run keep their numbers and the window keeps every other
+	 * row's window or control as it was, never building it again */
+	size_t end = list.size();
+	while (end > 0)
+	{
+		if (!goes(list[end - 1]))
+		{
+			end--;
+			continue;
+		}
+		size_t first = end - 1;
+		while (first > 0 && goes(list[first - 1])) first--;
+		list.erase(list.begin() + static_cast<std::ptrdiff_t>(first), list.begin() + static_cast<std::ptrdiff_t>(end));
+		rows.removed.emit(static_cast<int64_t>(first), static_cast<int64_t>(end) - 1);
+		end = first;
+	}
 }
 
 int64_t FormsViewModel::Rows::rowCount() const
