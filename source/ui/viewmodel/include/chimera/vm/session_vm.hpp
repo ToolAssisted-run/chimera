@@ -181,6 +181,10 @@ public:
 	 * frame advanced by hand when that is muted */
 	static int64_t frameVolume(bool soundOn, int64_t volume, bool fast, bool fastOn, int64_t fastVolume, bool advanced,
 		bool muteAdvance);
+	/* the volume the machine plays its next frame at, by that rule, from the
+	 * settings it has been given: at its own speed, or fast forwarding (any
+	 * thread; the Sound window's test asks it) */
+	int64_t heardVolume(bool fast) const;
 	/* the size the machine's picture is shown at, at 1x, as Chimera's: its
 	 * own height at the shape the machine says it is now, else its declared
 	 * virtual size (a 640x400 picture declared 640x480 is shown 640x480,
@@ -984,10 +988,15 @@ public:
 	 * machine's thread: the file closed), and the machine given back on the
 	 * frame it was on, its picture, running or paused as it was. `done`
 	 * comes on the view's thread: 0 every frame written, 1 stopped, 2 failed,
-	 * with why. Nothing else moves the machine meanwhile. */
+	 * with why. Nothing else moves the machine meanwhile. With `passes` 2 the
+	 * stretch is played twice in the one borrowing, from `from` each time and
+	 * the same way: between the two, `between` runs on the machine's thread
+	 * (false, with why, fails it) and the count of frames starts again (Encode
+	 * Video's One file at the largest size measures the pictures in the first,
+	 * issue 815). */
 	using BorrowFrame = std::function<bool(ce_session *, std::string &why)>;
 	void borrowMachine(int64_t from, int64_t to, BorrowFrame frame, std::function<void()> finishing,
-		std::function<void(int, std::string)> done);
+		std::function<void(int, std::string)> done, int passes = 1, std::function<bool(std::string &why)> between = {});
 	/* the borrowed run ends after the frame it is on */
 	void stopBorrow() { borrowStopM_.store(true); }
 	/* frames run since the borrowed run reached `from`, for its progress */
@@ -1266,10 +1275,12 @@ private:
 	int32_t advanceOnMachine();
 	/* the frame a seek that plays stops on, -1 for none */
 	int64_t pauseOnFrameM_ = -1;
-	/* the MCP server: started, a call handed to the window and not answered,
-	 * and the machine moving for one (where it set off, where it goes, how) */
+	/* the MCP server: started, a call handed to the window and not answered
+	 * (the engine's id for it, 0 for none, and its tool), and the machine
+	 * moving for one (where it set off, where it goes, how) */
 	std::atomic<bool> mcpOnM_{false};
-	bool mcpBusyM_ = false;
+	uint64_t mcpBusyM_ = 0;
+	std::string mcpBusyToolM_;
 	McpHost mcpHost_;
 	struct McpMove
 	{
@@ -1295,6 +1306,8 @@ private:
 	/* the frames a second last measured, for the status tool */
 	double lastFpsM_ = 0;
 	void mcpOnMachine();
+	/* the call the window holds only reads, and nobody waits for it any more (issue 808) */
+	bool mcpHeldLetGoOnMachine() const;
 	/* the moving call's state: true when it is answered (or there is none) */
 	bool mcpMoveOnMachine();
 	void mcpAnswerOnMachine(uint64_t id, const std::string &text, bool isError);
@@ -1719,6 +1732,16 @@ private:
 	/* the sound opened again on the device and buffer asked for; the devices said */
 	void reopenSoundOnMachine();
 	Connection soundDeviceWatch_, soundBufferWatch_, soundNormalWatch_, soundFastWatch_, muteAdvanceWatch_, fastVolumeWatch_;
+	/* the sound settings as the Sound window found them when it opened, put
+	 * back unless it is closed by OK (issue 813) */
+	struct HeldSound
+	{
+		bool on = true, muteAdvance = true, normalOn = true, fastOn = true;
+		int64_t volume = 100, fastVolume = 50, bufferMs = 100;
+		std::string device;
+	};
+	HeldSound heldSound_;
+	bool holdingSound_ = false;
 	Connection fastSpeedWatch_, fastDrawWatch_;
 	/* frames run fast since the last one drawn (fastDrawOneIn) */
 	int64_t fastUndrawn_ = 0;

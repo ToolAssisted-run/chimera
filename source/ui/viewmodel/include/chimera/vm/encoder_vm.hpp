@@ -7,7 +7,8 @@
  * fast as the machine goes, read only and keeping no state, pipes every
  * frame and its sound to ffmpeg as a NUT stream, closes the file and puts
  * the machine back on the frame it was on. A picture whose size changes
- * starts a new file (name_1.mp4), as Chimera's does. */
+ * starts a new file (name_1.mp4), as Chimera's does, unless a size is asked
+ * for or One file at the largest size is on. */
 
 #include <atomic>
 #include <cstdint>
@@ -56,6 +57,12 @@ public:
 	Property<bool> changeFrameRate{false};
 	Property<int64_t> frameRate{60};
 	Property<int64_t> width{0}, height{0};
+	/* One file at the largest size (user-decided, 2026-12-13, issue 815): with
+	 * no size asked for, the range is played once first without encoding, to
+	 * find its largest picture, and every frame is then written at that size,
+	 * a smaller picture in the middle with borders (pad) or stretched to it.
+	 * Off at first; nothing changes while a size is asked for (resize) */
+	Property<bool> oneFile{false};
 	/* Chimera's Capture OSD and Capture Lua: what is drawn over the picture
 	 * is in the video too - the counters and messages with what scripts draw
 	 * (OSD), or what scripts draw alone (Lua) */
@@ -71,6 +78,9 @@ public:
 		compose;
 	/* idle, encoding, done, stopped, failed */
 	Property<std::string> phase{"idle"}, status;
+	/* the step an encode is on: 0 none, 1 finding the largest picture, 2
+	 * writing after that; an encode of one step stays 0 */
+	Property<int64_t> step{0};
 	Property<int64_t> framesDone{0}, frameCount{0};
 	Property<double> framesPerSecond{0}, secondsLeft{0};
 	/* the sound's peaks lately, 0 to 1 a side: the speakers are quiet while encoding */
@@ -103,6 +113,13 @@ private:
 	/* a script paused writing (client.pause_av), shared with the encode under way */
 	std::shared_ptr<std::atomic<bool>> avPaused_ = std::make_shared<std::atomic<bool>>(false);
 	Connection commandWatch_;
+	/* the file to write: the name given in the folder given, the command's extension */
+	void suggestFile(const std::string &folder, const std::string &name);
+	/* the project (or, with none, the game) the window last opened on, so
+	 * that another one, or the same one saved under a new name, gets a file
+	 * named for it (issue 816) */
+	std::string openedFor_;
+	bool opened_ = false;
 };
 
 } // namespace chimera::vm

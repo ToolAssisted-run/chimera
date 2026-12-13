@@ -1159,6 +1159,163 @@ void mcpTools()
 	removeTree(dir);
 }
 
+/* Issue 808: a call the window held after nobody waited for it any more kept
+ * Chimera's MCP server busy until a person stopped and started it. Here the
+ * window never draws the picture as it shows it (a minimized window does not
+ * draw), and the real chimera-mcp plays the agent's program: a cancelled
+ * screenshot, a chimera-mcp whose process ends while one is held, and one
+ * whose input ends while one is held. After each, the next call is answered
+ * at once, and the next chimera-mcp connects. */
+namespace {
+/* chimera-mcp, run as an agent's program runs it: lines in, the lines it writes
+ * kept (its standard error with them, which is not JSON) */
+struct AgentProgram
+{
+	Subprocess program;
+	std::mutex m;
+	std::vector<std::string> lines;
+	bool start(const std::string &path)
+	{
+		program.onLine = [this](const std::string &line) {
+			std::lock_guard<std::mutex> hold(m);
+			lines.push_back(line);
+		};
+		std::string error;
+		if (program.start(path, {}, error)) return true;
+		std::printf("chimera-mcp did not start: %s\n", error.c_str());
+		return false;
+	}
+	void send(const std::string &line)
+	{
+		const std::string whole = line + "\n";
+		program.write(whole.data(), whole.size());
+	}
+	/* its answer to request `id`, "" while there is none */
+	std::string answer(int id)
+	{
+		std::lock_guard<std::mutex> hold(m);
+		for (const std::string &l : lines)
+		{
+			json::Json j;
+			std::string why;
+			if (!json::parse(l, j, why) || j.kind != json::Json::Kind::Object || j.find("method") != nullptr) continue;
+			const json::Json *n = j.find("id");
+			if (n != nullptr && n->kind == json::Json::Kind::Number && n->text == std::to_string(id)) return l;
+		}
+		return "";
+	}
+};
+
+std::string agentCall(int id, const std::string &tool, const std::string &arguments)
+{
+	return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool +
+		"\",\"arguments\":" + arguments + "}}";
+}
+
+/* an answer that is a tool's result, and not an error */
+bool answeredWell(const std::string &line)
+{
+	json::Json j;
+	std::string why;
+	if (!json::parse(line, j, why)) return false;
+	const json::Json *result = j.find("result");
+	const json::Json *isError = result != nullptr ? result->find("isError") : nullptr;
+	return isError != nullptr && isError->kind == json::Json::Kind::Bool && !isError->boolean;
+}
+} // namespace
+
+bool mcpLetGo(const std::string &chimeraMcp)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	McpViewModel mcp(d, session, roll, branches);
+	/* the pictures the window was asked for, by the engine's id: never drawn */
+	std::vector<uint64_t> asked;
+	mcp.shownPicture = [&](uint64_t id) { asked.push_back(id); };
+	std::string error;
+	CHECK(mcp.run("toggle", {}, error).has_value() && mcp.started.get());
+	const std::string hello = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\","
+		"\"capabilities\":{},\"clientInfo\":{\"name\":\"view models test\",\"version\":\"1\"}}}";
+	const std::string shown = "{\"layers\":\"with_lua\"}";
+	/* the answer to request `id`, given `seconds`, with the window's thread run meanwhile */
+	const auto answered = [&](AgentProgram &agent, int id, double seconds) {
+		std::string got;
+		d.until([&] { return !(got = agent.answer(id)).empty(); }, seconds);
+		return got;
+	};
+	const auto connect = [&](AgentProgram &agent) {
+		if (!agent.start(chimeraMcp)) return false;
+		agent.send(hello);
+		const bool greeted = !answered(agent, 1, 10).empty();
+		agent.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+		return greeted;
+	};
+	const auto timed = [&](AgentProgram &agent, int id, const char *what) {
+		const auto began = std::chrono::steady_clock::now();
+		const std::string got = answered(agent, id, 5);
+		std::printf("mcp let go: %s: %s after %lld ms: %.200s\n", what, got.empty() ? "NOT ANSWERED" : "answered",
+			static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count()),
+			got.c_str());
+		return got;
+	};
+	{
+		AgentProgram first;
+		CHECK(connect(first));
+		/* cancelled while the window has not drawn: the next call runs at once */
+		first.send(agentCall(2, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 1; }, 10));
+		first.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":2,\"reason\":\"the person pressed Esc\"}}");
+		first.send(agentCall(3, "status", "{}"));
+		CHECK(answeredWell(timed(first, 3, "a call after a cancelled screenshot")));
+		CHECK(first.answer(2).empty());
+		/* held again, and its process ends while the window holds it */
+		first.send(agentCall(4, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 2; }, 10));
+		first.program.kill();
+		CHECK(first.program.wait(5000) != -1);
+	}
+	{
+		/* the next chimera-mcp connects, and its call runs at once */
+		AgentProgram next;
+		CHECK(connect(next));
+		next.send(agentCall(2, "status", "{}"));
+		CHECK(answeredWell(timed(next, 2, "the next chimera-mcp's call")));
+		/* a picture held for it; the two let go of come late, and answer nothing */
+		next.send(agentCall(3, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 3; }, 10));
+		session.mcpAnswerPicture(asked[0], "not a picture", "{}");
+		session.mcpAnswerPicture(asked[1], "not a picture", "{}");
+		d.until([] { return false; }, 0.3);
+		CHECK(next.answer(3).empty());
+		next.send(agentCall(4, "status", "{}"));
+		d.until([] { return false; }, 0.3);
+		CHECK(next.answer(4).empty());
+		/* its input ends while the window holds the picture: it gives the call
+		 * 10 seconds, then cancels it, and ends */
+		next.program.closeInput();
+		int ended = -1;
+		d.until([&] { return (ended = next.program.wait(0)) != -1; }, 15);
+		std::printf("mcp let go: chimera-mcp whose input ended while a call was held: %s\n", ended == -1 ? "STILL RUNNING" : "ended");
+		CHECK(ended == 0);
+	}
+	{
+		/* and the agent slot is free for the one after */
+		AgentProgram last;
+		CHECK(connect(last));
+		last.send(agentCall(2, "status", "{}"));
+		CHECK(answeredWell(timed(last, 2, "the call of the chimera-mcp after it")));
+		last.program.closeInput();
+		CHECK(last.program.wait(5000) == 0);
+	}
+	CHECK(mcp.run("toggle", {}, error).has_value() && !mcp.started.get());
+	mcp.run("refresh", {}, error);
+	std::printf("mcp let go: the server's log:\n%s", mcp.log.get().c_str());
+	return true;
+}
+
 /* the names client.getconfig gives the window's settings: each once, and
  * Lua's list a line each */
 void configNamesList()
@@ -2357,13 +2514,25 @@ bool speedAndSound(const char *package, const char *rom)
 		const double slowFree = rate(1, 2.5);
 		session.unthrottled.set(false);
 		const double keeps = rate(2, 2.0);
+		/* a runner that is slow for a moment cannot keep up with 25 ms
+		 * frames (macOS x86_64, 2026-12-13: 45.9 a second, its waits of
+		 * 25 ms taking longer): below 54, the same frames unthrottled say
+		 * what the machine could do, and the throttle must lose nothing to
+		 * that, as with the slow frames above */
+		double keepsFree = -1;
+		if (keeps < 54)
+		{
+			session.unthrottled.set(true);
+			keepsFree = rate(2, 2.0);
+			session.unthrottled.set(false);
+		}
 		const double stalled = rate(3, 2.0);
 		pattern = 0;
 		session.removeMachineHooks(hook);
 		std::printf("slow and quick frames: %.1f a second at 100%%, %.1f unthrottled; "
-			"%.1f a second keeping up; %.1f with a stall of 600 ms\n", slow, slowFree, keeps, stalled);
+			"%.1f a second keeping up (%.1f unthrottled); %.1f with a stall of 600 ms\n", slow, slowFree, keeps, keepsFree, stalled);
 		CHECK(slowFree > 15 && slow >= slowFree * 0.93);
-		CHECK(keeps >= 54 && keeps <= 66);
+		CHECK(keeps <= 66 && (keeps >= 54 || (keepsFree > 0 && keepsFree < 60 && keeps >= keepsFree * 0.93)));
 		/* 2 s less the stall at 60 a second, and four frames made up, is
 		 * 44 a second; made up in full, it would be 60 */
 		CHECK(stalled <= 51);
@@ -13778,6 +13947,263 @@ bool encodeFromPowerOn(const char *package, const char *rom)
 	return true;
 }
 
+/* Encode Video's One file at the largest size (user-decided, 2026-12-13,
+ * issue 815). The synthetic core's picture changes size every ten frames
+ * (its changingSize setting): 128x120, then 64x60. Without the option the
+ * range is several files, a new one at each new size; with it, one file at
+ * 128x120 after a first pass that only measures, each 64x60 picture in its
+ * middle with black borders (Pad) or stretched to fill it. With a third size,
+ * 128x60 (pixels shown twice as tall as wide), that picture is stretched to
+ * its shape in the file's square pixels. A size set in the window: the option
+ * changes nothing. Stop in the first pass: no file. The files are raw BGRA
+ * pictures, compared pixel by pixel with the pictures the machine drew.
+ * Skipped (said) without an ffmpeg. */
+bool encodeLargest(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	EncoderViewModel encoder(d, session, ".");
+	if (encoder.ffmpegPath().empty())
+	{
+		std::printf("SKIP encodeLargest: no ffmpeg (CHIMERA_FFMPEG)\n");
+		return true;
+	}
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-largest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	struct Pic
+	{
+		int32_t w = 0, h = 0;
+		std::vector<uint32_t> px;
+	};
+	/* a project whose picture changes size, 40 frames of it, and the pictures the machine draws for them */
+	auto project = [&](const char *name, int sizes, std::vector<Pic> &pics) {
+		const fs::path file = gameProject(package, rom, dir / name / "sizes.chimeraProject");
+		{
+			const char *err = nullptr;
+			ce_project *p = ce_project_open(file.string().c_str(), &err);
+			CHECK(p != nullptr);
+			if (p == nullptr) return false;
+			ce_project_set_settings_text(p, ("{\"changingSize\":" + std::to_string(sizes) + "}").c_str(), &err);
+			ce_project_save(p, file.string().c_str(), &err);
+			ce_project_free(p);
+		}
+		const int64_t opens = session.opens.get();
+		session.run("openProject", {file.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.opens.get() > opens && session.frame.get() == 0; }, 60));
+		for (int i = 0; i < 45; i++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == 45; }, 30));
+		CHECK(session.run("saveProject", {file.string()}, error).has_value());
+		pics.clear();
+		int ended = -1;
+		session.borrowMachine(0, 39, [&](ce_session *s, std::string &) {
+			Pic p;
+			p.w = ce_session_video_width(s);
+			p.h = ce_session_video_height(s);
+			const uint32_t *px = ce_session_video(s);
+			p.px.assign(px, px + static_cast<size_t>(p.w) * p.h);
+			pics.push_back(std::move(p));
+			return true;
+		}, [] {}, [&](int e, std::string) { ended = e; });
+		CHECK(d.until([&] { return ended >= 0; }, 120));
+		CHECK(ended == 0 && pics.size() == 40);
+		return ended == 0 && pics.size() == 40;
+	};
+	auto readFile = [](const fs::path &file) {
+		std::vector<uint32_t> out;
+		std::ifstream in(file, std::ios::binary);
+		in.seekg(0, std::ios::end);
+		const std::streamoff n = in.tellg();
+		if (n <= 0) return out;
+		in.seekg(0);
+		out.resize(static_cast<size_t>(n) / 4);
+		in.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(out.size() * 4));
+		return out;
+	};
+	/* an encode of frames 0 to 39 to raw BGRA pictures, a picture for each frame */
+	std::vector<int64_t> steps;
+	Connection stepWatch = encoder.step.changed.connect([&] { steps.push_back(encoder.step.get()); });
+	auto encode = [&](const fs::path &file) {
+		steps.clear();
+		encoder.fromFrame.set(0);
+		encoder.toFrame.set(39);
+		encoder.output.set(file.string());
+		error.clear();
+		CHECK(encoder.run("start", {}, error).has_value() && error.empty());
+		CHECK(d.until([&] {
+			std::string e;
+			encoder.run("poll", {}, e);
+			return encoder.phase.get() != "encoding";
+		}, 120));
+		std::printf("encode to %s: %s; steps", file.filename().string().c_str(), encoder.status.get().c_str());
+		for (int64_t s : steps) std::printf(" %lld", static_cast<long long>(s));
+		std::printf("\n");
+		return encoder.phase.get() == "done";
+	};
+	auto same = [](uint32_t a, uint32_t b) { return (a & 0x00FFFFFFu) == (b & 0x00FFFFFFu); };
+	encoder.audioSync.set(false);
+	encoder.commandLine.set("-an -f rawvideo -pix_fmt bgra");
+
+	std::vector<Pic> pics;
+	if (!project("two", 1, pics)) return false;
+	std::set<std::pair<int32_t, int32_t>> sizes;
+	int changes = 0;
+	for (size_t i = 0; i < pics.size(); i++)
+	{
+		sizes.emplace(pics[i].w, pics[i].h);
+		if (i > 0 && (pics[i].w != pics[i - 1].w || pics[i].h != pics[i - 1].h)) changes++;
+	}
+	std::printf("the machine's pictures, frames 0 to 39: %zu sizes, %d changes of size\n", sizes.size(), changes);
+	CHECK(sizes == (std::set<std::pair<int32_t, int32_t>>{{128, 120}, {64, 60}}) && changes >= 3);
+
+	/* without the option: a file for each stretch of one size, each holding that stretch's pictures */
+	CHECK(encode(dir / "apart.raw"));
+	CHECK(steps.empty());
+	{
+		size_t at = 0;
+		int files = 0;
+		bool exact = true;
+		for (int seg = 0; at < pics.size(); seg++)
+		{
+			const fs::path f = dir / (seg == 0 ? std::string("apart.raw") : "apart_" + std::to_string(seg) + ".raw");
+			size_t n = 0;
+			while (at + n < pics.size() && pics[at + n].w == pics[at].w && pics[at + n].h == pics[at].h) n++;
+			const std::vector<uint32_t> got = readFile(f);
+			if (got.size() != n * pics[at].px.size()) exact = false;
+			else
+				for (size_t k = 0; k < n && exact; k++)
+					for (size_t i = 0; i < pics[at + k].px.size() && exact; i++)
+						if (!same(got[k * pics[at].px.size() + i], pics[at + k].px[i])) exact = false;
+			files += fs::exists(f) ? 1 : 0;
+			at += n;
+		}
+		std::printf("without the option: %d files (%d expected), %s\n", files, changes + 1, exact ? "each picture as drawn" : "NOT as drawn");
+		CHECK(files == changes + 1 && exact);
+		CHECK(!fs::exists(dir / ("apart_" + std::to_string(changes + 1) + ".raw")));
+	}
+
+	/* with it, padded: one file at 128x120, a 64x60 picture in its middle with black round it */
+	encoder.oneFile.set(true);
+	encoder.pad.set(true);
+	CHECK(encode(dir / "one.raw"));
+	CHECK(steps == (std::vector<int64_t>{1, 2, 0}));
+	CHECK(!fs::exists(dir / "one_1.raw"));
+	{
+		const std::vector<uint32_t> got = readFile(dir / "one.raw");
+		const size_t frame = 128 * 120;
+		int whole = 0, centered = 0, wrong = 0;
+		if (got.size() != 40 * frame) wrong = 1000;
+		else
+			for (size_t k = 0; k < 40; k++)
+			{
+				const Pic &p = pics[k];
+				const uint32_t *f = got.data() + k * frame;
+				bool ok = true;
+				for (int32_t y = 0; y < 120 && ok; y++)
+					for (int32_t x = 0; x < 128 && ok; x++)
+					{
+						const int32_t ox = (128 - p.w) / 2, oy = (120 - p.h) / 2;
+						const bool inside = x >= ox && x < ox + p.w && y >= oy && y < oy + p.h;
+						const uint32_t want = inside ? p.px[static_cast<size_t>(y - oy) * p.w + (x - ox)] : 0xFF000000u;
+						if (!same(f[y * 128 + x], want)) ok = false;
+					}
+				if (!ok) wrong++;
+				else if (p.w == 128) whole++;
+				else centered++;
+			}
+		std::printf("one file, padded: %zu bytes, %d whole pictures, %d centred with borders, %d wrong\n", got.size() * 4, whole, centered, wrong);
+		CHECK(wrong == 0 && whole > 0 && centered > 0 && whole + centered == 40);
+	}
+
+	/* with it, not padded: each 64x60 picture stretched to fill 128x120 */
+	encoder.pad.set(false);
+	CHECK(encode(dir / "stretched.raw"));
+	CHECK(!fs::exists(dir / "stretched_1.raw"));
+	{
+		const std::vector<uint32_t> got = readFile(dir / "stretched.raw");
+		const size_t frame = 128 * 120;
+		int wrong = got.size() == 40 * frame ? 0 : 1000;
+		for (size_t k = 0; k < 40 && wrong == 0; k++)
+			for (int32_t y = 0; y < 120; y++)
+				for (int32_t x = 0; x < 128; x++)
+				{
+					const Pic &p = pics[k];
+					if (!same(got[k * frame + y * 128 + x], p.px[static_cast<size_t>(y * p.h / 120) * p.w + x * p.w / 128])) wrong++;
+				}
+		std::printf("one file, stretched: %zu bytes, %d pixels wrong\n", got.size() * 4, wrong);
+		CHECK(wrong == 0);
+	}
+
+	/* a size set in the window: one file at that size, as before, and no first pass */
+	encoder.resize.set(true);
+	encoder.width.set(200);
+	encoder.height.set(150);
+	CHECK(encode(dir / "sized.raw"));
+	CHECK(steps.empty() && !fs::exists(dir / "sized_1.raw") && readFile(dir / "sized.raw").size() == 40 * 200 * 150);
+	encoder.resize.set(false);
+
+	/* Stop while the largest picture is still being found: nothing is written, and the machine is given back */
+	encoder.pad.set(true);
+	const int64_t at = session.frame.get();
+	encoder.fromFrame.set(0);
+	encoder.toFrame.set(39);
+	encoder.output.set((dir / "stopped.raw").string());
+	CHECK(encoder.run("start", {}, error).has_value());
+	CHECK(encoder.step.get() == 1);
+	encoder.run("stop", {}, error);
+	CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
+	std::printf("stopped in the first step: %s; %s\n", encoder.status.get().c_str(), fs::exists(dir / "stopped.raw") ? "a file" : "no file");
+	CHECK(encoder.phase.get() == "stopped" && !fs::exists(dir / "stopped.raw"));
+	CHECK(encoder.status.get() == tr("encoder.stopped_measuring"));
+	CHECK(session.frame.get() == at && session.isOpen.get());
+
+	/* three sizes, two pixel shapes: one file in square pixels at 128x120; a
+	 * 128x60 picture (pixels twice as tall as wide) made 128x120 */
+	if (!project("three", 2, pics)) return false;
+	sizes.clear();
+	for (const Pic &p : pics) sizes.emplace(p.w, p.h);
+	CHECK(sizes.size() == 3 && sizes.count({128, 60}) == 1);
+	CHECK(encode(dir / "shapes.raw"));
+	CHECK(!fs::exists(dir / "shapes_1.raw"));
+	{
+		const std::vector<uint32_t> got = readFile(dir / "shapes.raw");
+		const size_t frame = 128 * 120;
+		int tall = 0, wrong = got.size() == 40 * frame ? 0 : 1000;
+		for (size_t k = 0; k < 40 && wrong == 0; k++)
+		{
+			const Pic &p = pics[k];
+			if (p.w != 128 || p.h != 60) continue;
+			tall++;
+			for (int32_t y = 0; y < 120; y++)
+				for (int32_t x = 0; x < 128; x++)
+					if (!same(got[k * frame + y * 128 + x], p.px[static_cast<size_t>(y / 2) * 128 + x])) wrong++;
+		}
+		std::printf("one file of three sizes: %zu bytes, %d pictures of 128x60 made 128x120, %d pixels wrong\n", got.size() * 4, tall, wrong);
+		CHECK(tall > 0 && wrong == 0);
+	}
+	/* and the file says its pixels are square: the same in Matroska, as ffmpeg reads it */
+	encoder.commandLine.set("-an -c:v ffv1 -f matroska");
+	CHECK(encode(dir / "shapes.mkv"));
+	{
+		Subprocess probe;
+		std::string why;
+		CHECK(probe.start(encoder.ffmpegPath(), {"-hide_banner", "-i", (dir / "shapes.mkv").string()}, why));
+		probe.closeInput();
+		probe.wait(-1);
+		const std::string said = probe.errorTail();
+		const bool square = said.find("128x120") != std::string::npos && (said.find("SAR 1:1") != std::string::npos || said.find("SAR") == std::string::npos);
+		std::printf("shapes.mkv as ffmpeg reads it: %s\n", square ? "128x120, square pixels" : said.c_str());
+		CHECK(square && !fs::exists(dir / "shapes_1.mkv"));
+	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return true;
+}
+
 /* Chimera's Encode Video: frames 5 to 14 of a project's run, both
  * included, written by the ffmpeg the build ships; the file holds exactly
  * those, counted by that ffmpeg; the machine is handed back on the frame it
@@ -14076,6 +14502,55 @@ void nutMuxer()
 	CHECK(EncoderViewModel::progressText(5, 10, 0) == "frame 5 / 10   0 fps");
 	CHECK(EncoderViewModel::progressText(100, 222100, 60) == "frame 100 / 222,100   60 fps   about 1h 1m remaining");
 	CHECK(EncoderViewModel::progressText(9, 10, 2) == "frame 9 / 10   2 fps   about 0s remaining");
+}
+
+/* Encode Video's suggested file (issue 816): named for the open project, in
+ * the folder the window gives; a file chosen by hand kept while the same
+ * project is open; a new name after Save As or another project, which
+ * before kept the first project's name until Chimera restarted */
+void encoderSuggestsProjectName()
+{
+	namespace fs = std::filesystem;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	EncoderViewModel encoder(d, session, ".");
+	std::string error;
+	const std::string folder = (fs::path("dumps") / "av").string();
+	const auto in = [&](const std::string &name) { return (fs::path(folder) / name).string(); };
+	const auto open = [&] {
+		const auto v = encoder.run("suggestForProject", {folder}, error);
+		return error.empty() && v == Value(encoder.output.get());
+	};
+	/* nothing open: "video" */
+	CHECK(open() && encoder.output.get() == in("video.mp4"));
+	/* a game with no project: the game's name */
+	session.gameName.set("Castlevania");
+	CHECK(open() && encoder.output.get() == in("Castlevania.mp4"));
+	/* a project: its name, again and again while it is open */
+	session.projectPath.set((fs::path("runs") / "castle.v2.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("castle.v2.mp4"));
+	CHECK(open() && encoder.output.get() == in("castle.v2.mp4"));
+	/* a file chosen by hand stays while the same project is open */
+	encoder.output.set((fs::path("elsewhere") / "mine.mkv").string());
+	CHECK(open() && encoder.output.get() == (fs::path("elsewhere") / "mine.mkv").string());
+	/* Save As: the new name, as the issue asked */
+	session.projectPath.set((fs::path("runs") / "castle v3.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("castle v3.mp4"));
+	/* a Windows path's backslashes are folders too */
+	session.projectPath.set("C:\\runs\\castle v4.chimeraProject");
+	CHECK(open() && encoder.output.get() == in("castle v4.mp4"));
+	/* the command's container gives the extension */
+	encoder.commandLine.set("-c:v ffv1 -f matroska");
+	session.projectPath.set((fs::path("runs") / "other.chimeraProject").string());
+	CHECK(open() && encoder.output.get() == in("other.mkv"));
+	/* an emptied box is filled again */
+	encoder.output.set("");
+	CHECK(open() && encoder.output.get() == in("other.mkv"));
+	/* the first time the window opens, a file already given (by a script) is kept, as before */
+	EncoderViewModel scripted(d, session, ".");
+	scripted.output.set("given.mp4");
+	CHECK(scripted.run("suggestForProject", {folder}, error) == Value(std::string("given.mp4")) && error.empty());
 }
 
 /* Chimera's idle eye: nothing drawn without the mark; with it, the faint
@@ -19506,9 +19981,11 @@ int main(int argc, char **argv)
 		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
 		else if (name == "pictureHandover") ran = pictureHandover();
 		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
+		else if (name == "encodeLargest") ran = encodeLargest(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
+		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"));
 		else if (name == "performanceCores") performanceCores(), ran = true;
 		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
@@ -19559,6 +20036,7 @@ int main(int argc, char **argv)
 	crashNotes();
 	idleEye();
 	nutMuxer();
+	encoderSuggestsProjectName();
 	padFacesShown();
 	const bool ranPads = gamepads();
 	if (ranPads) padCatch();

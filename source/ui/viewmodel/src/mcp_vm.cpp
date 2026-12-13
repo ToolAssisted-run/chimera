@@ -634,6 +634,9 @@ void McpViewModel::host(uint64_t id, const std::string &tool, const std::string 
 	auto refuse = [&](const std::string &why) { answer(why, true); };
 	const bool movie = session_.hasProject.get() && session_.isOpen.get();
 	const int64_t length = roll_.frameCount.get();
+	/* nobody waits for it any more (the agent's program cancelled it, or went)
+	 * before the window got to it: not run (issue 808) */
+	if (ce_mcp_cancelled(id) == 1) return refuse(""); /* the engine words it, for the log */
 	auto done = [&](Json facts) {
 		/* a step that changed the movie's length says so, and that it is unsaved now (issue 571) */
 		if (roll_.frameCount.get() != length) add(facts, "movie_length_before", Json::integer(length));

@@ -15,7 +15,8 @@
 //   its name in the menu bar (see onOpened);
 // - as a window, an opaque one, drawn the way the window it opens from is
 //   (issue 687, see drawOpaque), raised over every other window each time
-//   it opens (issue 755, see onOpened);
+//   it opens (issue 755, see onOpened), and holding no graphics device
+//   while it is hidden (issue 687, see popup_graphics.hpp);
 // - when its rows do not all fit, which as a window means taller than the
 //   screen, a strip at the top and the bottom with an arrow, bright while
 //   there are rows past that end, that scrolls the rows while the pointer

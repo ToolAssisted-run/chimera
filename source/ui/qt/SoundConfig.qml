@@ -2,8 +2,10 @@
 // SoundConfig: the Volume group down the left (Normal and RW & FF, each
 // on or off, a slider and its number), Sound Master Enable and Mute Frame
 // Advance, Output Method, the sound device, the buffer size, OK and
-// Cancel. The window works on a copy that OK keeps; a new device or buffer
-// opens the sound again. Layout and bindings only, over the session's
+// Cancel. Every change is heard at once (a new device or buffer opens the
+// sound again); OK keeps them, and Cancel, or closing the window any other
+// way, puts back what was there when it opened (issue 813), as Configure
+// On Screen Messages does. Layout and bindings only, over the session's
 // sound settings.
 import QtQuick
 import QtQuick.Controls
@@ -23,20 +25,17 @@ ApplicationWindow {
     transientParent: win.mainWindow
     readonly property var devices: JSON.parse(win.session.soundDevices)
 
-    readonly property var names: ["soundOn", "muteFrameAdvance", "soundNormalOn", "soundFastOn", "volume", "fastVolume", "soundBufferMs", "soundDevice"]
-    property var picked: ({})
-    onVisibleChanged: if (visible) {
-        win.session.run("findSoundDevices")
-        const p = {}
-        for (const n of win.names) p[n] = win.session[n]
-        win.picked = p
+    // the settings as they were when the window opened are held by the
+    // session, and put back on closing unless OK closed it
+    property bool keeping: false
+    onVisibleChanged: {
+        if (visible) {
+            win.keeping = false
+            win.session.run("findSoundDevices")
+            win.session.run("holdSoundSettings")
+        } else win.session.run(win.keeping ? "keepSoundSettings" : "putBackSoundSettings")
     }
-    function pick(name, value) {
-        const now = Object.assign({}, win.picked)
-        now[name] = value
-        win.picked = now
-    }
-    function keep() { for (const n of win.names) win.session[n] = win.picked[n] }
+    function pick(name, value) { win.session[name] = value }
 
     // one volume: on or off, a slider from 100 at the top to 0, and its number
     component Volume: ColumnLayout {
@@ -47,23 +46,25 @@ ApplicationWindow {
         property bool autoOn: false
         spacing: 2
         CheckBox {
+            objectName: vol.onSetting + "-box"
             text: qsTrId("sound_config.ena")
-            checked: win.picked[vol.onSetting] === true
+            checked: win.session[vol.onSetting] === true
             onToggled: win.pick(vol.onSetting, checked)
             padding: 0
         }
         Label { text: vol.label }
         Slider {
+            objectName: vol.volumeSetting + "-slider"
             orientation: Qt.Vertical
             from: 0; to: 100; stepSize: 1
-            value: win.picked[vol.volumeSetting] || 0
+            value: win.session[vol.volumeSetting] || 0
             onMoved: vol.set(Math.round(value))
             Layout.preferredHeight: 164
             Layout.alignment: Qt.AlignHCenter
         }
         SpinBox {
             from: 0; to: 100; editable: true
-            value: win.picked[vol.volumeSetting] || 0
+            value: win.session[vol.volumeSetting] || 0
             onValueModified: vol.set(value)
             Layout.preferredWidth: 70
         }
@@ -81,11 +82,11 @@ ApplicationWindow {
         GroupBox {
             title: qsTrId("sound_config.volume")
             Layout.fillHeight: true
-            enabled: win.picked.soundOn === true
+            enabled: win.session.soundOn === true
             RowLayout {
                 Volume { label: qsTrId("sound_config.normal"); onSetting: "soundNormalOn"; volumeSetting: "volume"; autoOn: true }
                 // RW & FF only while Normal is on
-                Volume { label: qsTrId("sound_config.rw_ff"); onSetting: "soundFastOn"; volumeSetting: "fastVolume"; enabled: win.picked.soundNormalOn === true }
+                Volume { label: qsTrId("sound_config.rw_ff"); onSetting: "soundFastOn"; volumeSetting: "fastVolume"; enabled: win.session.soundNormalOn === true }
             }
         }
         ColumnLayout {
@@ -96,15 +97,16 @@ ApplicationWindow {
                     Layout.alignment: Qt.AlignTop
                     spacing: 0
                     CheckBox {
+                        objectName: "soundOnBox"
                         text: qsTrId("sound_config.sound_master_enable")
-                        checked: win.picked.soundOn === true
+                        checked: win.session.soundOn === true
                         onToggled: win.pick("soundOn", checked)
                         padding: 2
                     }
                     Label { text: qsTrId("sound_config.controls_whether_cores_even_generate_aud"); leftPadding: 22 }
                     CheckBox {
                         text: qsTrId("sound_config.mute_frame_advance")
-                        checked: win.picked.muteFrameAdvance === true
+                        checked: win.session.muteFrameAdvance === true
                         onToggled: win.pick("muteFrameAdvance", checked)
                         padding: 2
                         Layout.topMargin: 4
@@ -134,7 +136,7 @@ ApplicationWindow {
                     width: deviceList.rowWidth
                     padding: 2
                     text: modelData
-                    highlighted: index === 0 ? (win.picked.soundDevice || "") === "" : win.picked.soundDevice === modelData
+                    highlighted: index === 0 ? (win.session.soundDevice || "") === "" : win.session.soundDevice === modelData
                     onClicked: win.pick("soundDevice", index === 0 ? "" : modelData)
                 }
                 Rectangle { anchors.fill: parent; color: "transparent"; border.color: palette.mid; z: -1 }
@@ -143,7 +145,7 @@ ApplicationWindow {
                 Label { text: qsTrId("sound_config.buffer_size") }
                 SpinBox {
                     from: 30; to: 250; editable: true
-                    value: win.picked.soundBufferMs || 100
+                    value: win.session.soundBufferMs || 100
                     onValueModified: win.pick("soundBufferMs", value)
                     Layout.preferredWidth: 90
                 }
@@ -151,8 +153,8 @@ ApplicationWindow {
             }
             RowLayout {
                 Label { text: win.session.sound; Layout.fillWidth: true; elide: Text.ElideRight; opacity: 0.8 }
-                Button { text: qsTrId("common.ok_mnemonic"); onClicked: { win.keep(); win.close() } }
-                Button { text: qsTrId("common.cancel_mnemonic"); onClicked: win.close() }
+                Button { objectName: "soundOk"; text: qsTrId("common.ok_mnemonic"); onClicked: { win.keeping = true; win.close() } }
+                Button { objectName: "soundCancel"; text: qsTrId("common.cancel_mnemonic"); onClicked: win.close() }
             }
         }
     }

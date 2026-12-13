@@ -23893,3 +23893,323 @@ cores that draw on the card were not run with this change. Only Linux x86-64
 was run. The offset of a byte in a bus is only ever its 4 KiB block's.
 A core whose bus read changes its machine would show it as the emulator's
 own memory differing; none is known to.
+
+## MCP: a call nobody waits for no longer holds the server (2026-12-13, issue 808)
+
+What was seen, on Windows (Chimera efc71ad9, its agent's `chimera-mcp` from
+c784f7b4): the machine was paused, two Lua scripts the agent had started
+were drawing, and the agent asked for `screenshot` with `layers` `with_lua`
+(the picture as the window shows it). The person cancelled that call in the
+agent's program. From then on no call was answered for 30 minutes. After
+`chimera-mcp` was killed and started again, every call was refused after 25
+seconds with "Chimera is busy ... A dialog may be open", though no dialog
+was. A second `chimera-mcp` was refused as "another agent". Only Stop and
+Start in Tools > MCP Server... ended it.
+
+Which call hung, from reading the code (the report's machine was not
+available): the `screenshot`. The window takes that picture when it next
+draws (Qt's `grabToImage`), and waited for it with no time limit. A window
+that does not draw, minimized for example, never gives it. While the
+window ran that call it took no other: the view model's "busy" flag was
+cleared only by the call's answer. The `chimera-mcp` of c784f7b4 is from
+before issue 693 and handles one line at a time, so the cancel, and every
+call after it, waited behind the screenshot in `chimera-mcp` itself: that
+was the 30 minutes. When it was killed, the server forgot the call the
+window still held, so the next `chimera-mcp`'s calls waited for a window
+that took none, and the answer at 25 seconds, finding no call it knew of,
+guessed at a dialog. `lua_script` with `stop` did not hang: it stops a
+script at once, on the machine's thread, without waiting for a frame (the
+view models' Lua test already stops a script that waits for a frame while
+nothing runs). The build difference mattered only in that the old
+`chimera-mcp` could not pass the cancel on; with this change and a current
+`chimera-mcp` the same steps end in one call.
+
+What changed. Each part was chosen by the contributor; no tool, and no
+tool's meaning, changed:
+
+- **The picture as the window shows it is never waited for without end.** A
+  minimized or hidden window is refused at once, and a picture that has not
+  come within 5 seconds is given up on, both with an error that says so and
+  that `screenshot` without `layers` gives the machine's picture. The text
+  is new in all 26 languages.
+- **A call nobody waits for is let go.** A call the window runs that only
+  waits for the window to read something (that `screenshot`) is answered as
+  soon as the agent's program cancels it, or has gone, and the next call
+  runs. The machine's thread is woken for it, as it is for a call waiting. A call that moves the machine is stopped between two frames, as
+  since issue 693. A call that changes something runs to its end. A call
+  cancelled before the window got to it is not run.
+- **An agent's program that goes frees the server.** When `chimera-mcp`
+  disconnects or another connects, the calls the window still runs for the
+  old one are marked as cancelled (`ce_mcp_cancelled`), so the window stops
+  or lets go of them, rather than forgotten while the window still held
+  them.
+- **`chimera-mcp` whose input ends gives its calls 10 seconds, then
+  cancels them and ends.** A program may send its lines, close its side and
+  still read the answers (the witness's "no server" test does), so the calls
+  get time to answer first. Before, it waited for them without end, and a
+  call the window never answered kept it running and connected, so the next
+  `chimera-mcp` was refused as another agent.
+- **The window knows each call it runs by a number of the engine's own**,
+  never given to another call. The agent's own number starts from 1 for
+  each `chimera-mcp`, so a late answer to a call let go of could have been
+  taken for a later call's. The window clears its "busy" flag only for the
+  call it holds.
+- **The "busy" answer says what holds Chimera**: the call the window still
+  runs, how long it has run, and whether its agent cancelled it or has gone;
+  the copy of the work kept before the agent's first change; or, when no
+  call of an agent runs, how long the window has not looked for calls. It
+  no longer mentions a dialog, and nor does `chimera-mcp`'s own answer at 30
+  seconds.
+
+Not done: the issue also suggested a tool to reset the session, a takeover
+of the agent slot by a new `chimera-mcp`, and a "Cancel this call" button.
+Each is a new tool or a change to what the server offers, and is the
+owner's to decide. With the changes above, a `chimera-mcp` that went no
+longer holds the slot: only a running, connected one does.
+
+Tested, on Linux: every meson test passes (127 of 127) and the witness
+passes (133 passed, 0 failed, 1 known); the Windows x86_64 build, window
+included, compiles. New: `engine_mcp_let_go` (three
+engine tests: a `chimera-mcp` that goes mid-call, the busy answer naming the
+held call, input that ends while a call is held, with and without the call
+answering in the time given) and "view models, mcp calls let go" (the real
+`chimera-mcp` against the view models and a window that never gives its
+picture: a cancelled screenshot, a killed `chimera-mcp` and a new one, late
+answers, input that ends). Before the fix, the engine test stopped at the
+first call after a `chimera-mcp` went (not answered in 5 seconds) and the
+view models test failed 6 checks. Each part of the fix was then taken out
+on its own and the new tests run: every one of six parts made at least one
+of them fail. The witness's "no server" test found that cancelling at once
+when the input ends lost the answer of a program that closes its side and
+still reads, which is why the calls get 10 seconds first. Not tried: a real
+minimized window on Windows, and the reporter's agent program.
+
+## A menu's window gives back its graphics device while it is hidden (2026-12-13, issue 687)
+
+Menus still went invisible on Windows after the change of 2026-12-07
+above: one person saw it on that day's build (the Tools menu, invisible
+but still taking the arrow keys and Enter), and another found that it
+comes with the number of Chimera windows open: "If you open RAM Watch and
+Lua Console and open some resources in them, you'll eventually get
+invisible dropdowns", in every Chimera window except TAStudio.
+
+What a window costs, read in Qt 6.12.0's source and counted. Each menu is
+a window of its own (issue 593). Qt makes that window the first time the
+menu opens and keeps it, hidden, for the rest of the session; a tooltip
+over a menu's row is one more (issue 756). Every Qt Quick window draws on
+a thread of its own with a graphics device of its own (on Windows a
+Direct3D 11 device and its swap chain, the buffers it shows), and by
+default a hidden window keeps all of it. So every menu and submenu ever
+opened, in any window, kept a device and a thread until Chimera closed.
+Counted:
+
+- On Linux (Xvfb, Qt's OpenGL on Mesa's llvmpipe, Qt's threaded drawing
+  as on Windows), the main window, RAM Watch and the Lua Console open, and
+  their menus and submenus opened with the keyboard for 10 rounds: the
+  windows grew from 5 to 23 and stayed there, each one a device kept; the
+  process's threads went from 77 to 91-95 and its open files from 16 to
+  30-34.
+- On Windows 11 Home in a KVM VM on jaffanator01 (Microsoft Basic Display
+  Adapter, so Direct3D 11 in software), with a NES project open: 3 devices
+  at the start, 18 after the main window's, the Lua Console's and
+  TAStudio's menus had been opened once, 42 with six tool windows open
+  (RAM Watch, RAM Search, Hex Editor, Macro Tool, Undo History, the log)
+  and their menus opened, for 9 windows on the screen. Threads went from
+  37 to 67, handles from 952 to 2,627, GDI objects from 21 to 60, private
+  memory from 448 to 731 MB. With Lua forms (each a window) added 10 at a
+  time, each 10 cost more than the 10 before (66 MB for the first, 600 MB
+  for the eighth): 3,409 MB and 122 devices with 80 forms. GDI and USER objects never came near Windows' limit of
+  10,000 (at most 140 and 701).
+
+Not seen: a menu that went invisible. The VM checked 186 menus in that
+run and every one was drawn (a menu hidden on purpose was caught; 98
+more could not be checked, being under a tool window), and
+Direct3D in software has none of a graphics card's own limits. So which
+limit the reports hit is not known. What is known is that every menu kept
+a device for the whole session, that those added up with each window and
+menu, and that a device that broke stayed broken in a window kept hidden
+and shown again.
+
+What changed: source/ui/qt/popup_graphics.hpp, an application-wide event
+filter, tells each menu's and tooltip's own window, as it is shown, not to
+keep its device and scene while hidden (Qt's persistentGraphics and
+persistentSceneGraph, which QML cannot reach). When the menu closes, Qt
+then lets go of the scene, the device, the swap chain and the thread; the
+next time it opens they are made anew. The windows of Chimera itself, its
+tool windows and Lua's forms are not touched. Chosen by the contributor.
+
+Measured with the change, the same runs:
+
+- Linux: windows 5 to 23 as before, but threads 77 to 75-79 and open
+  files 16 to 14-18; each opening made its device anew (69 made in 5
+  rounds, none kept).
+- The VM: with the six tool windows open and their menus opened, threads
+  went from 37 to 33, handles from 943 to 1,351, GDI objects from 21 to
+  27 and private memory from 430 to 478 MB (against 67, 2,627, 60 and
+  731 MB before). With 80 Lua forms as well: 113 threads and 3,169 MB
+  (against 145 and 3,409 MB). All 284 menus checked were drawn.
+
+The cost is that a menu makes its device each time it opens. On the VM,
+in software, every menu still showed within the second the check waits.
+
+Tested: a new window test, "popup graphics" (test_popup_graphics.cpp),
+opens six menus and a tooltip over a menu's row on an X server with
+Qt's own OpenGL devices and threaded drawing, and checks that each drew
+in its own window, that none holds a device once hidden, and that a menu
+opened again draws and lets go again. It passes (80 checks); with the two
+calls of the change taken out it failed 4 checks (all 7 windows kept their
+device). In the chimera-dev container on jaffanator01: meson test 126 of
+126; the witness 133 ok, 0 failed, 1 known; the window built for Windows
+x64.
+
+Also seen, not changed: in the VM, with 80 Lua forms open, `forms.destroyall()`
+did not return, and Chimera's private memory grew from 3.4 GB to 19.4 GB
+in 11 minutes before it was stopped.
+
+Not proved: that this is what made menus invisible on the reporters'
+machines. It was never seen here, on Linux or in the VM; a real graphics
+card under a heavy core was not tried.
+
+## Sound Configuration's changes are heard at once (user-decided, 2026-12-13, issue 813)
+
+The Sound Configuration window (Config > Sound) worked on a copy of the
+settings: nothing changed until OK, which also closed the window. To try a
+volume a person had to set it, press OK, listen, and open the window again
+(issue 813). The owner decided:
+- moving a volume slider or ticking a box applies at once, so it is heard
+  while the window is open;
+- OK keeps the changes;
+- Cancel, or closing the window any way other than OK, puts every sound
+  setting back as it was when the window opened.
+
+**How it works.** The window sets the session's sound settings directly as
+they change, as Configure On Screen Messages already does with its places
+and colours. What is put back is held by the session view model, not by
+the window: as the window opens it runs `holdSoundSettings`, which
+remembers all eight settings (Sound Master Enable, Mute Frame Advance,
+Normal and RW & FF on or off, both volumes, the buffer and the device); OK
+runs `keepSoundSettings`, which lets them go; any other close runs
+`putBackSoundSettings`, which sets them back. A setting already at its old
+value is not set again, so a device or buffer left alone is not reopened.
+
+**Chosen by the contributor, within that.** The device list and the buffer
+size apply at once too, not only the sliders and boxes: the window then
+behaves one way for everything in it, and a device is chosen best by
+hearing it. Changing either opens the sound again, as OK did before; the
+buffer box does that once for each step it moves.
+
+**How it was tested.** A new window test, `sound window`, opens the real
+window over the session view model the program uses, and asks the session
+the volume its next frame is played at (`heardVolume`, added for this):
+- the Normal slider moved up 5 with the keys is heard at once (volume 65,
+  the machine at 65), and RW & FF ticked off silences fast forward at once;
+  Cancel puts back 60 and RW & FF on;
+- the slider moved down 10 and OK: 50 is kept;
+- Sound Master Enable ticked off is silent at once; the window closed by its
+  title bar puts it back on.
+22 checks, 0 failed. Broken on purpose twice: with main's window (object
+names added so the test finds its controls) 9 checks fail, as nothing is
+heard until OK; with `putBackSoundSettings` made to do nothing, 7 fail.
+`meson test` 126 of 126; the witness 133 passed, 0 failed, 1 known. All on
+jaffanator01, in the build container (Linux x86-64, Qt's offscreen platform
+and OpenAL's null device, so nothing was listened to through speakers).
+
+## Encode Video can write one file at the largest picture size (user-decided, 2026-12-13, issue 815)
+
+A DuckStation export of one run came out as 12 files, `name.mp4` and
+`name_1.mp4` to `name_11.mp4` (issue 815). The encoder starts a new file
+whenever the picture's size changes, because a video file holds pictures of
+one size, and PlayStation games change size often (menus, videos, the game).
+Setting an output size in the window already gave one file, but the person
+had to know a size to pick. The owner decided:
+- `docs/encode-video.md` says plainly that a new picture size starts a new
+  file (`_1`, `_2`, ...), and that an output size, or the new option, gives
+  one file;
+- a new option, "One file at the largest size", off by default and kept
+  with the window's other settings. With it on and no output size set,
+  Start Encode first plays the marked range once without encoding, drawing
+  each frame only to learn its size, and finds the largest width and
+  height; it then writes one file at that size, a smaller picture centered
+  with borders or scaled up, by the window's Pad box;
+- the window's progress shows that first pass as its own step, and Stop
+  works during it;
+- without the option nothing changes, and with an output size set the
+  option changes nothing, which the window makes clear.
+
+**How it works.** The first pass reuses what Start Encode already does to
+play a range: wind the machine to the first marker (from frame 0 by powering
+it on again, issue 639), play read only as fast as it goes, then give the
+machine back. `SessionViewModel::borrowMachine` can now play the range twice
+in one borrowing: the second time is wound from the first marker exactly as
+the first was, and between the two a function runs on the machine's thread
+(here, the one that settles the size). The machine is saved and given back
+once, not twice, and nothing else can move it between the passes. In the
+first pass each frame's picture is looked at for its size and pixel shape
+only; with Capture OSD the window draws it, as the size written then is the
+picture area's. The status line says "Step 1 of 2, finding the largest
+picture" and then "Step 2 of 2, writing at W x H", the progress bar starting
+again for the second step; the view model's `step` property is 1, then 2.
+Stop in the first step writes nothing and says so.
+
+**Chosen by the contributor, within that.**
+- Pad ticked puts a smaller picture in the middle at its own size, with black
+  borders round it: "centered with borders" read as not scaled. Pad not
+  ticked stretches it to the whole size, as Resize to does without Pad. The
+  Pad box is no longer greyed while the option is on.
+- Pixel shape (the `pixelShape` of a picture: how wide its pixels are shown
+  against how tall). If every picture of the range has pixels of one shape,
+  the file keeps that shape, as a file of one size always has. If the shapes
+  differ, the file has square pixels, and each picture counts at its shown
+  shape, stretched along the side that keeps all its pixels: a 640x240
+  picture shown as tall as 640x480 counts, and is written, as 640x480, so the
+  largest size is the largest picture as it is seen, not as it is stored.
+- A picture larger in the second pass than any in the first (a script that
+  draws differently, the window resized with Capture OSD on) is made smaller
+  to fit, kept in shape, so the file stays one file.
+- Scripts have their turns in both passes, as in every encode: the first
+  pass is the same reproduction, so a script that changes the game changes
+  the sizes measured the same way. A script therefore sees the range played
+  twice, and `client.encodingvideo()` is true in both.
+- The option is the encoder's `oneFile` setting, kept with the window's other
+  settings (`config.keep`), and Restore Defaults turns it off.
+
+**The synthetic core's picture can change size.** The test needed a picture
+that changes size as the run goes. The synthetic core (`tests/synth`) has a
+new setting, `changingSize`, 0 by default: 1 makes its picture 128x120 and
+64x60 by turns, ten frames each; 2 adds 128x60, whose pixels are shown twice
+as tall as wide. It goes by the core's count of frames run, which a state
+keeps, so a frame has the same size however it is reached. With the setting
+at 0 the core is as it was.
+
+**How it was tested.** On jaffanator01, in the build container (Linux
+x86-64):
+- a new view models test, `view models, one file at the largest size`,
+  encodes frames 0 to 39 of a synthetic core project whose picture is 128x120
+  and 64x60 by turns (2 sizes, 4 changes of size) to raw BGRA pictures, and
+  compares every pixel with the pictures the machine drew for those frames.
+  Without the option: 5 files, each picture as drawn. With it and Pad: one
+  file of 40 pictures at 128x120, 20 whole and 20 in the middle with black
+  borders; the `step` property went 1, 2, then 0. Without Pad: each 64x60
+  picture stretched to 128x120, 0 pixels wrong. With a size set (200x150):
+  one file at that size and no first step. Stop at once: "Stopped while
+  finding the largest picture. No file was written.", no file, the machine
+  back on its frame. With the third size, 128x60: one file at 128x120, the
+  10 pictures of 128x60 stretched to 128x120 row by row, and a Matroska file
+  of it that ffmpeg reads as 128x120 with square pixels.
+- a new window test, `encode video window`: the box ticked sets the option
+  and offers Pad; with Resize to ticked the box is greyed and the note shows.
+- Broken on purpose: with the size never settled after the first pass, the
+  view models test fails 7 checks (5 files each time); with the box never
+  greyed and no note, the window test fails 2.
+- `meson test` 128 of 128; the witness 133 passed, 0 failed, 1 known (its
+  synthetic core rebuilt with the new setting, at 0). Chimera compiles for
+  Windows (mingw-w64, x86-64), the window included.
+
+**Not proved.** No PlayStation game, nor any real core, was encoded: the
+picture sizes and shapes came from the synthetic core. Every file the test
+checks is raw pictures or FFV1, not the default MP4: a size that is odd, as
+the largest size can be, is refused by the default H.264 4:2:0 command as
+it always was for a picture of that size. The "Step 1 of 2" and "Step 2 of
+2" lines of the status were not checked by a test, only the `step` property
+under them; the window was not looked at on a screen. Nothing was run on
+aarch64, macOS or Windows.
