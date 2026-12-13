@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Le projet n'a pas été enregistré : %1",
 		"mcp.not_started": "le serveur n'a pas pu démarrer",
 		"mcp.nothing_to_undo": "Il n'y a rien à annuler.",
+		"mcp.picture_not_drawn": "La fenêtre de Chimera n'a pas dessiné son image (elle est réduite ou masquée, ou n'a pas dessiné en 5 secondes) : l'image telle que la fenêtre la montre n'a donc pas été prise. Affichez la fenêtre et appelez à nouveau, ou appelez screenshot sans 'layers' pour l'image de la machine.",
 		"mcp.settings_shape": "« settings » est un objet qui va des noms des paramètres à leurs valeurs.",
 		"mcp.start_failed": "Non démarré : %1.",
 		"mcp.stopped": "Arrêté.",

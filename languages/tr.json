@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Proje kaydedilmedi: %1",
 		"mcp.not_started": "sunucu başlatılamadı",
 		"mcp.nothing_to_undo": "Geri alınacak bir şey yok.",
+		"mcp.picture_not_drawn": "Chimera'nın penceresi resmini çizmedi (simge durumuna küçültülmüş ya da gizli, ya da 5 saniye içinde çizmedi), bu yüzden pencerenin gösterdiği haliyle resim alınmadı. Pencereyi gösterip yeniden çağırın ya da makinenin resmi için screenshot'u 'layers' olmadan çağırın.",
 		"mcp.settings_shape": "'settings', ayar adlarından değerlerine eşlenen bir nesnedir.",
 		"mcp.start_failed": "Başlatılmadı: %1.",
 		"mcp.stopped": "Durduruldu.",

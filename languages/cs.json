@@ -1468,6 +1468,7 @@
 		"mcp.not_saved": "Projekt nebyl uložen: %1",
 		"mcp.not_started": "server nešlo spustit",
 		"mcp.nothing_to_undo": "Není co vrátit.",
+		"mcp.picture_not_drawn": "Okno programu Chimera nevykreslilo svůj obraz (je minimalizované nebo skryté, nebo nekreslilo do 5 sekund), takže obraz tak, jak ho okno ukazuje, nebyl pořízen. Zobrazte okno a zavolejte znovu, nebo zavolejte screenshot bez 'layers' pro obraz stroje.",
 		"mcp.settings_shape": "'settings' je objekt od názvů nastavení k jejich hodnotám.",
 		"mcp.start_failed": "Nespuštěno: %1.",
 		"mcp.stopped": "Zastaveno.",

@@ -643,9 +643,14 @@ not load anyone's code (owner, 2026-12-09), so:
   arrives while another runs waits for it; when the one running has run for
   10 seconds (a `capture_series` of many frames), the call waiting is
   answered at once that Chimera did not run it and which call it is still
-  running; and any call that has waited 25 seconds (a dialog is open, say) is
-  answered "Chimera is busy" (issue 693: such a call used to wait until the
-  agent's program gave up on it).
+  running; and any call that has waited 25 seconds is answered that it was
+  not run (issue 693: such a call used to wait until the agent's program gave
+  up on it). The answer says what holds Chimera, as far as the server knows
+  (issue 808): the call it is still running, and whether that call's agent
+  cancelled it or has gone; the copy of the work it keeps before the agent's
+  first change; or, when no call of an agent is running, how long the window
+  has not looked for calls, as it is busy with work of its own. It used to
+  say "A dialog may be open" even when no dialog was.
 - **A slow call does not hold up the others** (issue 693). `chimera-mcp`
   answers what is not a tool call (`ping`, `tools/list`) at once, and runs
   each tool call on a thread of its own, so a call still running holds no
@@ -659,8 +664,29 @@ not load anyone's code (owner, 2026-12-09), so:
   (as the protocol asks), and tells the window, which does not run the call
   if it has not begun. A call that moves the machine (`seek`,
   `advance_until`, `capture_series`, `search_steps`, `diff_memory`) is
-  stopped where it is, between two frames. Others, such as `try_input`, the
-  traces and `run_lua`, run to their end. The log says so.
+  stopped where it is, between two frames. A call that only waits for the
+  window to read something (`screenshot` with `layers` `with_lua`, waiting for
+  the window to draw) is no longer waited for: the window answers it and runs
+  the next call (issue 808). Others, such as `try_input`, the traces, `run_lua`
+  and the tools that change the movie, run to their end. The log says so.
+- **An agent's program that goes frees the server** (issue 808). When
+  `chimera-mcp` ends, or its connection drops, the calls the window still runs
+  for it are treated as cancelled, as above, and stay in the log, and are
+  named to a call that waits, until the window has answered them. When the
+  agent's program closes `chimera-mcp`'s input, `chimera-mcp` gives the
+  calls it still runs 10 seconds, and writes their answers, as a program may
+  send its lines, close its side and still read; then it cancels those still
+  running and ends. Before, it waited for them without end, and a call the
+  window never answered kept it running and connected, so the next
+  `chimera-mcp` was refused as "another agent". The window knows each call it
+  runs by a number of the engine's own, never given to another call, so a
+  late answer to a call it let go of is not taken for a later call's.
+- **The picture as the window shows it** (`screenshot` with `layers`
+  `with_lua`) is taken when the window next draws. A minimized or hidden
+  window does not draw: it is refused at once, and a picture that has not
+  come within 5 seconds is given up on, with an error that says so (issue
+  808). Before, such a call waited for ever, and every later call waited
+  behind it until a person stopped and started the server.
 - **A long call says it is still running**, to an agent's program that asked
   for progress (a `progressToken`): `notifications/progress` every 10
   seconds, with the seconds it has run. Some programs wait longer for a call
@@ -794,6 +820,18 @@ It downloads nothing. Games and firmware are the user's own files.
   analog controls, writes each frame's values with `inputs`, finds them in
   the movie's lines and, frame by frame, in what the core was given; and a
   value outside a control's range is refused.
+- Calls nobody waits for any more (issue 808): `engine_mcp_let_go`, the
+  engine's MCP test with a window of its own, has a `chimera-mcp` go while
+  the window holds its call and checks that the next one's call runs at
+  once; that a call waiting behind a held call is told which call holds
+  Chimera and that its agent has gone; and that `chimera-mcp` whose input
+  ends while a call is held answers the calls that end within the time it
+  gives them, then cancels the held one and ends. `view models, mcp calls let
+  go` runs the real `chimera-mcp` against the window's view models, with a
+  window that never draws the picture: a cancelled `screenshot` `with_lua`, a
+  `chimera-mcp` killed while one is held, late pictures that answer nothing,
+  a `chimera-mcp` whose input is closed while one is held, and a last one
+  that connects. Not on Windows, as the window's other MCP tests.
 - Each check is broken on purpose once and seen to fail (docs/gates.md).
 - Linux and the Windows build both.
 

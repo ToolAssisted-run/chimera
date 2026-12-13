@@ -1468,6 +1468,7 @@
 		"mcp.not_saved": "Proiectul nu a fost salvat: %1",
 		"mcp.not_started": "serverul nu a putut fi pornit",
 		"mcp.nothing_to_undo": "Nimic de anulat.",
+		"mcp.picture_not_drawn": "Fereastra Chimera nu și-a desenat imaginea (este minimizată sau ascunsă, sau nu a desenat în 5 secunde), așa că imaginea așa cum o arată fereastra nu a fost luată. Afișați fereastra și apelați din nou, sau apelați screenshot fără 'layers' pentru imaginea mașinii.",
 		"mcp.settings_shape": "'settings' este un obiect de la numele setărilor la valorile lor.",
 		"mcp.start_failed": "Nu a pornit: %1.",
 		"mcp.stopped": "Oprit.",

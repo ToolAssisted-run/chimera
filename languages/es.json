@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "No se guardó el proyecto: %1",
 		"mcp.not_started": "no se pudo iniciar el servidor",
 		"mcp.nothing_to_undo": "No hay nada que deshacer.",
+		"mcp.picture_not_drawn": "La ventana de Chimera no dibujó su imagen (está minimizada u oculta, o no dibujó en 5 segundos), así que no se tomó la imagen tal como la muestra la ventana. Muestre la ventana y vuelva a llamar, o llame a screenshot sin 'layers' para obtener la imagen de la máquina.",
 		"mcp.settings_shape": "'settings' es un objeto que va de los nombres de los ajustes a sus valores.",
 		"mcp.start_failed": "No iniciado: %1.",
 		"mcp.stopped": "Detenido.",

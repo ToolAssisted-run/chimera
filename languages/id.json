@@ -1426,6 +1426,7 @@
 		"mcp.not_saved": "Proyek tidak disimpan: %1",
 		"mcp.not_started": "server tidak dapat dimulai",
 		"mcp.nothing_to_undo": "Tidak ada yang bisa dibatalkan.",
+		"mcp.picture_not_drawn": "Jendela Chimera tidak menggambar gambarnya (jendela diminimalkan atau tersembunyi, atau tidak menggambar dalam 5 detik), jadi gambar seperti yang ditampilkan jendela tidak diambil. Tampilkan jendela lalu panggil lagi, atau panggil screenshot tanpa 'layers' untuk gambar mesin.",
 		"mcp.settings_shape": "'settings' adalah objek dari nama pengaturan ke nilainya.",
 		"mcp.start_failed": "Tidak dimulai: %1.",
 		"mcp.stopped": "Dihentikan.",

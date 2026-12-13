@@ -1426,6 +1426,7 @@
 		"mcp.not_saved": "未保存项目：%1",
 		"mcp.not_started": "服务器无法启动",
 		"mcp.nothing_to_undo": "没有可撤销的操作。",
+		"mcp.picture_not_drawn": "Chimera 的窗口没有绘制其画面（窗口已最小化或隐藏，或在 5 秒内没有绘制），因此没有截取窗口所显示的画面。请显示窗口后再次调用，或不带 'layers' 调用 screenshot 以获取机器的画面。",
 		"mcp.settings_shape": "'settings' 是从设置名称到其值的对象。",
 		"mcp.start_failed": "未启动：%1。",
 		"mcp.stopped": "已停止。",

@@ -1426,6 +1426,7 @@
 		"mcp.not_saved": "Dự án chưa được lưu: %1",
 		"mcp.not_started": "không thể khởi động máy chủ",
 		"mcp.nothing_to_undo": "Không có gì để hoàn tác.",
+		"mcp.picture_not_drawn": "Cửa sổ của Chimera không vẽ hình của nó (cửa sổ đang thu nhỏ hoặc bị ẩn, hoặc không vẽ trong vòng 5 giây), nên hình như cửa sổ hiển thị đã không được chụp. Hãy hiện cửa sổ rồi gọi lại, hoặc gọi screenshot không có 'layers' để lấy hình của máy.",
 		"mcp.settings_shape": "'settings' là một đối tượng từ tên các thiết lập đến giá trị của chúng.",
 		"mcp.start_failed": "Chưa khởi động: %1.",
 		"mcp.stopped": "Đã dừng.",

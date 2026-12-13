@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Het project is niet opgeslagen: %1",
 		"mcp.not_started": "de server kon niet worden gestart",
 		"mcp.nothing_to_undo": "Er is niets om ongedaan te maken.",
+		"mcp.picture_not_drawn": "Het venster van Chimera heeft zijn beeld niet getekend (het is geminimaliseerd of verborgen, of tekende niet binnen 5 seconden), dus het beeld zoals het venster het toont is niet genomen. Toon het venster en roep opnieuw aan, of roep screenshot zonder 'layers' aan voor het beeld van de machine.",
 		"mcp.settings_shape": "'settings' is een object van de namen van instellingen naar hun waarden.",
 		"mcp.start_failed": "Niet gestart: %1.",
 		"mcp.stopped": "Gestopt.",

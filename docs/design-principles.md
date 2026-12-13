@@ -23780,3 +23780,94 @@ known value into every callee-saved register before calling the guest
 test failed (`co_clean` found host values); with the clearing in
 `guarded.S` taken out on purpose both tests fail, the pattern showing in
 what the guest read. Tested on jaffanator01 (x86-64); aarch64 only compiled.
+
+
+## MCP: a call nobody waits for no longer holds the server (2026-12-13, issue 808)
+
+What was seen, on Windows (Chimera efc71ad9, its agent's `chimera-mcp` from
+c784f7b4): the machine was paused, two Lua scripts the agent had started
+were drawing, and the agent asked for `screenshot` with `layers` `with_lua`
+(the picture as the window shows it). The person cancelled that call in the
+agent's program. From then on no call was answered for 30 minutes. After
+`chimera-mcp` was killed and started again, every call was refused after 25
+seconds with "Chimera is busy ... A dialog may be open", though no dialog
+was. A second `chimera-mcp` was refused as "another agent". Only Stop and
+Start in Tools > MCP Server... ended it.
+
+Which call hung, from reading the code (the report's machine was not
+available): the `screenshot`. The window takes that picture when it next
+draws (Qt's `grabToImage`), and waited for it with no time limit. A window
+that does not draw, minimized for example, never gives it. While the
+window ran that call it took no other: the view model's "busy" flag was
+cleared only by the call's answer. The `chimera-mcp` of c784f7b4 is from
+before issue 693 and handles one line at a time, so the cancel, and every
+call after it, waited behind the screenshot in `chimera-mcp` itself: that
+was the 30 minutes. When it was killed, the server forgot the call the
+window still held, so the next `chimera-mcp`'s calls waited for a window
+that took none, and the answer at 25 seconds, finding no call it knew of,
+guessed at a dialog. `lua_script` with `stop` did not hang: it stops a
+script at once, on the machine's thread, without waiting for a frame (the
+view models' Lua test already stops a script that waits for a frame while
+nothing runs). The build difference mattered only in that the old
+`chimera-mcp` could not pass the cancel on; with this change and a current
+`chimera-mcp` the same steps end in one call.
+
+What changed. Each part was chosen by the contributor; no tool, and no
+tool's meaning, changed:
+
+- **The picture as the window shows it is never waited for without end.** A
+  minimized or hidden window is refused at once, and a picture that has not
+  come within 5 seconds is given up on, both with an error that says so and
+  that `screenshot` without `layers` gives the machine's picture. The text
+  is new in all 26 languages.
+- **A call nobody waits for is let go.** A call the window runs that only
+  waits for the window to read something (that `screenshot`) is answered as
+  soon as the agent's program cancels it, or has gone, and the next call
+  runs. The machine's thread is woken for it, as it is for a call waiting. A call that moves the machine is stopped between two frames, as
+  since issue 693. A call that changes something runs to its end. A call
+  cancelled before the window got to it is not run.
+- **An agent's program that goes frees the server.** When `chimera-mcp`
+  disconnects or another connects, the calls the window still runs for the
+  old one are marked as cancelled (`ce_mcp_cancelled`), so the window stops
+  or lets go of them, rather than forgotten while the window still held
+  them.
+- **`chimera-mcp` whose input ends gives its calls 10 seconds, then
+  cancels them and ends.** A program may send its lines, close its side and
+  still read the answers (the witness's "no server" test does), so the calls
+  get time to answer first. Before, it waited for them without end, and a
+  call the window never answered kept it running and connected, so the next
+  `chimera-mcp` was refused as another agent.
+- **The window knows each call it runs by a number of the engine's own**,
+  never given to another call. The agent's own number starts from 1 for
+  each `chimera-mcp`, so a late answer to a call let go of could have been
+  taken for a later call's. The window clears its "busy" flag only for the
+  call it holds.
+- **The "busy" answer says what holds Chimera**: the call the window still
+  runs, how long it has run, and whether its agent cancelled it or has gone;
+  the copy of the work kept before the agent's first change; or, when no
+  call of an agent runs, how long the window has not looked for calls. It
+  no longer mentions a dialog, and nor does `chimera-mcp`'s own answer at 30
+  seconds.
+
+Not done: the issue also suggested a tool to reset the session, a takeover
+of the agent slot by a new `chimera-mcp`, and a "Cancel this call" button.
+Each is a new tool or a change to what the server offers, and is the
+owner's to decide. With the changes above, a `chimera-mcp` that went no
+longer holds the slot: only a running, connected one does.
+
+Tested, on Linux: every meson test passes (127 of 127) and the witness
+passes (133 passed, 0 failed, 1 known); the Windows x86_64 build, window
+included, compiles. New: `engine_mcp_let_go` (three
+engine tests: a `chimera-mcp` that goes mid-call, the busy answer naming the
+held call, input that ends while a call is held, with and without the call
+answering in the time given) and "view models, mcp calls let go" (the real
+`chimera-mcp` against the view models and a window that never gives its
+picture: a cancelled screenshot, a killed `chimera-mcp` and a new one, late
+answers, input that ends). Before the fix, the engine test stopped at the
+first call after a `chimera-mcp` went (not answered in 5 seconds) and the
+view models test failed 6 checks. Each part of the fix was then taken out
+on its own and the new tests run: every one of six parts made at least one
+of them fail. The witness's "no server" test found that cancelling at once
+when the input ends lost the answer of a program that closes its side and
+still reads, which is why the calls get 10 seconds first. Not tried: a real
+minimized window on Windows, and the reporter's agent program.

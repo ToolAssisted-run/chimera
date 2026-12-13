@@ -488,6 +488,22 @@ test(
   timeout: 300,
 )
 
+# calls of the MCP server nobody waits for any more (issue 808): the window's
+# picture never drawn, with the real chimera-mcp cancelling a call, ended
+# while one is held, and its input closed while one is held; not on Windows,
+# as the window's other MCP tests
+if host_machine.system() != 'windows'
+  test(
+    'view models, mcp calls let go',
+    test_vm,
+    args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+    env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=mcpLetGo', 'CHIMERA_MCP=' + (meson.project_build_root() / 'chimera-mcp'),
+      'CHIMERA_MCP_NAME=vmtest808'],
+    is_parallel: false,
+    timeout: 120,
+  )
+endif
+
 qt6 = import('qt6')
 # macOS: Qt is a set of frameworks, and the private headers (main.cpp asks for
 # the graphics card's) are in the framework's folder for the version, which

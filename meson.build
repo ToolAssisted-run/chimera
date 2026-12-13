@@ -593,6 +593,8 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
     test('engine_mcp_greetings', engine_test_exe, args: ['--greetings'], timeout: 30)
     # and lines sent in part (2026-12-05)
     test('engine_mcp_partly_sent', engine_test_exe, args: ['--partly-sent'], timeout: 30)
+    # and calls nobody waits for any more (issue 808)
+    test('engine_mcp_let_go', engine_test_exe, args: ['--let-go'], timeout: 30)
   endif
 endforeach
 

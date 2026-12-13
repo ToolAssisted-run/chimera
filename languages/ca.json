@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "No s'ha desat el projecte: %1",
 		"mcp.not_started": "no s'ha pogut iniciar el servidor",
 		"mcp.nothing_to_undo": "No hi ha res per desfer.",
+		"mcp.picture_not_drawn": "La finestra de Chimera no ha dibuixat la seva imatge (està minimitzada o amagada, o no ha dibuixat en 5 segons), així que no s'ha pres la imatge tal com la mostra la finestra. Mostreu la finestra i torneu a cridar, o crideu screenshot sense 'layers' per obtenir la imatge de la màquina.",
 		"mcp.settings_shape": "'settings' és un objecte que va dels noms de les configuracions als seus valors.",
 		"mcp.start_failed": "No iniciat: %1.",
 		"mcp.stopped": "Aturat.",

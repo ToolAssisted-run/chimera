@@ -2752,7 +2752,9 @@ void SessionViewModel::loop()
 				if (idleScripts) wake = (autoOn || keepOn || mcpOn) ? std::min(wake, idleDue_) : idleDue_;
 				if (padsOn) wake = (autoOn || keepOn || mcpOn || idleScripts) ? std::min(wake, padDue_) : padDue_;
 				/* a call waiting (not one the window is answering), or a move of the agent's that has stopped */
-				if (mcpOn && !mcpBusyM_ && (ce_mcp_pending() != 0 || (mcpMoveM_ && !(runningM_ && pauseOnFrameM_ >= 0) && turboSeekToM_ < 0))) break;
+				if (mcpOn && mcpBusyM_ == 0 && (ce_mcp_pending() != 0 || (mcpMoveM_ && !(runningM_ && pauseOnFrameM_ >= 0) && turboSeekToM_ < 0))) break;
+				/* or a call the window holds that nobody waits for any more (issue 808) */
+				if (mcpOn && mcpHeldLetGoOnMachine()) break;
 				/* a turbo seek going in pieces: the next piece, once any job waiting has run */
 				if (turboSeekToM_ >= 0 && s_ != nullptr)
 				{
@@ -3854,7 +3856,8 @@ void SessionViewModel::mcpServing(bool on)
 	/* the machine's thread looks for calls from now (or stops looking) */
 	submit([this, on] {
 		if (on) return;
-		mcpBusyM_ = false;
+		mcpBusyM_ = 0;
+		mcpBusyToolM_.clear();
 		mcpMoveM_.reset();
 		mcpFastM_ = false;
 	});
@@ -3863,7 +3866,12 @@ void SessionViewModel::mcpServing(bool on)
 void SessionViewModel::mcpAnswerOnMachine(uint64_t id, const std::string &text, bool isError)
 {
 	ce_mcp_answer(s_, id, text.c_str(), isError ? 1 : 0);
-	mcpBusyM_ = false;
+	/* the call held, not a late answer to one let go of (issue 808) */
+	if (id == mcpBusyM_)
+	{
+		mcpBusyM_ = 0;
+		mcpBusyToolM_.clear();
+	}
 }
 
 void SessionViewModel::mcpAnswer(uint64_t id, std::string text, bool isError)
@@ -3875,7 +3883,11 @@ void SessionViewModel::mcpAnswerPicture(uint64_t id, std::string png, std::strin
 {
 	submit([this, id, png = std::move(png), facts = std::move(facts)] {
 		ce_mcp_answer_picture(id, png.empty() ? nullptr : reinterpret_cast<const uint8_t *>(png.data()), png.size(), facts.c_str());
-		mcpBusyM_ = false;
+		if (id == mcpBusyM_)
+		{
+			mcpBusyM_ = 0;
+			mcpBusyToolM_.clear();
+		}
 	});
 }
 
@@ -4229,10 +4241,25 @@ std::string SessionViewModel::mcpStatusOnMachine() const
 	return json::write(status);
 }
 
+bool SessionViewModel::mcpHeldLetGoOnMachine() const
+{
+	return mcpBusyM_ != 0 && !mcpMoveM_ && mcpBusyToolM_ == "screenshot" && ce_mcp_cancelled(mcpBusyM_) == 1;
+}
+
 void SessionViewModel::mcpOnMachine()
 {
 	if (!mcpOnM_.load()) return;
-	if (!mcpMoveOnMachine() || mcpBusyM_ || ce_mcp_pending() == 0) return;
+	/* A call handed to the window that only waits for it to read something
+	 * (the picture as it shows it), which nobody waits for any more: the agent's
+	 * program cancelled it, or has gone. It is answered now and the next call
+	 * runs; what the window gives later is dropped. Before, such a call held
+	 * every later one for as long as the window did not answer, which a window
+	 * that does not draw (minimized) never did, until the server was stopped
+	 * (issue 808). A call that moves the machine stops as before
+	 * (mcpMoveOnMachine); one that changes something runs to its end. */
+	if (mcpHeldLetGoOnMachine())
+		mcpAnswerOnMachine(mcpBusyM_, "", true); /* the engine words it, for the log */
+	if (!mcpMoveOnMachine() || mcpBusyM_ != 0 || ce_mcp_pending() == 0) return;
 	const std::string status = mcpStatusOnMachine();
 	uint64_t id = 0;
 	const char *tool = nullptr, *arguments = nullptr;
@@ -4243,7 +4270,8 @@ void SessionViewModel::mcpOnMachine()
 	if (s_ != nullptr && ce_session_freeze_changes(s_) != frozeBefore) readFreezesOnMachine();
 	if (served != 1) return;
 	/* a call only the window can answer: nothing else runs until it does */
-	mcpBusyM_ = true;
+	mcpBusyM_ = id;
+	mcpBusyToolM_ = tool != nullptr ? tool : "";
 	later([this, id, t = std::string(tool != nullptr ? tool : ""), a = std::string(arguments != nullptr ? arguments : "{}")] {
 		if (mcpHost_) mcpHost_(id, t, a);
 		else mcpAnswer(id, tr("session.window_cannot_be_asked"), true);

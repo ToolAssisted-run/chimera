@@ -1159,6 +1159,163 @@ void mcpTools()
 	removeTree(dir);
 }
 
+/* Issue 808: a call the window held after nobody waited for it any more kept
+ * Chimera's MCP server busy until a person stopped and started it. Here the
+ * window never draws the picture as it shows it (a minimized window does not
+ * draw), and the real chimera-mcp plays the agent's program: a cancelled
+ * screenshot, a chimera-mcp whose process ends while one is held, and one
+ * whose input ends while one is held. After each, the next call is answered
+ * at once, and the next chimera-mcp connects. */
+namespace {
+/* chimera-mcp, run as an agent's program runs it: lines in, the lines it writes
+ * kept (its standard error with them, which is not JSON) */
+struct AgentProgram
+{
+	Subprocess program;
+	std::mutex m;
+	std::vector<std::string> lines;
+	bool start(const std::string &path)
+	{
+		program.onLine = [this](const std::string &line) {
+			std::lock_guard<std::mutex> hold(m);
+			lines.push_back(line);
+		};
+		std::string error;
+		if (program.start(path, {}, error)) return true;
+		std::printf("chimera-mcp did not start: %s\n", error.c_str());
+		return false;
+	}
+	void send(const std::string &line)
+	{
+		const std::string whole = line + "\n";
+		program.write(whole.data(), whole.size());
+	}
+	/* its answer to request `id`, "" while there is none */
+	std::string answer(int id)
+	{
+		std::lock_guard<std::mutex> hold(m);
+		for (const std::string &l : lines)
+		{
+			json::Json j;
+			std::string why;
+			if (!json::parse(l, j, why) || j.kind != json::Json::Kind::Object || j.find("method") != nullptr) continue;
+			const json::Json *n = j.find("id");
+			if (n != nullptr && n->kind == json::Json::Kind::Number && n->text == std::to_string(id)) return l;
+		}
+		return "";
+	}
+};
+
+std::string agentCall(int id, const std::string &tool, const std::string &arguments)
+{
+	return "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool +
+		"\",\"arguments\":" + arguments + "}}";
+}
+
+/* an answer that is a tool's result, and not an error */
+bool answeredWell(const std::string &line)
+{
+	json::Json j;
+	std::string why;
+	if (!json::parse(line, j, why)) return false;
+	const json::Json *result = j.find("result");
+	const json::Json *isError = result != nullptr ? result->find("isError") : nullptr;
+	return isError != nullptr && isError->kind == json::Json::Kind::Bool && !isError->boolean;
+}
+} // namespace
+
+bool mcpLetGo(const std::string &chimeraMcp)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	McpViewModel mcp(d, session, roll, branches);
+	/* the pictures the window was asked for, by the engine's id: never drawn */
+	std::vector<uint64_t> asked;
+	mcp.shownPicture = [&](uint64_t id) { asked.push_back(id); };
+	std::string error;
+	CHECK(mcp.run("toggle", {}, error).has_value() && mcp.started.get());
+	const std::string hello = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\","
+		"\"capabilities\":{},\"clientInfo\":{\"name\":\"view models test\",\"version\":\"1\"}}}";
+	const std::string shown = "{\"layers\":\"with_lua\"}";
+	/* the answer to request `id`, given `seconds`, with the window's thread run meanwhile */
+	const auto answered = [&](AgentProgram &agent, int id, double seconds) {
+		std::string got;
+		d.until([&] { return !(got = agent.answer(id)).empty(); }, seconds);
+		return got;
+	};
+	const auto connect = [&](AgentProgram &agent) {
+		if (!agent.start(chimeraMcp)) return false;
+		agent.send(hello);
+		const bool greeted = !answered(agent, 1, 10).empty();
+		agent.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+		return greeted;
+	};
+	const auto timed = [&](AgentProgram &agent, int id, const char *what) {
+		const auto began = std::chrono::steady_clock::now();
+		const std::string got = answered(agent, id, 5);
+		std::printf("mcp let go: %s: %s after %lld ms: %.200s\n", what, got.empty() ? "NOT ANSWERED" : "answered",
+			static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count()),
+			got.c_str());
+		return got;
+	};
+	{
+		AgentProgram first;
+		CHECK(connect(first));
+		/* cancelled while the window has not drawn: the next call runs at once */
+		first.send(agentCall(2, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 1; }, 10));
+		first.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":2,\"reason\":\"the person pressed Esc\"}}");
+		first.send(agentCall(3, "status", "{}"));
+		CHECK(answeredWell(timed(first, 3, "a call after a cancelled screenshot")));
+		CHECK(first.answer(2).empty());
+		/* held again, and its process ends while the window holds it */
+		first.send(agentCall(4, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 2; }, 10));
+		first.program.kill();
+		CHECK(first.program.wait(5000) != -1);
+	}
+	{
+		/* the next chimera-mcp connects, and its call runs at once */
+		AgentProgram next;
+		CHECK(connect(next));
+		next.send(agentCall(2, "status", "{}"));
+		CHECK(answeredWell(timed(next, 2, "the next chimera-mcp's call")));
+		/* a picture held for it; the two let go of come late, and answer nothing */
+		next.send(agentCall(3, "screenshot", shown));
+		CHECK(d.until([&] { return asked.size() == 3; }, 10));
+		session.mcpAnswerPicture(asked[0], "not a picture", "{}");
+		session.mcpAnswerPicture(asked[1], "not a picture", "{}");
+		d.until([] { return false; }, 0.3);
+		CHECK(next.answer(3).empty());
+		next.send(agentCall(4, "status", "{}"));
+		d.until([] { return false; }, 0.3);
+		CHECK(next.answer(4).empty());
+		/* its input ends while the window holds the picture: it gives the call
+		 * 10 seconds, then cancels it, and ends */
+		next.program.closeInput();
+		int ended = -1;
+		d.until([&] { return (ended = next.program.wait(0)) != -1; }, 15);
+		std::printf("mcp let go: chimera-mcp whose input ended while a call was held: %s\n", ended == -1 ? "STILL RUNNING" : "ended");
+		CHECK(ended == 0);
+	}
+	{
+		/* and the agent slot is free for the one after */
+		AgentProgram last;
+		CHECK(connect(last));
+		last.send(agentCall(2, "status", "{}"));
+		CHECK(answeredWell(timed(last, 2, "the call of the chimera-mcp after it")));
+		last.program.closeInput();
+		CHECK(last.program.wait(5000) == 0);
+	}
+	CHECK(mcp.run("toggle", {}, error).has_value() && !mcp.started.get());
+	mcp.run("refresh", {}, error);
+	std::printf("mcp let go: the server's log:\n%s", mcp.log.get().c_str());
+	return true;
+}
+
 /* the names client.getconfig gives the window's settings: each once, and
  * Lua's list a line each */
 void configNamesList()
@@ -19361,6 +19518,7 @@ int main(int argc, char **argv)
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
+		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"));
 		else if (name == "performanceCores") performanceCores(), ran = true;
 		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);

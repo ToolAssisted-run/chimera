@@ -14,6 +14,7 @@
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <cstdio>
 #include <cstdlib>
@@ -937,7 +938,9 @@ int logged(uint64_t from, const char *part)
  * go, or cancelled. */
 struct HoldingWindow
 {
-	std::atomic<bool> stop{ false }, letGo{ false };
+	/* deaf: a cancel does not let the call go, as a call that changes something
+	 * runs to its end (issue 808) */
+	std::atomic<bool> stop{ false }, letGo{ false }, deaf{ false };
 	std::atomic<int> held{ 0 }, cancelled{ 0 };
 	std::thread thread;
 	HoldingWindow() : thread([this] { run(); }) {}
@@ -958,7 +961,7 @@ struct HoldingWindow
 				holding = id;
 				held++;
 			}
-			const bool given = holding != 0 && ce_mcp_cancelled(holding) == 1;
+			const bool given = holding != 0 && !deaf.load() && ce_mcp_cancelled(holding) == 1;
 			if (holding != 0 && (given || letGo.load()))
 			{
 				if (given) cancelled++;
@@ -2082,6 +2085,153 @@ void emptyLineBeforeAGreeting()
 
 /* Replies are valid UTF-8 (2026-10-18): valid text passes untouched, and each
  * byte that does not begin or continue a sequence becomes U+FFFD. */
+/* Issue 808: a call the window held for a chimera-mcp that went away (its
+ * process ended mid-call) kept the window busy, and so every call of the next
+ * chimera-mcp waited 25 seconds and was told "Chimera is busy ... A dialog may
+ * be open". The window was never told that nobody waited for the held call:
+ * the server forgot it when the connection ended. Now it is marked as no
+ * longer waited for (ce_mcp_cancelled), so the window lets go of a call that
+ * only reads, and the next chimera-mcp's call runs at once. */
+void helperGoneMidCall()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	const uint64_t from = ce_mcp_log_total();
+	{
+		HoldingWindow window;
+		{
+			/* the chimera-mcp whose process ends while its call is held */
+			chimera::PipeClient gone;
+			std::string connectError;
+			assert(gone.connect(connectError));
+			assert(gone.send("{\"hello\":\"Gone Agent 1.0\"}") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
+			assert(soon([&] { return window.held.load() == 1; }));
+			gone.close();
+		}
+		chimera::McpLink next;
+		next.setClient("Next Agent 1.0");
+		std::atomic<bool> giveUp{ false }, done{ false };
+		chimera::McpResult r;
+		const auto began = std::chrono::steady_clock::now();
+		std::thread call([&] { r = next.call("status", "{}", &giveUp); done = true; });
+		/* given 5 seconds; it used to be answered "busy" after 25 */
+		const bool soonDone = soon([&] { return done.load(); });
+		giveUp = true;
+		call.join();
+		std::fprintf(stderr, "a call after a chimera-mcp went mid-call: %s after %lld ms: %s\n", soonDone ? "answered" : "NOT ANSWERED",
+			msSince(began), textOf(r).substr(0, 160).c_str());
+		for (uint64_t i = from; i < ce_mcp_log_total(); i++) std::fprintf(stderr, "    log: %.150s\n", ce_mcp_log_line(i));
+		assert(soonDone && !r.isError && has(textOf(r), "\"machine_open\":false"));
+		assert(window.cancelled.load() == 1 && window.held.load() == 1);
+		assert(logged(from, "list_markers  ->  its agent's program has gone") == 1);
+		assert(logged(from, "list_markers {}  ->  not answered: the agent that asked has gone") == 1);
+	}
+	ce_mcp_stop();
+}
+
+/* Issue 808: what a call that waits is told says what holds Chimera. A call
+ * the window still runs for a chimera-mcp that went (one that changes
+ * something runs to its end) is named, not "a dialog may be open". */
+void busyNamesTheHeldCall()
+{
+	chimera::mcpBusyLimitsForTests(300, 100);
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		HoldingWindow window;
+		window.deaf = true;
+		{
+			chimera::PipeClient gone;
+			std::string connectError;
+			assert(gone.connect(connectError));
+			assert(gone.send("{\"hello\":\"Gone Agent 1.0\"}") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
+			assert(soon([&] { return window.held.load() == 1; }));
+			gone.close();
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds(400));
+		chimera::McpLink next;
+		std::atomic<bool> giveUp{ false }, done{ false };
+		chimera::McpResult r;
+		std::thread call([&] { r = next.call("status", "{}", &giveUp); done = true; });
+		const bool soonDone = soon([&] { return done.load(); });
+		giveUp = true;
+		call.join();
+		std::fprintf(stderr, "a call behind a held call of a chimera-mcp that went: %s\n", textOf(r).c_str());
+		assert(soonDone && r.isError && has(textOf(r), "still running list_markers (asked by an agent's program that has since gone), which began"));
+		assert(!has(textOf(r), "dialog"));
+		/* once the window answers it, calls run again */
+		window.letGo = true;
+		const chimera::McpResult after = next.call("status", "{}");
+		assert(!after.isError && has(textOf(after), "\"machine_open\":false"));
+	}
+	ce_mcp_stop();
+	chimera::mcpBusyLimitsForTests(10000, 1000);
+}
+
+/* Issue 808: chimera-mcp's input ends (the agent's program closed it, or
+ * went) while the window holds a call. The calls still running are given
+ * some time (10 seconds; less here) and their answers written, as a program
+ * may close its side and still read; a call still running after that is
+ * cancelled, so the window lets go and chimera-mcp ends. Before, it waited
+ * for them without end, and a call the window never answered kept it
+ * running, and connected, for ever: the next chimera-mcp was refused, as
+ * another agent. */
+void inputEndsWhileHeld()
+{
+	const char *error = nullptr;
+	assert(ce_mcp_start(&error) == 1);
+	{
+		HoldingWindow window;
+		chimera::McpLink link;
+		const auto serve = [&](Written &out) {
+			return std::make_unique<chimera::McpServer>([&](const std::string &tool, const std::string &arguments,
+				const std::atomic<bool> &cancelled) { return link.call(tool, arguments, &cancelled); },
+				[&out](const std::string &line) { out.add(line); }, nullptr);
+		};
+		/* a call the window answers within the time given is answered, and not cancelled */
+		{
+			Written out;
+			auto server = serve(out);
+			server->line(toolCall(1, "list_markers"));
+			assert(soon([&] { return window.held.load() == 1; }));
+			server->setGraceOnEnd(3000);
+			std::atomic<bool> ended{ false };
+			std::thread closing([&] { server.reset(); ended = true; });
+			std::this_thread::sleep_for(std::chrono::milliseconds(200));
+			window.letGo = true;
+			const bool endedSoon = soon([&] { return ended.load(); });
+			closing.join();
+			window.letGo = false;
+			Said s;
+			const bool answered = out.answer("1", 0, s) && !s.isError;
+			std::fprintf(stderr, "the input ended, and the call was answered in the time given: %s, %s, the window told: %d\n",
+				endedSoon ? "ended" : "DID NOT END", answered ? "answer written" : "NO ANSWER", window.cancelled.load());
+			assert(endedSoon && answered && window.cancelled.load() == 0);
+		}
+		/* a call still held after the time given is cancelled, and the window lets go */
+		{
+			Written out;
+			auto server = serve(out);
+			server->line(toolCall(1, "list_markers"));
+			assert(soon([&] { return window.held.load() == 2; }));
+			server->setGraceOnEnd(500);
+			std::atomic<bool> ended{ false };
+			std::thread closing([&] { server.reset(); ended = true; });
+			const bool endedSoon = soon([&] { return ended.load(); });
+			const bool told = soon([&] { return window.cancelled.load() == 1; });
+			/* so that the test ends either way */
+			window.letGo = true;
+			closing.join();
+			std::fprintf(stderr, "the input ended while a call was held: %s, the window told: %d\n", endedSoon ? "ended" : "DID NOT END",
+				window.cancelled.load());
+			assert(endedSoon && told);
+			Said s;
+			assert(!out.answer("1", 0, s));
+		}
+	}
+	ce_mcp_stop();
+}
+
 static void repliesAreValidUtf8()
 {
 	const std::string kept = "plain, caf\xC3\xA9, \xE2\x82\xAC, \xF0\x9F\x8E\xAE";
@@ -2105,6 +2255,8 @@ int main(int argc, char **argv)
 	const bool greetings = argc > 1 && std::strcmp(argv[1], "--greetings") == 0;
 	/* lines sent in part: a meson test of their own (engine_mcp_partly_sent) */
 	const bool partly = argc > 1 && std::strcmp(argv[1], "--partly-sent") == 0;
+	/* calls nobody waits for any more (issue 808): engine_mcp_let_go */
+	const bool letGo = argc > 1 && std::strcmp(argv[1], "--let-go") == 0;
 	repliesAreValidUtf8();
 #ifndef _WIN32
 	/* An assertion that fails ends the test through abort(), and a core dump
@@ -2140,6 +2292,17 @@ int main(int argc, char **argv)
 		run("greetingAfterAPart", greetingAfterAPart);
 #endif
 		std::printf("test_mcp --partly-sent: ok\n");
+		return 0;
+	}
+	if (letGo)
+	{
+		/* one by its name, when given */
+		const std::string only = argc > 2 ? argv[2] : "";
+		const auto run = [&](const char *name, void (*test)()) { if (only.empty() || only == name) test(); };
+		run("helperGoneMidCall", helperGoneMidCall);
+		run("busyNamesTheHeldCall", busyNamesTheHeldCall);
+		run("inputEndsWhileHeld", inputEndsWhileHeld);
+		std::printf("test_mcp --let-go: ok\n");
 		return 0;
 	}
 	if (greetings)

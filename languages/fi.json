@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Projektia ei tallennettu: %1",
 		"mcp.not_started": "palvelinta ei voitu käynnistää",
 		"mcp.nothing_to_undo": "Ei peruttavaa.",
+		"mcp.picture_not_drawn": "Chimera-ikkuna ei piirtänyt kuvaansa (se on pienennetty tai piilotettu, tai se ei piirtänyt 5 sekunnin kuluessa), joten kuvaa sellaisena kuin ikkuna sen näyttää ei otettu. Näytä ikkuna ja kutsu uudelleen, tai kutsu screenshot ilman 'layers'-arvoa saadaksesi koneen kuvan.",
 		"mcp.settings_shape": "'settings' on olio, jossa asetusten nimistä ovat niiden arvot.",
 		"mcp.start_failed": "Ei käynnistetty: %1.",
 		"mcp.stopped": "Pysäytetty.",

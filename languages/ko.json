@@ -1426,6 +1426,7 @@
 		"mcp.not_saved": "프로젝트를 저장하지 않았습니다: %1",
 		"mcp.not_started": "서버를 시작할 수 없습니다",
 		"mcp.nothing_to_undo": "실행 취소할 것이 없습니다.",
+		"mcp.picture_not_drawn": "Chimera 창이 화면을 그리지 않았습니다(최소화되었거나 숨겨져 있거나, 5초 안에 그리지 않았습니다). 그래서 창이 보여 주는 그대로의 화면은 찍히지 않았습니다. 창을 표시한 뒤 다시 호출하거나, 머신의 화면을 얻으려면 'layers' 없이 screenshot을 호출하십시오.",
 		"mcp.settings_shape": "'settings'는 설정 이름에서 값으로 가는 객체입니다.",
 		"mcp.start_failed": "시작하지 않았습니다: %1.",
 		"mcp.stopped": "중지했습니다.",

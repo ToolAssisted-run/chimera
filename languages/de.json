@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Das Projekt wurde nicht gespeichert: %1",
 		"mcp.not_started": "der Server konnte nicht gestartet werden",
 		"mcp.nothing_to_undo": "Es gibt nichts rückgängig zu machen.",
+		"mcp.picture_not_drawn": "Das Fenster von Chimera hat sein Bild nicht gezeichnet (es ist minimiert oder verborgen, oder es hat nicht innerhalb von 5 Sekunden gezeichnet), daher wurde das Bild, wie das Fenster es zeigt, nicht aufgenommen. Zeigen Sie das Fenster an und rufen Sie erneut auf, oder rufen Sie screenshot ohne 'layers' für das Bild der Maschine auf.",
 		"mcp.settings_shape": "'settings' ist ein Objekt von Einstellungsnamen zu ihren Werten.",
 		"mcp.start_failed": "Nicht gestartet: %1.",
 		"mcp.stopped": "Angehalten.",

@@ -1266,10 +1266,12 @@ private:
 	int32_t advanceOnMachine();
 	/* the frame a seek that plays stops on, -1 for none */
 	int64_t pauseOnFrameM_ = -1;
-	/* the MCP server: started, a call handed to the window and not answered,
-	 * and the machine moving for one (where it set off, where it goes, how) */
+	/* the MCP server: started, a call handed to the window and not answered
+	 * (the engine's id for it, 0 for none, and its tool), and the machine
+	 * moving for one (where it set off, where it goes, how) */
 	std::atomic<bool> mcpOnM_{false};
-	bool mcpBusyM_ = false;
+	uint64_t mcpBusyM_ = 0;
+	std::string mcpBusyToolM_;
 	McpHost mcpHost_;
 	struct McpMove
 	{
@@ -1295,6 +1297,8 @@ private:
 	/* the frames a second last measured, for the status tool */
 	double lastFpsM_ = 0;
 	void mcpOnMachine();
+	/* the call the window holds only reads, and nobody waits for it any more (issue 808) */
+	bool mcpHeldLetGoOnMachine() const;
 	/* the moving call's state: true when it is answered (or there is none) */
 	bool mcpMoveOnMachine();
 	void mcpAnswerOnMachine(uint64_t id, const std::string &text, bool isError);

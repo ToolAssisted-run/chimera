@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Projektet sparades inte: %1",
 		"mcp.not_started": "servern kunde inte startas",
 		"mcp.nothing_to_undo": "Det finns inget att ångra.",
+		"mcp.picture_not_drawn": "Fönstret i Chimera ritade inte sin bild (det är minimerat eller dolt, eller ritade inte inom 5 sekunder), så bilden som fönstret visar den togs inte. Visa fönstret och anropa igen, eller anropa screenshot utan 'layers' för maskinens bild.",
 		"mcp.settings_shape": "'settings' är ett objekt från inställningarnas namn till deras värden.",
 		"mcp.start_failed": "Startades inte: %1.",
 		"mcp.stopped": "Stoppad.",

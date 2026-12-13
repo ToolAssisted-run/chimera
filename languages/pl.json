@@ -1468,6 +1468,7 @@
 		"mcp.not_saved": "Projekt nie został zapisany: %1",
 		"mcp.not_started": "serwer nie mógł się uruchomić",
 		"mcp.nothing_to_undo": "Nie ma czego cofnąć.",
+		"mcp.picture_not_drawn": "Okno programu Chimera nie narysowało obrazu (jest zminimalizowane lub ukryte albo nie narysowało go w ciągu 5 sekund), więc obraz w postaci, w jakiej pokazuje go okno, nie został wykonany. Pokaż okno i wywołaj ponownie albo wywołaj screenshot bez 'layers', aby otrzymać obraz maszyny.",
 		"mcp.settings_shape": "'settings' to obiekt, który od nazw ustawień prowadzi do ich wartości.",
 		"mcp.start_failed": "Nie uruchomiono: %1.",
 		"mcp.stopped": "Zatrzymano.",

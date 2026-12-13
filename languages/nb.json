@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "Prosjektet ble ikke lagret: %1",
 		"mcp.not_started": "serveren kunne ikke startes",
 		"mcp.nothing_to_undo": "Det er ingenting å angre.",
+		"mcp.picture_not_drawn": "Vinduet i Chimera tegnet ikke bildet sitt (det er minimert eller skjult, eller tegnet ikke innen 5 sekunder), så bildet slik vinduet viser det ble ikke tatt. Vis vinduet og kall igjen, eller kall screenshot uten 'layers' for maskinens bilde.",
 		"mcp.settings_shape": "'settings' er et objekt fra innstillingenes navn til verdiene deres.",
 		"mcp.start_failed": "Ikke startet: %1.",
 		"mcp.stopped": "Stoppet.",

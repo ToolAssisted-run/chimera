@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "The project was not saved: %1",
 		"mcp.not_started": "the server could not be started",
 		"mcp.nothing_to_undo": "There is nothing to undo.",
+		"mcp.picture_not_drawn": "Chimera's window did not draw its picture (it is minimized or hidden, or did not draw within 5 seconds), so the picture as the window shows it was not taken. Show the window and call again, or call screenshot without 'layers' for the machine's picture.",
 		"mcp.settings_shape": "'settings' is an object from settings' names to their values.",
 		"mcp.start_failed": "Not started: %1.",
 		"mcp.stopped": "Stopped.",

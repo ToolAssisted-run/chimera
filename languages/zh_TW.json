@@ -1426,6 +1426,7 @@
 		"mcp.not_saved": "專案未儲存：%1",
 		"mcp.not_started": "無法啟動伺服器",
 		"mcp.nothing_to_undo": "沒有可復原的內容。",
+		"mcp.picture_not_drawn": "Chimera 的視窗沒有繪製其畫面（視窗已最小化或隱藏，或在 5 秒內沒有繪製），因此沒有擷取視窗所顯示的畫面。請顯示視窗後再次呼叫，或不帶 'layers' 呼叫 screenshot 以取得機器的畫面。",
 		"mcp.settings_shape": "「settings」是一個物件，從設定名稱對應到其值。",
 		"mcp.start_failed": "未啟動：%1。",
 		"mcp.stopped": "已停止。",

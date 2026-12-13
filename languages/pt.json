@@ -1447,6 +1447,7 @@
 		"mcp.not_saved": "O projeto não foi salvo: %1",
 		"mcp.not_started": "o servidor não pôde ser iniciado",
 		"mcp.nothing_to_undo": "Não há nada para desfazer.",
+		"mcp.picture_not_drawn": "A janela do Chimera não desenhou a sua imagem (está minimizada ou oculta, ou não desenhou em 5 segundos), por isso a imagem tal como a janela a mostra não foi tirada. Mostre a janela e chame de novo, ou chame screenshot sem 'layers' para a imagem da máquina.",
 		"mcp.settings_shape": "'settings' é um objeto de nomes de configurações para os seus valores.",
 		"mcp.start_failed": "Não iniciado: %1.",
 		"mcp.stopped": "Parado.",
