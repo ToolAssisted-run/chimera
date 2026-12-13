@@ -2249,11 +2249,17 @@
 		"session.cannot_read_file": "Dat bestand kan niet worden gelezen: %1",
 		"session.cannot_run_package": "%1 kan niet worden gestart: %2",
 		"session.check_failed": "De controle van de statusgeschiedenis is mislukt: foute gegevens tussen frame %1 en %2",
+		"session.check_failed_domain": "De controle van de statusgeschiedenis is mislukt: foute gegevens tussen frame %1 en %2, in geheugendomein %3 op %4",
+		"session.check_failed_domain_block": "De controle van de statusgeschiedenis is mislukt: foute gegevens tussen frame %1 en %2, in geheugendomein %3 in de 4 KiB vanaf %4",
 		"session.check_no_frame_0": "De controle van de statusgeschiedenis kon niet beginnen: frame 0 is niet opgeslagen",
 		"session.check_nothing": "De statusgeschiedenis bevat nog niets om te controleren",
 		"session.check_passed": {
 			"one": "De controle van de statusgeschiedenis is geslaagd: %n status zette de machine precies terug",
 			"other": "De controle van de statusgeschiedenis is geslaagd: %n statussen zetten de machine precies terug"
+		},
+		"session.check_passed_own_memory": {
+			"one": "De controle van de statusgeschiedenis is geslaagd: %n status zette het geheugen van het spel precies terug; alleen het eigen geheugen van de emulator verschilde, bij %1 ervan, het eerst bij frame %2",
+			"other": "De controle van de statusgeschiedenis is geslaagd: %n statussen zetten het geheugen van het spel precies terug; alleen het eigen geheugen van de emulator verschilde, bij %1 ervan, het eerst bij frame %2"
 		},
 		"session.check_states_kept": "; beide statussen staan in %1",
 		"session.checking_history": "De statusgeschiedenis wordt gecontroleerd...",

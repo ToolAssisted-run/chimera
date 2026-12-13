@@ -2210,10 +2210,15 @@
 		"session.cannot_read_file": "そのファイルを読み取れません: %1",
 		"session.cannot_run_package": "%1 を実行できません: %2",
 		"session.check_failed": "ステートの履歴の確認に失敗しました: フレーム %1 から %2 の間にデータの不備があります",
+		"session.check_failed_domain": "ステートの履歴の確認に失敗しました: フレーム %1 から %2 の間、メモリドメイン %3 の %4 にデータの不備があります",
+		"session.check_failed_domain_block": "ステートの履歴の確認に失敗しました: フレーム %1 から %2 の間、メモリドメイン %3 の %4 からの 4 KiB にデータの不備があります",
 		"session.check_no_frame_0": "ステートの履歴の確認を開始できませんでした: フレーム 0 が保存されていません",
 		"session.check_nothing": "確認するステートの履歴がまだありません",
 		"session.check_passed": {
 			"other": "ステートの履歴の確認に合格しました: %n 件のステートでマシンが正確に戻りました"
+		},
+		"session.check_passed_own_memory": {
+			"other": "ステートの履歴の確認に合格しました: %n 件のステートでゲームのメモリが正確に戻りました; エミュレーター自身のメモリだけが %1 件で異なりました (最初はフレーム %2)"
 		},
 		"session.check_states_kept": "; 両方のステートは %1 にあります",
 		"session.checking_history": "ステートの履歴を確認しています...",

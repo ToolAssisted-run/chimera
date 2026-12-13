@@ -1258,7 +1258,8 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			return {};
 		}, &isOpen);
 	command("checkStateHistory", "Chimera's state history check: says in status whether every state the history holds "
-		"puts the machine back exactly; the two states of the first that does not are written to the folder given",
+		"puts the game's memory (the memory domains RAM Search lists) back exactly, and notes states that differ only in "
+		"the emulator's own memory; the two states of the first that differs at all are written to the folder given",
 		{"keepIn"}, [this](const Args &a, std::string &error) -> Value {
 			std::string keepIn;
 			if (!a.empty() && !arg(a, 0, keepIn, error)) return {};
@@ -7286,7 +7287,34 @@ void SessionViewModel::checkHistoryOnMachine(const std::string &keepIn)
 		const uint8_t *d = ce_session_save_state(s_, &len);
 		return d != nullptr ? std::vector<uint8_t>(d, d + len) : std::vector<uint8_t>();
 	};
-	int64_t lastState = 0, checked = 0;
+	/* the two states of the first frame that differs, written to keepIn */
+	auto keep = [&](const std::vector<uint8_t> &fresh, const std::vector<uint8_t> &kept) {
+		std::error_code ec;
+		std::filesystem::create_directories(keepIn, ec);
+		std::ofstream(std::filesystem::path(keepIn) / "integrity.fresh", std::ios::binary)
+			.write(reinterpret_cast<const char *>(fresh.data()), static_cast<std::streamsize>(fresh.size()));
+		std::ofstream(std::filesystem::path(keepIn) / "integrity.greenzoned", std::ios::binary)
+			.write(reinterpret_cast<const char *>(kept.data()), static_cast<std::streamsize>(kept.size()));
+	};
+	/* Whole states compared, and where they differ, the game's memory: the
+	 * domains RAM Search lists (ce_session_memory_digest). A machine whose
+	 * game memory came back but not its whole state is one whose emulator
+	 * made its own objects again after the load - a renderer's, on every
+	 * core that draws on the card - and that passes, with a note
+	 * (user-decided, 2026-12-13). Until two states first differ, no memory
+	 * is read: on the first frame that does, the played machine is loaded
+	 * from its own state for its digest and the history's state put back
+	 * again. From then on, the played machine's digest is taken before the
+	 * history's state replaces it, as such a core's states differ on every
+	 * frame (a bus read on every frame made mGBA's check of 300 frames 1 s
+	 * long before and 23 s with it). */
+	struct Digest
+	{
+		ce_memory_digest *d = nullptr;
+		~Digest() { ce_memory_digest_free(d); }
+	};
+	bool digestEvery = false;
+	int64_t lastState = 0, checked = 0, ownOnly = 0, firstOwn = -1;
 	while (frameM_ < last)
 	{
 		/* each frame run as Frame Advance runs it, drawn: a machine whose
@@ -7295,20 +7323,46 @@ void SessionViewModel::checkHistoryOnMachine(const std::string &keepIn)
 		const int64_t f = frameM_;
 		if (ce_session_greenzone_nearest(s_, f) != f) continue;
 		const std::vector<uint8_t> fresh = saved();
+		Digest freshMemory{ digestEvery ? ce_session_memory_digest(s_) : nullptr };
 		ce_session_greenzone_restore(s_, f);
 		const std::vector<uint8_t> kept = saved();
 		checked++;
 		if (fresh != kept)
 		{
+			if (freshMemory.d == nullptr)
+			{
+				digestEvery = true;
+				if (ce_session_load_movie_state(s_, fresh.data(), fresh.size()) == 0) freshMemory.d = ce_session_memory_digest(s_);
+				ce_session_greenzone_restore(s_, f);
+			}
+			const Digest keptMemory{ ce_session_memory_digest(s_) };
+			int32_t domain = -1, exact = 0;
+			int64_t offset = -1;
+			const int32_t differs = ce_session_memory_difference(s_, freshMemory.d, keptMemory.d, fresh.data(), fresh.size(), kept.data(),
+				kept.size(), &domain, &offset, &exact);
+			if (differs == 0)
+			{
+				/* only the emulator's own memory */
+				if (ownOnly++ == 0)
+				{
+					firstOwn = f;
+					if (!keepIn.empty()) keep(fresh, kept);
+				}
+				lastState = f;
+				continue;
+			}
 			std::string text = tr("session.check_failed", {std::to_string(lastState), std::to_string(f)});
+			if (differs > 0)
+			{
+				char at[32];
+				std::snprintf(at, sizeof at, "0x%llx", static_cast<unsigned long long>(offset));
+				const char *name = ce_session_domain_name(s_, domain);
+				text = tr(exact != 0 ? "session.check_failed_domain" : "session.check_failed_domain_block",
+					{std::to_string(lastState), std::to_string(f), name != nullptr ? name : "", at});
+			}
 			if (!keepIn.empty())
 			{
-				std::error_code ec;
-				std::filesystem::create_directories(keepIn, ec);
-				std::ofstream(std::filesystem::path(keepIn) / "integrity.fresh", std::ios::binary)
-					.write(reinterpret_cast<const char *>(fresh.data()), static_cast<std::streamsize>(fresh.size()));
-				std::ofstream(std::filesystem::path(keepIn) / "integrity.greenzoned", std::ios::binary)
-					.write(reinterpret_cast<const char *>(kept.data()), static_cast<std::streamsize>(kept.size()));
+				keep(fresh, kept);
 				text += tr("session.check_states_kept", {keepIn});
 			}
 			report(-1, -1, -1, -1, -1);
@@ -7318,7 +7372,10 @@ void SessionViewModel::checkHistoryOnMachine(const std::string &keepIn)
 		lastState = f;
 	}
 	report(-1, -1, -1, -1, -1);
-	say(tr("session.check_passed", checked));
+	std::string text = ownOnly == 0 ? tr("session.check_passed", checked)
+		: tr("session.check_passed_own_memory", checked, {std::to_string(ownOnly), std::to_string(firstOwn)});
+	if (ownOnly != 0 && !keepIn.empty()) text += tr("session.check_states_kept", {keepIn});
+	say(text);
 }
 
 void SessionViewModel::padFacesOnMachine()

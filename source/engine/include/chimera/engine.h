@@ -1581,6 +1581,30 @@ typedef struct ce_state_span
 CE_API int64_t ce_session_state_difference(const ce_session *s, const uint8_t *a, uint64_t a_len, const uint8_t *b, uint64_t b_len,
 	ce_state_span *spans, int32_t span_cap, int32_t *spans_out, int32_t *rest_out);
 
+/* The game's memory, as a digest (user-decided, 2026-12-13): the memory
+ * domains RAM Search lists - every domain the core does not hide
+ * (ce_session_domain_hidden) and every bus in the list, a bus only where it
+ * says it is live (ce_session_bus_ranges) - read as RAM Search reads them, a
+ * hash of every 4 KiB, so a domain of any size is never copied. TAStudio's
+ * State History Integrity Check takes one of the machine it played and one
+ * of the history's state of the same frame, and when only the states
+ * differ, the emulator's own memory (a renderer's objects made again after a
+ * load) differed and the game's did not. NULL when the session has no
+ * machine. The machine's thread; free it with ce_memory_digest_free. */
+typedef struct ce_memory_digest ce_memory_digest;
+CE_API ce_memory_digest *ce_session_memory_digest(ce_session *s);
+CE_API void ce_memory_digest_free(ce_memory_digest *d);
+/* Where two digests of this session's machine differ: 0 nowhere, 1 in a
+ * domain - *domain_out its index (as ce_session_domain_*), *offset_out where
+ * in it - and -1 when the two list different domains. a_state and b_state
+ * (either may be NULL) are the states saved with the digests: with both, the
+ * offset is the first byte that differs where the domain has a pointer into
+ * memory both states hold, and *exact_out is 1; otherwise it is the start of
+ * the first 4 KiB that differs, and *exact_out is 0. */
+CE_API int32_t ce_session_memory_difference(const ce_session *s, const ce_memory_digest *a, const ce_memory_digest *b,
+	const uint8_t *a_state, uint64_t a_len, const uint8_t *b_state, uint64_t b_len, int32_t *domain_out, int64_t *offset_out,
+	int32_t *exact_out);
+
 /* A state kept in a file. _save_state hands the whole machine over as one
  * buffer, and a frontend array cannot be more than 2 GiB; a PS3's state is
  * (issue #84: creating a branch threw an overflow). Here the state goes from the

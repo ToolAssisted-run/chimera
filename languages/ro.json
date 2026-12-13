@@ -2288,12 +2288,19 @@
 		"session.cannot_read_file": "Nu pot citi fișierul acela: %1",
 		"session.cannot_run_package": "Nu pot porni %1: %2",
 		"session.check_failed": "Verificarea istoricului stărilor a eșuat: date greșite între cadrele %1 și %2",
+		"session.check_failed_domain": "Verificarea istoricului stărilor a eșuat: date greșite între cadrele %1 și %2, în domeniul de memorie %3 la %4",
+		"session.check_failed_domain_block": "Verificarea istoricului stărilor a eșuat: date greșite între cadrele %1 și %2, în domeniul de memorie %3, în cei 4 KiB de la %4",
 		"session.check_no_frame_0": "Verificarea istoricului stărilor nu a putut începe: cadrul 0 nu este salvat",
 		"session.check_nothing": "Istoricul stărilor nu conține încă nimic de verificat",
 		"session.check_passed": {
 			"one": "Verificarea istoricului stărilor a reușit: %n stare a readus mașina exact",
 			"few": "Verificarea istoricului stărilor a reușit: %n stări au readus mașina exact",
 			"other": "Verificarea istoricului stărilor a reușit: %n de stări au readus mașina exact"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Verificarea istoricului stărilor a reușit: %n stare a readus memoria jocului exact; doar memoria proprie a emulatorului a diferit, la %1 dintre ele, prima dată la cadrul %2",
+			"few": "Verificarea istoricului stărilor a reușit: %n stări au readus memoria jocului exact; doar memoria proprie a emulatorului a diferit, la %1 dintre ele, prima dată la cadrul %2",
+			"other": "Verificarea istoricului stărilor a reușit: %n de stări au readus memoria jocului exact; doar memoria proprie a emulatorului a diferit, la %1 dintre ele, prima dată la cadrul %2"
 		},
 		"session.check_states_kept": "; ambele stări sunt în %1",
 		"session.checking_history": "Se verifică istoricul stărilor...",

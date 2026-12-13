@@ -2249,11 +2249,17 @@
 		"session.cannot_read_file": "Cannot read that file: %1",
 		"session.cannot_run_package": "Cannot run %1: %2",
 		"session.check_failed": "The state history check failed: bad data between frames %1 and %2",
+		"session.check_failed_domain": "The state history check failed: bad data between frames %1 and %2, in memory domain %3 at %4",
+		"session.check_failed_domain_block": "The state history check failed: bad data between frames %1 and %2, in memory domain %3 in the 4 KiB from %4",
 		"session.check_no_frame_0": "The state history check could not start: frame 0 is not stored",
 		"session.check_nothing": "The state history holds nothing to check yet",
 		"session.check_passed": {
 			"one": "The state history check passed: %n state put the machine back exactly",
 			"other": "The state history check passed: %n states put the machine back exactly"
+		},
+		"session.check_passed_own_memory": {
+			"one": "The state history check passed: %n state put the game's memory back exactly; only the emulator's own memory differed, at %1 of them, the first at frame %2",
+			"other": "The state history check passed: %n states put the game's memory back exactly; only the emulator's own memory differed, at %1 of them, the first at frame %2"
 		},
 		"session.check_states_kept": "; both states are in %1",
 		"session.checking_history": "Checking the state history...",

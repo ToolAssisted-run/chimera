@@ -220,11 +220,13 @@ seek on, Chimera runs the frames of a seek without drawing them
 `GetVideoBgra` returns is ordinary guest memory, a state stored on such a
 frame holds the last picture drawn before the seek rather than its own
 frame's, and a state stored while playing holds the right one. The machine is
-the same, but the two states are not the same bytes, and TAStudio's state
-history check, which plays every frame drawn and compares whole states,
-fails on them. A drawing switch kept in ordinary memory does the same. When
-every frame drawn writes the whole picture again, declare the buffer and the
-switch `ECL_INVISIBLE`: no state holds them, and the states get smaller (the
+the same, but the two states are not the same bytes. The turbo states check
+below fails on them, and TAStudio's state history check, which plays every
+frame drawn and compares whole states and then the memory domains, notes
+that the emulator's own memory differed (it fails only when a memory domain
+differs, since 2026-12-13). A drawing switch kept in ordinary memory does the
+same. When every frame drawn writes the whole picture again, declare the
+buffer and the switch `ECL_INVISIBLE`: no state holds them, and the states get smaller (the
 synthetic core's went from 155 to 94 KB). A buffer that a later frame reads
 to draw (a renderer that redraws only the rows that changed) is not only
 output: it stays in the state, and turbo must not skip writing it.

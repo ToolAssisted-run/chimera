@@ -2249,11 +2249,17 @@
 		"session.cannot_read_file": "Kan ikke læse den fil: %1",
 		"session.cannot_run_package": "Kan ikke køre %1: %2",
 		"session.check_failed": "Kontrollen af tilstandshistorikken mislykkedes: ugyldige data mellem billede %1 og %2",
+		"session.check_failed_domain": "Kontrollen af tilstandshistorikken mislykkedes: ugyldige data mellem billede %1 og %2, i hukommelsesdomænet %3 ved %4",
+		"session.check_failed_domain_block": "Kontrollen af tilstandshistorikken mislykkedes: ugyldige data mellem billede %1 og %2, i hukommelsesdomænet %3 i de 4 KiB fra %4",
 		"session.check_no_frame_0": "Kontrollen af tilstandshistorikken kunne ikke starte: billede 0 er ikke gemt",
 		"session.check_nothing": "Tilstandshistorikken indeholder endnu intet at kontrollere",
 		"session.check_passed": {
 			"one": "Kontrollen af tilstandshistorikken bestod: %n tilstand satte maskinen tilbage nøjagtigt",
 			"other": "Kontrollen af tilstandshistorikken bestod: %n tilstande satte maskinen tilbage nøjagtigt"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Kontrollen af tilstandshistorikken bestod: %n tilstand satte spillets hukommelse tilbage nøjagtigt; kun emulatorens egen hukommelse var anderledes, ved %1 af dem, første gang ved billede %2",
+			"other": "Kontrollen af tilstandshistorikken bestod: %n tilstande satte spillets hukommelse tilbage nøjagtigt; kun emulatorens egen hukommelse var anderledes, ved %1 af dem, første gang ved billede %2"
 		},
 		"session.check_states_kept": "; begge tilstande ligger i %1",
 		"session.checking_history": "Kontrollerer tilstandshistorikken...",

@@ -433,6 +433,19 @@ test(
   timeout: 120,
 )
 
+# TAStudio's State History Integrity Check compares the game's memory where
+# two whole states differ: a good history passes, a RAM byte changed fails
+# naming the domain and the byte, and states that differ only outside every
+# memory domain pass with a note (user-decided, 2026-12-13); a test of its
+# own, as the view models' test is most of its time limit already
+test(
+  'view models, state history check',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=historyCheckDomains'],
+  timeout: 120,
+)
+
 # Stop here in a long seek's dialog: each kind of long seek stopped part way,
 # paused on the frame it reached with that frame's picture, the movie and the
 # stored states as they were (user-decided, 2026-12-10, issue 802); a test of

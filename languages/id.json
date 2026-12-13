@@ -2210,10 +2210,15 @@
 		"session.cannot_read_file": "Tidak dapat membaca berkas itu: %1",
 		"session.cannot_run_package": "Tidak dapat menjalankan %1: %2",
 		"session.check_failed": "Pemeriksaan riwayat state gagal: data rusak di antara frame %1 dan %2",
+		"session.check_failed_domain": "Pemeriksaan riwayat state gagal: data rusak di antara frame %1 dan %2, di domain memori %3 pada %4",
+		"session.check_failed_domain_block": "Pemeriksaan riwayat state gagal: data rusak di antara frame %1 dan %2, di domain memori %3 dalam 4 KiB mulai %4",
 		"session.check_no_frame_0": "Pemeriksaan riwayat state tidak dapat dimulai: frame 0 tidak tersimpan",
 		"session.check_nothing": "Riwayat state belum berisi apa pun untuk diperiksa",
 		"session.check_passed": {
 			"other": "Pemeriksaan riwayat state berhasil: %n state mengembalikan mesin tepat seperti semula"
+		},
+		"session.check_passed_own_memory": {
+			"other": "Pemeriksaan riwayat state berhasil: %n state mengembalikan memori game tepat seperti semula; hanya memori milik emulator sendiri yang berbeda, pada %1 di antaranya, pertama kali di frame %2"
 		},
 		"session.check_states_kept": "; kedua state ada di %1",
 		"session.checking_history": "Memeriksa riwayat state...",

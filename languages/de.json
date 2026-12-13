@@ -2249,11 +2249,17 @@
 		"session.cannot_read_file": "Diese Datei kann nicht gelesen werden: %1",
 		"session.cannot_run_package": "%1 kann nicht ausgeführt werden: %2",
 		"session.check_failed": "Die Prüfung des Zustandsverlaufs ist fehlgeschlagen: fehlerhafte Daten zwischen den Frames %1 und %2",
+		"session.check_failed_domain": "Die Prüfung des Zustandsverlaufs ist fehlgeschlagen: fehlerhafte Daten zwischen den Frames %1 und %2, im Speicherbereich %3 bei %4",
+		"session.check_failed_domain_block": "Die Prüfung des Zustandsverlaufs ist fehlgeschlagen: fehlerhafte Daten zwischen den Frames %1 und %2, im Speicherbereich %3 in den 4 KiB ab %4",
 		"session.check_no_frame_0": "Die Prüfung des Zustandsverlaufs konnte nicht beginnen: Frame 0 ist nicht gespeichert",
 		"session.check_nothing": "Der Zustandsverlauf enthält noch nichts zum Prüfen",
 		"session.check_passed": {
 			"one": "Die Prüfung des Zustandsverlaufs war erfolgreich: %n Zustand hat die Maschine genau zurückgesetzt",
 			"other": "Die Prüfung des Zustandsverlaufs war erfolgreich: %n Zustände haben die Maschine genau zurückgesetzt"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Die Prüfung des Zustandsverlaufs war erfolgreich: %n Zustand hat den Speicher des Spiels genau zurückgesetzt; nur der eigene Speicher des Emulators war anders, bei %1 davon, zuerst bei Frame %2",
+			"other": "Die Prüfung des Zustandsverlaufs war erfolgreich: %n Zustände haben den Speicher des Spiels genau zurückgesetzt; nur der eigene Speicher des Emulators war anders, bei %1 davon, zuerst bei Frame %2"
 		},
 		"session.check_states_kept": "; beide Zustände liegen in %1",
 		"session.checking_history": "Der Zustandsverlauf wird geprüft...",

@@ -2288,12 +2288,19 @@
 		"session.cannot_read_file": "Ten soubor nelze číst: %1",
 		"session.cannot_run_package": "Nelze spustit %1: %2",
 		"session.check_failed": "Kontrola historie stavů selhala: špatná data mezi snímky %1 a %2",
+		"session.check_failed_domain": "Kontrola historie stavů selhala: špatná data mezi snímky %1 a %2, v oblasti paměti %3 na %4",
+		"session.check_failed_domain_block": "Kontrola historie stavů selhala: špatná data mezi snímky %1 a %2, v oblasti paměti %3 ve 4 KiB od %4",
 		"session.check_no_frame_0": "Kontrolu historie stavů nelze spustit: snímek 0 není uložen",
 		"session.check_nothing": "Historie stavů zatím neobsahuje nic ke kontrole",
 		"session.check_passed": {
 			"one": "Kontrola historie stavů proběhla: %n stav vrátil stroj přesně zpět",
 			"few": "Kontrola historie stavů proběhla: %n stavy vrátily stroj přesně zpět",
 			"other": "Kontrola historie stavů proběhla: %n stavů vrátilo stroj přesně zpět"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Kontrola historie stavů proběhla: %n stav vrátil paměť hry přesně zpět; lišila se jen vlastní paměť emulátoru, u %1 z nich, poprvé ve snímku %2",
+			"few": "Kontrola historie stavů proběhla: %n stavy vrátily paměť hry přesně zpět; lišila se jen vlastní paměť emulátoru, u %1 z nich, poprvé ve snímku %2",
+			"other": "Kontrola historie stavů proběhla: %n stavů vrátilo paměť hry přesně zpět; lišila se jen vlastní paměť emulátoru, u %1 z nich, poprvé ve snímku %2"
 		},
 		"session.check_states_kept": "; oba stavy jsou v %1",
 		"session.checking_history": "Kontrola historie stavů...",
