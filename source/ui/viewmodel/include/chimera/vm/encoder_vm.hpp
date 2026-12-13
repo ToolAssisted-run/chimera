@@ -103,6 +103,13 @@ private:
 	/* a script paused writing (client.pause_av), shared with the encode under way */
 	std::shared_ptr<std::atomic<bool>> avPaused_ = std::make_shared<std::atomic<bool>>(false);
 	Connection commandWatch_;
+	/* the file to write: the name given in the folder given, the command's extension */
+	void suggestFile(const std::string &folder, const std::string &name);
+	/* the project (or, with none, the game) the window last opened on, so
+	 * that another one, or the same one saved under a new name, gets a file
+	 * named for it (issue 816) */
+	std::string openedFor_;
+	bool opened_ = false;
 };
 
 } // namespace chimera::vm

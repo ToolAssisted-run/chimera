@@ -41,7 +41,18 @@ machine will go, writes each frame out, closes the file, and puts the emulator
 back on the frame you were on. A video already at that name is not replaced
 without asking: the window opens on the same suggested name every time, and
 trying another size over the run you just made used to overwrite it with no
-word said. The window shows how far along it is, how many
+word said.
+
+The suggested file is named for the open project (or, with no project, the
+game) and goes in the A/V Dumps folder. A file you chose yourself is kept
+while the same project is open. Open another project, or save this one under
+a new name with Save As, and the window suggests a file named for that
+project, whether it is opened afterwards or is already open (issue 816:
+before, it kept the first project's name until Chimera was restarted). The
+view model decides this (its `suggestForProject` command); the window only
+asks it when it opens and when the project's file changes.
+
+The window shows how far along it is, how many
 frames a second it is managing and roughly how much longer it will take. Stop
 ends it early and leaves a playable file of what got written. Closing the window
 stops it too: nothing keeps running behind the dialog.

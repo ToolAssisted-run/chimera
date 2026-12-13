@@ -401,8 +401,27 @@ EncoderViewModel::EncoderViewModel(Dispatcher &dispatcher, SessionViewModel &ses
 		[this](const Args &a, std::string &error) -> Value {
 			std::string folder, name;
 			if (!arg(a, 0, folder, error) || !arg(a, 1, name, error)) return {};
-			const std::string ext = extensionOf(commandLine.get());
-			output.set((fs::path(folder) / (name + "." + (ext.empty() ? std::string("mp4") : ext))).string());
+			suggestFile(folder, name);
+			return output.get();
+		});
+	command("suggestForProject",
+		"the file to write as the window opens: named for the open project (else the game, else \"video\") in the folder given. "
+		"A file chosen by hand is kept while the same project is open; another project, or this one saved under "
+		"another name, gets a file named for it",
+		{"folder"}, [this](const Args &a, std::string &error) -> Value {
+			std::string folder;
+			if (!arg(a, 0, folder, error)) return {};
+			const std::string project = session_.projectPath.get();
+			const std::string game = session_.gameName.get();
+			/* the project's own name: what is after the last slash or backslash, without its extension */
+			std::string name = project.substr(project.find_last_of("/\\") == std::string::npos ? 0 : project.find_last_of("/\\") + 1);
+			if (const size_t dot = name.find_last_of('.'); dot != std::string::npos && dot > 0) name.erase(dot);
+			if (name.empty()) name = !game.empty() ? game : "video";
+			const std::string key = project.empty() ? "game:" + game : "project:" + project;
+			/* the first time, a file already given (by a script, say) is kept, as before */
+			if (output.get().empty() || (opened_ && key != openedFor_)) suggestFile(folder, name);
+			opened_ = true;
+			openedFor_ = key;
 			return output.get();
 		});
 	command("ffmpegPath", "the ffmpeg the encode runs, \"\" when there is none", {}, [this](const Args &, std::string &) -> Value {
@@ -574,6 +593,12 @@ std::string EncoderViewModel::progressText(int64_t done, int64_t total, double f
 														: tr("encoder.seconds", {std::to_string(sec)})});
 	}
 	return text;
+}
+
+void EncoderViewModel::suggestFile(const std::string &folder, const std::string &name)
+{
+	const std::string ext = extensionOf(commandLine.get());
+	output.set((fs::path(folder) / (name + "." + (ext.empty() ? std::string("mp4") : ext))).string());
 }
 
 std::string EncoderViewModel::ffmpegPath() const
