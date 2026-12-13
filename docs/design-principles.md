@@ -24101,3 +24101,80 @@ it always was for a picture of that size. The "Step 1 of 2" and "Step 2 of
 2" lines of the status were not checked by a test, only the `step` property
 under them; the window was not looked at on a screen. Nothing was run on
 aarch64, macOS or Windows.
+
+## Commits say what they change for TASers, and the nightly notes are built from that (user-decided, 2026-12-13, issue 822)
+
+Users found the commits, the nightly release notes and the documents hard to
+follow (issue 822). Sentences were strings of clipped phrases or ran on for
+lines. A note gave a commit's title and nothing more, so it did not say what
+a change improves. Nothing said how much a change matters to a TASer: should
+they move to the new build now, or is it minor?
+
+**What was decided.** The owner decided: every commit body opens with one
+plain sentence for users and an impact level, the nightly notes are built
+from those and grouped by impact, and the writing rule in AGENTS.md says so.
+The owner's examples of levels were "Update now: movies may desync",
+"Minor" and "Internal, nothing changes for you". The exact format and the
+four levels below were settled while making this change, and are put to the
+owner with it:
+
+```
+For TASers: <one or two plain sentences: what changes for someone making a
+TAS, and why it matters>
+Impact: <level>
+```
+
+- `Update now`: without this, a movie may desync or fail to replay, work may
+  be lost, or Chimera or a core crashes.
+- `Worth updating`: a fix or a feature people will notice.
+- `Minor`: a rare case or a small polish.
+- `Internal`: nothing changes for users (tests, CI, the build, documents for
+  developers).
+
+The two lines open the body rather than being git trailers at its end, so
+they are the first thing a reader of the commit sees. They are easy to read
+back: the first paragraph of the body, a `For TASers:` line that may wrap,
+then an `Impact:` line. Case does not matter, and words after the level
+("Update now: movies may desync") are allowed. A level that is not one of
+the four, or a missing line, counts as not described rather than guessed.
+
+**The notes.** `tools/release-changes.py` already wrote the "What changed"
+list on every core's nightly page (issue 357). It now groups the commits:
+Update now, Worth updating and Minor, each commit listed by its For TASers
+sentence and then its linked title; Internal commits by title only; and
+last, under "Not described", every commit without the two lines (all the
+older ones, and a contributor's who did not write them), by title as before.
+A line above the groups names the most important level present. Merges are
+left out, as before. Chimera's own nightly notes (`release.yml`, the
+"Release notes" step) now use the same script instead of their raw
+`git log` list, so both read the same way. The script was extended rather
+than a second one written, because cores already run it and CI already
+tests it.
+
+When the history cannot be read, the script prints nothing and fails, and
+both callers then leave the list out. That covers a tag that is not there
+and a shallow clone, where a list would stop at the clone's edge and be
+wrong. `publish-core.yml` already checks the core out with all of its
+history and tags (`fetch-depth: 0`), so no workflow changed for that.
+
+**How it was tested.**
+- `release-changes.py --self-test` (which CI runs) now also makes a small
+  git repository and runs the script on it: one commit of each level, a
+  merge, an older commit without the lines, a commit with no message, and
+  text with Markdown characters, non-ASCII letters and a tab. It checks the
+  whole output, a range with no commits, a missing tag and a shallow clone.
+  It passes. Broken on purpose three times, it failed each time: with merges
+  let in (the made-up repository's notes differ), with the shallow check
+  removed, and with any level that merely starts like a known one accepted
+  ("Minority" read as Minor).
+- On Chimera's history from nightly-2026-12-12 to main, 12 commits, all
+  listed under "Not described", as none was written in the new format.
+- On chimera-core-pcem: `publish-core.sh --dry-run` with the core's own
+  published package lists its 1 commit since nightly-2026-12-11. With two
+  made-up commits added to a local copy (one Update now, one Internal) it
+  shows the three groups. From a shallow clone it lists nothing.
+- The new lines of the "Release notes" step were run by hand on a clone of
+  Chimera.
+
+**Not tested.** No real release was run: no workflow was started, and
+nothing was published or tagged. How GitHub shows the notes was not seen.
