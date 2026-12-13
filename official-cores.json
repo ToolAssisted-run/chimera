@@ -265,6 +265,15 @@
       "tested": ""
     },
     {
+      "id": "geardox",
+      "name": "Geardox",
+      "systems": [
+        { "id": "DOS", "name": "MS-DOS" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-geardox",
+      "tested": ""
+    },
+    {
       "id": "fbneo",
       "name": "FBNeo",
       "systems": [
