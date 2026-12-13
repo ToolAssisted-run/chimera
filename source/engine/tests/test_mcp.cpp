@@ -2083,8 +2083,26 @@ void emptyLineBeforeAGreeting()
 
 } // namespace
 
-/* Replies are valid UTF-8 (2026-10-18): valid text passes untouched, and each
- * byte that does not begin or continue a sequence becomes U+FFFD. */
+/* A raw client greets as chimera-mcp does, and reads the greeting's answer
+ * before it sends a call. That answer carries every tool's definition and is
+ * larger than a FIFO holds on macOS (its buffer starts at 16 KB; Linux's is
+ * 64 KB): a client that does not read it holds the server's thread on
+ * sending it, and is dropped after 5 seconds, its call with it. chimera-mcp
+ * reads it. */
+static bool greetRaw(chimera::PipeClient &raw, const std::string &name)
+{
+	if (!raw.send("{\"hello\":\"" + name + "\"}")) return false;
+	std::string line;
+	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (std::chrono::steady_clock::now() < until)
+		if (raw.wait(20, line) == PipeEvent::Line && has(line, "\"hello\":\"chimera\""))
+		{
+			std::fprintf(stderr, "the greeting's answer: %zu bytes\n", line.size());
+			return true;
+		}
+	return false;
+}
+
 /* Issue 808: a call the window held for a chimera-mcp that went away (its
  * process ended mid-call) kept the window busy, and so every call of the next
  * chimera-mcp waited 25 seconds and was told "Chimera is busy ... A dialog may
@@ -2104,7 +2122,7 @@ void helperGoneMidCall()
 			chimera::PipeClient gone;
 			std::string connectError;
 			assert(gone.connect(connectError));
-			assert(gone.send("{\"hello\":\"Gone Agent 1.0\"}") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
+			assert(greetRaw(gone, "Gone Agent 1.0") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
 			assert(soon([&] { return window.held.load() == 1; }));
 			gone.close();
 		}
@@ -2144,7 +2162,7 @@ void busyNamesTheHeldCall()
 			chimera::PipeClient gone;
 			std::string connectError;
 			assert(gone.connect(connectError));
-			assert(gone.send("{\"hello\":\"Gone Agent 1.0\"}") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
+			assert(greetRaw(gone, "Gone Agent 1.0") && gone.send("{\"id\":1,\"tool\":\"list_markers\",\"arguments\":{}}"));
 			assert(soon([&] { return window.held.load() == 1; }));
 			gone.close();
 		}
@@ -2232,6 +2250,8 @@ void inputEndsWhileHeld()
 	ce_mcp_stop();
 }
 
+/* Replies are valid UTF-8 (2026-10-18): valid text passes untouched, and each
+ * byte that does not begin or continue a sequence becomes U+FFFD. */
 static void repliesAreValidUtf8()
 {
 	const std::string kept = "plain, caf\xC3\xA9, \xE2\x82\xAC, \xF0\x9F\x8E\xAE";
