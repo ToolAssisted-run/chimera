@@ -132,7 +132,8 @@ def section(repo, since, to, commits):
         else:
             groups[level].append((sha, title, sentence))
     top = next((name for name, _ in LEVELS if groups[name]), None)
-    if top is not None:
+    # said only of a change users will see: "rated Internal" tells nobody anything
+    if top not in (None, "Internal"):
         out += ["", f"The most important change described below is rated **{top}**."]
 
     def more(count):
@@ -213,6 +214,8 @@ def self_test():
     many = section(repo, tag, sha, [(sha, f"c{i}") for i in range(MOST + 3)])
     check("a long list ends with a link to the rest", many.splitlines()[-1],
           f"- and [3 more](https://github.com/{repo}/compare/{tag}...{sha})")
+    only_internal = section(repo, tag, sha, [(sha, "ci: a step renamed\n\nFor TASers: Nothing changes.\nImpact: Internal")])
+    check("only Internal changes give no rating", "rated" in only_internal, False)
     check("one commit is a commit", section(repo, tag, sha, [(sha, "x")]).splitlines()[2],
           f"1 commit since [{tag}](https://github.com/{repo}/releases/tag/{tag}).")
 
