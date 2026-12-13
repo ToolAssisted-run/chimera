@@ -135,6 +135,7 @@
 #endif
 #include "key_names.hpp"
 #include "menu_letters.hpp"
+#include "popup_graphics.hpp"
 #include "shortcut_owners.hpp"
 #include "picture_item.hpp"
 #include "piano_roll_item.hpp"
@@ -1078,7 +1079,7 @@ int main(int argc, char **argv)
 	/* Chimera's Encode Video, with the ffmpeg the bundle keeps beside the program;
 	 * its choices kept, as Chimera keeps them in its config */
 	vm::EncoderViewModel encoder(dispatcher, session, QCoreApplication::applicationDirPath().toStdString());
-	for (const char *name : {"command", "audioSync", "resize", "width", "height", "pad", "changeFrameRate", "frameRate", "captureOsd", "captureLua"}) config.keep(encoder, name);
+	for (const char *name : {"command", "audioSync", "resize", "width", "height", "pad", "oneFile", "changeFrameRate", "frameRate", "captureOsd", "captureLua"}) config.keep(encoder, name);
 	qt::QmlViewModel encoderQml(encoder);
 	/* the person's own keys, pads and pointer, for Lua's input library */
 	vm::HostInputViewModel hostInput(dispatcher, session);
@@ -1310,6 +1311,10 @@ int main(int argc, char **argv)
 	/* the menus' letters, drawn while the keyboard works the menus (issue 405) */
 	qt::MenuLetters menuLetters;
 	app.installEventFilter(&menuLetters);
+	/* a menu's or a tooltip's own window lets go of its graphics device and
+	 * drawing thread while hidden (issue 687) */
+	qt::PopupGraphics popupGraphics;
+	app.installEventFilter(&popupGraphics);
 	/* a key held on a button clicks it once (issue 494) */
 	qt::HeldKeyClicksOnce heldKeyClicksOnce;
 	app.installEventFilter(&heldKeyClicksOnce);
@@ -1880,17 +1885,37 @@ int main(int argc, char **argv)
 	/* the agent's Lua runs where the person sees it: the Lua Console opened, as a person opens it */
 	/* screenshot with layers with_lua (issue 571): the picture area as the
 	 * person sees it, cut to the game's picture and its padding, and brought
-	 * back to the game's own pixels, so a pixel of it is one of the game's */
+	 * back to the game's own pixels, so a pixel of it is one of the game's.
+	 * The grab comes when the window next draws, which a minimized or hidden
+	 * window never does: such a window is refused at once, and a grab that has
+	 * not come in 5 seconds is given up on. Before, the call waited for ever
+	 * and every later call of the agent waited behind it (issue 808). */
 	if (!headless)
 		mcp.shownPicture = [window, &display, &session](uint64_t id) {
 			auto *area = window->findChild<QQuickItem *>(QStringLiteral("pictureArea"));
+			if (!window->isExposed() || window->visibility() == QWindow::Minimized)
+			{
+				session.mcpAnswer(id, vm::tr("mcp.picture_not_drawn"), true);
+				return;
+			}
 			const QSharedPointer<QQuickItemGrabResult> grab = area != nullptr && area->width() > 0 ? area->grabToImage() : nullptr;
 			if (grab.isNull())
 			{
 				session.mcpAnswerPicture(id, {}, {});
 				return;
 			}
-			QObject::connect(grab.data(), &QQuickItemGrabResult::ready, grab.data(), [grab, id, area, &display, &session] {
+			/* one answer: the picture, or that it did not come in time */
+			auto answered = std::make_shared<bool>(false);
+			QTimer::singleShot(5000, grab.data(), [grab, id, answered, &session] {
+				if (*answered) return;
+				*answered = true;
+				session.mcpAnswer(id, vm::tr("mcp.picture_not_drawn"), true);
+				/* the connection below held the grab, and with it itself: let go */
+				QObject::disconnect(grab.data(), &QQuickItemGrabResult::ready, nullptr, nullptr);
+			});
+			QObject::connect(grab.data(), &QQuickItemGrabResult::ready, grab.data(), [grab, id, area, answered, &display, &session] {
+				if (*answered) return;
+				*answered = true;
 				QImage shown = grab->image().convertToFormat(QImage::Format_RGB32);
 				/* "w h x y w h x y w h": the area, the picture's place in it, the machine's part shown */
 				std::vector<double> p;

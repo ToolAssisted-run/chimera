@@ -433,6 +433,19 @@ test(
   timeout: 120,
 )
 
+# Encode Video's One file at the largest size: a picture that changes size
+# gives several files without it and one with it, at the largest size, the
+# smaller picture in the middle or stretched (user-decided, 2026-12-13, issue
+# 815); a test of its own, as the view models' test is most of its time
+# limit already
+test(
+  'view models, one file at the largest size',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=encodeLargest', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg')],
+  timeout: 300,
+)
+
 # Stop here in a long seek's dialog: each kind of long seek stopped part way,
 # paused on the frame it reached with that frame's picture, the movie and the
 # stored states as they were (user-decided, 2026-12-10, issue 802); a test of
@@ -487,6 +500,22 @@ test(
   env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=settingsThatHang', 'CHIMERA_START_TIMEOUT_MS=8000'],
   timeout: 300,
 )
+
+# calls of the MCP server nobody waits for any more (issue 808): the window's
+# picture never drawn, with the real chimera-mcp cancelling a call, ended
+# while one is held, and its input closed while one is held; not on Windows,
+# as the window's other MCP tests
+if host_machine.system() != 'windows'
+  test(
+    'view models, mcp calls let go',
+    test_vm,
+    args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+    env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=mcpLetGo', 'CHIMERA_MCP=' + (meson.project_build_root() / 'chimera-mcp'),
+      'CHIMERA_MCP_NAME=vmtest808'],
+    is_parallel: false,
+    timeout: 120,
+  )
+endif
 
 qt6 = import('qt6')
 # macOS: Qt is a set of frameworks, and the private headers (main.cpp asks for
@@ -558,6 +587,7 @@ if qt_dep.found()
     'qt/key_names.cpp',
     'qt/key_filter.cpp',
     'qt/menu_letters.cpp',
+    'qt/popup_graphics.cpp',
     'qt/shortcut_owners.cpp',
     'qt/single_instance.cpp',
     'qt/theme_palette.cpp',
@@ -877,6 +907,15 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('media maker', test_media_maker, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
+    # Encode Video's One file at the largest size: the box sets it and offers
+    # Pad, and is greyed with a note while a size is set (issue 815)
+    test_encode_window = executable(
+      'test-encode-window',
+      ['qt/tests/test_encode_window.cpp', qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    test('encode video window', test_encode_window, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
     # a long seek's dialogs: the question answered by Yes, No or Escape, the
     # progress shown and cancelled by Cancel or Escape (issue 595)
     test_long_seek = executable(
@@ -1145,6 +1184,18 @@ endif
     # screen (issue 791); a recent project's tooltip shows only when the menu
     # cuts its path short (issue 791, 2026-12-10). On an X server (Xvfb),
     # Linux only, as the test above
+    # a menu's and a tooltip's own window give back their graphics device,
+    # scene and drawing thread once hidden, and draw again when shown (issue
+    # 687). On an X server (Xvfb) with Qt's OpenGL devices: Linux only
+    test_popup_graphics = executable(
+      'test-popup-graphics',
+      ['qt/tests/test_popup_graphics.cpp', 'qt/popup_graphics.cpp', qt_rcc],
+      dependencies: [qt_test_dep],
+      override_options: ['cpp_std=c++20'],
+    )
+    if host_machine.system() == 'linux'
+      test('popup graphics', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_popup_graphics], timeout: 60)
+    endif
     test_menu_tooltips = executable(
       'test-menu-tooltips',
       ['qt/tests/test_menu_tooltips.cpp', qt_rcc],
@@ -1213,6 +1264,18 @@ endif
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
     test('ram watch window', test_ram_watch_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # the Sound Configuration window: a change heard at once, kept by OK and
+    # put back by Cancel or by closing the window (issue 813)
+    test_sound_window = executable(
+      'test-sound-window',
+      ['qt/tests/test_sound_window.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('sound window', test_sound_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # Locate Project Files: the firmware's name whole at the window's first
     # size, a column's heading dragged makes it narrower or wider, a name cut

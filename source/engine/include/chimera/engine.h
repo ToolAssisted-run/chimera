@@ -2593,7 +2593,9 @@ CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
  * the status tool adds its own facts to it.
  * Returns 0 when nothing waits any more, or 1 with a call for the frontend:
  * *id_out for ce_mcp_answer, the tool's name and its arguments as a JSON
- * object. Both strings are borrowed until this thread's next call. */
+ * object. Both strings are borrowed until this thread's next call. The id is
+ * the engine's own, never given to another call, not the number the agent's
+ * program gave the call (issue 808). */
 CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, const char *host_status_json,
 	uint64_t *id_out, const char **tool_out, const char **arguments_out);
 /* The frontend's answer to a call ce_mcp_service handed it: text for the
@@ -2603,12 +2605,16 @@ CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t fr
  * load_branch) has the values the agent asked to watch read from it and
  * added. */
 CE_API void ce_mcp_answer(ce_session *s, uint64_t id, const char *text, int32_t is_error);
-/* 1 when the agent's program cancelled a call the frontend is running (issue
- * 693): it no longer waits for the answer. A call that moves the machine
- * (seek, advance_until, capture_series, search_steps, diff_memory) asks
- * between frames and stops there, answering with ce_mcp_answer as usual (any
- * text: the engine says it was cancelled and where). 0 otherwise. Any
- * thread. */
+/* 1 when nobody waits any more for the answer to a call the frontend is
+ * running: the agent's program cancelled it (issue 693), or it has gone - it
+ * disconnected, or another connected (issue 808). A call that moves the
+ * machine (seek, advance_until, capture_series, search_steps, diff_memory)
+ * asks between frames and stops there, answering with ce_mcp_answer as usual
+ * (any text: the engine says it was cancelled and where). A call that only
+ * waits for the frontend to read something (screenshot with layers
+ * "with_lua") need not wait for it any more: the frontend answers it at once
+ * and runs the next. Until the frontend answers, a call that waits behind it
+ * is told which call holds Chimera. 0 otherwise. Any thread. */
 CE_API int32_t ce_mcp_cancelled(uint64_t id);
 /* screenshot with layers "with_lua" (issue 571): the frontend's answer is the
  * picture as the window shows it, a PNG, with facts_json (its size, the

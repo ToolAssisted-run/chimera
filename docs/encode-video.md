@@ -57,6 +57,43 @@ frames a second it is managing and roughly how much longer it will take. Stop
 ends it early and leaves a playable file of what got written. Closing the window
 stops it too: nothing keeps running behind the dialog.
 
+## When the picture changes size
+
+Some machines change the size of their picture as they run. A PlayStation
+game often does, between its menus, its videos and its game. A video file
+holds pictures of one size, so with no output size set, Encode Video starts
+a new file each time the picture's size changes: `name.mp4`, then
+`name_1.mp4`, `name_2.mp4` and so on, each holding the frames of one size
+in the order they came (issue 815). This is what Chimera has always done.
+
+There are two ways to get one file instead:
+
+- **Resize to** a size of your own. Every frame is made that size, padded
+  with black bars or stretched, as the Pad box says.
+- **One file at the largest size** (off at first, kept with the other
+  settings of the window). Start Encode first plays the marked range once
+  without writing anything, drawing each frame only to learn its size; the
+  status line says "Step 1 of 2" while it does. It then writes one file at
+  the largest width and the largest height it saw ("Step 2 of 2"). With Pad
+  ticked, a smaller picture is put in the middle of that size with black
+  borders round it, at its own size; without Pad it is stretched to fill it.
+  Stop works in both steps; stopped in the first, nothing is written. The
+  first step costs a second play of the range, at the machine's full speed.
+  Scripts have their turns in both plays, as in any encode.
+
+With Resize to ticked, the box is greyed and the window says that the video
+is already one file at that size: the option changes nothing then.
+
+A machine whose pixels change shape with the size (a picture 640x240 shown
+as tall as one 640x480, its pixels twice as tall as wide) is written in the
+shape it is shown in. If every picture in the range has pixels of the same
+shape, the file keeps that shape, as a file of one size does. If they
+differ, the file has square pixels, and a picture whose pixels are not
+square is first stretched along one side, the side that keeps all its
+pixels, to its shown shape: that 640x240 picture counts as 640x480 when the
+largest size is found, and is written as 640x480. The largest size is
+worked out from these shown sizes.
+
 ## Presets
 
 The Preset box above the command offers ready-made commands by name (issue

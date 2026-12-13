@@ -194,7 +194,13 @@ class McpServer
 {
 public:
 	McpServer(McpRunner run, std::function<void(const std::string &)> write, std::string *client);
-	~McpServer(); /* waits for the calls still running */
+	/* waits up to kGraceMs for the calls still running to end, then cancels
+	 * those that have not, as the agent's program that gave the lines has
+	 * gone, and waits for them to end (issue 808) */
+	~McpServer();
+	static constexpr int kGraceMs = 10000;
+	/* the time the calls still running are given, for tests */
+	void setGraceOnEnd(int ms);
 	McpServer(const McpServer &) = delete;
 	McpServer &operator=(const McpServer &) = delete;
 
