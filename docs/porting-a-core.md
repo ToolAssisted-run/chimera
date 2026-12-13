@@ -284,6 +284,18 @@ bus, the fingerprints `--dump <bus>=<file>` writes: eight bytes for every
 do; `--dump '<bus>@<hex address>+<hex length>=<file>'` then gives the bytes
 of one place to read.
 
+**Count frames from 0** when you compare a loaded state with a straight
+run. `chimera-run` numbers frames from 0, so `--save-state 149=<file>`
+stores the machine after 150 frames, and a fresh process that loads it
+(`--state <file>`) and plays `--frames 150` ends where a straight run of 300
+frames does. Played with `--save-state 150`, the load runs one frame too
+many and the machines differ: Flycast, Odin and DuckStation each reported
+such a difference (2026-12-12), and it was this alone. Also, `--state`
+starts the movie again at its first line, so the input after the load is
+the movie's first lines: compare only where that input is the same (an idle
+stretch), or rewind with the greenzone instead, which keeps the movie's
+place.
+
 What that comparison found in two cores (2026-10-13), each a thing to look
 for in a new one:
 
