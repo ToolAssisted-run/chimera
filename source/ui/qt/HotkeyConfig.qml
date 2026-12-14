@@ -18,14 +18,26 @@ ApplicationWindow {
     property Window mainWindow: null
     property var themeColor: (role, fallback) => fallback
     title: qsTrId("hotkey_config.configure_hotkeys")
-    width: 783
+    // wide enough for three whole columns of names and boxes, as it showed
+    // before the names were shown whole, unless the screen is narrower; a tab
+    // with more columns than room scrolls sideways (issue 825)
+    width: Math.max(win.minimumWidth, Math.min(win.threeColumnsWidth, Screen.desktopAvailableWidth - 16))
     height: 463
-    minimumWidth: 783
+    // never narrower than its Find row and its row of tips and buttons need, in any language
+    // (as the Firmware window, issue 507): in German they ran past the window's edge
+    minimumWidth: Math.max(783, findRow.implicitWidth + 24, buttonRow.implicitWidth + 24)
     minimumHeight: 463
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.mainWindow
 
     readonly property var groups: JSON.parse(win.hotkeys.groups)
+    // a column of a tab: the names as wide as the widest of every tab's, a
+    // small gap, the box, and room before the next column; the same in every
+    // tab, so the boxes stand in the same place in each (issue 825)
+    readonly property real columnWidth: names.width + 6 + 120 + 10
+    // three columns, with the window's margins, the tab's own padding and
+    // spacing, and the room the tab keeps for its bar down the side
+    readonly property real threeColumnsWidth: Math.ceil(24 + 6 + 3 * win.columnWidth + 2 + sideBar.implicitWidth)
     readonly property var groupKeys: JSON.parse(win.hotkeys.groupKeys)
 
     onVisibleChanged: {
@@ -54,10 +66,22 @@ ApplicationWindow {
         return true
     }
 
+    // an action's name, as its tab shows it
+    component ActionName: Label {
+        required property string labelKey
+        required property string labelNumber
+        text: labelNumber !== "" ? qsTrId(labelKey).arg(labelNumber) : qsTrId(labelKey)
+        topPadding: 4
+    }
+
     // a tab's actions: a name and its box, down columns, more columns as needed
     component HotkeyPage: ScrollView {
         id: page
         required property string group
+        // built only for the tab shown while the window is open: every tab
+        // building every action's box made opening and closing take over a
+        // second (issue 388)
+        readonly property bool built: win.visible && page.StackLayout.isCurrentItem
         clip: true
         contentWidth: flow.width
         contentHeight: availableHeight
@@ -81,12 +105,9 @@ ApplicationWindow {
             leftPadding: 6
             height: Math.max(24, page.availableHeight - 21)
             spacing: 1
-            // built only for the tab shown while the window is open: every
-            // tab building every action's box made opening and closing take
-            // over a second (issue 388)
             Repeater {
                 id: entries
-                model: win.visible && page.StackLayout.isCurrentItem ? win.hotkeys.rows("hotkeys") : null
+                model: page.built ? win.hotkeys.rows("hotkeys") : null
                 // and of its rows only this tab's actions get a box
                 delegate: Loader {
                     id: entry
@@ -99,13 +120,20 @@ ApplicationWindow {
                     active: entry.group === page.group
                     visible: active
                     function focusBox() { if (entry.item) entry.item.focusBox() }
+                    // the names as wide as the widest, a small gap, the box,
+                    // and room before the next column: every name whole and
+                    // the boxes in line (issue 825)
                     sourceComponent: Row {
-                        width: 250
+                        objectName: "hotkeyEntry"
                         height: 23
+                        spacing: 6
+                        rightPadding: 10
                         function focusBox() { box.focusField() }
-                        Label {
-                            text: entry.labelNumber !== "" ? qsTrId(entry.labelKey).arg(entry.labelNumber) : qsTrId(entry.labelKey)
-                            width: 120; topPadding: 4; elide: Text.ElideRight
+                        ActionName {
+                            objectName: "hotkeyName"
+                            labelKey: entry.labelKey
+                            labelNumber: entry.labelNumber
+                            width: names.width
                         }
                         BindingBox {
                             id: box
@@ -124,6 +152,7 @@ ApplicationWindow {
             }
             // what Chimera says at the end of the TAStudio tab
             Label {
+                objectName: "hotkeyNote"
                 visible: page.group === "TAStudio"
                 width: 240
                 wrapMode: Text.WordWrap
@@ -133,12 +162,29 @@ ApplicationWindow {
         }
     }
 
+    // every action's name, not shown: it measures how wide the names' column
+    // must be, in the language and font in use, before the window shows, as
+    // its width needs it. Names only: the boxes are built for the tab shown
+    // (issue 388)
+    // a scroll bar down a tab's side, not shown: how much room a tab keeps for one
+    ScrollBar { id: sideBar; orientation: Qt.Vertical; visible: false }
+    Column {
+        id: names
+        visible: false
+        Repeater {
+            model: win.hotkeys.rows("hotkeys")
+            delegate: ActionName {}
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
         anchors.topMargin: 6
         spacing: 4
         RowLayout {
+            id: findRow
+            objectName: "hotkeyFindRow"
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             Label { text: qsTrId("hotkey_config.find") }
@@ -181,6 +227,7 @@ ApplicationWindow {
         }
         TabBar {
             id: tabs
+            objectName: "hotkeyTabs"
             Layout.fillWidth: true
             Repeater {
                 model: win.groups
@@ -202,6 +249,8 @@ ApplicationWindow {
             }
         }
         RowLayout {
+            id: buttonRow
+            objectName: "hotkeyButtonRow"
             Layout.fillWidth: true
             spacing: 6
             Label { text: qsTrId("hotkey_config.tips") }
@@ -215,7 +264,7 @@ ApplicationWindow {
             }
             Button {
                 text: qsTrId("hotkey_config.misc")
-                Layout.preferredWidth: 60
+                Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding)
                 onClicked: miscMenu.popup()
                 Menu {
                     delegate: MenuEntry {}
@@ -226,8 +275,8 @@ ApplicationWindow {
                     MenuItem { text: qsTrId("hotkey_config.clear_current_tab"); onTriggered: win.hotkeys.run("clear", [win.groups[tabs.currentIndex]]) }
                 }
             }
-            Button { text: qsTrId("common.save"); Layout.preferredWidth: 60; onClicked: { win.hotkeys.run("save"); win.close() } }
-            Button { text: qsTrId("common.cancel_mnemonic"); Layout.preferredWidth: 60; onClicked: win.close() }
+            Button { text: qsTrId("common.save"); Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding); onClicked: { win.hotkeys.run("save"); win.close() } }
+            Button { text: qsTrId("common.cancel_mnemonic"); Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding); onClicked: win.close() }
         }
     }
 }

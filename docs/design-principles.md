@@ -24429,3 +24429,93 @@ What was decided:
   assisted by Claude.
 
 Nothing in the code changed, so no test was run.
+
+## Configure Hotkeys shows every action's name whole (2026-12-14, issue 825)
+
+A person on Windows 11 saw names cut off in Configure Hotkeys ("Previous
+Compare..." in the RAM Search tab, "Seek To Green Arr..." in the TAStudio
+tab), and no gap between a name and its box. Each action was a row 250
+pixels wide: its name in 120 pixels, cut with "..." when longer, then its
+box in 120. A name of 120 pixels or a little less ended right at its box.
+
+What changed: the names' column is as wide as the widest of all the
+actions' names, in the language and the font in use, then comes a gap of
+6 pixels, the box, and 10 pixels before the next column. It is one width
+for every tab, so the boxes stand in the same place in each, as they did.
+The width is measured, not fixed: a column of every action's name, never
+shown, is as wide as the widest, and every name shown takes that width.
+So no name is cut and the boxes stay in line, whatever the system's font.
+That column holds names only, and is made with the window, because the
+window's width needs it before the window shows; the boxes are still
+built only for the tab shown (issue 388).
+
+With whole names a column is wider than the old 250 pixels, so at its old
+width of 783 the window showed only two whole columns where it showed
+three before: in English the General tab's third column showed no box,
+and the TAStudio tab's third column of boxes was cut by the window's edge.
+Now the window opens wide enough for three whole columns, with its
+margins, the tab's padding and the room the tab keeps for its bar down the
+side, unless the screen is narrower than that: then it opens as wide as
+the screen has room for, less 16 pixels for the window's frame, and never
+narrower than 783. A tab with more columns than that scrolls sideways, as
+the General tab (42 actions) and the TAStudio tab (56) did before. The
+other three tabs have six to eight actions, one column. Opening every
+column of the TAStudio tab would take a window of more than 2,000
+pixels in Hungarian (chosen by the contributor: three columns, as before, and
+sideways scrolling for the rest, after a review of the first version).
+The note at the end of the TAStudio tab still fits under its column.
+
+Measured with the new window test "window texts" (test_window_texts.cpp),
+on Linux with Qt's offscreen platform and software drawing, in the
+DejaVu Sans font. It gives Configure Hotkeys the 118 actions the program
+adds (read from source/ui/qt/main.cpp: General 42, Movie 6, Tools 8, RAM
+Search 6, TAStudio 56) and opens every tab in each of the 26 languages.
+Before the change, 112 of the 130 tabs had a name cut, 870 names in all,
+13 of them in English (the widest English name, "Screen Raw to
+Clipboard", needs 157 pixels), and 117 tabs had a name closer than 4
+pixels to its box. After it, no name is cut, every gap is at least 4
+pixels and the boxes of each tab are in line, in all 130. A tab's widest
+name in any language needs from 202 pixels (RAM Search, in Greek) to 297
+(General, in Hungarian), and the widest of all, the one width every tab
+uses, is 157 pixels in English, 253 in German and 297 in Hungarian. With
+the names' column put back to 120 pixels on purpose (in a first version
+of the change, which measured each tab on its own), 112 tabs failed again.
+
+The test gives the window a screen 1,100 pixels wide, so that it opens
+three columns wide in the languages that need less (English among them)
+and as wide as the screen has room for in the others; it checks the width
+it opens at in all 26, then makes the window as wide as three columns need
+and checks that the first three columns of every tab, each name and each
+box, are whole in the tab's view, and that nothing is left over past the
+third. Three columns need 920 pixels in English, so it opens 920 wide;
+they need 1,210 in German, so on a screen that wide or wider it opens
+1,210 wide, and on the test's screen 1,084. The narrowest is Korean, 804;
+the widest Hungarian, 1,341. Broken on purpose: with the window opening
+at its least width, 22 languages opened narrower than they should; with
+each name as wide as its own words, the boxes were out of line in 129 of
+the 130 tabs and the names' column differed between tabs in 104.
+
+The window's own rows had the same trouble, seen in German while this was
+measured: the row along the bottom (the tips, Auto Tab, Misc..., Save and
+Cancel) is wider than 783 pixels in 20 of the 26 languages, so its last
+buttons and the Find box ran past the window's edge, and Misc..., Save
+and Cancel were 60 pixels wide whatever their words, so "Sonstiges..."
+was cut in German. Now the window is never narrower than its Find row and
+its bottom row need, as the Firmware window does (issue 507), and those
+three buttons are at least as wide as their words. In English the window
+needs no more than 783 pixels for them; Russian needs the most, 1,193.
+The same test checks both rows in every language, with the window at its
+least width: with the least width and the buttons put back as they were,
+20 languages had a row past the edge and 14 a button too narrow for its
+words; after the change none.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
+
+This change alone (without those for 826 to 828) was also built and its
+test run: "window texts", 1,094 checks, 0 failed.
