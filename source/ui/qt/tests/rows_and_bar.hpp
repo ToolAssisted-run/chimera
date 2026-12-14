@@ -19,6 +19,7 @@
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QStringList>
 #include <QTest>
 
 #include <algorithm>
@@ -116,6 +117,21 @@ inline int sideways(QQuickItem *list, QQuickItem *headings, const char *what)
 	return failed;
 }
 
+/* the popups shown over a window (a tooltip, a menu), each by its kind and
+ * place: said when a picture of the window is not what was expected */
+inline QString shownPopups(QQuickWindow *window)
+{
+	QStringList names;
+	for (QQuickItem *item : window->contentItem()->childItems())
+		if (QString::fromLatin1(item->metaObject()->className()).contains(QLatin1String("Overlay")))
+			for (QQuickItem *popup : item->childItems())
+				if (popup->isVisible())
+					names << QStringLiteral("%1 at %2,%3, %4 by %5")
+						.arg(QString::fromLatin1(popup->metaObject()->className()))
+						.arg(popup->x()).arg(popup->y()).arg(popup->width()).arg(popup->height());
+	return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral("; "));
+}
+
 /* what is seen where the list's scroll bars are, scrolled to its start, its
  * middle and its end, down and sideways (issue 826): the window is pictured
  * as it is and again with the list's rows hidden, and every pixel of a bar
@@ -155,7 +171,20 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 			/* the window as it is, and again with the list's rows hidden: the bars are the
 			 * list's children, not its content's, so they stay */
 			auto *content = list->property("contentItem").value<QQuickItem *>();
+			/* where the handles are, as text: said when a bar fails, with where they are after */
+			auto handlesNow = [&] {
+				QStringList places;
+				for (QQuickItem *bar : bars)
+					if (auto *handle = bar->property("contentItem").value<QQuickItem *>(); handle != nullptr)
+					{
+						const QRectF h(handle->mapToScene(QPointF(0, 0)), handle->size());
+						places << QStringLiteral("%1,%2 %3 by %4").arg(h.x()).arg(h.y()).arg(h.width()).arg(h.height());
+					}
+				return places.join(QStringLiteral(" and "));
+			};
+			const QString handlesBefore = handlesNow();
 			const QImage picture = list->window()->grabWindow();
+			const QString popups = shownPopups(list->window());
 			if (content != nullptr) content->setVisible(false);
 			const QImage bare = list->window()->grabWindow();
 			if (content != nullptr) content->setVisible(true);
@@ -165,10 +194,12 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 			for (QQuickItem *bar : bars)
 				if (auto *handle = bar->property("contentItem").value<QQuickItem *>(); handle != nullptr)
 					handles.push_back(QRectF(handle->mapToScene(QPointF(0, 0)), handle->size()).adjusted(-1, -1, 1, 1));
+			bool said = false;
 			for (QQuickItem *bar : bars)
 			{
 				const QRectF r(bar->mapToScene(QPointF(0, 0)), bar->size());
-				int odd = 0;
+				int odd = 0, left = 0, right = 0, top = 0, bottom = 0;
+				QString first;
 				for (int y = static_cast<int>(std::ceil(r.top())); y < static_cast<int>(std::floor(r.bottom())); y++)
 					for (int x = static_cast<int>(std::ceil(r.left())); x < static_cast<int>(std::floor(r.right())); x++)
 					{
@@ -176,13 +207,32 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 						if (std::any_of(handles.begin(), handles.end(), [&](const QRectF &h) { return h.contains(at); })) continue;
 						const int px = static_cast<int>(x * scale), py = static_cast<int>(y * scale);
 						looked++;
-						if (picture.pixelColor(px, py) != bare.pixelColor(px, py)) odd++;
+						if (picture.pixelColor(px, py) == bare.pixelColor(px, py)) continue;
+						if (odd == 0) left = right = x, top = bottom = y;
+						left = std::min(left, x), right = std::max(right, x), top = std::min(top, y), bottom = std::max(bottom, y);
+						if (odd < 4)
+							first += QStringLiteral(" %1,%2 is %3 with the rows and %4 without;").arg(x).arg(y)
+								.arg(picture.pixelColor(px, py).name(QColor::HexArgb), bare.pixelColor(px, py).name(QColor::HexArgb));
+						odd++;
 					}
 				if (odd > 0)
 				{
 					failed++;
 					std::fprintf(stderr, "  %s: scrolled %.0f sideways and %.0f down: %d pixels of the bar %s change when the rows are hidden\n",
 					             what, partX * roomX, partY * roomY, odd, bar == down ? "down the side" : "along the bottom");
+					/* where, and from what to what: the log is all there is of a machine nobody can look at */
+					auto *under = bar->property("background").value<QQuickItem *>();
+					std::fprintf(stderr, "    that bar is at %.2f,%.2f, %.2f by %.2f, on %s; the pixels that change are from %d,%d to %d,%d:%s\n",
+					             r.x(), r.y(), r.width(), r.height(),
+					             under != nullptr ? qPrintable(under->property("color").value<QColor>().name(QColor::HexArgb)) : "nothing",
+					             left, top, right, bottom, qPrintable(first));
+					if (!said)
+						std::fprintf(stderr, "    the list is at %.3f,%.3f in %.3f by %.3f of content; the handles were at %s before the pictures and at %s "
+						             "after; popups shown: %s; the picture is %d by %d at a scale of %.2f\n",
+						             list->property("contentX").toReal(), list->property("contentY").toReal(),
+						             list->property("contentWidth").toReal(), list->property("contentHeight").toReal(),
+						             qPrintable(handlesBefore), qPrintable(handlesNow()), qPrintable(popups), picture.width(), picture.height(), scale);
+					said = true;
 				}
 			}
 		}
