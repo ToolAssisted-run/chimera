@@ -24429,3 +24429,78 @@ What was decided:
   assisted by Claude.
 
 Nothing in the code changed, so no test was run.
+
+## A project's id is hex digits only, so a project file cannot name a folder to delete (2026-12-14)
+
+What was wrong. A project file (`.chimeraProject`) carries an id in its
+`project.json`. The window names two folders by it: the project's cache
+folder (`<data>/projects/<id>`) and its recovery folder (`<data>/recovery/<id>`,
+where work not saved yet is kept against a crash). The engine took the id
+as any text. So a project somebody sent you, with the id `..`, named
+Chimera's whole data folder, and one with the id `/home/you` (or
+`C:\Users\you` on Windows) named that folder. Right after such a project
+opened, the window found "its" recovery folder holding no saved work and
+removed it whole, as the remains of a clean end; closing the project
+removed it too; and the window wrote its cache files (`history.bin`,
+`branches/`, `about.json` and the rest) into it. Opening the file was
+enough: no core and no game file were needed.
+
+The rule that prevents this was written when ids came in (commit fbff1a44,
+2026-09-08), in the old C# window: "an id that is empty or holds anything
+but plain hex is refused a directory of its own, so a hand-edited project
+cannot name a path". It lived only in that window and was lost when the C#
+window was removed (c1ac3562, 2026-10-27); the C++ view models never had it.
+
+What changed:
+
+- **The engine takes an id only when it is 1 to 64 hex digits** (`0-9`,
+  `a-f`, `A-F`), and keeps it in lowercase. The rule is
+  `ce_project_id_is_plain`, a small inline function in `engine.h`, so the
+  window checks by the same rule without a new export. Every id Chimera
+  makes is 16 lowercase hex digits, so no project Chimera wrote changes.
+- **Any other id is treated as no id.** The project still opens, with the
+  id made from where its file is (as a project written before ids gets,
+  the same at every open), and its next save writes that id. Chosen in the
+  fix, by the maintainer: refusing such a project would need a new sentence
+  in all 26 languages, and the old rule's effect was also "it opens, but
+  its id names no folder".
+- **The view models check again** before they make a folder name of an id:
+  the cache folder and the recovery folder of an id that is not plain hex
+  are "no folder", which every caller already treats as nothing to read,
+  write or remove. The Cache Manager's `budgetsOf` and `setBudgetsOf`,
+  which a script can call with any id, use the same rule (before, they
+  refused only empty, `.`, `..` and slashes, which let `C:` through on
+  Windows).
+
+Every way an id gets into a project was checked: a project read from a
+file (`ce_project_open`, which a window, a script, the MCP server and
+`chimera-run` all use, and the recovery copies, which are project files
+too), a tool's project output (`ceProjectPack`), a new project (a made id),
+Save As (a made id) and a copy (the same id). The engine has no call that
+sets an id.
+
+Tested, on Linux (the chimera-dev container): the engine's project test
+opens projects whose ids are `..`, `../x`, an absolute path, `C:\x`, `a/b`,
+hex digits followed by `x`, an empty one, 65 hex digits and a few more; each
+opens with the id made from its path, the same at a second open, and a save
+writes it. A plain one, one digit and 64 digits are kept, and capitals are
+lowered. With the engine's check taken out, that test stopped at `..`
+(opened with the id `..`). A new view models test ("projectIdNamesNoFolder")
+does it all inside a folder of its own within the test's temporary folder:
+it opens a project whose id is `..` (from the recovery folder, that is the
+test's folder) and one whose id is the absolute path of a folder in it,
+makes changes so a copy is kept against a crash, closes each, and checks that
+nothing in those folders was written or removed. With the engine's check
+out and the view models' check in, 4 of its checks failed (the id, and no
+copy kept against a crash) and nothing was removed. With both out, 11
+failed: the test's folder and the folder the path named were emptied,
+their files gone, which is the bug. With both in, none fail.
+
+The whole round on this change: every meson test passes (133 of 133,
+the view models' test with the new test in it among them), the end-to-end
+test passes (133 passed, 0 failed, 1 known), and the Windows x86_64 build,
+window included, compiles. Not tried: Chimera on Windows itself or on
+macOS (the rule is the same code there, and `C:\x` is among the ids the
+engine's test refuses), and an old project whose id was not hex: it opens
+with a new id, so whatever its old cache folder held (states that can be
+made again, where its files were found) is not used.

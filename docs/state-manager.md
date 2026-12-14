@@ -58,7 +58,11 @@ Taken by the user, 2026-09-08:
    creation and carried in the file, and `ProjectCache` resolves a directory
    from it. The remembered file locations moved there first - a `.chimeraLocal`
    beside an older project is read once, moved, and taken out of the folder -
-   so a project's folder now holds only the project. Projects live in synced folders - the user's are in
+   so a project's folder now holds only the project. The id names a folder,
+   so only an id of plain hex digits is taken from a file; any other is
+   treated as no id (2026-12-14: that rule was in the old C# window's
+   `ProjectCache` and was lost with it; it now lives in the engine, see
+   docs/project.md). Projects live in synced folders - the user's are in
    Google Drive - and a multi-gigabyte sidecar there is uploaded on every save,
    with the sync client holding files open mid-write. It is in the user's data
    directory: `%LOCALAPPDATA%\Chimera` on Windows, the XDG data

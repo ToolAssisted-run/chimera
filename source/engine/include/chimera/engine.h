@@ -603,6 +603,27 @@ CE_API void ce_project_free(ce_project *p);
  * before ids existed is given one when it is opened, and keeps it from its
  * next save. Borrowed; valid until the project is freed. */
 CE_API const char *ce_project_id(const ce_project *p);
+
+/* 1 when id is a project id Chimera takes: 1 to 64 hex digits (0-9, a-f,
+ * A-F) and nothing else; 0 for anything else, NULL included. The frontend
+ * names a folder by the id, so an id that could name another folder ("..",
+ * "/home/someone", "C:\x") is never taken from a project file: the engine
+ * opens such a project as one with no id, which gets the id made from its
+ * path (docs/project.md). Every id Chimera makes is 16 lowercase hex digits,
+ * and an id taken from a file is kept lowercased. Inline, so a frontend checks
+ * a folder name by the same rule without a call into the engine. */
+static inline int32_t ce_project_id_is_plain(const char *id)
+{
+	int32_t n = 0;
+	if (id == 0) return 0;
+	for (; id[n] != '\0'; n++)
+	{
+		const char c = id[n];
+		if (n >= 64) return 0;
+		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return 0;
+	}
+	return n > 0 ? 1 : 0;
+}
 CE_API const char *ce_project_title(const ce_project *p);
 CE_API void ce_project_set_title(ce_project *p, const char *title);
 
