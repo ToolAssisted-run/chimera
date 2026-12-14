@@ -165,8 +165,10 @@ title="$(nightly_title "$date")"
 
 # What changed since the last nightly (issue 357): the commits after that
 # nightly's tag up to this build's, from the core's own history, which the
-# workflow checks out whole. Today's nightly tag is passed over - this may be
-# the run finishing it. Nothing is said when the history cannot be read.
+# workflow checks out whole, grouped by how much each matters to a TASer
+# (issue 822: the For TASers and Impact lines AGENTS.md asks of a commit).
+# Today's nightly tag is passed over - this may be the run finishing it.
+# Nothing is said when the history cannot be read, a shallow clone included.
 repo_slug="${GITHUB_REPOSITORY:-}"
 [ -n "$repo_slug" ] || repo_slug="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)"
 previous=""

@@ -105,7 +105,10 @@ these files, each of which a published core has:
 - `docs/BUILDING.md` - requirements, sources, every build step, the package,
   the gates, what CI does, troubleshooting. Tested from a fresh clone.
 - `AGENTS.md` - the same for somebody doing it without reading prose: layout,
-  the commands in order, the rules of the repository.
+  the commands in order, the rules of the repository. Its rule for commits
+  is Chimera's (AGENTS.md, "Commits"): each body opens with a `For TASers:`
+  sentence and an `Impact:` level, which the core's release notes are built
+  from.
 - `.github/workflows/chimera.yml` - the gate and the publish job (section 8).
 - `waterbox/` - the adapter, both builds, `build-package.sh`, `run-gate.sh`,
   `tests/run-frontend.sh`, and the four declarations (`waterbox.config`,
@@ -297,6 +300,9 @@ are the owner's to approve. With that:
 3. **The first releases.** Only nightlies are published: the daily schedule
    makes one when main moved. Cut the first by hand, `gh workflow run
    chimera.yml`; a push or a pull request publishes nothing.
+   Each nightly's page lists what changed since the one before, grouped by
+   the `For TASers:` and `Impact:` lines of the core's commits
+   ([core-manager.md](core-manager.md)).
    If the very first publish fails on an "empty index", run it again: the
    index was written a second before the asset existed.
 4. **The roster and the README.** A row in `official-cores.json` - `id`,

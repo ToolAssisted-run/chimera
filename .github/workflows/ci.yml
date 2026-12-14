@@ -57,9 +57,10 @@ jobs:
         # network API fails the push in seconds.
         run: ./tools/check-no-network.sh
 
-      - name: The cores' release notes
+      - name: The release notes' list of changes
         # tools/release-changes.py writes the "What changed" list on every
-        # core's release page (issue 357); its own check needs nothing built
+        # core's release page (issue 357) and on Chimera's (issue 822); its own
+        # check runs it on a small git repository it makes, and needs nothing built
         run: python3 tools/release-changes.py --self-test
 
       - name: Check out miniBox

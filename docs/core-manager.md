@@ -62,8 +62,17 @@ will drift, so the logic lives once, here, in two files:
 A release page ends with **What changed**: every commit since the core's last
 nightly, each linked, with the Chimera issues its subject names
 (`chimera#352`) linked to Chimera's issues rather than the core's own (issue
-357). `tools/release-changes.py` writes it from the core's history, which the
-workflow checks out whole; CI runs its `--self-test`.
+357). The commits are grouped by how much they matter to a TASer (issue 822).
+A commit whose body opens with a `For TASers:` sentence and an `Impact:` line
+(AGENTS.md, "Commits") is listed by that sentence under its level: Update
+now, then Worth updating, then Minor. Internal commits follow, by title only,
+and last come the commits without those lines, under "Not described". A line
+above the groups names the most important level present. Merges are left
+out. `tools/release-changes.py` writes it from the core's history, which the
+workflow checks out whole; from a shallow clone it writes nothing rather
+than a list cut short. Chimera's own nightly notes (`release.yml`) use the
+same script. CI runs its `--self-test`, which also runs it on a small git
+repository it makes.
 
 A core's own workflow adds one job:
 

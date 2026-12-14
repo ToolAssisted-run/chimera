@@ -139,19 +139,64 @@ env -u DISPLAY sh tests/synth/run-witness.sh     # the witness: the product, end
   ordinary words. Do not use a project term without saying what it means the
   first time: write "test" rather than "leg", "test script" rather than
   "gate", "passes" rather than "is green", "the upstream version a core
-  builds" rather than "the pin". No riddles and no storytelling. When you
-  edit an older section that is not written this way, rewrite the part you
-  touch.
+  builds" rather than "the pin". No riddles and no storytelling. Write full
+  sentences that flow: not a string of clipped phrases, and not one sentence
+  that runs on for lines (issue 822). When you edit an older section that is
+  not written this way, rewrite the part you touch.
 - **Prose is ASCII.** No typographic dashes or quotes in any `.md`.
 - **The README is succinct**: a sentence or two a point, detail in `docs/`.
   Its tables of cores are by core - the name linked to the repository's main
   page, the systems beside it.
 - **Commits.** Subject: `type(scope): what changed`, for example
-  `fix(ppsspp): games opened from a project start again (#228)`. Body: short -
-  what changed, why, and how it was tested, with the numbers. A list is fine.
-  End with the trailers this project marks assisted commits with
-  (CREDITS.md). One tested round, one commit. Stage explicit paths - never
-  `git add -A`. No amending, no force push.
+  `fix(ppsspp): games opened from a project start again (#228)`. The body
+  opens with two lines for the people who use Chimera (user-decided,
+  2026-12-13, issue 822):
+
+  ```
+  For TASers: <one or two plain sentences: what changes for someone making
+  a TAS, and why it matters>
+  Impact: <level>
+  ```
+
+  The level is one of four, and each means one thing:
+  - `Update now` - without this, a movie may desync or fail to replay, work
+    may be lost, or Chimera or a core crashes;
+  - `Worth updating` - a fix or a feature people will notice;
+  - `Minor` - a rare case or a small polish;
+  - `Internal` - nothing changes for users: tests, CI, the build, documents
+    for developers.
+
+  Both lines are part of the body, not trailers at its end. The nightly
+  release notes, Chimera's and every core's, are built from them by
+  `tools/release-changes.py`, grouped by level; a commit without both is
+  listed under "Not described". Merges are left out, so the lines go on the
+  commits a pull request brings. The rest of the body is short: what
+  changed, why, and how it was tested, with the numbers. A list is fine, and
+  each item is a full sentence in ordinary words. End with the trailers this
+  project marks assisted commits with (CREDITS.md). One tested round, one
+  commit. Stage explicit paths - never `git add -A`. No amending, no force
+  push.
+
+  Not like this (the body of commit 172d14cb, quoted in issue 822):
+
+  ```
+  - each core keeps the context id out of its states (ECL_INVISIBLE on the
+    variable it keeps it in), in its own repository.
+  ```
+
+  But like this:
+
+  ```
+  For TASers: On a core that draws on the graphics card, loading the same
+  savestate twice now leaves the core the same both times. Before, a few
+  internal numbers differed, so Chimera's check that states repeat reported
+  a difference that was not in the game.
+  Impact: Minor
+
+  - Each core now leaves out of its savestates the number of the drawing
+    context the GPU bridge gives it. The GPU bridge is how a core draws on
+    the graphics card. Each core makes this change in its own repository.
+  ```
 - **Report what happened.** A test that was skipped is said to be skipped; a
   result seen only through a software GL is not said of a real card; a game
   that was not tried is not said to work.
