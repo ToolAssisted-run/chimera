@@ -24519,3 +24519,96 @@ widths were measured in DejaVu Sans, not in Windows' own font.
 
 This change alone (without those for 826 to 828) was also built and its
 test run: "window texts", 1,094 checks, 0 failed.
+
+## The Firmware window opens with its columns in view, and nothing shows under a scroll bar (2026-12-14, issue 826)
+
+A person on Windows 11 saw, in the Firmware window as it opened, a scroll
+bar along the bottom of the list drawn over its last row, and the Status
+column's text running on under the scroll bar down the side. Three things
+made it:
+
+- The columns are 836 pixels wide, and the window opened 860 wide, which
+  leaves 842 for the list and 832 beside its scroll bar: 4 pixels short, so
+  the bar along the bottom was there from the start (issue 796 added it).
+- The Status column's text was given 200 pixels more than its column, so
+  it ran past the end of its line and under the bar down the side.
+- The style's scroll bars (style/ScrollBar.qml) have a see-through groove,
+  a quarter-strength grey with rounded ends. In a list whose columns can
+  be wider than it (issue 796), the rows pass under the bar along the
+  bottom while it is scrolled to anywhere but its last row, and under the
+  bar down the side while it is scrolled to anywhere but its right end, so
+  the rows showed through both. The lists made that way have it: the
+  Firmware window's, RAM Watch's, RAM Search's, New Project's firmware
+  table, Pre-Compiled Modules', Locate Project Files' and TAStudio's
+  Branches and Markers (RollTable.qml).
+
+What changed:
+
+- The Firmware window opens as wide as its columns, the scroll bar down
+  the side and its margins need (864 pixels), and never less than 860: the
+  columns keep the widths they have (chosen by the contributor).
+- Its last column, Status, takes the room left in a line, heading and text
+  alike, as New Project's firmware table does (issue 723), so no text runs
+  past the end of its line. A folded core's line and a core's heading end
+  there too.
+- The scroll bars look as they did: the same rounded, see-through groove,
+  pixel for pixel, wherever nothing passes under them. One thing is new: a
+  list whose rows pass under its bars says what colour its rows lie on, in
+  a property of its own, underBars, and its bars draw that colour whole
+  under the groove, so the rows are not seen through a bar. Those seven
+  lists say it, each with its own: the Firmware window's, New Project's
+  firmware table, Pre-Compiled Modules' and Locate Project Files' the
+  colour of the box they are in (the base colour); RAM Watch's and RAM
+  Search's the window's colour, which their rows lie on; TAStudio's
+  Branches and Markers the roll's background, a theme colour. A list that
+  does not say it, and every other scroll bar (a pane's, TAStudio's own,
+  the hex editor's), draws nothing more, so a frame's border under a bar
+  still shows and a dark theme gets no strip of another colour. The QML
+  check "list rows qml" now asks every list with a bar along its bottom and
+  a margin for it to say underBars. A first version made every groove
+  solid and square instead; it hid the border of the frame round Configure
+  Hotkeys' tabs and guessed the colour under every bar, so it was dropped
+  in review.
+
+Measured on Linux in the chimera-dev container (Qt's offscreen platform,
+software drawing, DejaVu Sans, the window in English), with the synthetic
+core's two packages installed:
+
+- "list rows" opens the Firmware window. Before the change it opened 860
+  wide with its list 842 wide, 832 beside the bar down the side, a bar
+  along the bottom and 4 pixels to scroll sideways, and the Status text
+  ended at x 1041 against the side bar at 841. After it, the window opens
+  864 wide with no bar along the bottom and every line ends where the
+  side bar begins. Made as small as it goes (690 by 300, 174 pixels to
+  scroll sideways), its headings still start where its rows do and its
+  last column scrolls wholly into view.
+- What is seen in a bar is measured at nine places, the list scrolled to
+  its start, middle and end each way: the window is pictured twice, as it
+  is and with the list's rows hidden, and every pixel of the bars but the
+  handles must be the same in both, so what a bar shows does not hang on
+  the rows under it, whatever the groove looks like. This is done for the
+  Firmware window as it opens and made small, the same again in a dark
+  palette (window #2d2d2d, base #1b1b1b, as the reporter's dark theme),
+  RAM Watch's list with every column shown (731 pixels in a list of 560,
+  42 rows) and Locate Project Files with a column dragged wider than the
+  list. RAM Watch's and Locate Project Files' tests now use the program's
+  own style instead of Fusion, so that it is the program's bars that are
+  measured. After the change no bar changes when the rows are hidden: "list
+  rows" 22 checks, "ram watch window" 77, "project files window" 28, none
+  failed. With the seven underBars lines taken out on purpose, 3 checks
+  failed in "list rows" (the Firmware window made small, 6 bars in the
+  light palette and 3 in the dark one showing the rows), 1 in "ram watch
+  window" (rows seen in both bars at all nine places, over 2,000 pixels a
+  bar), 1 in "project files window", and "list rows qml" named all 7
+  lists. With the window put back to 860 wide on purpose (in the first
+  version), "list rows" failed 4 checks.
+- The frame round Configure Hotkeys' tabs is whole, and its bottom right
+  corner is pixel for pixel as it was before this change.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.

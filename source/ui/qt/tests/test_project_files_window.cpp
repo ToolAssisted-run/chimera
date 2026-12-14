@@ -7,7 +7,8 @@
  * wider, its cells with it; a name the column cuts short is shown whole in
  * a tooltip under the pointer, and a name shown whole has none. Columns
  * dragged wider than the list scroll sideways, as the other lists do
- * (issue 796). The pointer is a real one, through Qt's test module.
+ * (issue 796), and nothing of the rows is seen under either scroll bar
+ * (issue 826). The pointer is a real one, through Qt's test module.
  *   test-project-files-window */
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -98,7 +99,8 @@ int main(int argc, char **argv)
 {
 	qInstallMessageHandler(countWarnings);
 	QGuiApplication app(argc, argv);
-	QQuickStyle::setStyle(QStringLiteral("Fusion"));
+	/* the program's own style, whose scroll bars are measured here (issue 826) */
+	QQuickStyle::setStyle(QStringLiteral("ChimeraStyle"));
 	QQmlApplicationEngine engine;
 	engine.loadData(kWindow);
 	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
@@ -172,6 +174,8 @@ int main(int argc, char **argv)
 	CHECK(QTest::qWaitFor([&] { return across->isVisible(); }, 2000));
 	CHECK(rows_and_bar::sideways(list, headings, "Locate Project Files") == 0);
 	CHECK(rows_and_bar::rowsUnderBar(list, "Locate Project Files") == 0);
+	/* and wherever it is scrolled, nothing of the rows is seen under either bar (issue 826) */
+	CHECK(rows_and_bar::seenUnderBars(list, "Locate Project Files") == 0);
 
 	std::printf("QML warnings: %d\n", qmlWarnings);
 	CHECK(qmlWarnings == 0);

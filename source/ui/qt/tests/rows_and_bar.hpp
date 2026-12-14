@@ -9,9 +9,16 @@
  * A list whose columns are wider than it has a scroll bar along its bottom
  * (issue 796): scrolled to its right end, its rows end where the bar down
  * the side begins and its headings are over its columns; scrolled to its
- * last row, that row ends where the bar along the bottom begins. */
+ * last row, that row ends where the bar along the bottom begins.
+ *
+ * Wherever the list is scrolled, nothing of its rows is seen under either
+ * bar: a bar looks the same with the rows there and with them hidden
+ * (issue 826). */
+#include <QColor>
 #include <QCoreApplication>
+#include <QImage>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QTest>
 
 #include <algorithm>
@@ -103,6 +110,86 @@ inline int sideways(QQuickItem *list, QQuickItem *headings, const char *what)
 		            mostY, bottom, top);
 		if (bottom > top + 0.5) fail("its last row ends under the bar along the bottom", bottom, top);
 	}
+	list->setProperty("contentX", wasX);
+	list->setProperty("contentY", wasY);
+	QCoreApplication::processEvents();
+	return failed;
+}
+
+/* what is seen where the list's scroll bars are, scrolled to its start, its
+ * middle and its end, down and sideways (issue 826): the window is pictured
+ * as it is and again with the list's rows hidden, and every pixel of a bar
+ * that is not a handle must be the same in both, so what a bar shows does
+ * not hang on the rows under it, whatever the groove looks like. The bar
+ * down the side is shown, as it is when there are more rows than room. How
+ * many places show something under a bar, each said; -1 when the list has
+ * no bar */
+inline int seenUnderBars(QQuickItem *list, const char *what)
+{
+	QQuickItem *down = barOf(list), *across = acrossOf(list);
+	if (down == nullptr || list->window() == nullptr)
+	{
+		std::fprintf(stderr, "  %s: no scroll bar down its side\n", what);
+		return -1;
+	}
+	const QVariant was = down->property("policy");
+	down->setProperty("policy", 2); // ScrollBar.AlwaysOn
+	(void)QTest::qWaitFor([&] { return down->isVisible(); }, 3000);
+	QTest::qWait(50);
+	QList<QQuickItem *> bars;
+	for (QQuickItem *bar : {down, across})
+		if (bar != nullptr && bar->isVisible()) bars.push_back(bar);
+	const qreal wasX = list->property("contentX").toReal(), wasY = list->property("contentY").toReal();
+	const qreal originX = list->property("originX").toReal(), originY = list->property("originY").toReal();
+	const qreal topMargin = list->property("topMargin").toReal();
+	const qreal roomX = sidewaysRoom(list);
+	const qreal roomY = std::max<qreal>(0, list->property("contentHeight").toReal() + list->property("bottomMargin").toReal() + topMargin -
+	                                           list->height());
+	int failed = 0, looked = 0;
+	for (qreal partX : {0.0, 0.5, 1.0})
+		for (qreal partY : {0.0, 0.5, 1.0})
+		{
+			list->setProperty("contentX", originX + partX * roomX);
+			list->setProperty("contentY", originY - topMargin + partY * roomY);
+			QCoreApplication::processEvents();
+			/* the window as it is, and again with the list's rows hidden: the bars are the
+			 * list's children, not its content's, so they stay */
+			auto *content = list->property("contentItem").value<QQuickItem *>();
+			const QImage picture = list->window()->grabWindow();
+			if (content != nullptr) content->setVisible(false);
+			const QImage bare = list->window()->grabWindow();
+			if (content != nullptr) content->setVisible(true);
+			const qreal scale = picture.devicePixelRatio();
+			/* the handles, with a pixel round them for their smoothed edges */
+			QList<QRectF> handles;
+			for (QQuickItem *bar : bars)
+				if (auto *handle = bar->property("contentItem").value<QQuickItem *>(); handle != nullptr)
+					handles.push_back(QRectF(handle->mapToScene(QPointF(0, 0)), handle->size()).adjusted(-1, -1, 1, 1));
+			for (QQuickItem *bar : bars)
+			{
+				const QRectF r(bar->mapToScene(QPointF(0, 0)), bar->size());
+				int odd = 0;
+				for (int y = static_cast<int>(std::ceil(r.top())); y < static_cast<int>(std::floor(r.bottom())); y++)
+					for (int x = static_cast<int>(std::ceil(r.left())); x < static_cast<int>(std::floor(r.right())); x++)
+					{
+						const QPointF at(x + 0.5, y + 0.5);
+						if (std::any_of(handles.begin(), handles.end(), [&](const QRectF &h) { return h.contains(at); })) continue;
+						const int px = static_cast<int>(x * scale), py = static_cast<int>(y * scale);
+						looked++;
+						if (picture.pixelColor(px, py) != bare.pixelColor(px, py)) odd++;
+					}
+				if (odd > 0)
+				{
+					failed++;
+					std::fprintf(stderr, "  %s: scrolled %.0f sideways and %.0f down: %d pixels of the bar %s change when the rows are hidden\n",
+					             what, partX * roomX, partY * roomY, odd, bar == down ? "down the side" : "along the bottom");
+				}
+			}
+		}
+	std::printf("%s: scrolls %.0f pixels sideways and %.0f down, %lld bars shown; at 9 places, %d pixels of the bars looked at, "
+	            "%d bars with something seen under them\n",
+	            what, roomX, roomY, static_cast<long long>(bars.size()), looked, failed);
+	down->setProperty("policy", was);
 	list->setProperty("contentX", wasX);
 	list->setProperty("contentY", wasY);
 	QCoreApplication::processEvents();

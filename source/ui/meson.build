@@ -1375,7 +1375,7 @@ endif
     # the Core Manager's and the Firmware window's rows end where their scroll bar begins (issue 724)
     test_list_rows = executable(
       'test-list-rows',
-      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp', 'qt/translations.cpp',
         qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
           dependencies: [qt_dep]),
         qt_rcc, qt_dialogs_rcc],

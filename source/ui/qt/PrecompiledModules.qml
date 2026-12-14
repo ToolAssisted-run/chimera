@@ -52,6 +52,7 @@ ApplicationWindow {
         spacing: 6
         Label { text: win.vm.header; wrapMode: Text.WordWrap; Layout.fillWidth: true; Layout.preferredHeight: 36 }
         Rectangle {
+            id: listBox
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: palette.base
@@ -88,6 +89,8 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
                     id: list
                     objectName: "precompiledList"
+                    // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826)
+                    readonly property color underBars: listBox.color
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true

@@ -6,7 +6,8 @@
  * a watch picked among them, end where the scroll bar begins (issue 724).
  * With every column shown, wider than the window, a scroll bar along the
  * bottom scrolls the rows and their headings sideways to the last column,
- * and the last of many rows scrolls above that bar (issue 796).
+ * and the last of many rows scrolls above that bar (issue 796); wherever it
+ * is scrolled, nothing of the rows is seen under either bar (issue 826).
  * The keys are real ones, through Qt's test module.
  *   test-ram-watch-window */
 #include <QGuiApplication>
@@ -82,7 +83,8 @@ std::string noteOf(vm::RamWatchViewModel &watches, int64_t row)
 int main(int argc, char **argv)
 {
 	QGuiApplication app(argc, argv);
-	QQuickStyle::setStyle(QStringLiteral("Fusion"));
+	/* the program's own style, whose scroll bars are measured here (issue 826) */
+	QQuickStyle::setStyle(QStringLiteral("ChimeraStyle"));
 	QtDispatcher d(&app);
 	vm::InputLog inputs;
 	vm::SessionViewModel session(d, inputs);
@@ -184,6 +186,8 @@ int main(int argc, char **argv)
 	            listItem->property("count").toInt());
 	CHECK(rows_and_bar::sideways(listItem, headings, "RAM Watch's list") == 0);
 	CHECK(rows_and_bar::rowsUnderBar(listItem, "RAM Watch's list, every column") == 0);
+	/* and wherever it is scrolled, nothing of the rows is seen under either bar (issue 826) */
+	CHECK(rows_and_bar::seenUnderBars(listItem, "RAM Watch's list, every column") == 0);
 	/* the columns hidden again: they fit, and the bar goes */
 	watches.hiddenColumns.set("Prev,Diff,Type");
 	CHECK(QTest::qWaitFor([&] { return !across->isVisible(); }, 2000));

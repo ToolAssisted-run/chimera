@@ -32,9 +32,17 @@ T.ScrollBar {
         }
     }
 
+    // a list whose rows pass under its bars says what colour they lie on
+    // (underBars), and that colour is drawn whole under the groove, so the
+    // rows are never seen through a bar (issue 826); under any other bar
+    // nothing is drawn, and it looks as it always did
     background: Rectangle {
-        radius: (control.horizontal ? height : width) / 2
-        color: control.palette.mid
-        opacity: 0.25
+        color: control.parent && control.parent.underBars !== undefined ? control.parent.underBars : "transparent"
+        Rectangle {
+            anchors.fill: parent
+            radius: (control.horizontal ? height : width) / 2
+            color: control.palette.mid
+            opacity: 0.25
+        }
     }
 }

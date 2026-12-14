@@ -103,6 +103,8 @@ Rectangle {
         id: list
         anchors.fill: parent
         anchors.margins: 1
+        // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826)
+        readonly property color underBars: table.background
         clip: true
         model: table.model
         contentWidth: Math.max(table.columnsWidth, rowWidth)
