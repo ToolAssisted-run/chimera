@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace rows_and_bar {
 
@@ -132,14 +133,27 @@ inline QString shownPopups(QQuickWindow *window)
 	return names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral("; "));
 }
 
+/* How far apart, of 255, a colour may be in the two pictures and still count
+ * as the same. The software renderer does not always give one colour for one
+ * blend. In CI on arm64 (2026-12-14) the two pictures differed by one level,
+ * with no row near and nothing shown over the window: #e2e2e2 against
+ * #e1e1e1 in a block of 22 pixels where the two grooves meet, and #efefef
+ * against #f0f0f0 in one pixel of a groove's smoothed edge. On x86_64 they
+ * have not differed. The likely cause, not proved: the renderer blends four
+ * pixels at a time where it can and the rest one by one, the two round
+ * differently on arm64, and which pixels get which hangs on how a fill is
+ * cut up by what else is drawn. A row seen through a groove is tens of
+ * levels apart, so two levels are allowed; the most met is printed. */
+constexpr int kRounding = 2;
+
 /* what is seen where the list's scroll bars are, scrolled to its start, its
  * middle and its end, down and sideways (issue 826): the window is pictured
  * as it is and again with the list's rows hidden, and every pixel of a bar
- * that is not a handle must be the same in both, so what a bar shows does
- * not hang on the rows under it, whatever the groove looks like. The bar
- * down the side is shown, as it is when there are more rows than room. How
- * many places show something under a bar, each said; -1 when the list has
- * no bar */
+ * that is not a handle must be the same in both (to within the renderer's
+ * rounding, kRounding), so what a bar shows does not hang on the rows under
+ * it, whatever the groove looks like. The bar down the side is shown, as it
+ * is when there are more rows than room. How many places show something
+ * under a bar, each said; -1 when the list has no bar */
 inline int seenUnderBars(QQuickItem *list, const char *what)
 {
 	QQuickItem *down = barOf(list), *across = acrossOf(list);
@@ -161,7 +175,7 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 	const qreal roomX = sidewaysRoom(list);
 	const qreal roomY = std::max<qreal>(0, list->property("contentHeight").toReal() + list->property("bottomMargin").toReal() + topMargin -
 	                                           list->height());
-	int failed = 0, looked = 0;
+	int failed = 0, looked = 0, rounded = 0, apartMost = 0;
 	for (qreal partX : {0.0, 0.5, 1.0})
 		for (qreal partY : {0.0, 0.5, 1.0})
 		{
@@ -207,12 +221,21 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 						if (std::any_of(handles.begin(), handles.end(), [&](const QRectF &h) { return h.contains(at); })) continue;
 						const int px = static_cast<int>(x * scale), py = static_cast<int>(y * scale);
 						looked++;
-						if (picture.pixelColor(px, py) == bare.pixelColor(px, py)) continue;
+						const QColor with = picture.pixelColor(px, py), without = bare.pixelColor(px, py);
+						if (with == without) continue;
+						const int apart = std::max({std::abs(with.red() - without.red()), std::abs(with.green() - without.green()),
+						                            std::abs(with.blue() - without.blue()), std::abs(with.alpha() - without.alpha())});
+						if (apart <= kRounding)
+						{
+							rounded++;
+							apartMost = std::max(apartMost, apart);
+							continue;
+						}
 						if (odd == 0) left = right = x, top = bottom = y;
 						left = std::min(left, x), right = std::max(right, x), top = std::min(top, y), bottom = std::max(bottom, y);
 						if (odd < 4)
 							first += QStringLiteral(" %1,%2 is %3 with the rows and %4 without;").arg(x).arg(y)
-								.arg(picture.pixelColor(px, py).name(QColor::HexArgb), bare.pixelColor(px, py).name(QColor::HexArgb));
+								.arg(with.name(QColor::HexArgb), without.name(QColor::HexArgb));
 						odd++;
 					}
 				if (odd > 0)
@@ -237,8 +260,8 @@ inline int seenUnderBars(QQuickItem *list, const char *what)
 			}
 		}
 	std::printf("%s: scrolls %.0f pixels sideways and %.0f down, %lld bars shown; at 9 places, %d pixels of the bars looked at, "
-	            "%d bars with something seen under them\n",
-	            what, roomX, roomY, static_cast<long long>(bars.size()), looked, failed);
+	            "%d bars with something seen under them; %d pixels differ by the renderer's rounding only (%d of 255 at most, %d allowed)\n",
+	            what, roomX, roomY, static_cast<long long>(bars.size()), looked, failed, rounded, apartMost, kRounding);
 	down->setProperty("policy", was);
 	list->setProperty("contentX", wasX);
 	list->setProperty("contentY", wasY);

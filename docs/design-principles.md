@@ -24585,8 +24585,9 @@ core's two packages installed:
 - What is seen in a bar is measured at nine places, the list scrolled to
   its start, middle and end each way: the window is pictured twice, as it
   is and with the list's rows hidden, and every pixel of the bars but the
-  handles must be the same in both, so what a bar shows does not hang on
-  the rows under it, whatever the groove looks like. This is done for the
+  handles must be the same in both (to within two levels of 255, see the
+  next point), so what a bar shows does not hang on the rows under it,
+  whatever the groove looks like. This is done for the
   Firmware window as it opens and made small, the same again in a dark
   palette (window #2d2d2d, base #1b1b1b, as the reporter's dark theme),
   RAM Watch's list with every column shown (731 pixels in a list of 560,
@@ -24602,6 +24603,26 @@ core's two packages installed:
   bar), 1 in "project files window", and "list rows qml" named all 7
   lists. With the window put back to 860 wide on purpose (in the first
   version), "list rows" failed 4 checks.
+- On arm64 that check failed in CI though nothing shows through a bar.
+  The two pictures were one level of 255 apart where only the bar is
+  drawn: in 22 pixels where RAM Watch's two grooves meet (#e2e2e2 with
+  the rows, #e1e1e1 without) and in one pixel on the smoothed edge of
+  Locate Project Files' groove (#efefef and #f0f0f0), with no popup shown
+  and the handles where they were. On x86_64 the pictures do not differ
+  at all (0 of the 124,304 pixels looked at). The likely cause, not
+  proved: the software renderer blends four pixels at a time where it can
+  and the rest one by one, the two round differently on arm64, and which
+  pixels get which hangs on how a fill is cut up by what else is drawn.
+  So a pixel counts as changed only when a colour is more than two levels
+  apart, and each check prints how many pixels were apart by less, and by
+  how much. What that allowance costs, measured on x86_64: with RAM
+  Watch's underBars line taken out on purpose, "ram watch window" fails
+  as before (rows seen in 12 of its 18 pictures of a bar, over 2,000
+  pixels in each); with the colour under every bar made 97% opaque on
+  purpose, "ram watch window", "project files window" and "list rows" in
+  the light palette fail, and "list rows" in the dark palette does not
+  notice (3 pixels, one level apart), which the check without the
+  allowance would have.
 - The frame round Configure Hotkeys' tabs is whole, and its bottom right
   corner is pixel for pixel as it was before this change.
 
