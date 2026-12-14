@@ -24393,3 +24393,39 @@ history and tags (`fetch-depth: 0`), so no workflow changed for that.
 
 **Not tested.** No real release was run: no workflow was started, and
 nothing was published or tagged. How GitHub shows the notes was not seen.
+
+## AGENTS.md holds how the maintenance is done, and commits carry no assistant lines (user-decided, 2026-12-14)
+
+The owner asked for AGENTS.md to hold everything an agent maintaining Chimera
+has learnt, so that a new agent can take the work over. Until now, much of it
+was kept outside the repository: in the owner's private guide for agents, in
+an agent's own notes, and in the briefs given to helper agents. Some of it
+was out of date there, for example the rules on helper agents and on
+machines.
+
+What was decided:
+
+- AGENTS.md gains a section, "Maintaining Chimera for the owner". It covers
+  how a session starts, how issues are handled and closed, when to push and
+  through what, how to ask the owner and report to them, helper agents,
+  shared machines, CI and releases with the failures seen on the Mac runner,
+  keeping the cores in step, publishing a core, where code and tests go, and
+  the traps in the window, in Lua and in porting a core. Each rule the owner
+  decided carries its date.
+- The rule never to run code or scripts that GitHub users provide is now in
+  the repository (the owner decided it on 2026-12-10, after people used
+  issues to try to make AI agents run harmful commands).
+- Three of the owner's standing rules join "Rules of the repository":
+  nothing changes the user's disk outside the emulated machine (2026-11-14,
+  issue 567), Chimera keeps no list about cores (2026-09-05), and no code is
+  kept for old formats (2026-10-28).
+- How to reach the owner's build machines, the Windows virtual machine and
+  the folders of games stays out of the repository, in the owner's private
+  notes: this repository is public.
+- Commits carry no `Co-Authored-By`, assistant or session lines. The owner
+  decided this on 2026-11-15, and the commits since have none, but AGENTS.md
+  still asked for them and CREDITS.md said every assisted commit was marked.
+  Both now say what is done: CREDITS.md still says that development is
+  assisted by Claude.
+
+Nothing in the code changed, so no test was run.

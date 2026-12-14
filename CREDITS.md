@@ -3,7 +3,7 @@
 ## Chimera
 
 - **Sergio Martin** ([SergioMartin86](https://github.com/SergioMartin86)): author and maintainer.
-- Development assisted by **Claude** (Anthropic); every assisted commit is marked as such in the history.
+- Development assisted by **Claude** (Anthropic). Commits do not carry a line saying so.
 
 Emulation cores are separate projects with their own authors and licenses; each core package carries its licenses and cites its source repository.
 
