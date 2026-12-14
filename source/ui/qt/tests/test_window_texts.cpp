@@ -419,11 +419,21 @@ int main(int argc, char **argv)
 	/* a screen 1,100 pixels wide, not the offscreen platform's 800: Configure
 	 * Hotkeys opens three columns wide on it in the languages whose names are
 	 * short, English among them, and as wide as the screen has room for in
-	 * the others, so both ways it opens are seen (issue 825) */
-	const fs::path screenFile = fs::temp_directory_path() / ("chimera-test-window-texts-" + std::to_string(QCoreApplication::applicationPid()) + ".json");
+	 * the others, so both ways it opens are seen (issue 825). The file that
+	 * says what the screen is like is written in the folder the test runs in
+	 * and named without a folder: Qt cuts what a platform is given at each
+	 * ':' and ';', so of a Windows path ("C:\...") the platform got "C", and
+	 * the test ended there on Windows */
+	const fs::path screenFile = "chimera-test-window-texts-" + std::to_string(QCoreApplication::applicationPid()) + ".json";
 	if (qgetenv("QT_QPA_PLATFORM") == "offscreen")
 	{
 		std::ofstream(screenFile) << R"({"screens": [{"name": "wide", "x": 0, "y": 0, "width": 1100, "height": 900, "logicalDpi": 96, "dpr": 1}]})";
+		std::error_code unseen;
+		if (!fs::exists(screenFile, unseen))
+		{
+			std::fprintf(stderr, "could not write %s in the folder the test runs in\n", screenFile.string().c_str());
+			return 2;
+		}
 		qputenv("QT_QPA_PLATFORM", QByteArray("offscreen:configfile=") + QByteArray::fromStdString(screenFile.string()));
 	}
 	QGuiApplication app(argc, argv);

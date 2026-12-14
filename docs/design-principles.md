@@ -24495,6 +24495,15 @@ at its least width, 22 languages opened narrower than they should; with
 each name as wide as its own words, the boxes were out of line in 129 of
 the 130 tabs and the names' column differed between tabs in 104.
 
+The test's screen is described to Qt's offscreen platform in a file. The
+file is written in the folder the test runs in and named without a
+folder, because Qt cuts what a platform is given at each ':' and ';'. The
+first version named the file by its whole path in the temporary folder;
+on Windows that path starts "C:\", the platform was given "C", and the
+test ended at once ("Could not find platform config file C") in CI's
+Windows run. A test that hands a platform a file names it without a
+folder.
+
 The window's own rows had the same trouble, seen in German while this was
 measured: the row along the bottom (the tips, Auto Tab, Misc..., Save and
 Cancel) is wider than 783 pixels in 20 of the 26 languages, so its last
