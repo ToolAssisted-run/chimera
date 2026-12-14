@@ -6,8 +6,9 @@
  *   every tab, every action's name shows whole, with a small gap before its
  *   box, the names' column is as wide in every tab and the boxes are in
  *   line; the note at the end of the TAStudio tab is whole inside the tab;
- *   the Find row and the row of tips and buttons are whole inside the
- *   window, and each button is as wide as its words.
+ *   at its least width the Find row and the row of tips and buttons are
+ *   whole inside the window, each button is as wide as its words, and each
+ *   tip is whole, wrapped onto more lines when there is no room for it.
  * - Path Configuration's Special Commands (issue 827): every text is whole
  *   inside the window, and so is its OK button.
  * The widths come from the texts in the font in use, so these hold whatever
@@ -139,16 +140,23 @@ void hotkeys(QQmlApplicationEngine &engine, const QString &language, std::map<st
 	/* it opens wide enough for three whole columns, or as wide as the screen
 	 * has room for when that is narrower, and never narrower than 783 or its
 	 * least width (issue 825) */
-	const int opened = window->width(), screenRoom = window->screen()->availableVirtualGeometry().width() - kFrameRoom;
+	/* the room: the screen the window is on, or the desktop's available width when that is less */
+	const int opened = window->width(),
+	          screenRoom = std::min(window->screen()->geometry().width(), window->screen()->availableVirtualGeometry().width()) - kFrameRoom;
 	const qreal three = window->property("threeColumnsWidth").toReal();
+	QQuickItem *sideBar = window->findChild<QQuickItem *>(QStringLiteral("hotkeySideBar"));
+	CHECK(sideBar != nullptr);
+	const qreal sideBarRoom = sideBar != nullptr ? sideBar->implicitWidth() : 0;
 	const int expected = std::max({window->minimumWidth(), 783, static_cast<int>(std::ceil(std::min<qreal>(three, screenRoom)))});
 	if (std::abs(opened - expected) > 1)
 		std::fprintf(stderr, "  %s: opens %d wide, not %d (three columns %.0f, the screen's room %d, at least %d)\n", qPrintable(language), opened,
 		             expected, three, screenRoom, window->minimumWidth());
 	CHECK(std::abs(opened - expected) <= 1);
+	if (language == QStringLiteral("en")) picture(window, QStringLiteral("hotkeys-en-as-it-opens"));
 	/* made as narrow as it goes for the rows' check below */
 	window->resize(window->minimumWidth(), window->height());
 	QTest::qWait(100);
+	if (language == QStringLiteral("de") || language == QStringLiteral("ru")) picture(window, QStringLiteral("hotkeys-%1-least").arg(language));
 	/* the Find row and the row of tips and buttons whole inside the window at
 	 * its least width, and each button as wide as its words: in German they
 	 * ran past its edge */
@@ -178,8 +186,50 @@ void hotkeys(QQmlApplicationEngine &engine, const QString &language, std::map<st
 			}
 		}
 	}
+	/* the tips, wrapped when there is no room for them on one line: each whole, every line of it inside its label and the window */
+	QList<QQuickItem *> tips;
+	findAll(window->contentItem(), QStringLiteral("hotkeyTip"), tips);
+	CHECK(tips.size() == 2);
+	int cutTips = 0, tipLines = 0;
+	for (QQuickItem *tip : tips)
+	{
+		const QRectF r = inScene(tip);
+		const qreal w = tip->property("contentWidth").toReal(), h = tip->property("contentHeight").toReal();
+		tipLines += tip->property("lineCount").toInt();
+		if (w > tip->width() + 0.5 || h > tip->height() + 0.5 || tip->property("truncated").toBool() || r.left() < -0.5 ||
+		    r.left() + w > window->width() + 0.5 || r.top() + h > window->height() + 0.5)
+		{
+			cutTips++;
+			std::fprintf(stderr, "  %s: the tip \"%s\" is %.0fx%.0f of text in %.0fx%.0f at %.0f,%.0f, the window %dx%d\n", qPrintable(language),
+			             qPrintable(tip->property("text").toString()), w, h, tip->width(), tip->height(), r.left(), r.top(), window->width(),
+			             window->height());
+		}
+	}
+	CHECK(cutTips == 0);
 	CHECK(outside == 0);
 	CHECK(squeezed == 0);
+	{
+		QQuickItem *findRow = window->findChild<QQuickItem *>(QStringLiteral("hotkeyFindRow"));
+		QQuickItem *tipsFlow = window->findChild<QQuickItem *>(QStringLiteral("hotkeyTips"));
+		QQuickItem *buttonRow = window->findChild<QQuickItem *>(QStringLiteral("hotkeyButtonRow"));
+		if (findRow != nullptr && tipsFlow != nullptr && buttonRow != nullptr && tips.size() == 2)
+		{
+			/* what the bottom row's fixed things take: "Tips:", Auto Tab, the buttons and the spacing */
+			qreal fixed = 0;
+			int items = 0;
+			for (QQuickItem *c : buttonRow->childItems())
+				if (c->isVisible())
+				{
+					items++;
+					if (c != tipsFlow) fixed += c->width();
+				}
+			fixed += 6 * (items - 1);
+			std::printf("Configure Hotkeys, %s, at its least width %d: the Find row needs %.0f, the bottom row's fixed things %.0f and 240 for "
+			            "the tips %.0f, the tips on one line %.0f more; the tips in %d lines\n",
+			            qPrintable(language), window->minimumWidth(), findRow->implicitWidth() + 24, fixed + 24, fixed + 240 + 24,
+			            tips[0]->implicitWidth() + 6 + tips[1]->implicitWidth(), tipLines);
+		}
+	}
 	/* the window as wide as three columns need, as it opens on a screen wide
 	 * enough: on the test's screen some languages need more than it has */
 	window->resize(std::max(window->minimumWidth(), static_cast<int>(std::ceil(three))), window->height());
@@ -275,12 +325,15 @@ void hotkeys(QQmlApplicationEngine &engine, const QString &language, std::map<st
 			             firstColumn);
 			CHECK(std::abs(nameColumn - firstColumn) <= 0.5);
 		}
-		/* and three columns is what it opens for: no room left over past the third when it is as wide as they need */
-		if (thirdRight >= 0 && std::abs(window->width() - three) <= 1 && std::abs(viewRight - thirdRight) > 1.5)
+		/* and three columns is what it opens for: no room left over past the third when it is as wide as they need, but
+		 * the room kept for the bar down the tab's side, which a tab whose bar is not shown has to spare */
+		if (thirdRight >= 0 && std::abs(window->width() - three) <= 1)
 		{
-			std::fprintf(stderr, "  %s, %s: the third column ends at %.0f, the view at %.0f\n", qPrintable(language), qPrintable(tabName), thirdRight,
-			             viewRight);
-			CHECK(std::abs(viewRight - thirdRight) <= 1.5);
+			const bool tight = viewRight - thirdRight >= -1.5 && viewRight - thirdRight <= sideBarRoom + 1.5;
+			if (!tight)
+				std::fprintf(stderr, "  %s, %s: the third column ends at %.0f, the view at %.0f\n", qPrintable(language), qPrintable(tabName),
+				             thirdRight, viewRight);
+			CHECK(tight);
 		}
 		/* the note at the end of the TAStudio tab: whole inside the tab */
 		QList<QQuickItem *> notes;

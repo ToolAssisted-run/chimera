@@ -24669,3 +24669,51 @@ passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
 such locale could be built in the container); and the Windows build
 (x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
 widths were measured in DejaVu Sans, not in Windows' own font.
+
+## Configure Hotkeys: the tips wrap, and the window keeps to its own screen (2026-12-14, issue 825)
+
+Two things the first change for issue 825 left wrong in Configure Hotkeys.
+
+The window's least width followed its row along the bottom whole, tips
+included, and in long languages that is wide: up to 1,193 pixels, in
+Russian. A window cannot be made narrower than its least width, so on a
+screen with less room (a 1366-pixel laptop at 125 percent scaling has
+1,093) the window was wider than the screen and Save and Cancel were off
+it. Now the two tips wrap: on one line when there is room, each on its own
+line when there is not, and a tip wider than the room wraps onto more
+lines; the row grows taller for it. "Tips:", Auto Tab and the three
+buttons stay whole on the row, and the tips' first line stays in line
+with the buttons' words. The least width is the largest of 783, what the
+Find row needs and what the bottom row's fixed things need ("Tips:",
+Auto Tab, the three buttons and the spacing) with some 240 pixels for the
+tips, with the margins (chosen in review, over keeping the whole row:
+wrapping is the only layout that holds on every screen). The width the
+window opens at keeps its rule, so there the tips are on one line in most
+languages.
+
+The room the window may open into was the desktop's available width,
+which with two monitors is both of them. Now it is the smaller of the
+width of the screen the window is on and the desktop's available width,
+less 16 pixels for the window's frame. It is that screen's whole width,
+not its available width, which QML does not give for one screen; a panel
+at a side of the screen is rare.
+
+Measured with "window texts" (test_window_texts.cpp), in each of the 26
+languages, at the window's least width: every item of the Find row and
+of the bottom row is inside the window, each button is as wide as its
+words, and each tip is whole, all its lines inside its label and the
+window. The least width is 783 in all 26: the most the Find row needs is
+246 pixels (French), and the most the bottom row's fixed things and 240
+for the tips need is 724 (Russian). At 783 the tips take two lines in 20
+languages, English among them, and three in 6 (Catalan, Greek, Finnish,
+Hungarian, Dutch and Russian, where one tip wraps). With the
+tips not wrapping, on purpose, a tip ran past its label or the window in
+6 languages. The window still opens 920 wide in English with its tips on
+one line; the test's screen is as wide as its desktop, so the test does
+not tell the two rooms apart. 1,406 checks, 0 failed.
+
+Tested: the whole round on this change, on Linux in the chimera-dev
+container: "meson test", 134 tests, 134 passed, none skipped; the witness,
+133 passed, 0 failed, 1 known (the decimal-comma locale test did not run:
+no such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself.

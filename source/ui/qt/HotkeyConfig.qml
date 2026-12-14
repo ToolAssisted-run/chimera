@@ -21,11 +21,16 @@ ApplicationWindow {
     // wide enough for three whole columns of names and boxes, as it showed
     // before the names were shown whole, unless the screen is narrower; a tab
     // with more columns than room scrolls sideways (issue 825)
-    width: Math.max(win.minimumWidth, Math.min(win.threeColumnsWidth, Screen.desktopAvailableWidth - 16))
+    // unless the screen is narrower: the screen it is on, not the whole desktop,
+    // which with two monitors is both
+    width: Math.max(win.minimumWidth, Math.min(win.threeColumnsWidth, Math.min(Screen.width, Screen.desktopAvailableWidth) - 16))
     height: 463
-    // never narrower than its Find row and its row of tips and buttons need, in any language
-    // (as the Firmware window, issue 507): in German they ran past the window's edge
-    minimumWidth: Math.max(783, findRow.implicitWidth + 24, buttonRow.implicitWidth + 24)
+    // never narrower than its Find row and the row along the bottom need, in any language
+    // (as the Firmware window, issue 507): in German they ran past the window's edge. The
+    // tips wrap onto more lines when there is no room, so only some 240 pixels of them
+    // count: going by their whole width made the least width up to 1,193 pixels, wider
+    // than some screens, and Save and Cancel were off a laptop's screen
+    minimumWidth: Math.max(783, findRow.implicitWidth + 24, buttonRow.implicitWidth - tipsFlow.Layout.preferredWidth + 240 + 24)
     minimumHeight: 463
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.mainWindow
@@ -162,12 +167,12 @@ ApplicationWindow {
         }
     }
 
+    // a scroll bar down a tab's side, not shown: how much room a tab keeps for one
+    ScrollBar { id: sideBar; objectName: "hotkeySideBar"; orientation: Qt.Vertical; visible: false }
     // every action's name, not shown: it measures how wide the names' column
     // must be, in the language and font in use, before the window shows, as
     // its width needs it. Names only: the boxes are built for the tab shown
     // (issue 388)
-    // a scroll bar down a tab's side, not shown: how much room a tab keeps for one
-    ScrollBar { id: sideBar; orientation: Qt.Vertical; visible: false }
     Column {
         id: names
         visible: false
@@ -253,10 +258,26 @@ ApplicationWindow {
             objectName: "hotkeyButtonRow"
             Layout.fillWidth: true
             spacing: 6
-            Label { text: qsTrId("hotkey_config.tips") }
-            Label { text: qsTrId("hotkey_config.escape_clears_a_key_mapping") }
-            Label { text: qsTrId("hotkey_config.disable_auto_tab_to_multiply_bind") }
-            Item { Layout.fillWidth: true }
+            // the tips' first line in line with the buttons' words, however many lines they take
+            Label {
+                id: tipsHeading
+                text: qsTrId("hotkey_config.tips")
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: Math.max(0, (saveButton.implicitHeight - tipsHeading.implicitHeight) / 2)
+            }
+            // the two tips on one line when there is room, else each on its own,
+            // and wrapped onto more lines when one is wider than the room
+            Flow {
+                id: tipsFlow
+                objectName: "hotkeyTips"
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: tipsHeading.Layout.topMargin
+                Layout.preferredWidth: firstTip.implicitWidth + spacing + secondTip.implicitWidth
+                spacing: 6
+                Label { id: firstTip; objectName: "hotkeyTip"; width: Math.min(implicitWidth, tipsFlow.width); wrapMode: Text.WordWrap; text: qsTrId("hotkey_config.escape_clears_a_key_mapping") }
+                Label { id: secondTip; objectName: "hotkeyTip"; width: Math.min(implicitWidth, tipsFlow.width); wrapMode: Text.WordWrap; text: qsTrId("hotkey_config.disable_auto_tab_to_multiply_bind") }
+            }
             CheckBox {
                 text: qsTrId("hotkey_config.auto_tab")
                 checked: win.hotkeys.autoTab
@@ -275,7 +296,7 @@ ApplicationWindow {
                     MenuItem { text: qsTrId("hotkey_config.clear_current_tab"); onTriggered: win.hotkeys.run("clear", [win.groups[tabs.currentIndex]]) }
                 }
             }
-            Button { text: qsTrId("common.save"); Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding); onClicked: { win.hotkeys.run("save"); win.close() } }
+            Button { id: saveButton; text: qsTrId("common.save"); Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding); onClicked: { win.hotkeys.run("save"); win.close() } }
             Button { text: qsTrId("common.cancel_mnemonic"); Layout.preferredWidth: Math.max(60, implicitContentWidth + leftPadding + rightPadding); onClicked: win.close() }
         }
     }
