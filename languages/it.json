@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Impossibile leggere quel file: %1",
 		"session.cannot_run_package": "Impossibile eseguire %1: %2",
 		"session.check_failed": "Il controllo della cronologia degli stati non è riuscito: dati errati tra i fotogrammi %1 e %2",
+		"session.check_failed_domain": "Il controllo della cronologia degli stati non è riuscito: dati errati tra i fotogrammi %1 e %2, nel dominio di memoria %3 a %4",
+		"session.check_failed_domain_block": "Il controllo della cronologia degli stati non è riuscito: dati errati tra i fotogrammi %1 e %2, nel dominio di memoria %3, nei 4 KiB da %4",
 		"session.check_no_frame_0": "Il controllo della cronologia degli stati non può partire: il fotogramma 0 non è salvato",
 		"session.check_nothing": "La cronologia degli stati non contiene ancora nulla da controllare",
 		"session.check_passed": {
 			"one": "Il controllo della cronologia degli stati è riuscito: %n stato riporta la macchina esattamente com'era",
 			"other": "Il controllo della cronologia degli stati è riuscito: %n stati riportano la macchina esattamente com'era"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Il controllo della cronologia degli stati è riuscito: %n stato riporta la memoria del gioco esattamente com'era; è cambiata solo la memoria propria dell'emulatore, in %1 di essi, la prima volta al fotogramma %2",
+			"other": "Il controllo della cronologia degli stati è riuscito: %n stati riportano la memoria del gioco esattamente com'era; è cambiata solo la memoria propria dell'emulatore, in %1 di essi, la prima volta al fotogramma %2"
 		},
 		"session.check_states_kept": "; entrambi gli stati sono in %1",
 		"session.checking_history": "Controllo della cronologia degli stati...",

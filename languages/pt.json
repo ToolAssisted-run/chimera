@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Não é possível ler esse arquivo: %1",
 		"session.cannot_run_package": "Não é possível executar %1: %2",
 		"session.check_failed": "A verificação do histórico de estados falhou: dados ruins entre os quadros %1 e %2",
+		"session.check_failed_domain": "A verificação do histórico de estados falhou: dados ruins entre os quadros %1 e %2, no domínio de memória %3 em %4",
+		"session.check_failed_domain_block": "A verificação do histórico de estados falhou: dados ruins entre os quadros %1 e %2, no domínio de memória %3, nos 4 KiB a partir de %4",
 		"session.check_no_frame_0": "A verificação do histórico de estados não pôde começar: o quadro 0 não está guardado",
 		"session.check_nothing": "O histórico de estados não tem nada para verificar ainda",
 		"session.check_passed": {
 			"one": "A verificação do histórico de estados passou: %n estado devolveu a máquina exatamente",
 			"other": "A verificação do histórico de estados passou: %n estados devolveram a máquina exatamente"
+		},
+		"session.check_passed_own_memory": {
+			"one": "A verificação do histórico de estados passou: %n estado devolveu a memória do jogo exatamente; só a memória própria do emulador era diferente, em %1 deles, primeiro no quadro %2",
+			"other": "A verificação do histórico de estados passou: %n estados devolveram a memória do jogo exatamente; só a memória própria do emulador era diferente, em %1 deles, primeiro no quadro %2"
 		},
 		"session.check_states_kept": "; os dois estados estão em %1",
 		"session.checking_history": "Verificando o histórico de estados...",

@@ -2294,12 +2294,19 @@
 		"session.cannot_read_file": "Nie można odczytać tego pliku: %1",
 		"session.cannot_run_package": "Nie można uruchomić %1: %2",
 		"session.check_failed": "Sprawdzanie historii stanów nie powiodło się: złe dane między klatkami %1 a %2",
+		"session.check_failed_domain": "Sprawdzanie historii stanów nie powiodło się: złe dane między klatkami %1 a %2, w domenie pamięci %3 pod %4",
+		"session.check_failed_domain_block": "Sprawdzanie historii stanów nie powiodło się: złe dane między klatkami %1 a %2, w domenie pamięci %3 w 4 KiB od %4",
 		"session.check_no_frame_0": "Sprawdzanie historii stanów nie może się zacząć: klatka 0 nie jest zapisana",
 		"session.check_nothing": "Historia stanów nie zawiera jeszcze nic do sprawdzenia",
 		"session.check_passed": {
 			"one": "Sprawdzanie historii stanów przeszło: %n stan przywrócił maszynę dokładnie",
 			"few": "Sprawdzanie historii stanów przeszło: %n stany przywróciły maszynę dokładnie",
 			"many": "Sprawdzanie historii stanów przeszło: %n stanów przywróciło maszynę dokładnie"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Sprawdzanie historii stanów przeszło: %n stan przywrócił pamięć gry dokładnie; różniła się tylko własna pamięć emulatora, w %1 z nich, najpierw w klatce %2",
+			"few": "Sprawdzanie historii stanów przeszło: %n stany przywróciły pamięć gry dokładnie; różniła się tylko własna pamięć emulatora, w %1 z nich, najpierw w klatce %2",
+			"many": "Sprawdzanie historii stanów przeszło: %n stanów przywróciło pamięć gry dokładnie; różniła się tylko własna pamięć emulatora, w %1 z nich, najpierw w klatce %2"
 		},
 		"session.check_states_kept": "; oba stany są w %1",
 		"session.checking_history": "Sprawdzanie historii stanów...",

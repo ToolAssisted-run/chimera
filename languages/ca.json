@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "No es pot llegir aquest fitxer: %1",
 		"session.cannot_run_package": "No es pot executar %1: %2",
 		"session.check_failed": "La comprovació de l'historial d'estats ha fallat: dades incorrectes entre els fotogrames %1 i %2",
+		"session.check_failed_domain": "La comprovació de l'historial d'estats ha fallat: dades incorrectes entre els fotogrames %1 i %2, al domini de memòria %3 a %4",
+		"session.check_failed_domain_block": "La comprovació de l'historial d'estats ha fallat: dades incorrectes entre els fotogrames %1 i %2, al domini de memòria %3, als 4 KiB des de %4",
 		"session.check_no_frame_0": "No s'ha pogut iniciar la comprovació de l'historial d'estats: no s'ha guardat el fotograma 0",
 		"session.check_nothing": "L'historial d'estats encara no conté res per comprovar",
 		"session.check_passed": {
 			"one": "La comprovació de l'historial d'estats ha superat la prova: %n estat ha deixat la màquina exactament com estava",
 			"other": "La comprovació de l'historial d'estats ha superat la prova: %n estats han deixat la màquina exactament com estava"
+		},
+		"session.check_passed_own_memory": {
+			"one": "La comprovació de l'historial d'estats ha superat la prova: %n estat ha deixat la memòria del joc exactament com estava; només ha canviat la memòria pròpia de l'emulador, en %1 d'ells, el primer al fotograma %2",
+			"other": "La comprovació de l'historial d'estats ha superat la prova: %n estats han deixat la memòria del joc exactament com estava; només ha canviat la memòria pròpia de l'emulador, en %1 d'ells, el primer al fotograma %2"
 		},
 		"session.check_states_kept": "; els dos estats són a %1",
 		"session.checking_history": "S'està comprovant l'historial d'estats...",

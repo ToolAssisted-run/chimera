@@ -2216,10 +2216,15 @@
 		"session.cannot_read_file": "그 파일을 읽을 수 없습니다: %1",
 		"session.cannot_run_package": "%1을(를) 실행할 수 없습니다: %2",
 		"session.check_failed": "상태 기록 검사에 실패했습니다: 프레임 %1과 %2 사이에 잘못된 데이터가 있습니다",
+		"session.check_failed_domain": "상태 기록 검사에 실패했습니다: 프레임 %1과 %2 사이, 메모리 영역 %3의 %4에 잘못된 데이터가 있습니다",
+		"session.check_failed_domain_block": "상태 기록 검사에 실패했습니다: 프레임 %1과 %2 사이, 메모리 영역 %3의 %4부터 4 KiB 안에 잘못된 데이터가 있습니다",
 		"session.check_no_frame_0": "상태 기록 검사를 시작할 수 없습니다: 프레임 0이 저장되어 있지 않습니다",
 		"session.check_nothing": "검사할 상태 기록이 아직 없습니다",
 		"session.check_passed": {
 			"other": "상태 기록 검사를 통과했습니다: 상태 %n개로 기계가 정확히 되돌아갑니다"
+		},
+		"session.check_passed_own_memory": {
+			"other": "상태 기록 검사를 통과했습니다: 상태 %n개로 게임의 메모리가 정확히 되돌아갑니다; 에뮬레이터 자체의 메모리만 %1개에서 달랐습니다 (처음은 프레임 %2)"
 		},
 		"session.check_states_kept": "; 두 상태 모두 %1에 있습니다",
 		"session.checking_history": "상태 기록을 검사하는 중...",

@@ -116,6 +116,9 @@ ce_session_unfreeze_all
 ce_session_freeze_enable
 # the list of a core's own Lua functions (issue 711)
 ce_session_functions
+# the game's memory read for TAStudio's state history check (a bus through the
+# core, whose reads must not change the machine)
+ce_session_memory_digest
 
 [through the functions above]
 # the MCP server's: its tools change the machine through the session's own functions
@@ -152,6 +155,8 @@ source/ui/viewmodel/src/session_vm.cpp SessionViewModel::borrowMachine 1
 source/ui/viewmodel/src/session_vm.cpp SessionViewModel::loadBranchOnMachine 1
 # put back after TAStudio's look at the frames ahead
 source/ui/viewmodel/src/session_vm.cpp SessionViewModel::showFutureOnMachine 1
+# the machine the state history check played, loaded again for its memory's digest
+source/ui/viewmodel/src/session_vm.cpp SessionViewModel::checkHistoryOnMachine 1
 # a branch's state restored from while the greenzone is off
 source/engine/source/session.cpp ce_session::greenzoneRestore 1
 # --rerecord, and a state file saved and loaded straight back

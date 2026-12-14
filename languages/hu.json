@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Ezt a fájlt nem lehet olvasni: %1",
 		"session.cannot_run_package": "A(z) %1 nem indítható: %2",
 		"session.check_failed": "Az állapottörténet-ellenőrzés nem sikerült: hibás adat a %1. és %2. képkocka között",
+		"session.check_failed_domain": "Az állapottörténet-ellenőrzés nem sikerült: hibás adat a %1. és %2. képkocka között, a(z) %3 memóriatartományban, itt: %4",
+		"session.check_failed_domain_block": "Az állapottörténet-ellenőrzés nem sikerült: hibás adat a %1. és %2. képkocka között, a(z) %3 memóriatartományban, a(z) %4 címtől kezdődő 4 KiB-ban",
 		"session.check_no_frame_0": "Az állapottörténet-ellenőrzés nem indítható: a 0. képkocka nincs tárolva",
 		"session.check_nothing": "Az állapottörténetben még nincs mit ellenőrizni",
 		"session.check_passed": {
 			"one": "Az állapottörténet-ellenőrzés sikeres: %n állapot pontosan visszaállította a gépet",
 			"other": "Az állapottörténet-ellenőrzés sikeres: %n állapot pontosan visszaállította a gépet"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Az állapottörténet-ellenőrzés sikeres: %n állapot pontosan visszaállította a játék memóriáját; csak az emulátor saját memóriája tért el, %1 esetben, először a(z) %2. képkockánál",
+			"other": "Az állapottörténet-ellenőrzés sikeres: %n állapot pontosan visszaállította a játék memóriáját; csak az emulátor saját memóriája tért el, %1 esetben, először a(z) %2. képkockánál"
 		},
 		"session.check_states_kept": "; mindkét állapot itt van: %1",
 		"session.checking_history": "Az állapottörténet ellenőrzése...",

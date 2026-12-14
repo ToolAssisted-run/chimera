@@ -776,8 +776,11 @@ as each lands here. Parts that wait on a question to the owner say so.
   pages more than the history's own frame 1). Put back from a machine on
   the history's own line, it does not. Nothing desynced in that test, but
   a state put back should arguably be the whole machine; Chimera's own
-  state history check would report it as bad data. The window's check
-  puts frame 0 back twice before it walks, and says so.
+  state history check reported it as bad data. The window's check
+  puts frame 0 back twice before it walks, and says so. Since 2026-12-13
+  the check calls a difference bad data only when a memory domain differs,
+  and notes one outside them (docs/state-manager.md, "TAStudio's State
+  History Integrity Check").
 - Chimera's run_lua (the MCP server, issue 355) puts the agent's code in a
   Lua long string, `[[` code `]]`, choosing more `=` only when the code
   holds `]]`; code that ends in `]` (`return t[1]`) closes the string one

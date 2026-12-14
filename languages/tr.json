@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Bu dosya okunamıyor: %1",
 		"session.cannot_run_package": "%1 çalıştırılamıyor: %2",
 		"session.check_failed": "Durum geçmişi denetimi başarısız oldu: %1 ve %2 kareleri arasında bozuk veri var",
+		"session.check_failed_domain": "Durum geçmişi denetimi başarısız oldu: %1 ve %2 kareleri arasında, %3 bellek alanında %4 konumunda bozuk veri var",
+		"session.check_failed_domain_block": "Durum geçmişi denetimi başarısız oldu: %1 ve %2 kareleri arasında, %3 bellek alanında %4 konumundan başlayan 4 KiB içinde bozuk veri var",
 		"session.check_no_frame_0": "Durum geçmişi denetimi başlatılamadı: 0. kare kaydedilmemiş",
 		"session.check_nothing": "Durum geçmişinde henüz denetlenecek bir şey yok",
 		"session.check_passed": {
 			"one": "Durum geçmişi denetimi geçti: %n durum makineyi tam olarak geri getirdi",
 			"other": "Durum geçmişi denetimi geçti: %n durum makineyi tam olarak geri getirdi"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Durum geçmişi denetimi geçti: %n durum oyunun belleğini tam olarak geri getirdi; yalnızca emülatörün kendi belleği farklıydı, bunların %1 tanesinde, ilk kez %2. karede",
+			"other": "Durum geçmişi denetimi geçti: %n durum oyunun belleğini tam olarak geri getirdi; yalnızca emülatörün kendi belleği farklıydı, bunların %1 tanesinde, ilk kez %2. karede"
 		},
 		"session.check_states_kept": "; iki durum da %1 içinde",
 		"session.checking_history": "Durum geçmişi denetleniyor...",

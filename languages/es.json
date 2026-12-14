@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "No se puede leer ese archivo: %1",
 		"session.cannot_run_package": "No se puede ejecutar %1: %2",
 		"session.check_failed": "La comprobación del historial de estados falló: datos incorrectos entre los fotogramas %1 y %2",
+		"session.check_failed_domain": "La comprobación del historial de estados falló: datos incorrectos entre los fotogramas %1 y %2, en el dominio de memoria %3 en %4",
+		"session.check_failed_domain_block": "La comprobación del historial de estados falló: datos incorrectos entre los fotogramas %1 y %2, en el dominio de memoria %3, en los 4 KiB desde %4",
 		"session.check_no_frame_0": "La comprobación del historial de estados no pudo empezar: el fotograma 0 no está guardado",
 		"session.check_nothing": "El historial de estados todavía no tiene nada que comprobar",
 		"session.check_passed": {
 			"one": "La comprobación del historial de estados pasó: %n estado devolvió la máquina exactamente",
 			"other": "La comprobación del historial de estados pasó: %n estados devolvieron la máquina exactamente"
+		},
+		"session.check_passed_own_memory": {
+			"one": "La comprobación del historial de estados pasó: %n estado devolvió la memoria del juego exactamente; solo cambió la memoria propia del emulador, en %1 de ellos, el primero en el fotograma %2",
+			"other": "La comprobación del historial de estados pasó: %n estados devolvieron la memoria del juego exactamente; solo cambió la memoria propia del emulador, en %1 de ellos, el primero en el fotograma %2"
 		},
 		"session.check_states_kept": "; ambos estados están en %1",
 		"session.checking_history": "Comprobando el historial de estados...",

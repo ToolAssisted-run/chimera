@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Kan inte läsa den filen: %1",
 		"session.cannot_run_package": "Kan inte köra %1: %2",
 		"session.check_failed": "Kontrollen av tillståndshistoriken misslyckades: felaktiga data mellan bildrutorna %1 och %2",
+		"session.check_failed_domain": "Kontrollen av tillståndshistoriken misslyckades: felaktiga data mellan bildrutorna %1 och %2, i minnesdomänen %3 vid %4",
+		"session.check_failed_domain_block": "Kontrollen av tillståndshistoriken misslyckades: felaktiga data mellan bildrutorna %1 och %2, i minnesdomänen %3 i de 4 KiB från %4",
 		"session.check_no_frame_0": "Kontrollen av tillståndshistoriken kunde inte starta: bildruta 0 är inte sparad",
 		"session.check_nothing": "Tillståndshistoriken innehåller ännu inget att kontrollera",
 		"session.check_passed": {
 			"one": "Kontrollen av tillståndshistoriken lyckades: %n tillstånd återställde maskinen exakt",
 			"other": "Kontrollen av tillståndshistoriken lyckades: %n tillstånd återställde maskinen exakt"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Kontrollen av tillståndshistoriken lyckades: %n tillstånd återställde spelets minne exakt; bara emulatorns eget minne skilde sig, vid %1 av dem, först vid bildruta %2",
+			"other": "Kontrollen av tillståndshistoriken lyckades: %n tillstånd återställde spelets minne exakt; bara emulatorns eget minne skilde sig, vid %1 av dem, först vid bildruta %2"
 		},
 		"session.check_states_kept": "; båda tillstånden finns i %1",
 		"session.checking_history": "Kontrollerar tillståndshistoriken...",
