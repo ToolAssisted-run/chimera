@@ -24213,3 +24213,106 @@ it always was for a picture of that size. The "Step 1 of 2" and "Step 2 of
 2" lines of the status were not checked by a test, only the `step` property
 under them; the window was not looked at on a screen. Nothing was run on
 aarch64, macOS or Windows.
+
+## Lua's forms close in a moment, however many are open (2026-12-13)
+
+What was seen, on Windows 11 in a virtual machine (Chimera at about
+73e9d6d4): a Lua script of our own opened 80 forms with a few controls each
+(`forms.newform` and `forms.button` and the like), then called
+`forms.destroyall()`. The call never returned, and Chimera's private memory
+grew from 3.4 GB to 19.4 GB in 11 minutes, until it was killed.
+
+The same on Linux, with a script of our own that opens N forms of five
+controls each (a button, a label, a text box, a check box and a dropdown)
+and closes them, run in the window on an X server of its own (Xvfb) with the
+synthetic test core:
+
+| forms | opened in | `forms.destroyall()` | memory |
+|---|---|---|---|
+| 1 | at once | at once | 273 MB |
+| 10 | 1.3 s | 9.2 s | 444 MB, then 1264 MB |
+| 40 | 18.6 s | had not returned after 5.5 minutes | 2.6 GB, then 19.8 GB when it was stopped |
+| 80 | 111 s | not tried: closing them one at a time had already passed 12 GB, the test's limit, 25 seconds in | 8.8 GB once open |
+
+Closing the forms one at a time with `forms.destroy` was as slow (10.5 s
+for 10 forms; 40 forms were not all closed after 5 minutes), but its memory
+stopped growing at about 8 GB.
+
+Why. A stack of the window's thread taken while `forms.destroyall()` ran
+showed it inside the forms view model's `removeForm`, called from the
+Lua script's call, with Qt rebuilding a form window's list of controls
+(`QQuickRepeater` after `QQmlDelegateModel::handleModelReset`). Two things
+made that slow, and the second made it endless:
+
+- **Every form's window held every form's controls.** The window
+  (LuaForms.qml) made, in each form's window, an item for each control of
+  every form, and showed only its own. Each such item builds a button, a
+  label, a check box, a dropdown, two text boxes and a picture box, and
+  hides all but one. With 80 forms of five controls, that is 80 windows of
+  400 items each, 32,000 items in all, where 400 are needed.
+- **Closing a form told the window to read both lists again from the
+  start** (a "reset"). On a reset Qt builds every window and every item
+  anew. `forms.destroyall()` closed the forms one at a time, so with 80
+  forms open it rebuilt 79 windows and all their items, then 78, and so
+  on. All of it happened inside one call from the script, so the window
+  never got back to its event loop, where Qt frees what it has taken down:
+  everything built and taken down along the way stayed in memory until the
+  call ended. That is the growth that never stopped. `forms.destroy` gives
+  the window its event loop back between two forms, so its memory was
+  freed, but it was as slow.
+
+What changed. Each part was chosen by the contributor; no Lua function, and
+no function's meaning, changed:
+
+- **A list of rows can say that some of its rows were taken out**
+  (`RowModel::removed`, beside `appended`), and the window's adapter for
+  every list (`QmlRows`) passes that on to Qt as rows removed, so a view
+  keeps what it built for the other rows.
+- **A form closed takes out only its own rows**: its controls, then its
+  form, each run of rows next to each other in one go, from the end of the
+  list. The other forms' windows are left as they are.
+- **`forms.destroyall()` takes every control out, then every form, in one
+  step each**, so the window is told twice, whatever the number of forms.
+- **Each form's window holds only its own controls.** The window filters
+  the list of controls by form with Qt's `SortFilterProxyModel` (Qt 6.10 and
+  later), so a form's window has an item for each of its own controls and
+  no other.
+
+After the fix, on the same machine and script:
+
+| forms | opened in | `forms.destroyall()` | each `forms.destroy` | memory at most |
+|---|---|---|---|---|
+| 10 | 0.1 s | 4 ms | 25 ms in all | 234 MB |
+| 40 | 0.5 s | 13 ms | 83 ms in all | 300 MB |
+| 80 | 1.5 s | 30 ms | 168 ms in all | 388 MB |
+
+In both tables the times are the processor time the script saw (Lua's
+`os.clock`), and the memory is the program's private memory, read every
+0.2 seconds.
+
+Tests. "view models" has a new part, `formsClosedRowByRow`: three forms
+with their controls mixed, the middle one closed, then one closed as the
+person closes it, then 80 more closed by `destroyAll`. A copy of the
+handles kept from the lists' signals alone must stay the same as the lists,
+no list may be reset, and `destroyAll` must say one removal for each list.
+"lua forms window" is new: 20 forms of five controls in the real
+LuaForms.qml (Qt's offscreen platform); each window must hold five
+controls, closing one form must leave the other 19 windows the same
+objects with none built again, and `forms.destroyall()` must leave no
+window and build none. Each part of the fix was taken out on its own and
+the two tests run: the old window file made a window hold 100 controls;
+the old view model made the window test see 19 windows built again for one
+form closed and 171 for `destroyAll`, and the view model test fail 6
+checks (166 resets); `destroyAll` closing one form at a time failed the
+view model test (81 removals for each list); and the adapter reading a
+removal as a reset made the window test see 19 windows built again.
+
+Tested, on Linux: every meson test passes (132 of 132) and the witness
+passes (133 passed, 0 failed, 1 known); the Windows x86_64 build, window
+included, compiles.
+
+Not tried: Windows, where it was seen, and macOS. On Windows each form is a
+native window with a graphics device of its own, so building one costs
+more than on Linux, but nothing in the fix is particular to Linux. The
+figures above are from Xvfb with Qt Quick's software renderer, not from a
+real graphics card.

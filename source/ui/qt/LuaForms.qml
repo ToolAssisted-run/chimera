@@ -6,6 +6,7 @@
 // to it.
 import QtQuick
 import QtQuick.Controls
+import QtQml.Models
 import "Shapes.js" as Shapes
 
 Item {
@@ -48,8 +49,13 @@ Item {
             // closed by the person: the script's close function, then it goes
             onClosing: lua.vm.run("closed", [form.formHandle])
 
+            // this form's own controls only: a window built for every form's
+            // controls made 80 forms take minutes and gigabytes
             Repeater {
-                model: lua.vm.rows("controls")
+                model: SortFilterProxyModel {
+                    model: lua.vm.rows("controls")
+                    filters: [ ValueFilter { roleName: "form"; value: form.formHandle } ]
+                }
                 delegate: Item {
                     id: control
                     // the row's roles by name: "x", "text" and the rest are an item's own
@@ -57,7 +63,7 @@ Item {
                     readonly property int handle: control.model.handle
                     readonly property string kind: control.model.kind
                     readonly property string label: control.model.text
-                    visible: control.model.form === form.formHandle && control.model.visible
+                    visible: control.model.visible
                     enabled: control.model.enabled
                     x: control.model.x
                     y: control.model.y
