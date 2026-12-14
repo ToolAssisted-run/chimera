@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Impossible de lire ce fichier : %1",
 		"session.cannot_run_package": "Impossible de lancer %1 : %2",
 		"session.check_failed": "La vérification de l'historique des états a échoué : données incorrectes entre les images %1 et %2",
+		"session.check_failed_domain": "La vérification de l'historique des états a échoué : données incorrectes entre les images %1 et %2, dans le domaine mémoire %3 à %4",
+		"session.check_failed_domain_block": "La vérification de l'historique des états a échoué : données incorrectes entre les images %1 et %2, dans le domaine mémoire %3, dans les 4 Kio à partir de %4",
 		"session.check_no_frame_0": "La vérification de l'historique des états n'a pas pu démarrer : l'image 0 n'est pas enregistrée",
 		"session.check_nothing": "L'historique des états ne contient encore rien à vérifier",
 		"session.check_passed": {
 			"one": "La vérification de l'historique des états a réussi : %n état remet la machine exactement en place",
 			"other": "La vérification de l'historique des états a réussi : %n états remettent la machine exactement en place"
+		},
+		"session.check_passed_own_memory": {
+			"one": "La vérification de l'historique des états a réussi : %n état remet la mémoire du jeu exactement en place ; seule la mémoire propre de l'émulateur différait, pour %1 d'entre eux, d'abord à l'image %2",
+			"other": "La vérification de l'historique des états a réussi : %n états remettent la mémoire du jeu exactement en place ; seule la mémoire propre de l'émulateur différait, pour %1 d'entre eux, d'abord à l'image %2"
 		},
 		"session.check_states_kept": "; les deux états sont dans %1",
 		"session.checking_history": "Vérification de l'historique des états...",

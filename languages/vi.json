@@ -2216,10 +2216,15 @@
 		"session.cannot_read_file": "Không thể đọc tệp đó: %1",
 		"session.cannot_run_package": "Không thể chạy %1: %2",
 		"session.check_failed": "Kiểm tra lịch sử trạng thái thất bại: dữ liệu lỗi giữa các khung %1 và %2",
+		"session.check_failed_domain": "Kiểm tra lịch sử trạng thái thất bại: dữ liệu lỗi giữa các khung %1 và %2, trong vùng bộ nhớ %3 tại %4",
+		"session.check_failed_domain_block": "Kiểm tra lịch sử trạng thái thất bại: dữ liệu lỗi giữa các khung %1 và %2, trong vùng bộ nhớ %3, trong 4 KiB từ %4",
 		"session.check_no_frame_0": "Không thể bắt đầu kiểm tra lịch sử trạng thái: khung 0 chưa được lưu",
 		"session.check_nothing": "Lịch sử trạng thái chưa có gì để kiểm tra",
 		"session.check_passed": {
 			"other": "Kiểm tra lịch sử trạng thái đạt: %n trạng thái đưa máy trở về đúng như cũ"
+		},
+		"session.check_passed_own_memory": {
+			"other": "Kiểm tra lịch sử trạng thái đạt: %n trạng thái đưa bộ nhớ của trò chơi trở về đúng như cũ; chỉ bộ nhớ riêng của trình giả lập khác đi, ở %1 trong số đó, lần đầu tại khung %2"
 		},
 		"session.check_states_kept": "; cả hai trạng thái đều nằm trong %1",
 		"session.checking_history": "Đang kiểm tra lịch sử trạng thái...",

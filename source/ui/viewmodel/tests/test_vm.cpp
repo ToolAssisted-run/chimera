@@ -2139,6 +2139,82 @@ std::string padPrefix(const Gamepads &pads, const std::string &name)
 } // namespace
 #endif
 
+/* Lua's forms closed: the window is told which rows went, never to read a
+ * whole list again (a reset), which made it rebuild every form's window;
+ * forms.destroyall tells each list once, however many forms there are. A
+ * copy of the handles kept as a view keeps them, by the signals alone,
+ * stays the same as the list (a removal from the end first, each in the
+ * numbers the rows had then). CHIMERA_TEST_ONLY=formsClosedRowByRow */
+bool formsClosedRowByRow()
+{
+	ManualDispatcher d;
+	FormsViewModel forms(d);
+	std::string error;
+	RowModel &formRows = *forms.rowLists()[0].model, &controlRows = *forms.rowLists()[1].model;
+	struct Seen
+	{
+		RowModel &rows;
+		std::vector<int64_t> handles;
+		int resets = 0, removals = 0;
+		std::vector<Connection> watches;
+		explicit Seen(RowModel &r) : rows(r)
+		{
+			watches.push_back(rows.reset.connect([this] {
+				resets++;
+				handles.clear();
+				for (int64_t i = 0; i < rows.rowCount(); i++) handles.push_back(std::get<int64_t>(rows.cell(i, 0)));
+			}));
+			watches.push_back(rows.appended.connect([this](int64_t first, int64_t last) {
+				for (int64_t i = first; i <= last; i++) handles.push_back(std::get<int64_t>(rows.cell(i, 0)));
+			}));
+			watches.push_back(rows.removed.connect([this](int64_t first, int64_t last) {
+				removals++;
+				handles.erase(handles.begin() + first, handles.begin() + last + 1);
+			}));
+		}
+		bool same() const
+		{
+			if (static_cast<int64_t>(handles.size()) != rows.rowCount()) return false;
+			for (int64_t i = 0; i < rows.rowCount(); i++)
+				if (handles[static_cast<size_t>(i)] != std::get<int64_t>(rows.cell(i, 0))) return false;
+			return true;
+		}
+	} formsSeen(formRows), controlsSeen(controlRows);
+	auto form = [&] { return std::get<int64_t>(*forms.run("newForm", {int64_t{100}, int64_t{100}, std::string("t")}, error)); };
+	auto button = [&](int64_t f) { return std::get<int64_t>(*forms.run("button", {f, std::string("b")}, error)); };
+	/* three forms, their controls mixed: a, b, a, c, b */
+	const int64_t a = form(), b = form(), c = form();
+	button(a), button(b), button(a), button(c), button(b);
+	CHECK(formRows.rowCount() == 3 && controlRows.rowCount() == 5 && formsSeen.same() && controlsSeen.same());
+	/* the middle form closed: its two controls apart, then its own row */
+	CHECK(forms.run("destroy", {b}, error) == Value(true));
+	CHECK(formRows.rowCount() == 2 && controlRows.rowCount() == 3);
+	CHECK(formsSeen.same() && controlsSeen.same());
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	CHECK(formsSeen.removals == 1 && controlsSeen.removals == 2);
+	/* closed by the person, as the window says */
+	CHECK(forms.run("closed", {c}, error).has_value());
+	CHECK(formsSeen.same() && controlsSeen.same() && formRows.rowCount() == 1 && controlRows.rowCount() == 2);
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	/* 80 forms of five controls each, all closed at once: each list told once */
+	for (int i = 0; i < 80; i++)
+	{
+		const int64_t f = form();
+		for (int k = 0; k < 5; k++) button(f);
+	}
+	CHECK(formRows.rowCount() == 81 && controlRows.rowCount() == 402);
+	formsSeen.removals = controlsSeen.removals = 0;
+	CHECK(forms.run("destroyAll", {}, error).has_value());
+	CHECK(formRows.rowCount() == 0 && controlRows.rowCount() == 0 && formsSeen.same() && controlsSeen.same());
+	std::printf("forms.destroyall of 81 forms: %d removals of forms, %d of controls, %d resets\n", formsSeen.removals,
+		controlsSeen.removals, formsSeen.resets + controlsSeen.resets);
+	CHECK(formsSeen.removals == 1 && controlsSeen.removals == 1);
+	CHECK(formsSeen.resets == 0 && controlsSeen.resets == 0);
+	/* nothing left to close: nothing said */
+	CHECK(forms.run("destroyAll", {}, error).has_value() && formsSeen.removals == 1 && controlsSeen.removals == 1);
+	return true;
+}
+
 /* A binding shown by the pad in use: each face button as the pad prints it,
  * the saved names untouched */
 bool padFacesShown()
@@ -3126,6 +3202,153 @@ bool backupAndHistory(const char *package, const char *rom)
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	removeTree(dir);
 	return true;
+}
+
+/* TAStudio's State History Integrity Check compares the game's memory - the
+ * memory domains RAM Search lists - where two whole states differ
+ * (user-decided, 2026-12-13). Three histories of the synthetic core: one
+ * that puts the machine back exactly passes; one whose RAM has a byte
+ * changed while the check plays fails, and names the domain and the byte;
+ * and one whose states differ only outside every domain passes, with a note.
+ * For that last one the core's countLoads setting counts the loads it has
+ * heard of in a page of its own memory that no domain shows (but the hidden
+ * Mailbox, which RAM Search does not list): the states stored after a load
+ * hold one count more than the ones before, as a renderer's objects made
+ * again after a load differ on a core that draws on the card. */
+bool historyCheckDomains(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-history-check-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	/* a history of 40 frames, the walker walking, played by seeks to each of
+	 * `seeks` and then to 40: a seek back puts the machine back from the
+	 * history, and the frames stored after it are stored after that load.
+	 * `breakAt`: a RAM byte changed after that frame while the check plays.
+	 * What the check says, and whether it kept the states. */
+	struct Outcome
+	{
+		std::string status;
+		bool kept = false;
+	};
+	auto check = [&](const std::string &name, const char *settings, std::vector<int64_t> seeks, int64_t breakAt) {
+		Outcome out;
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		PianoRollViewModel roll(d, inputs, session);
+		session.turboSeek.set(false);
+		std::string error;
+		const fs::path project = gameProject(package, (dir / "walker.testrom").string(), dir / (name + ".chimeraProject"));
+		if (settings != nullptr)
+		{
+			const char *err = nullptr;
+			ce_project *p = ce_project_open(project.string().c_str(), &err);
+			CHECK(p != nullptr);
+			if (p == nullptr) return out;
+			ce_project_set_settings_text(p, settings, &err);
+			ce_project_save(p, project.string().c_str(), &err);
+			ce_project_free(p);
+		}
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		CHECK(roll.run("fill", {int64_t{41}}, error).has_value());
+		CHECK(d.until([&] { return roll.frameCount.get() >= 41; }, 20));
+		CHECK(roll.run("paint", {int64_t{5}, int64_t{30}, int64_t{1}, true}, error).has_value());
+		auto seekTo = [&](int64_t f) {
+			CHECK(session.run("seek", {f}, error).has_value());
+			CHECK(d.until([&] { return session.frame.get() == f && session.seekingTo.get() == -1 && !session.running.get(); }, 60));
+		};
+		for (const int64_t f : seeks) seekTo(f);
+		seekTo(40);
+		std::atomic<bool> checking{false};
+		if (breakAt >= 0)
+			session.addMachineHooks([&](ce_session *s) {
+				if (!checking.load() || s == nullptr || ce_session_frame(s) != breakAt) return;
+				for (int32_t i = 0; i < ce_session_domain_count(s); i++)
+					if (std::string(ce_session_domain_name(s, i)) == "RAM")
+					{
+						uint8_t b = 0;
+						ce_session_domain_read(s, i, 0x7a3, &b, 1);
+						b ^= 0x5a;
+						CHECK(ce_session_domain_write(s, i, 0x7a3, &b, 1) == 1);
+					}
+			}, {});
+		const fs::path keep = dir / (name + ".integrity");
+		checking = true;
+		session.status.set("");
+		CHECK(session.run("checkStateHistory", {keep.string()}, error).has_value());
+		CHECK(d.until([&] { return session.status.get().rfind("The state history check", 0) == 0; }, 120));
+		checking = false;
+		out.status = session.status.get();
+		out.kept = fs::exists(keep / "integrity.fresh") && fs::exists(keep / "integrity.greenzoned");
+		std::printf("history check, %s: %s\n", name.c_str(), out.status.c_str());
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		return out;
+	};
+	/* the history as it was played: passes, nothing kept */
+	const Outcome good = check("good", nullptr, {}, -1);
+	CHECK_TEXT(good.status, "The state history check passed: 40 states put the machine back exactly");
+	CHECK(!good.kept);
+	/* a byte of RAM changed after frame 25 while the check plays: bad data
+	 * between frames 24 and 25, in RAM at the byte changed, both states kept */
+	const Outcome broken = check("broken", nullptr, {}, 25);
+	CHECK_TEXT(broken.status, "The state history check failed: bad data between frames 24 and 25, in memory domain RAM at 0x7a3; both states are in "
+		+ (dir / "broken.integrity").string());
+	CHECK(broken.kept);
+	/* only memory outside every domain differs: played to 20, back to 10,
+	 * on to 30, back to 5 and on to 40, frames 21 to 30 are stored with one
+	 * load heard more than 1 to 20, and 31 to 40 with two. The check puts
+	 * each frame back after playing it, so the machine it plays on from is
+	 * one put back too: the count it plays with is behind the history's only
+	 * where the history's grew, on frames 21 and 31 */
+	const Outcome own = check("own", "{\"countLoads\":1}", {20, 10, 30, 5}, -1);
+	CHECK_TEXT(own.status, "The state history check passed: 40 states put the game's memory back exactly; only the emulator's own memory "
+		"differed, at 2 of them, the first at frame 21; both states are in " + (dir / "own.integrity").string());
+	CHECK(own.kept);
+	/* and the two states it kept do differ, outside every domain */
+	if (own.kept)
+		CHECK(readFile(dir / "own.integrity" / "integrity.fresh") != readFile(dir / "own.integrity" / "integrity.greenzoned"));
+	/* the engine's digests themselves: with no states to say the byte, the
+	 * start of the 4 KiB that differs; the buses are read (RAM is the
+	 * synth's first domain, so its byte is the one named either way) */
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		openGame(session, package, (dir / "walker.testrom").string(), error, dir / "digest.chimeraProject");
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		int32_t same = -2, differs = -2, domain = -1, exact = -1;
+		int64_t offset = -1;
+		std::string named;
+		session.onMachineWait([&](ce_session *s) {
+			ce_memory_digest *a = ce_session_memory_digest(s), *again = ce_session_memory_digest(s);
+			same = ce_session_memory_difference(s, a, again, nullptr, 0, nullptr, 0, &domain, &offset, &exact);
+			int32_t ram = -1;
+			for (int32_t i = 0; i < ce_session_domain_count(s); i++)
+				if (std::string(ce_session_domain_name(s, i)) == "RAM") ram = i;
+			uint8_t byte = 0;
+			ce_session_domain_read(s, ram, 0x7a3, &byte, 1);
+			const uint8_t changed = byte ^ 0x5a;
+			ce_session_domain_write(s, ram, 0x7a3, &changed, 1);
+			ce_memory_digest *b = ce_session_memory_digest(s);
+			differs = ce_session_memory_difference(s, a, b, nullptr, 0, nullptr, 0, &domain, &offset, &exact);
+			if (domain >= 0) named = ce_session_domain_name(s, domain);
+			ce_session_domain_write(s, ram, 0x7a3, &byte, 1);
+			ce_memory_digest_free(a);
+			ce_memory_digest_free(again);
+			ce_memory_digest_free(b);
+		});
+		CHECK(same == 0);
+		CHECK(differs == 1 && named == "RAM" && offset == 0 && exact == 0);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	removeTree(dir);
+	return failures == before;
 }
 
 /* The registers Lua's emu library reads and sets (a core's CPU Registers
@@ -19796,8 +20019,10 @@ int main(int argc, char **argv)
 		const std::string name = only;
 		bool ran = false;
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
+		else if (name == "formsClosedRowByRow") ran = formsClosedRowByRow();
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
+		else if (name == "historyCheckDomains") ran = historyCheckDomains(argv[1], argv[2]);
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
@@ -19889,6 +20114,7 @@ int main(int argc, char **argv)
 	idleEye();
 	nutMuxer();
 	encoderSuggestsProjectName();
+	formsClosedRowByRow();
 	padFacesShown();
 	const bool ranPads = gamepads();
 	if (ranPads) padCatch();

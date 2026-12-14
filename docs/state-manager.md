@@ -2949,3 +2949,50 @@ What none of that catches: a sandbox change that alters the bytes without
 renaming any of its magics - miniBox's layout is miniBox's, and the engine
 cannot hash what it never sees. That case is a hand bump, and it is exactly the
 case the date heuristic exists for.
+
+## TAStudio's State History Integrity Check (user-decided, 2026-12-13)
+
+TAStudio's menu item State History Integrity Check (the view-model command
+`checkStateHistory`) asks whether every state the history holds puts the
+machine back as it was. It puts frame 0 back from the history twice, then
+plays the movie forward one frame at a time, drawn as Frame Advance draws
+it. At every frame the history holds it saves the machine it played (the
+"fresh" state), puts the history's state of that frame back, saves again
+(the "kept" state) and compares the two. It plays on from the state put
+back.
+
+When the two states are the same bytes, the frame passes. When they are
+not, the check compares the game's memory: the memory domains RAM Search
+lists. That is every domain the core does not hide (a hidden domain, such as
+the synthetic core's Mailbox, is no memory of the machine's) and every bus in
+the list. The engine gives a digest of them, `ce_session_memory_digest`: a
+hash of every 4 KiB, read where the memory is, so nothing is copied however
+large the domain. A bus is read through the core, 64 KiB at a time, and only
+where the core says it is live (`ce_session_bus_ranges`), all of it when the
+core does not say; on Vita3K and Xenia a bus is the only memory the core
+lists. `ce_session_memory_difference` compares two digests and says which
+domain differs and where: the first byte that differs when the domain has a
+pointer into memory both states hold, otherwise the start of the first 4 KiB
+that differs.
+
+- A memory domain differs: bad data. The status line names the two frames,
+  the domain and the offset ("bad data between frames 24 and 25, in memory
+  domain RAM at 0x7a3"), and the check stops.
+- Only memory outside every domain differs: the check passes, and the
+  status line adds how many frames that was and the first of them. This is
+  the emulator's own memory: a core that draws on the graphics card makes
+  its renderer's objects again after a load, so its heap is not the same
+  bytes, and some keep a "just loaded" flag.
+
+A folder given to the command (the menu item gives none) gets the two states of the first frame whose states
+differ: `integrity.fresh` and `integrity.greenzoned`. When the check fails,
+they are the failing frame's.
+
+No memory is read while the states are the same bytes, so a core whose
+states always are pays nothing for this. On the first frame whose states
+differ, the machine played is loaded again from its own state for its
+digest, and the history's state is put back again. From then on the digest
+of the machine played is taken before the history's state replaces it, at
+every frame the history holds, since a core whose states differ once (a
+renderer's objects made again) differs on every frame after; reading the
+domains after a load from a state would cost a load more each frame.

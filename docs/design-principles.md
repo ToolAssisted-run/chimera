@@ -23781,6 +23781,118 @@ test failed (`co_clean` found host values); with the clearing in
 `guarded.S` taken out on purpose both tests fail, the pattern showing in
 what the guest read. Tested on jaffanator01 (x86-64); aarch64 only compiled.
 
+## The state history check compares the game's memory (user-decided, 2026-12-13)
+
+TAStudio's State History Integrity Check (the view-model command
+`checkStateHistory`) plays the movie forward from frame 0 and, at every frame
+the history holds, compares the machine it played with the history's state of
+that frame put back. It compared whole states, byte for byte. Measured on
+jaffanator01 against Chimera 414da0c9, with Mesa's software GL and Vulkan, it
+failed within the first two frames on every renderer that draws on the
+graphics card: Vita3K OpenGL and Vulkan, PPSSPP Vulkan, Dolphin OpenGL, PCSX2
+OpenGL and Vulkan. The software renderers and mGBA passed. After a load these
+cores make their renderer's objects again, so the emulator's own memory (its
+heap) is not the same bytes, and some keep a "just loaded" flag in memory a
+state holds.
+
+**What was decided** (the owner, 2026-12-13): the check compares the game's
+memory, meaning the memory domains the core declares. When only the
+emulator's own memory differs (the whole states differ but every domain is
+the same), the check does not say "bad data": it passes, and its status line
+adds that the emulator's own memory differed, at how many frames and the
+first of them. A domain that differs is still bad data, with the frames, the
+domain and the offset, and the two states are still written to the folder
+the command is given.
+
+**How.** The comparison is the engine's (load-bearing logic lives in the
+engine): `ce_session_memory_digest` hashes the game's memory in blocks of 4
+KiB, the way `StateHistory::machineDigest` hashes a state, so no domain is
+copied whatever its size, and `ce_session_memory_difference` says which
+domain differs and where. The view model only compares. The choices:
+- **Which domains count**: the ones RAM Search lists. A domain the core
+  hides (`ce_session_domain_hidden`) is no memory of the machine's; it is
+  how the engine's own tests leave out the synthetic core's Mailbox, which
+  counts what the session told the core.
+- **A bus** (an address space read through the core) counts too, as RAM
+  Search lists it. Vita3K and Xenia have no other memory to compare.
+  `chimera-run --dump` writes a fingerprint of every 64 KiB of a bus; the
+  check reads it the same way, 64 KiB at a time through the core, but hashes
+  each 4 KiB, so the offset it names is closer, and reads only the ranges the
+  core says are live (`ce_session_bus_ranges`), all of the bus when it does
+  not say.
+- **The offset**: the first byte that differs, found in the two states, when
+  the domain has a pointer into memory both states hold; otherwise (a bus, or
+  a domain in memory no state holds) the start of the first 4 KiB that
+  differs, and the status line says "in the 4 KiB from".
+- **When memory is read**: not while the states are the same bytes. On the
+  first frame whose states differ, the machine played is loaded from its own
+  state for its digest and the history's state is put back again; from then
+  on the digest is taken before the history's state replaces the machine,
+  every frame. A first version read the domains at every frame from the
+  start, and mGBA's check of 300 frames went from 1 s to 23 s, its 256 MiB
+  bus read every frame; with the reading put off it is 1 s again.
+- A frame whose states differ only outside the domains: the first one's two
+  states are written to the folder given, as a failing frame's are.
+
+**Measured** with a driver that links the view-model library and runs the
+check on a project made with `chimera-run --new-project`, the history made by
+one seek from frame 0 (jaffanator01, chimera-dev container, Mesa's llvmpipe
+and lavapipe, no real card). Nightly packages: Vita3K 87007e24, PCSX2
+ffda421a, Dolphin 13b102ea, mGBA d3fd148f. Time is from the start of the
+check to its status line.
+
+| Core, renderer, content | Before (Chimera 414da0c9) | After |
+|---|---|---|
+| Vita3K OpenGL, threadtest.vpk, 200 frames | bad data between frames 0 and 1 (4 s) | bad data between frames 0 and 1, in memory domain Memory in the 4 KiB from 0x70000000 (7 s) |
+| Vita3K Vulkan, the same | bad data between frames 0 and 1 (6 s) | the same as OpenGL (6 s) |
+| PCSX2 OpenGL, Black, 300 frames | bad data between frames 0 and 1 (0 s) | passed, 99 states; own memory differed at 99, first at frame 1 (76 s) |
+| PCSX2 software, the same | passed, 100 states (76 s) | passed, 100 states (58 s) |
+| Dolphin OpenGL, swiss_r2092.dol, 300 frames | bad data between frames 0 and 1 (3 s) | passed, 131 states; own memory differed at 131, first at frame 1 (42 s) |
+| Dolphin software, the same | passed, 154 states (134 s) | passed, 184 states (101 s) |
+| mGBA, Mega Man Battle Network, 300 frames | passed, 300 states (1 s) | passed, 300 states (1 s) |
+| Dolphin OpenGL, a byte of System RAM changed before frame 150 while the check plays | - | bad data between frames 147 and 150, in memory domain System RAM at 0x100 (28 s) |
+
+Vita3K still fails, and on the game's memory: the driver's own comparison of
+the two states the check kept finds the bus differing in 3 blocks of 64 KiB
+(0x70000000, 0x80140000, 0x88000000), 9, 2 and 95 bytes, and the values
+there are addresses in the sandbox's memory (0x36f064d5160 against
+0x36f064d54a0), which is where the emulator's own heap is. So Vita3K keeps
+addresses of its own objects in the memory a Vita game can read, and they
+change with a load; that is the core's to fix, and was not looked into here.
+The histories hold different numbers of states from run to run (Dolphin
+software 155 before and 185 after), as the history keeps what its budget
+allows; the times are of one run each.
+
+**How it was tested.** A new view-model test, `historyCheckDomains` ("view
+models, state history check" in meson), on the synthetic core: a history of
+40 frames that passes as before; the same with a byte of RAM changed after
+frame 25 while the check plays, which fails "between frames 24 and 25, in
+memory domain RAM at 0x7a3" with both states kept; and a history played to
+20, back to 10, on to 30, back to 5 and on to 40 with the core's countLoads
+setting, which counts the loads it hears of in memory a state holds but no
+listed domain shows (only the hidden Mailbox), and which passes with the
+note at 2 states, the first at frame 21. It also takes two digests directly:
+the same machine twice is the same, and a RAM byte changed is named with no
+states given as the 4 KiB from 0. Each part was broken on purpose and seen
+to fail: hidden domains counted (the third history fails in the Mailbox);
+no byte found in the states (the second says "in the 4 KiB from 0x0"); a
+difference only outside the domains called bad data, as before (the third
+fails "between frames 20 and 21"); digests that compare no hashes (the
+second passes, and the direct check fails); and the first difference read
+from the machine put back instead of the one played (the second passes).
+`tools/machine-changes.txt` lists the digest with the functions that change
+nothing of the machine, and the check's one load of the machine it played
+with the loads of a state the movie made. `meson test` 126 of 126; the
+witness 133 passed, 0 failed, 1 known. The engine and the view models,
+with their test, compile for Windows (mingw-w64, x86-64, without the window:
+no Qt for Windows here).
+
+**Not proved.** No real graphics card: every run with a GPU renderer used
+Mesa's software drivers. PPSSPP, PCSX2 with Vulkan, Xenia and the other
+cores that draw on the card were not run with this change. Only Linux x86-64
+was run. The offset of a byte in a bus is only ever its 4 KiB block's.
+A core whose bus read changes its machine would show it as the emulator's
+own memory differing; none is known to.
 
 ## MCP: a call nobody waits for no longer holds the server (2026-12-13, issue 808)
 
@@ -24101,6 +24213,109 @@ it always was for a picture of that size. The "Step 1 of 2" and "Step 2 of
 2" lines of the status were not checked by a test, only the `step` property
 under them; the window was not looked at on a screen. Nothing was run on
 aarch64, macOS or Windows.
+
+## Lua's forms close in a moment, however many are open (2026-12-13)
+
+What was seen, on Windows 11 in a virtual machine (Chimera at about
+73e9d6d4): a Lua script of our own opened 80 forms with a few controls each
+(`forms.newform` and `forms.button` and the like), then called
+`forms.destroyall()`. The call never returned, and Chimera's private memory
+grew from 3.4 GB to 19.4 GB in 11 minutes, until it was killed.
+
+The same on Linux, with a script of our own that opens N forms of five
+controls each (a button, a label, a text box, a check box and a dropdown)
+and closes them, run in the window on an X server of its own (Xvfb) with the
+synthetic test core:
+
+| forms | opened in | `forms.destroyall()` | memory |
+|---|---|---|---|
+| 1 | at once | at once | 273 MB |
+| 10 | 1.3 s | 9.2 s | 444 MB, then 1264 MB |
+| 40 | 18.6 s | had not returned after 5.5 minutes | 2.6 GB, then 19.8 GB when it was stopped |
+| 80 | 111 s | not tried: closing them one at a time had already passed 12 GB, the test's limit, 25 seconds in | 8.8 GB once open |
+
+Closing the forms one at a time with `forms.destroy` was as slow (10.5 s
+for 10 forms; 40 forms were not all closed after 5 minutes), but its memory
+stopped growing at about 8 GB.
+
+Why. A stack of the window's thread taken while `forms.destroyall()` ran
+showed it inside the forms view model's `removeForm`, called from the
+Lua script's call, with Qt rebuilding a form window's list of controls
+(`QQuickRepeater` after `QQmlDelegateModel::handleModelReset`). Two things
+made that slow, and the second made it endless:
+
+- **Every form's window held every form's controls.** The window
+  (LuaForms.qml) made, in each form's window, an item for each control of
+  every form, and showed only its own. Each such item builds a button, a
+  label, a check box, a dropdown, two text boxes and a picture box, and
+  hides all but one. With 80 forms of five controls, that is 80 windows of
+  400 items each, 32,000 items in all, where 400 are needed.
+- **Closing a form told the window to read both lists again from the
+  start** (a "reset"). On a reset Qt builds every window and every item
+  anew. `forms.destroyall()` closed the forms one at a time, so with 80
+  forms open it rebuilt 79 windows and all their items, then 78, and so
+  on. All of it happened inside one call from the script, so the window
+  never got back to its event loop, where Qt frees what it has taken down:
+  everything built and taken down along the way stayed in memory until the
+  call ended. That is the growth that never stopped. `forms.destroy` gives
+  the window its event loop back between two forms, so its memory was
+  freed, but it was as slow.
+
+What changed. Each part was chosen by the contributor; no Lua function, and
+no function's meaning, changed:
+
+- **A list of rows can say that some of its rows were taken out**
+  (`RowModel::removed`, beside `appended`), and the window's adapter for
+  every list (`QmlRows`) passes that on to Qt as rows removed, so a view
+  keeps what it built for the other rows.
+- **A form closed takes out only its own rows**: its controls, then its
+  form, each run of rows next to each other in one go, from the end of the
+  list. The other forms' windows are left as they are.
+- **`forms.destroyall()` takes every control out, then every form, in one
+  step each**, so the window is told twice, whatever the number of forms.
+- **Each form's window holds only its own controls.** The window filters
+  the list of controls by form with Qt's `SortFilterProxyModel` (Qt 6.10 and
+  later), so a form's window has an item for each of its own controls and
+  no other.
+
+After the fix, on the same machine and script:
+
+| forms | opened in | `forms.destroyall()` | each `forms.destroy` | memory at most |
+|---|---|---|---|---|
+| 10 | 0.1 s | 4 ms | 25 ms in all | 234 MB |
+| 40 | 0.5 s | 13 ms | 83 ms in all | 300 MB |
+| 80 | 1.5 s | 30 ms | 168 ms in all | 388 MB |
+
+In both tables the times are the processor time the script saw (Lua's
+`os.clock`), and the memory is the program's private memory, read every
+0.2 seconds.
+
+Tests. "view models" has a new part, `formsClosedRowByRow`: three forms
+with their controls mixed, the middle one closed, then one closed as the
+person closes it, then 80 more closed by `destroyAll`. A copy of the
+handles kept from the lists' signals alone must stay the same as the lists,
+no list may be reset, and `destroyAll` must say one removal for each list.
+"lua forms window" is new: 20 forms of five controls in the real
+LuaForms.qml (Qt's offscreen platform); each window must hold five
+controls, closing one form must leave the other 19 windows the same
+objects with none built again, and `forms.destroyall()` must leave no
+window and build none. Each part of the fix was taken out on its own and
+the two tests run: the old window file made a window hold 100 controls;
+the old view model made the window test see 19 windows built again for one
+form closed and 171 for `destroyAll`, and the view model test fail 6
+checks (166 resets); `destroyAll` closing one form at a time failed the
+view model test (81 removals for each list); and the adapter reading a
+removal as a reset made the window test see 19 windows built again.
+
+Tested, on Linux: every meson test passes (132 of 132) and the witness
+passes (133 passed, 0 failed, 1 known); the Windows x86_64 build, window
+included, compiles.
+
+Not tried: Windows, where it was seen, and macOS. On Windows each form is a
+native window with a graphics device of its own, so building one costs
+more than on Linux, but nothing in the fix is particular to Linux. The
+figures above are from Xvfb with Qt Quick's software renderer, not from a
+real graphics card.
 
 ## Commits say what they change for TASers, and the nightly notes are built from that (user-decided, 2026-12-13, issue 822)
 

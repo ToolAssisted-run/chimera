@@ -3685,40 +3685,52 @@ const uint8_t *ce_session_save_state(ce_session *s, uint64_t *len_out)
  * each page, and the bytes of every dirty page a state holds). Which dirty
  * pages are invisible the state does not say, so the host is asked, as the
  * history's own check does (canonicalDigest, state_history.cpp). */
-int64_t ce_session_state_difference(const ce_session *s, const uint8_t *a, uint64_t a_len, const uint8_t *b, uint64_t b_len,
-	ce_state_span *spans, int32_t span_cap, int32_t *spans_out, int32_t *rest_out)
+static const char kStateHostStart[] = CE_SANDBOX_SAVE_MAGIC;
+static const char kStateBlockMagic[] = CE_SANDBOX_BLOCK_MAGIC;
+static constexpr size_t kStateHead = (sizeof kStateHostStart - 1) + 10 + 13 + sizeof(uintptr_t) + 9 + 32;
+/* where the status bytes begin; the dirty bytes follow them, then the pages */
+static constexpr size_t kStateMaps = kStateHead + (sizeof kStateBlockMagic - 1) + 32 + 2 * sizeof(uintptr_t);
+static bool stateLayout(const uint8_t *st, uint64_t n, uintptr_t &start, size_t &pages)
 {
-	if (spans_out != nullptr) *spans_out = 0;
-	if (rest_out != nullptr) *rest_out = 0;
-	if (s == nullptr || s->host == nullptr || a == nullptr || b == nullptr || s->host->wbx_get_page_len == nullptr
-		|| s->host->wbx_get_page_data == nullptr)
-		return -1;
-	static const char hostStart[] = "ActivatedWaterboxHost_v1";
-	static const char blockMagic[] = "ActivatedMemoryBlock";
-	const size_t head = (sizeof hostStart - 1) + 10 + 13 + sizeof(uintptr_t) + 9 + 32;
-	const size_t maps = head + (sizeof blockMagic - 1) + 32 + 2 * sizeof(uintptr_t);
-	auto layout = [&](const uint8_t *st, uint64_t n, uintptr_t &start, size_t &pages) {
-		if (n < maps || std::memcmp(st, hostStart, sizeof hostStart - 1) != 0 || std::memcmp(st + head, blockMagic, sizeof blockMagic - 1) != 0)
-			return false;
-		uintptr_t size = 0;
-		std::memcpy(&start, st + maps - 2 * sizeof(uintptr_t), sizeof(uintptr_t));
-		std::memcpy(&size, st + maps - sizeof(uintptr_t), sizeof(uintptr_t));
-		pages = static_cast<size_t>(size >> 12);
-		return maps + 2 * pages <= n;
-	};
-	uintptr_t startA = 0, startB = 0;
-	size_t pagesA = 0, pagesB = 0;
-	if (!layout(a, a_len, startA, pagesA) || !layout(b, b_len, startB, pagesB) || startA != startB || pagesA != pagesB) return -1;
+	if (n < kStateMaps || std::memcmp(st, kStateHostStart, sizeof kStateHostStart - 1) != 0
+		|| std::memcmp(st + kStateHead, kStateBlockMagic, sizeof kStateBlockMagic - 1) != 0)
+		return false;
+	uintptr_t size = 0;
+	std::memcpy(&start, st + kStateMaps - 2 * sizeof(uintptr_t), sizeof(uintptr_t));
+	std::memcpy(&size, st + kStateMaps - sizeof(uintptr_t), sizeof(uintptr_t));
+	pages = static_cast<size_t>(size >> 12);
+	return kStateMaps + 2 * pages <= n;
+}
+/* the pages no state holds (ECL_INVISIBLE), 1 each; empty when the host
+ * does not say or its memory block is not `pages` long */
+static std::vector<uint8_t> invisiblePages(const ce_session *s, size_t pages)
+{
+	if (s->host->wbx_get_page_len == nullptr || s->host->wbx_get_page_data == nullptr) return {};
 	chimera::WbxReturn pr{};
 	s->host->wbx_get_page_len(s->obj, &pr);
-	if (!pr.ok() || static_cast<size_t>(pr.data) != pagesA) return -1;
-	std::vector<uint8_t> invisible(pagesA, 0);
-	for (size_t i = 0; i < pagesA; i++)
+	if (!pr.ok() || static_cast<size_t>(pr.data) != pages) return {};
+	std::vector<uint8_t> invisible(pages, 0);
+	for (size_t i = 0; i < pages; i++)
 	{
 		chimera::WbxReturn qr{};
 		s->host->wbx_get_page_data(s->obj, i, &qr);
 		if (qr.ok() && (qr.data & 0x40) != 0) invisible[i] = 1;
 	}
+	return invisible;
+}
+
+int64_t ce_session_state_difference(const ce_session *s, const uint8_t *a, uint64_t a_len, const uint8_t *b, uint64_t b_len,
+	ce_state_span *spans, int32_t span_cap, int32_t *spans_out, int32_t *rest_out)
+{
+	if (spans_out != nullptr) *spans_out = 0;
+	if (rest_out != nullptr) *rest_out = 0;
+	if (s == nullptr || s->host == nullptr || a == nullptr || b == nullptr) return -1;
+	const size_t head = kStateHead, maps = kStateMaps;
+	uintptr_t startA = 0, startB = 0;
+	size_t pagesA = 0, pagesB = 0;
+	if (!stateLayout(a, a_len, startA, pagesA) || !stateLayout(b, b_len, startB, pagesB) || startA != startB || pagesA != pagesB) return -1;
+	const std::vector<uint8_t> invisible = invisiblePages(s, pagesA);
+	if (invisible.empty()) return -1;
 	const uint8_t *dirtyA = a + maps + pagesA, *dirtyB = b + maps + pagesB;
 	size_t atA = maps + 2 * pagesA, atB = maps + 2 * pagesB;
 	int64_t differ = 0;
@@ -3765,6 +3777,51 @@ int64_t ce_session_state_difference(const ce_session *s, const uint8_t *a, uint6
 				|| std::memcmp(a + atA, b + atB, static_cast<size_t>(a_len - atA)) != 0
 			? 1 : 0;
 	return differ;
+}
+
+/* The first byte of [address, address + length) of the guest's memory that
+ * two states of this machine hold differently: its address, or 0 when none
+ * does or it cannot be told - a page one state holds and the other does not
+ * (the other's is the page as the machine was sealed, which no state has). */
+static uint64_t stateFirstDifference(const ce_session *s, const uint8_t *a, uint64_t a_len, const uint8_t *b, uint64_t b_len,
+	uint64_t address, uint64_t length)
+{
+	uintptr_t startA = 0, startB = 0;
+	size_t pagesA = 0, pagesB = 0;
+	if (s->host == nullptr || !stateLayout(a, a_len, startA, pagesA) || !stateLayout(b, b_len, startB, pagesB) || startA != startB
+		|| pagesA != pagesB || address < startA)
+		return 0;
+	const std::vector<uint8_t> invisible = invisiblePages(s, pagesA);
+	if (invisible.empty()) return 0;
+	const uint8_t *dirtyA = a + kStateMaps + pagesA, *dirtyB = b + kStateMaps + pagesB;
+	size_t atA = kStateMaps + 2 * pagesA, atB = kStateMaps + 2 * pagesB;
+	const uint64_t end = address + length;
+	for (size_t i = 0; i < pagesA; i++)
+	{
+		const uint64_t page = static_cast<uint64_t>(startA) + (static_cast<uint64_t>(i) << 12);
+		if (page >= end) break;
+		const bool inA = dirtyA[i] != 0 && invisible[i] == 0, inB = dirtyB[i] != 0 && invisible[i] == 0;
+		if ((inA && atA + 4096 > a_len) || (inB && atB + 4096 > b_len)) return 0;
+		if (page + 4096 > address)
+		{
+			if (inA != inB) return 0;
+			if (inA)
+			{
+				const uint64_t from = std::max(page, address), to = std::min(page + 4096, end);
+				for (uint64_t at = from; at < to; at++)
+					if (a[atA + (at - page)] != b[atB + (at - page)]) return at;
+			}
+		}
+		if (inA) atA += 4096;
+		if (inB) atB += 4096;
+	}
+	return 0;
+}
+
+static constexpr int64_t kDigestBlock = 4096;
+static uint64_t digestHash(const uint8_t *p, size_t n)
+{
+	return std::hash<std::string_view>{}(std::string_view(reinterpret_cast<const char *>(p), n));
 }
 
 static int32_t loadState(ce_session *s, const uint8_t *data, uint64_t len)
@@ -4563,6 +4620,130 @@ void ce_session_bus_poke(ce_session *s, int32_t index, int32_t addr, int32_t val
 	if (s->busPoke == nullptr || ce_session_bus_writable(s, index) == 0) return;
 	s->busPoke(index, addr, value);
 	s->changedOutsideMovie();
+}
+
+/* The game's memory as a hash of every 4 KiB (engine.h). A domain is read
+ * through miniBox's read view, as RAM Search reads it, and hashed where it
+ * is; a bus through the core, a run at a time, and only where it says it is
+ * live. Its blocks carry their offsets, as a bus's live ranges need not
+ * start on a block. */
+struct ce_memory_digest
+{
+	struct Block
+	{
+		int64_t offset;
+		int64_t length;
+		uint64_t hash;
+	};
+	struct Domain
+	{
+		int32_t index;
+		std::vector<Block> blocks;
+	};
+	std::vector<Domain> domains;
+};
+
+ce_memory_digest *ce_session_memory_digest(ce_session *s)
+{
+	if (s == nullptr || s->host == nullptr || s->obj == nullptr) return nullptr;
+	auto *digest = new ce_memory_digest;
+	std::vector<uint8_t> run;
+	const int32_t count = ce_session_domain_count(s);
+	for (int32_t i = 0; i < count; i++)
+	{
+		/* what RAM Search lists: a hidden domain is no memory of the
+		 * machine's (a mailbox, a copy a bus already shows) */
+		if (ce_session_domain_hidden(s, i) != 0) continue;
+		ce_memory_digest::Domain domain{ i, {} };
+		const int64_t size = ce_session_domain_size(s, i);
+		const int32_t bus = ce_session_domain_bus(s, i);
+		if (bus < 0)
+		{
+			const uint8_t *view = size > 0 ? domainReadView(s, i, 0, size) : nullptr;
+			for (int64_t at = 0; view != nullptr && at < size; at += kDigestBlock)
+			{
+				const int64_t n = std::min(kDigestBlock, size - at);
+				domain.blocks.push_back({ at, n, digestHash(view + at, static_cast<size_t>(n)) });
+			}
+		}
+		else
+		{
+			/* the live ranges, lowest first and inside the bus; all of it when the core does not say */
+			std::vector<std::pair<int64_t, int64_t>> live;
+			const int32_t said = ce_session_bus_ranges(s, bus, nullptr, 0);
+			if (said < 0) live.emplace_back(0, size);
+			else if (said > 0)
+			{
+				std::vector<int64_t> pairs(2 * static_cast<size_t>(said));
+				const int32_t got = std::min(said, ce_session_bus_ranges(s, bus, pairs.data(), said));
+				for (int32_t r = 0; r < got; r++)
+				{
+					const int64_t from = std::max<int64_t>(0, pairs[2 * r]);
+					const int64_t to = std::min(size, pairs[2 * r] + pairs[2 * r + 1]);
+					if (from < to) live.emplace_back(from, to);
+				}
+				std::sort(live.begin(), live.end());
+			}
+			run.resize(CE_BUS_READ_CHUNK);
+			for (const auto &[from, to] : live)
+				for (int64_t at = from; at < to; at += CE_BUS_READ_CHUNK)
+				{
+					const int64_t n = std::min<int64_t>(CE_BUS_READ_CHUNK, to - at);
+					ce_session_bus_read(s, bus, at, run.data(), n);
+					for (int64_t k = 0; k < n; k += kDigestBlock)
+					{
+						const int64_t m = std::min(kDigestBlock, n - k);
+						domain.blocks.push_back({ at + k, m, digestHash(run.data() + k, static_cast<size_t>(m)) });
+					}
+				}
+		}
+		digest->domains.push_back(std::move(domain));
+	}
+	return digest;
+}
+
+void ce_memory_digest_free(ce_memory_digest *d) { delete d; }
+
+int32_t ce_session_memory_difference(const ce_session *s, const ce_memory_digest *a, const ce_memory_digest *b,
+	const uint8_t *a_state, uint64_t a_len, const uint8_t *b_state, uint64_t b_len, int32_t *domain_out, int64_t *offset_out,
+	int32_t *exact_out)
+{
+	if (domain_out != nullptr) *domain_out = -1;
+	if (offset_out != nullptr) *offset_out = -1;
+	if (exact_out != nullptr) *exact_out = 0;
+	if (s == nullptr || a == nullptr || b == nullptr || a->domains.size() != b->domains.size()) return -1;
+	for (size_t d = 0; d < a->domains.size(); d++)
+	{
+		const ce_memory_digest::Domain &x = a->domains[d], &y = b->domains[d];
+		if (x.index != y.index) return -1;
+		int64_t at = -1, length = 0;
+		const size_t n = std::min(x.blocks.size(), y.blocks.size());
+		for (size_t k = 0; k < n && at < 0; k++)
+		{
+			const ce_memory_digest::Block &p = x.blocks[k], &q = y.blocks[k];
+			if (p.offset != q.offset) at = std::min(p.offset, q.offset);
+			else if (p.length != q.length || p.hash != q.hash) at = p.offset, length = std::min(p.length, q.length);
+		}
+		/* one read more of it than the other: a bus whose live ranges differ */
+		if (at < 0 && x.blocks.size() != y.blocks.size()) at = (x.blocks.size() > n ? x.blocks : y.blocks)[n].offset;
+		if (at < 0) continue;
+		if (domain_out != nullptr) *domain_out = x.index;
+		if (offset_out != nullptr) *offset_out = at;
+		/* the byte, from the states, where the domain is memory they hold */
+		const uint64_t base = ce_session_domain_bus(s, x.index) < 0 ? ce_session_domain_ptr(s, x.index) : 0;
+		if (base != 0 && length > 0 && a_state != nullptr && b_state != nullptr)
+		{
+			const uint64_t first = stateFirstDifference(s, a_state, a_len, b_state, b_len, base + static_cast<uint64_t>(at),
+				static_cast<uint64_t>(length));
+			if (first != 0)
+			{
+				if (offset_out != nullptr) *offset_out = static_cast<int64_t>(first - base);
+				if (exact_out != nullptr) *exact_out = 1;
+			}
+		}
+		return 1;
+	}
+	return 0;
 }
 
 int64_t ce_session_changed_at(const ce_session *s)

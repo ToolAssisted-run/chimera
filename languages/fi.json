@@ -2255,11 +2255,17 @@
 		"session.cannot_read_file": "Tätä tiedostoa ei voi lukea: %1",
 		"session.cannot_run_package": "Kohdetta %1 ei voi käynnistää: %2",
 		"session.check_failed": "Tilahistorian tarkistus epäonnistui: kuvien %1 ja %2 välillä on virheellistä dataa",
+		"session.check_failed_domain": "Tilahistorian tarkistus epäonnistui: kuvien %1 ja %2 välillä on virheellistä dataa, muistialueella %3 kohdassa %4",
+		"session.check_failed_domain_block": "Tilahistorian tarkistus epäonnistui: kuvien %1 ja %2 välillä on virheellistä dataa, muistialueella %3 kohdasta %4 alkavassa 4 kt:ssa",
 		"session.check_no_frame_0": "Tilahistorian tarkistusta ei voitu aloittaa: kuvaa 0 ei ole tallennettu",
 		"session.check_nothing": "Tilahistoriassa ei ole vielä mitään tarkistettavaa",
 		"session.check_passed": {
 			"one": "Tilahistorian tarkistus onnistui: %n tila palautti koneen täsmälleen",
 			"other": "Tilahistorian tarkistus onnistui: %n tilaa palauttivat koneen täsmälleen"
+		},
+		"session.check_passed_own_memory": {
+			"one": "Tilahistorian tarkistus onnistui: %n tila palautti pelin muistin täsmälleen; vain emulaattorin oma muisti erosi, %1 tilassa, ensimmäisen kerran kuvassa %2",
+			"other": "Tilahistorian tarkistus onnistui: %n tilaa palauttivat pelin muistin täsmälleen; vain emulaattorin oma muisti erosi, %1 tilassa, ensimmäisen kerran kuvassa %2"
 		},
 		"session.check_states_kept": "; molemmat tilat ovat kohteessa %1",
 		"session.checking_history": "Tarkistetaan tilahistoriaa...",

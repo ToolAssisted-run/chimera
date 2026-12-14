@@ -72,6 +72,22 @@ QmlRows::QmlRows(vm::RowModel &rows, QObject *parent) : QAbstractTableModel(pare
 		}
 		Q_EMIT rowsGrew();
 	}));
+	/* rows taken out: the view drops theirs and keeps the rest; a count that
+	 * does not add up is read again as a reset */
+	watches_.push_back(rows_.removed.connect([this](int64_t first, int64_t last) {
+		const int now = clampRows(rows_.rowCount());
+		if (first < 0 || last < first || last >= shown_ || shown_ - (last - first + 1) != now)
+		{
+			beginResetModel();
+			shown_ = now;
+			endResetModel();
+			Q_EMIT rowsReset();
+			return;
+		}
+		beginRemoveRows({}, static_cast<int>(first), static_cast<int>(last));
+		shown_ = now;
+		endRemoveRows();
+	}));
 }
 
 int QmlRows::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : shown_; }

@@ -2216,10 +2216,15 @@
 		"session.cannot_read_file": "无法读取该文件：%1",
 		"session.cannot_run_package": "无法运行 %1：%2",
 		"session.check_failed": "状态历史检查失败：第 %1 帧与第 %2 帧之间的数据有误",
+		"session.check_failed_domain": "状态历史检查失败：第 %1 帧与第 %2 帧之间的数据有误，位于内存域 %3 的 %4",
+		"session.check_failed_domain_block": "状态历史检查失败：第 %1 帧与第 %2 帧之间的数据有误，位于内存域 %3 从 %4 起的 4 KiB 内",
 		"session.check_no_frame_0": "无法开始状态历史检查：未保存第 0 帧",
 		"session.check_nothing": "状态历史中尚无可检查的内容",
 		"session.check_passed": {
 			"other": "状态历史检查通过：%n 个状态使机器准确还原"
+		},
+		"session.check_passed_own_memory": {
+			"other": "状态历史检查通过：%n 个状态使游戏内存准确还原；只有模拟器自身的内存不同，共 %1 个，最早在第 %2 帧"
 		},
 		"session.check_states_kept": "；两个状态都保存在 %1 中",
 		"session.checking_history": "正在检查状态历史...",

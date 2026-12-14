@@ -433,6 +433,19 @@ test(
   timeout: 120,
 )
 
+# TAStudio's State History Integrity Check compares the game's memory where
+# two whole states differ: a good history passes, a RAM byte changed fails
+# naming the domain and the byte, and states that differ only outside every
+# memory domain pass with a note (user-decided, 2026-12-13); a test of its
+# own, as the view models' test is most of its time limit already
+test(
+  'view models, state history check',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=historyCheckDomains'],
+  timeout: 120,
+)
+
 # Encode Video's One file at the largest size: a picture that changes size
 # gives several files without it and one with it, at the largest size, the
 # smaller picture in the middle or stretched (user-decided, 2026-12-13, issue
@@ -1277,6 +1290,19 @@ endif
     )
     test('sound window', test_sound_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # Lua's forms: a form's window holds its own controls only, closing one
+    # form leaves the other windows as they were, and forms.destroyall builds
+    # no window (with 80 forms it ran for minutes, its memory growing by GBs)
+    test_lua_forms_window = executable(
+      'test-lua-forms-window',
+      ['qt/tests/test_lua_forms_window.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('lua forms window', test_lua_forms_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # Locate Project Files: the firmware's name whole at the window's first
     # size, a column's heading dragged makes it narrower or wider, a name cut
     # short shows whole in a tooltip and only then, columns wider than the

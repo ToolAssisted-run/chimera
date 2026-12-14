@@ -2216,10 +2216,15 @@
 		"session.cannot_read_file": "無法讀取該檔案：%1",
 		"session.cannot_run_package": "無法執行 %1：%2",
 		"session.check_failed": "狀態紀錄檢查失敗：影格 %1 與 %2 之間的資料有誤",
+		"session.check_failed_domain": "狀態紀錄檢查失敗：影格 %1 與 %2 之間的資料有誤，位於記憶體區域 %3 的 %4",
+		"session.check_failed_domain_block": "狀態紀錄檢查失敗：影格 %1 與 %2 之間的資料有誤，位於記憶體區域 %3 自 %4 起的 4 KiB 內",
 		"session.check_no_frame_0": "無法開始狀態紀錄檢查：影格 0 未被儲存",
 		"session.check_nothing": "狀態紀錄中目前沒有可檢查的內容",
 		"session.check_passed": {
 			"other": "狀態紀錄檢查通過：%n 個狀態完全還原了機器"
+		},
+		"session.check_passed_own_memory": {
+			"other": "狀態紀錄檢查通過：%n 個狀態完全還原了遊戲的記憶體；只有模擬器本身的記憶體不同，共 %1 個，最早在影格 %2"
 		},
 		"session.check_states_kept": "；兩個狀態都保存於 %1 中",
 		"session.checking_history": "正在檢查狀態紀錄……",
