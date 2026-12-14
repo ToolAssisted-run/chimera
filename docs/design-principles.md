@@ -24639,3 +24639,33 @@ passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
 such locale could be built in the container); and the Windows build
 (x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
 widths were measured in DejaVu Sans, not in Windows' own font.
+
+## A click in the roll's thin column picks the frame too (2026-12-14, issue 828)
+
+In TAStudio's piano roll, a click in the thin column left of the frame
+numbers moved the machine to that frame but left the frames picked where
+they were, so a person had to click twice to go to a frame and pick it.
+A click on a frame number or on a cell picks its frame.
+
+What changed: a press in the thin column now also picks its frame, as a
+press on a cell does: alone, or with Shift from where the picking began.
+The machine still goes to the frame, and while the button is held it
+still follows the pointer up and down the roll; the frames picked do not
+follow it. BizHawk's own roll picks the row on such a click too; its
+source was read for that idea only, and nothing of it was copied.
+
+Measured with the roll's window test "roll scroll" (test_roll_scroll.cpp),
+which clicks in that column through a real window. Before the change, a
+click on frame 4 sent the machine to frame 4 and left frames 2 to 5
+picked; after it, frame 4 is picked, Shift and a click on frame 7 pick 4
+to 7, and a drag from frame 2 to frame 6 sends the machine to 6 with only
+frame 2 picked. 33 checks, 0 failed; before the change, and with the new
+line taken out on purpose, 4 failed.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
