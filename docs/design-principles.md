@@ -24612,3 +24612,30 @@ passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
 such locale could be built in the container); and the Windows build
 (x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
 widths were measured in DejaVu Sans, not in Windows' own font.
+
+## Special Commands is as large as its texts (2026-12-14, issue 827)
+
+A person on Windows 11 saw the texts of Path Configuration's Special
+Commands window cut off on the right. The window was 466 by 190 pixels,
+and its lines are wider than that in English already.
+
+What changed: the window is as wide and as tall as its layout's texts
+need, in the language in use, and cannot be made smaller than that, so
+every line and the OK button are whole.
+
+Measured with the new window test "window texts", on Linux in the DejaVu
+Sans font, in each of the 26 languages. Before the change, the texts were
+cut in 22 languages (in English, "Sets the path to the folder above the
+base path" needs 286 pixels where 190 were left), and the OK button was
+outside the window in the same 22. After it, no text is cut and OK is
+whole in all 26: the window is 575 by 170 pixels in English, from 347
+(Korean) to 696 (Vietnamese) wide. With the window put back to 466 pixels
+wide on purpose, 22 languages failed again.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.

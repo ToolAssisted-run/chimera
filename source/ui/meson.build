@@ -1085,7 +1085,8 @@ endif
     test('window room', test_window_room, args: [meson.current_build_dir() / 'window-room-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # texts measured in every language: Configure Hotkeys' names whole, with a
-    # gap before their boxes, and three whole columns as it opens (issue 825)
+    # gap before their boxes, and three whole columns as it opens (issue 825),
+    # and Special Commands' texts and OK whole inside its window (issue 827)
     test_window_texts = executable(
       'test-window-texts',
       ['qt/tests/test_window_texts.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',

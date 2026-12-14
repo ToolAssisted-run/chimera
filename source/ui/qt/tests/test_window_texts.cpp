@@ -8,6 +8,8 @@
  *   line; the note at the end of the TAStudio tab is whole inside the tab;
  *   the Find row and the row of tips and buttons are whole inside the
  *   window, and each button is as wide as its words.
+ * - Path Configuration's Special Commands (issue 827): every text is whole
+ *   inside the window, and so is its OK button.
  * The widths come from the texts in the font in use, so these hold whatever
  * the system's font; what was measured is printed for each language. With
  * CHIMERA_TEST_PICTURES naming a folder, pictures of the windows in English
@@ -39,6 +41,7 @@
 
 #include "chimera/vm/hotkeys_vm.hpp"
 #include "chimera/vm/input_log.hpp"
+#include "chimera/vm/paths_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "../file_places.hpp"
 #include "../key_names.hpp"
@@ -75,6 +78,14 @@ void findAll(QQuickItem *item, const QString &name, QList<QQuickItem *> &out)
 	if (!item->isVisible()) return;
 	if (item->objectName() == name) out.push_back(item);
 	for (QQuickItem *child : item->childItems()) findAll(child, name, out);
+}
+
+/* every shown item of a kind under an item */
+void findKind(QQuickItem *item, const char *kind, QList<QQuickItem *> &out)
+{
+	if (!item->isVisible()) return;
+	if (item->inherits(kind)) out.push_back(item);
+	for (QQuickItem *child : item->childItems()) findKind(child, kind, out);
 }
 
 QRectF inScene(QQuickItem *item) { return QRectF(item->mapToScene(QPointF(0, 0)), QSizeF(item->width(), item->height())); }
@@ -305,6 +316,49 @@ void hotkeys(QQmlApplicationEngine &engine, const QString &language, std::map<st
 	window->hide();
 }
 
+/* Path Configuration's Special Commands in one language: its texts and its OK button whole inside it */
+void specialCommands(QQmlApplicationEngine &engine, const QString &language)
+{
+	const int before = int(engine.rootObjects().size());
+	engine.loadData("import QtQuick\nimport \"qrc:/chimera\"\nPathsConfig { vm: pathsVm; session: sessionVm }\n");
+	auto *paths = qobject_cast<QQuickWindow *>(engine.rootObjects().value(before));
+	CHECK(paths != nullptr);
+	if (paths == nullptr) return;
+	auto *window = paths->findChild<QQuickWindow *>(QStringLiteral("specialCommandsWindow"));
+	CHECK(window != nullptr);
+	if (window == nullptr) return;
+	window->show();
+	CHECK(QTest::qWaitForWindowExposed(window));
+	QTest::qWait(30);
+	const QRectF inside(0, 0, window->width(), window->height());
+	QList<QQuickItem *> labels, buttons;
+	findKind(window->contentItem(), "QQuickLabel", labels);
+	findKind(window->contentItem(), "QQuickButton", buttons);
+	CHECK(labels.size() >= 9);
+	CHECK(buttons.size() == 1);
+	int cut = 0;
+	for (QQuickItem *label : labels)
+	{
+		const QRectF r = inScene(label);
+		const QRectF text(r.topLeft(), QSizeF(label->implicitWidth(), label->implicitHeight()));
+		if (label->implicitWidth() > label->width() + 0.5 || !inside.contains(text.adjusted(0.5, 0.5, -0.5, -0.5)))
+		{
+			cut++;
+			std::fprintf(stderr, "  %s: \"%s\" at %.0f,%.0f, %.0fx%.0f of text in %.0fx%.0f, the window %dx%d\n", qPrintable(language),
+			             qPrintable(label->property("text").toString().left(40)), r.x(), r.y(), label->implicitWidth(), label->implicitHeight(),
+			             r.width(), r.height(), window->width(), window->height());
+		}
+	}
+	bool okWhole = false;
+	if (!buttons.isEmpty()) okWhole = inside.contains(inScene(buttons.front()).adjusted(0.5, 0.5, -0.5, -0.5));
+	if (pictured(language)) picture(window, QStringLiteral("special-commands-%1").arg(language));
+	std::printf("Special Commands, %s: %dx%d, %lld texts, %d cut, OK %s\n", qPrintable(language), window->width(), window->height(),
+	            static_cast<long long>(labels.size()), cut, okWhole ? "whole" : "not whole");
+	CHECK(cut == 0);
+	CHECK(okWhole);
+	window->hide();
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -344,7 +398,8 @@ int main(int argc, char **argv)
 	for (const auto &[tab, n] : tabs) std::printf(" %s %d", tab.c_str(), n);
 	std::printf("\n");
 	CHECK(actions.size() >= 100 && tabs.size() >= 5);
-	qt::QmlViewModel sessionQml(session), hotkeysQml(hotkeyVm);
+	vm::PathsViewModel pathVm(d);
+	qt::QmlViewModel sessionQml(session), hotkeysQml(hotkeyVm), pathsQml(pathVm);
 	qt::KeyNamer namer;
 	qt::PortalFileChooser portalChooser;
 	qt::FilePlaces filePlaces;
@@ -362,8 +417,10 @@ int main(int argc, char **argv)
 		engine->rootContext()->setContextProperty(QStringLiteral("filePlaces"), &filePlaces);
 		engine->rootContext()->setContextProperty(QStringLiteral("sessionVm"), &sessionQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("hotkeysVm"), &hotkeysQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("pathsVm"), &pathsQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("namer"), &namer);
 		hotkeys(*engine, language, widest);
+		specialCommands(*engine, language);
 		for (QObject *root : engine->rootObjects())
 			if (auto *w = qobject_cast<QQuickWindow *>(root)) w->hide();
 		engine.reset();
