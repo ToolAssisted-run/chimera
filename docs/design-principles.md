@@ -7555,6 +7555,10 @@ passed), the witness (89), the interface tests (none failed), the Windows
 build, miniBox on Linux and Windows, and the PCSX2 core's test script (44
 passed, 6 skipped) pass.
 
+2026-12-15: format 1 states and format 1 histories are no longer read; see
+"Savestate format 3: format 1 and the old history files are no longer read"
+at the end of this log.
+
 ## A broken core ends its machine, not Chimera, in seven more ways (user-decided, 2026-10-18)
 
 **What was found.** The miniBox analysis of 2026-10-18 listed the ways a
@@ -17075,6 +17079,10 @@ frames, not 48. The older marker-frames test counted the session's
 lastSeekFrames, which now covers only the first part of a seek (1 frame, from
 the state, then the rest is played), so it counts the frames the machine runs
 too (14 and 1; it was 20 and 1).
+
+2026-12-15: for markers, the rule that a state kept outside the history is
+used only while the greenzone is off no longer holds; see "A marker behind the
+end of the state history keeps its state beside it" at the end of this log.
 
 ## The frame counter's second figure, reviewed and kept (2026-11-27, issue 661)
 
@@ -27068,3 +27076,181 @@ Left to the owner: Flycast runs eight discs and every MIL-CD disc on its
 high-level BIOS, where Flycast itself asks for the console's BIOS. The core
 cannot leave that to Flycast without a way for a package to ask for firmware
 by a disc's product id, which would be a new declaration.
+
+## Savestate format 3: format 1 and the old history files are no longer read (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The rule "no code for old formats" (user-decided, 2026-10-28) says an old
+file is refused by name and not read. Three readers of old files were still
+in the engine:
+
+- savestates of format 1, which is every state written before 2026-10-18:
+  those from before states carried a format number, which start with
+  `CESTATE1` (written before 2026-09-20), and those that start with
+  `CESTATE2` followed by the number 1 (written from 2026-09-20 to
+  2026-10-18). The 2026-10-18 section "Savestate format 2" kept them readable
+  as format 1, and kept histories of format 1 too;
+- greenzone history files of version 3 (`ChimeraHistory3`, raw), which a
+  debugging switch, `CHIMERA_HISTORY_RAW=1`, still wrote;
+- greenzone history files of version 4 (`ChimeraHistory4`, version 3 as one
+  zstd stream), written until 2026-09-18.
+
+Removing any of them changes the layout text that `test_state_format` hashes
+(`kStateLayout`), so the savestate format number has to move with it.
+
+The question put to the owner: drop format 1 and the history readers
+together in one raise of the number, drop only the history readers, or wait
+for the next real change of format? Decided: both together, in one raise of
+the savestate format number from 2 to 3, with 2 the oldest format read.
+
+What changed:
+
+- The engine writes savestate format 3 and reads formats 2 and 3. Nothing in
+  a state changed: only the number did. So no state written before 2026-10-18
+  loads. A state file starting `CESTATE1` is refused by that name, before
+  anything after the name is read, with the usual sentence ("written in
+  savestate format 1 by a build from before states said which"); one starting
+  `CESTATE2` with the number 1 is refused by that number. A loose state file
+  of either kind (saved by a script, the MCP server or chimera-run) cannot be
+  loaded.
+- A branch whose state is such a file replays from the movie to its frame,
+  as a branch with a missing state does, and its state is then written again
+  in today's format. No input is lost.
+- History files of versions 3 and 4 are dropped and said once, as versions 1
+  and 2 already were: the window deletes the file when the project opens and
+  says once that the stored greenzone was dropped, and the greenzone is
+  rebuilt by playing. `CHIMERA_HISTORY_RAW`
+  is gone, and with it the code that wrote version 3, read versions 3 and 4,
+  and packed the bodies of a version-3 or version-4 file as it loaded.
+- A history saved under format 2 (`#f2` in its id) is still kept, so the
+  greenzones people have today still load.
+- Older builds read only up to their own format number. A build from before
+  this one refuses a state saved by this one, by its number, before it
+  touches the machine, and does not use a history saved by this one. A
+  project is safe there: each branch whose state this build wrote replays to
+  its frame and is written again in format 2. Only a loose state file saved
+  by this build cannot be opened by an older one.
+
+The 2026-10-18 section has a dated line pointing here. `docs/state-manager.md`
+has a "Format 3" section, and its sections on the history files and on states
+written before format numbers say what is read now.
+
+Tested: `test_state_format` checks that a `CESTATE1` header is refused with
+format 1 named and the formats read (2 to 3), also when the file stops right
+after its name; it failed with the old reader put back. `test_state_history`
+writes its hand-made files as version 5 and checks that files of versions 3
+and 4 are dropped with no error, as 1 and 2 are, both by the loader and when
+only the id is read; leaving version 4 out of the list of versions no longer
+read made it fail. The view-model test of saved histories drops a history of
+version 3 and of version 4, keeps one of format 2 (`#f2`), and does not load
+one of format 1 (`#f1`). The branch test turns a branch's state into a
+format-1 file and checks that loading the branch replays to its frame and
+writes a state of today's format again.
+
+## A marker behind the end of the state history keeps its state beside it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A marker that keeps its state is a frame the state history (the stored
+states a seek goes back to, also called the greenzone) holds on to. Since
+issue 578 a marker set on the frame the machine stands on is stored at once,
+and since issue 660 a marker's frame is stored with the greenzone off too.
+Neither worked behind the end of the history. The history only grows at its
+end (2026-10-10, issue 238), so a frame at or before the last stored frame
+counts as one played again, and nothing is stored for it. A person who
+seeked back to frame 513 in a history that ended at 1000, and set a marker
+there, got no state for it: not then, not when the frame was played again,
+and not with "Keep every marker's frame" ticked. The same held for a frame
+the greenzone's period or the near band's stride had skipped.
+
+The question put to the owner: which earlier rule may give way? (1) Keep
+such a marker's state beside the history, as a branch's state is kept, used
+with the greenzone on or off and saved with the history; (2) store it in the
+middle of the history as a stretch of its own, against the rule that the
+history grows only at its end; or (3) change nothing and write the limit
+down. Decided: (1).
+
+This amends, for markers, the rule of issue 660 that a state kept outside
+the history is used only while the greenzone is off. A branch's state, kept
+in its own file, is still used only while the greenzone is off. A marker's
+state kept beside the history is used either way.
+
+What changed, in the engine (`StateHistory`, state_history.cpp):
+
+- When a pinned frame (a marker that keeps its state) is reached at or behind
+  the history's end, by being pinned while the machine stands on it or by
+  being played through, the machine's whole state is taken and kept beside
+  the history, packed, in memory. It is taken once: the window pins every
+  marker again on many changes, and a frame that already has a state is not
+  taken twice.
+- `nearest` offers such a frame and `restore` puts the machine on it, so
+  the piano roll's green cells and everything that goes through
+  `ce_session_greenzone_nearest` and `ce_session_greenzone_restore` use it,
+  with the greenzone on or off. Every seek of the window goes back to the
+  state BEFORE its target and plays the last frame, so the kept state serves
+  a seek to any frame after the marker, and an edit after it; a seek to the
+  marker's own frame starts from the stored state before it, as it does for
+  every marker (issue 660's section). Its bytes are counted in what the
+  history holds, and its note rides along as a stored frame's does.
+- It is dropped by an edit before its frame (`invalidateAfter`), with the
+  other states past the edit; an edit at its frame keeps it, as it keeps a
+  stored state there. So the states a save leaves out for a machine changed
+  outside its movie leave it out too. Clear Greenzone keeps it while its
+  frame is still a marker's. A state for the frame stored later in the
+  history itself replaces it.
+- A marker removed, or no longer keeping its state, lets its kept state go
+  at the next frame played (`beforeAdvance`), and a save writes only the
+  kept states of frames still pinned. Not at the unpinning: the window
+  unpins every marker and pins them again one by one, and pinning the
+  machine's own frame can capture and thin in the middle of that, so a state
+  let go there would be taken again.
+- Playing on from a kept state behind the end is a replay, as from a stored
+  frame, and leaves no hole. Only a kept state past the end (an edit at its
+  frame took the stretches after it) is treated as a load from outside,
+  whose frames played on leave a hole behind them.
+- A saved history (`history.bin`) holds these states after its stretches. A
+  history saved before this ends after its stretches and is read as holding
+  none, and a damaged part drops the whole history, as a damaged stretch
+  does. This is part of savestate format 3, the same raise of the format
+  number as "Savestate format 3" above. The two share one number only
+  because they reach people in the same release; released apart, this one
+  would have needed format 4. A build from before format 3 does not load a
+  history saved by this one.
+- The cost: a whole state taken and packed (zstd) on the machine's thread, in
+  line, once per such marker, when it is set behind the end or first played
+  through (a seek's replay does that too). Measured once (2026-12-15) on PCSX2
+  with Street Fighter EX3, frames 601 to 681 of its start, the software
+  renderer, on the build machine's AMD processor (CHIMERA_HISTORY_TRACE=1
+  prints it): a whole state of 226 to 241 MB, packed to 7.9 to 9.8 MB in 244
+  to 432 ms, and the frame that kept it took 263 to 459 ms where the next
+  frame took 12 to 19 ms. A state later in a game, whose memory packs less
+  well, may take longer; that was not measured. The packing stays on the
+  machine's thread: it is once per marker, as a branch's state is written in
+  line once per branch, and handing it to the packer would mean changing a
+  kept state's bytes in place after it is counted. Nothing bounds the total:
+  markers behind the end times one whole state. When they alone pass the
+  budget, the history is thinned to what never goes and the budget is missed,
+  as with pinned frames.
+
+Nothing in the window changed: it already pins each marker and asks the
+engine which frames have a state.
+
+`docs/state-manager.md` ("A marker's frame is always in the greenzone", the
+Greenzone box and the format sections) and the comments in `engine.h` say the
+same.
+
+Tested: a new engine test (`test_state_history`) goes back behind the end
+three ways (every 20 frames, the greenzone off with a later marker stored
+first, and every frame with the near band skipping the frame), sets a marker
+on the machine's frame and another ahead that is then played through, and
+checks that both are offered and restore as themselves, that pinning again
+takes no second copy, that they come back from a saved history, that a file
+cut inside them is refused as damaged, and that an edit at the frame keeps
+the state and one before it drops it. Another checks Clear Greenzone. With
+the new keeping taken out, the first test failed. The view-model test of the
+Greenzone box now also seeks back, sets a marker there, and sees its state at
+once. With the greenzone off, the view models' test greenzoneOffRewind counts
+the frames the machine runs: a seek to a marker kept behind the end runs the
+frames from the stored state before it, and a seek to the frame after it runs
+one frame; with nothing kept it failed. Engine tests check that a marker
+removed lets its state and its bytes go at the next frame, that a save writes
+only pinned ones, that unpinning every marker and pinning them again loses
+none, and that a kept restore behind the end leaves no hole; each failed once
+with its part taken out.

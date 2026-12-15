@@ -60,7 +60,9 @@ INSIDE = [
     # the greenzone's own restores, states of the movie; and the two loads
     # behind the four C functions, which record it (or not) there
     (r"\bwbx_load_state\(", {"loadState", "stateLoadFile", "StateHistory::restore", "StateHistory::restoreSpilled",
-                             "StateHistory::restoreFailed"}),
+                             "StateHistory::restoreFailed", "StateHistory::loadAnchorOf",
+                             # a marker's state kept beside the history (2026-12-15)
+                             "StateHistory::restoreKept"}),
     (r"\bwindowRequest\(", {"ce_session_window_request"}),
     # a core's own Lua function (issue 711)
     (r"\bfunctionRequest\(", {"ce_session_call_function"}),

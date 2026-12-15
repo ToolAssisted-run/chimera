@@ -2036,8 +2036,15 @@ CE_API int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame);
  * somebody wants to jump to instantly is the case this exists for, and nothing
  * the engine could work out for itself. Pinning a frame the history does not
  * hold is not an error: the frame the machine stands on is stored at once
- * (issue 578), and any other takes effect if that frame is ever stored.
- * _unpin_all forgets the lot, for a caller rebuilding its set. */
+ * (issue 578), and any other when the machine plays it. At or behind the end
+ * of the history, which only grows at its end, its whole state is kept beside
+ * the history instead (user-decided, 2026-12-15): offered by
+ * ce_session_greenzone_nearest and restored with the greenzone on or off,
+ * dropped by an edit before it, saved with the history while the frame is
+ * pinned, and taken once, so a caller that pins its set again takes no second
+ * copy. _unpin_all forgets the lot, for a caller rebuilding its set; a kept
+ * state whose frame is not pinned again is let go at the next frame played,
+ * not at the unpinning. */
 CE_API void ce_session_greenzone_pin(ce_session *s, int64_t frame, int32_t pinned);
 CE_API void ce_session_greenzone_unpin_all(ce_session *s);
 
@@ -2091,7 +2098,8 @@ CE_API void ce_session_greenzone_capture_period(ce_session *s, int64_t period);
  * holds the movie's machine at `frame`; an edit before `frame` drops it here,
  * as it drops a stored state. _clear forgets all of them. A file that does not
  * load is forgotten and the restore fails, once. While the greenzone is off a
- * pinned frame (ce_session_greenzone_pin) is stored when the machine plays it. */
+ * pinned frame (ce_session_greenzone_pin) is stored when the machine plays it;
+ * a pinned frame's state kept beside the history is used on or off. */
 CE_API void ce_session_greenzone_external_add(ce_session *s, int64_t frame, const char *utf8_path);
 CE_API void ce_session_greenzone_external_clear(ce_session *s);
 
@@ -2106,7 +2114,8 @@ CE_API void ce_session_greenzone_external_clear(ce_session *s);
  * last snapshot is never given up (docs/state-manager.md). */
 CE_API void ce_session_greenzone_band_goal(ce_session *s, int64_t goal);
 
-/* The nearest stored frame at or before frame; -1 when none is. */
+/* The nearest stored frame at or before frame, a pinned frame's state kept
+ * beside the history among them; -1 when none is. */
 CE_API int64_t ce_session_greenzone_nearest(const ce_session *s, int64_t frame);
 /* Drops stored states AFTER frame - an input edit at frame N makes every
  * later state a lie, while the state at N itself (inputs 0..N-1) still holds. */

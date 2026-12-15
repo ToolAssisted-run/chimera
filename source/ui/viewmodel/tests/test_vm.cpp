@@ -9553,6 +9553,29 @@ bool project(const char *package, const char *rom, const std::string &movies, co
 	 * to: a note naming another machine, then a state cut short */
 	const fs::path stateFile = stateDir / (stateOf(0) + ".state"), noteFile = stateDir / (stateOf(0) + ".note");
 	const std::string note = readFile(noteFile), state = readFile(stateFile);
+	/* the same state as a build before 2026-09-20 wrote it, with no format
+	 * number ("CESTATE1"): format 1, no longer read since format 3. The
+	 * branch replays to its frame instead, and its state is written again in
+	 * today's format. It comes first because a state the machine took and
+	 * could not use (the one cut short below) leaves the session changed
+	 * outside its movie, and no branch state is written again after that
+	 * (user-decided, 2026-12-02) */
+	{
+		CHECK(state.compare(0, 8, "CESTATE2") == 0 && state.size() > 16);
+		uint32_t writerLen = 0;
+		for (int i = 0; i < 4; i++) writerLen |= static_cast<uint32_t>(static_cast<uint8_t>(state[12 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(16 + writerLen < state.size());
+		std::ofstream(stateFile, std::ios::binary | std::ios::trunc) << "CESTATE1" + state.substr(16 + writerLen);
+		spoil();
+		loadIt(false);
+		CHECK(branches.status.get().find("its state could not be loaded") != std::string::npos &&
+			  branches.status.get().find("savestate format 1 ") != std::string::npos);
+		const std::string again = readFile(stateFile);
+		CHECK(again.compare(0, 8, "CESTATE2") == 0 && again.size() > 12);
+		uint32_t format = 0;
+		for (int i = 0; i < 4; i++) format |= static_cast<uint32_t>(static_cast<uint8_t>(again[8 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(format == ce_state_format() && format == 3);
+	}
 	{
 		std::string other = note;
 		const size_t at = other.find("machine ");
@@ -11825,6 +11848,26 @@ bool greenzoneChoice(const char *package, const char *rom)
 		session.setMarkers({Marker{here, "here", true}});
 		session.watchStates(here - 1, 2);
 		CHECK(d.until([&] { return session.hasState(here); }, 10));
+		/* and so does one set after a seek back, on a frame behind the end
+		 * of the history, which only grows at its end: its state is kept
+		 * beside the history (user-decided, 2026-12-15) */
+		advance(10);
+		const int64_t back = (here + 3) % 5 != 0 ? here + 3 : here + 4;
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
+		session.watchStates(back, 1);
+		d.until([] { return false; }, 0.2);
+		CHECK(!session.hasState(back));
+		session.setMarkers({Marker{here, "here", true}, Marker{back, "back", true}});
+		session.watchStates(back - 1, 2);
+		CHECK(d.until([&] { return session.hasState(back); }, 10));
+		/* a seek away and back lands on it. This does not prove the kept
+		 * state is used: a seek starts from the state before its target, and
+		 * a replay lands here too. greenzoneOffRewind counts the frames */
+		session.run("seek", {here + 10}, error);
+		CHECK(d.until([&] { return session.frame.get() == here + 10; }, 30));
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
 	}
 	/* one in five: twenty frames store few states; every frame: many more */
 	const int64_t s0 = session.greenzoneStates.get();
@@ -16551,6 +16594,30 @@ bool greenzoneOffRewind(const char *package, const char *rom)
 	CHECK(fromBranch >= 15 && fromBranch <= 25);    /* 100 - 80, not 60 */
 	CHECK(afterEdit >= 40 && afterEdit <= 56);      /* 100 - 52: from the Last input marker the edit made, not from 80 */
 	CHECK(again >= 40 && again <= 56);
+	/* A marker set after a seek back, behind the last stored frame, keeps its
+	 * state beside the history (2026-12-15). A seek goes back to the state
+	 * BEFORE its target and plays the last frame, so that state serves a seek
+	 * to the frame after the marker (one frame played), and a seek to the
+	 * marker's own frame starts from the stored state before it, as for every
+	 * marker. */
+	CHECK(roll.run("addMarker", {int64_t{140}, std::string("ahead")}, error).has_value());
+	seekTo(150);
+	CHECK(held(150) == 140);
+	seekTo(90);
+	CHECK(held(90) != 90);
+	CHECK(roll.run("addMarker", {int64_t{90}, std::string("behind")}, error).has_value());
+	d.until([] { return false; }, 0.3);
+	CHECK(held(90) == 90);
+	seekTo(130);
+	const int64_t fromBefore = held(89);
+	const int64_t toMarker = seekTo(90);
+	seekTo(130);
+	const int64_t afterMarker = seekTo(91);
+	std::printf("greenzone off: a seek to a marker kept behind the end replayed %lld frames (from %lld), a seek to the frame after it %lld\n",
+		static_cast<long long>(toMarker), static_cast<long long>(fromBefore), static_cast<long long>(afterMarker));
+	CHECK(fromBefore >= 0 && fromBefore < 89);
+	CHECK(toMarker >= 90 - fromBefore - 1 && toMarker >= 8);   /* from a state before 89, not from 90's */
+	CHECK(afterMarker >= 1 && afterMarker <= 2);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	fs::remove_all(dir, ec);
@@ -20456,13 +20523,17 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		const size_t format = id.find("#f");
 		CHECK(mark != std::string::npos && format != std::string::npos && format < mark);
 		const std::string machine = id.substr(0, mark), noFormat = id.substr(0, format);
+		/* the oldest savestate format this build reads, and one it no longer does */
+		CHECK(ce_state_format_oldest() == 2 && ce_state_format() == 3);
+		const std::string oldest = "#f" + std::to_string(ce_state_format_oldest()), gone = "#f1";
 		const std::vector<std::pair<const char *, std::string>> older = {
 			{"this machine's", withId(now, machine)},
-			{"an older readable format", withId(now, noFormat + "#f1")},
+			{"an older readable format", withId(now, noFormat + oldest)},
 			{"from before formats", withId(now, noFormat)},
 			{"another machine's", withId(now, "another" + machine)},
-			{"the uncompressed layout", withId(now, machine, "ChimeraHistory3")},
-			{"a version no longer read", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (2)", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (3)", withId(now, machine, "ChimeraHistory3")},
+			{"a version no longer read (4)", withId(now, machine, "ChimeraHistory4")},
 		};
 		for (const auto &[name, bytes] : older)
 		{
@@ -20473,8 +20544,12 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 			if (failures != was) std::fprintf(stderr, "  (older: %s)\n", name);
 		}
 		/* an older format that is still read, with its movie said, is kept */
-		put(b.history(), withId(now, noFormat + "#f1" + id.substr(mark)));
+		put(b.history(), withId(now, noFormat + oldest + id.substr(mark)));
 		CHECK(b.open() && keptAndUsed(b, N) && b.close());
+		/* one no longer read (format 1, since format 3), its movie said: not
+		 * loaded, and not a word, as another machine's */
+		put(b.history(), withId(now, noFormat + gone + id.substr(mark)));
+		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());
 		/* another machine's, its movie said: not loaded, and not a word, as before */
 		put(b.history(), withId(now, "another" + id));
 		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());

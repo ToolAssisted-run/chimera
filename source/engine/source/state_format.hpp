@@ -39,13 +39,12 @@
 /* A state kept in a file (ce_session_state_save_file): a TAStudio branch's
  * state, and anything else too big to hand across in one buffer. */
 #define CE_STATE_FILE_MAGIC "CESTATE2"
-/* The same file before it carried a format number. Read, never written. */
+/* The same file before it carried a format number, which is format 1. No
+ * longer read: such a file is refused by this name (format 3). */
 #define CE_STATE_FILE_MAGIC_V1 "CESTATE1"
 
 /* The greenzone history (state_history.cpp). */
 #define CE_HISTORY_MAGIC "ChimeraHistory5"
-#define CE_HISTORY_MAGIC_V4 "ChimeraHistory4"
-#define CE_HISTORY_MAGIC_V3 "ChimeraHistory3"
 
 /* The sandbox's own framing, which the engine passes through and never parses.
  * Listed so that renaming one of them moves this engine's layout digest: a
@@ -63,20 +62,36 @@ namespace chimera
 
 /* The shape of a machine state as THIS build writes and reads it.
  *
- * 1: the first numbered format. Everything written before this existed is read
- *    as a 1, because 1 is what the layout was on the day the number arrived.
+ * 1: the first numbered format. Everything written before this existed is
+ *    counted as a 1, because 1 is what the layout was on the day the number
+ *    arrived.
  * 2: the sandbox's state holds the core's floating-point control words
  *    (GuestFpuState1, before the thread set) and its open files and random
  *    stream (OpenFileTable1, after it): miniBox 1c10a81 and c0c2ebc,
  *    2026-10-18. A build before them cannot read either and, seeing format 2,
  *    refuses the file by its number before it touches the machine; this build
- *    reads format 1 still, the records being optional to its reader. */
-constexpr uint32_t kStateFormat = 2;
+ *    reads format 1 still, the records being optional to its reader.
+ * 3: nothing in a state changed. Format 1 is no longer read, which reaches
+ *    every state written before 2026-10-18: one from before states carried a
+ *    number ("CESTATE1", written before 2026-09-20) is refused by that name,
+ *    and one that says "CESTATE2" and then the number 1 (written from
+ *    2026-09-20 to 2026-10-18) by that number. A branch whose state it is
+ *    replays from the movie instead. The history files "ChimeraHistory3" and
+ *    "ChimeraHistory4" are no longer read either: they are dropped as a
+ *    history of a version no longer read is, and rebuilt by playing. This
+ *    applies the rule of 2026-10-28, no code for old formats (user-decided,
+ *    2026-12-15: the recommended answer, accepted with the others). A build
+ *    before this refuses
+ *    format 3's states by their number. And a saved history keeps, after its
+ *    stretches, the states of pinned frames (markers) kept beside the history
+ *    (user-decided, 2026-12-15); a history saved under format 2 ends after its
+ *    stretches, and is read as keeping none. */
+constexpr uint32_t kStateFormat = 3;
 
 /* The oldest format this build still reads. A change that only adds to a state,
  * which the new reader takes as optional, raises kStateFormat and leaves this
  * where it was; a change the new reader cannot take raises both. */
-constexpr uint32_t kOldestReadableStateFormat = 1;
+constexpr uint32_t kOldestReadableStateFormat = 2;
 
 /* Two builds far enough apart that their pairing is worth a word. The states in
  * #111 came from builds a week apart; a fortnight is loose enough not to nag at
@@ -88,14 +103,14 @@ constexpr char kStateLayout[] =
 	"chimera state layout\n"
 	"state file: \"" CE_STATE_FILE_MAGIC "\" u32 format, u32 writerLen, writer,"
 	" u8 compressed, u32 tagLen, tag, then the machine (zstd when compressed) to EOF\n"
-	"state file, read only: \"" CE_STATE_FILE_MAGIC_V1 "\" u8 compressed, u32 tagLen, tag,"
-	" then the machine; taken as format 1\n"
+	"state file, refused by name: \"" CE_STATE_FILE_MAGIC_V1 "\", format 1, from before states"
+	" carried a number\n"
 	"history: \"" CE_HISTORY_MAGIC "\" u64 idLen, id, u64 segCount,"
 	" per segment u64 anchorFrame, body, u64 noteLen, note, u64 linkCount,"
 	" per link u64 endFrame, u64 noteLen, note, body;"
-	" body = u64 rawLen, u64 heldLen, bytes (held < raw means a zstd frame)\n"
-	"history, read only: \"" CE_HISTORY_MAGIC_V4 "\" one zstd stream behind the magic;"
-	" \"" CE_HISTORY_MAGIC_V3 "\" raw, body = u64 len, bytes\n"
+	" body = u64 rawLen, u64 heldLen, bytes (held < raw means a zstd frame);"
+	" then u64 keptCount, per kept state u64 frame (ascending), body, u64 noteLen, note,"
+	" absent in a history of format 2\n"
 	"history id: <caller's machine id>@<32-byte machine hash, lowercase hex>#f<format>;"
 	" a history of any readable format is read\n"
 	"readable formats: oldest to current, each named by its number\n"
@@ -108,7 +123,7 @@ constexpr char kStateLayout[] =
 /* SHA1 of kStateLayout, recorded the last time kStateFormat was set. When the
  * engine gate says this no longer matches, the layout moved: bump kStateFormat
  * and paste the digest the test printed. */
-constexpr char kStateLayoutDigest[] = "340DCF60C00050F640A755278ED81F9DCDBC7373";
+constexpr char kStateLayoutDigest[] = "CF8B67818080633A2209BC22F0F18A79CD4A1779";
 
 /* ---- the state file's header ---- */
 
