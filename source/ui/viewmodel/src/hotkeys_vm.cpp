@@ -390,13 +390,9 @@ void HotkeysViewModel::apply()
 	now.kind = Json::Kind::Object;
 	for (Action &a : actions_)
 	{
+		/* only a hotkey's own name is read: a binding saved under a name a
+		 * hotkey no longer has is not carried over (user-decided, 2026-12-15) */
 		const Json *mine = all.find(a.name);
-		/* a hotkey renamed: a binding saved under the old name is the new
-		 * one's (owner, 2026-10-26: the ROM hotkeys became the project's) */
-		static const std::pair<const char *, const char *> renamed[] = {
-			{"Open Project", "Open ROM"}, {"Close Project", "Close ROM"}, {"Load Last Project", "Load Last ROM"}};
-		for (const auto &[now, old] : renamed)
-			if (mine == nullptr && a.name == now) mine = all.find(old);
 		a.keys = mine != nullptr && mine->kind == Json::Kind::String ? mine->text : a.defaults;
 		now.members.emplace_back(a.name, Json::string(a.keys));
 	}
