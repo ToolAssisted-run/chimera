@@ -387,7 +387,7 @@ void SettingsForm::evaluate()
 {
 	/* the machine may have changed, and with it what a setting offers */
 	narrow();
-	exposed_ = applicable(decl_, slots_, values_, machineSetting_);
+	exposed_ = engineShown();
 	if (!listMachine_ && !machineSetting_.empty())
 		exposed_.erase(std::remove_if(exposed_.begin(), exposed_.end(), [this](size_t i) {
 			const Json *n = decl_[i].find("name");
@@ -406,15 +406,60 @@ const Json *SettingsForm::declaration(const std::string &name) const
 	return nullptr;
 }
 
+std::string SettingsForm::engineConfig() const
+{
+	Json config;
+	config.kind = Json::Kind::Object;
+	if (!machineSetting_.empty()) setMember(config, "machineSetting", Json::string(machineSetting_));
+	if (!machines_.empty())
+	{
+		Json list;
+		list.kind = Json::Kind::Array;
+		list.items = machines_;
+		setMember(config, "machines", list);
+	}
+	Json settings;
+	settings.kind = Json::Kind::Array;
+	settings.items = base_;
+	setMember(config, "settings", settings);
+	return json::write(config);
+}
+
+std::vector<size_t> SettingsForm::engineShown() const
+{
+	const std::string config = engineConfig(), values = json::write(values_);
+	uint64_t len = 0;
+	const char *out = ce_package_settings_shown(config.data(), config.size(), slots_.data(), slots_.size(), values.data(), values.size(), &len);
+	Json list;
+	std::string error;
+	if (out == nullptr || !json::parse(std::string_view(out, static_cast<size_t>(len)), list, error)) return applicable(decl_, slots_, values_, machineSetting_);
+	std::vector<size_t> shown;
+	for (const Json &e : list.items)
+		if (const Json *i = e.find("index"); i != nullptr && i->number() >= 0 && i->number() < decl_.size())
+			shown.push_back(static_cast<size_t>(i->number()));
+	return shown;
+}
+
 bool SettingsForm::applies(const std::string &name) const
 {
-	for (size_t i : applicable(decl_, slots_, values_, machineSetting_))
+	for (size_t i : engineShown())
 		if (const Json *n = decl_[i].find("name"); n != nullptr && n->text == name) return true;
 	return false;
 }
 
 Json SettingsForm::recorded() const
 {
+	/* the engine's answer, as chimera-run --new-project records it */
+	{
+		const std::string config = engineConfig(), values = json::write(values_);
+		uint64_t len = 0;
+		const char *made = ce_package_new_project_settings(config.data(), config.size(), slots_.data(), slots_.size(),
+			values.data(), values.size(), &len);
+		Json answer;
+		std::string error;
+		if (made != nullptr && json::parse(std::string_view(made, static_cast<size_t>(len)), answer, error) && answer.kind == Json::Kind::Object)
+			return answer;
+	}
 	Json out;
 	out.kind = Json::Kind::Object;
 	auto record = [&](const Json &d) {

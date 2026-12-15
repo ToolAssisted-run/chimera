@@ -73,7 +73,9 @@ public:
 	const std::string &machineSetting() const { return machineSetting_; }
 
 	/* every setting that applies at its value, the machine's chooser too:
-	 * what a project records (its settings are exactly the knobs offered) */
+	 * what a project records (its settings are exactly the knobs offered).
+	 * The engine's answer (ce_package_new_project_settings), the same as
+	 * chimera-run --new-project records */
 	json::Json recorded() const;
 	/* the settings shown whose value is not their default, as a bug report
 	 * lists them: label, value,
@@ -88,6 +90,14 @@ public:
 	std::optional<Changed> named(const std::string &name) const;
 private:
 	Changed describe(const json::Json &decl) const;
+	/* the package as the engine reads its settings: the machine setting,
+	 * the machines and the declarations (the package's, then a game's) */
+	std::string engineConfig() const;
+	/* the declarations shown, by the engine's rule (ce_package_settings_shown:
+	 * applying to the machine the values choose, their exposedWhen judged on
+	 * the settings that machine would start with), with the machine setting
+	 * and the ones offered on their own */
+	std::vector<size_t> engineShown() const;
 	/* a value of the declaration's type and range, as `set` takes it */
 	static bool check(const json::Json &decl, const std::string &name, const Value &value, json::Json &out, std::string &error);
 public:

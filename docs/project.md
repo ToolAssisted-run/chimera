@@ -997,6 +997,11 @@ opened a project. It does now, with the engine's sentence as the refusal.
   of a project made from the choices so far (`ce_project_suggest_settings`,
   `chimera-run --project ... --suggest | --precompile`). A core's own tools
   (2026-11-01) need no project (`chimera-run --run-tool`).
+- DONE (2026-12-15): `chimera-run --new-project` and New Project record the
+  same project. One set of engine calls gives both the settings a new project
+  records and the slot a game goes in (`ce_package_new_project_settings`,
+  `ce_package_slot_for_file`, with `ce_package_settings_shown`,
+  `ce_package_slot_kinds` and `ce_package_machine`).
 - TODO: the frontend (start screen, creation wizard rendering
   file_slots.json, resolution dialog, TAStudio-as-application, removal
   of the casual paths); PPSSPP memstick-zip import and NES SRAM import

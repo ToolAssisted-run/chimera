@@ -8762,6 +8762,127 @@ bool machineDefaults(const char *package, const char *rom)
 	return true;
 }
 
+/* A project made by chimera-run matches one made by New Project (2026-12-15):
+ * package of two boards: the second starts the fill at 171, shows a setting
+ * only when the fill is 171, and does not take the first board's sound. A
+ * project of each board made by create_project (New Project's own path) and
+ * by chimera-run records the same settings and files */
+bool newProjectAsRunner(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const char *runner = std::getenv("CHIMERA_RUN");
+	if (runner == nullptr)
+	{
+		std::printf("SKIP New Project against chimera-run: no runner (CHIMERA_RUN)\n");
+		return false;
+	}
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-as-runner-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	const std::string game = (dir / "walker.testrom").string();
+	fs::copy_file(rom, game);
+	const fs::path boards = dir / "Cores" / "boards.chimeraCore";
+	{
+		mz_zip_archive in{}, out{};
+		CHECK(mz_zip_reader_init_file(&in, package, 0));
+		CHECK(mz_zip_writer_init_file(&out, boards.string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&in); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&in, i, name, sizeof name);
+			size_t size = 0;
+			void *data = mz_zip_reader_extract_to_heap(&in, i, &size, 0);
+			std::string body(static_cast<const char *>(data), size);
+			mz_free(data);
+			if (std::string(name) == "waterbox.config")
+			{
+				const size_t at = body.find("\"settings\""), open = body.find('[', at);
+				CHECK(at != std::string::npos && open != std::string::npos);
+				if (open != std::string::npos)
+					body.insert(open + 1, R"({"name": "board", "type": "enum", "options": ["a", "b"], "default": "a", "sync": true},
+						{"name": "sound", "type": "enum", "options": ["x", "y"], "default": "x", "sync": true, "when": ["a"]},
+						{"name": "logo", "type": "bool", "default": false, "sync": true, "exposedWhen": {"setting": "initFillByte", "is": 171}},)");
+				body.insert(body.find('{') + 1, R"("machineSetting": "board", "machines": [{"id": "Synth", "when": ["a"]},
+					{"id": "SynthB", "when": ["b"], "settingOverrides": {"initFillByte": {"default": 171}}}],)");
+			}
+			CHECK(mz_zip_writer_add_mem(&out, name, body.data(), body.size(), MZ_DEFAULT_COMPRESSION));
+		}
+		mz_zip_writer_finalize_archive(&out);
+		mz_zip_writer_end(&out);
+		mz_zip_reader_end(&in);
+	}
+	/* a project's settings, a value each, and its files by slot */
+	auto settingsOf = [](const fs::path &file) {
+		std::map<std::string, std::string> out;
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		if (p == nullptr) return out;
+		uint64_t len = 0;
+		const char *text = ce_project_settings_text(p, &len);
+		json::Json settings;
+		std::string error;
+		if (text != nullptr && json::parse(std::string_view(text, static_cast<size_t>(len)), settings, error))
+			for (const auto &[name, value] : settings.members) out[name] = json::write(value);
+		for (int32_t i = 0; i < ce_project_file_count(p); i++)
+			out[std::string("file ") + std::to_string(i)] = ce_project_file_slot(p, i);
+		ce_project_free(p);
+		return out;
+	};
+	auto shown = [](const std::map<std::string, std::string> &m) {
+		std::string t;
+		for (const auto &[k, v] : m) t += k + "=" + v + " ";
+		return t;
+	};
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel agent(d, session, installed);
+	for (const char *board : {"a", "b"})
+	{
+		/* New Project, by create_project */
+		NewProjectViewModel::AgentRequest r;
+		r.core = "boards.chimeraCore";
+		r.system = std::string(board) == "a" ? "Synth" : "SynthB";
+		r.games = {game};
+		std::optional<NewProjectViewModel::AgentOutcome> got;
+		agent.completeForAgent(r, [&](NewProjectViewModel::AgentOutcome o) { got = std::move(o); });
+		CHECK(d.until([&] { return got.has_value(); }, 20));
+		if (got.has_value() && !got->made) std::printf("  create_project said: %s\n", got->refusal.c_str());
+		CHECK(got.has_value() && got->made);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		const fs::path windowMade = dir / (std::string("window-") + board + ".chimeraProject");
+		CHECK(session.run("saveProject", {windowMade.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == windowMade.string() && fs::exists(windowMade); }, 20));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		/* chimera-run, the board named in its settings */
+		const fs::path runMade = dir / (std::string("run-") + board + ".chimeraProject");
+		Subprocess run;
+		std::string failed;
+		CHECK(run.start(runner, {"--new-project", runMade.string(), boards.string(), game, "--settings",
+			std::string("{\"board\": \"") + board + "\"}"}, failed));
+		run.closeInput();
+		CHECK(run.wait(60000) == 0);
+		const std::map<std::string, std::string> window = settingsOf(windowMade), cli = settingsOf(runMade);
+		if (window != cli) std::printf("  board %s: New Project recorded %s\n  chimera-run recorded %s\n", board, shown(window).c_str(), shown(cli).c_str());
+		CHECK(!window.empty() && window == cli);
+		/* and what that is: the board's own fill, its own settings alone */
+		const bool second = std::string(board) == "b";
+		CHECK(cli.count("initFillByte") == 1 && cli.at("initFillByte") == (second ? "171" : "0"));
+		CHECK(cli.count("logo") == (second ? 1u : 0u) && cli.count("sound") == (second ? 0u : 1u));
+		CHECK(cli.count("file 0") == 1 && cli.at("file 0") == "rom");
+	}
+	fs::remove_all(dir, ec);
+	return true;
+}
+
 /* A machine needs no `when` list (2026-12-15): New Project names one that
  * has only an id by it, as the engine does. A package whose two machines
  * are only ids, the second its default and the one that takes the game's
@@ -21978,6 +22099,7 @@ int main(int argc, char **argv)
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
+		else if (name == "newProjectAsRunner") ran = newProjectAsRunner(argv[1], argv[2]);
 		else if (name == "newProjectIdMachines") ran = newProjectIdMachines(argv[1], argv[2]);
 		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
@@ -22095,6 +22217,7 @@ int main(int argc, char **argv)
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
 			ranMachine = settingsAlwaysRestart(argv[1], argv[2]) && ranMachine;
 			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
+			ranMachine = newProjectAsRunner(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProjectIdMachines(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
 			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;

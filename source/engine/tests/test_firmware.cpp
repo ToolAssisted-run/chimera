@@ -186,6 +186,94 @@ int main(void)
 	// not JSON objects: nothing
 	assert(startsWith("[]", "{}") == "NULL" && startsWith("{}", "[1]") == "NULL");
 
+	// ---- what a new project records, for New Project and chimera-run alike
+	// (design log, 2026-12-15): the machine the values choose, the settings
+	// shown for it (judged on what it would start with), each at the given
+	// value else that machine's default; the slot a game goes in ----
+	auto text = [](const char *out, uint64_t len) { return out != nullptr ? std::string(out, len) : std::string("NULL"); };
+	auto machineOf = [](const std::string &config, const char *settings) {
+		return ce_package_machine(config.data(), config.size(), settings, std::strlen(settings));
+	};
+	assert(machineOf(boards, "{}") == 0 && machineOf(boards, R"({"machine":"arcade"})") == 1);
+	assert(machineOf(boards, R"({"machine":"board"})") == 2 && machineOf(boards, R"({"machine":"other"})") == 0);
+	assert(machineOf(ids, R"({"model":"SGB"})") == 1 && machineOf(bare, "{}") == -1);
+	// a setting shown only when the board's own default holds
+	const std::string shownBoards = R"({"machineSetting": "machine",
+		"settings": [{"name": "machine", "default": "home"},
+		             {"name": "bios", "default": "h1", "when": ["home"]},
+		             {"name": "bios", "default": "a1", "when": ["arcade", "board"]},
+		             {"name": "ram", "default": 64},
+		             {"name": "fast", "default": false, "exposedWhen": {"setting": "ram", "is": 32}},
+		             {"name": "cart", "default": "none", "exposedWhen": {"slot": "rom"}}],
+		"machines": [{"id": "HOME", "when": ["home"]},
+		             {"id": "BOARD", "when": ["board"], "settingOverrides": {"ram": {"default": 32}, "bios": {"default": "b1"}}}]})";
+	auto shownFor = [&](const char *slots, const char *settings) {
+		uint64_t len = 0;
+		const char *out = ce_package_settings_shown(shownBoards.data(), shownBoards.size(), slots, std::strlen(slots), settings, std::strlen(settings), &len);
+		return text(out, len);
+	};
+	assert(shownFor("{}", "{}") == R"([{"name":"machine","index":0},{"name":"bios","index":1},{"name":"ram","index":3}])");
+	assert(shownFor("{}", R"({"machine":"board"})")
+		== R"([{"name":"machine","index":0},{"name":"bios","index":2},{"name":"ram","index":3},{"name":"fast","index":4}])");
+	assert(shownFor(R"({"rom":["g.bin"]})", R"({"machine":"board","ram":64})")
+		== R"([{"name":"machine","index":0},{"name":"bios","index":2},{"name":"ram","index":3},{"name":"cart","index":5}])");
+	auto recorded = [&](const char *slots, const char *settings) {
+		uint64_t len = 0;
+		const char *out = ce_package_new_project_settings(shownBoards.data(), shownBoards.size(), slots, std::strlen(slots), settings,
+			std::strlen(settings), &len);
+		return text(out, len);
+	};
+	assert(recorded("{}", "{}") == R"({"machine":"home","bios":"h1","ram":64})");
+	// the board's own defaults, and a given value of a setting not shown left out
+	assert(recorded("{}", R"({"machine":"board","gone":1})") == R"({"machine":"board","bios":"b1","ram":32,"fast":false})");
+	assert(recorded(R"({"rom":["g.bin"]})", R"({"machine":"board","fast":true})") == R"({"machine":"board","bios":"b1","ram":32,"fast":true,"cart":"none"})");
+	// the machine setting is recorded even where it is not declared
+	const std::string undeclared = R"({"machineSetting": "m", "settings": [], "machines": [{"id": "A"}, {"id": "B"}]})";
+	{
+		uint64_t len = 0;
+		const char *out = ce_package_new_project_settings(undeclared.data(), undeclared.size(), "{}", 2, R"({"m":"B"})", 9, &len);
+		assert(text(out, len) == R"({"m":"B"})");
+	}
+	assert(recorded("{}", "[1]") == "NULL");
+	// the slot kinds a machine takes: a slot's kinds narrowed to the ones the
+	// machine claims, a kind no machine claims kept, with or without a dot
+	const std::string handhelds = R"({"machineSetting": "system",
+		"settings": [{"name": "system", "default": "gb"}],
+		"machines": [{"id": "GB", "when": ["gb"], "extensions": {".gb": "GB"}},
+		             {"id": "GBC", "when": ["gbc"], "extensions": {"gbc": "GBC"}}]})";
+	const std::string handheldSlots = R"({"slots": [{"id": "rom", "formats": ["GB", ".gbc", "zip"]}, {"id": "save", "formats": [".SAV"]}]})";
+	auto kinds = [&](const char *settings) {
+		uint64_t len = 0;
+		const char *out = ce_package_slot_kinds(handhelds.data(), handhelds.size(), handheldSlots.data(), handheldSlots.size(), settings,
+			std::strlen(settings), &len);
+		return text(out, len);
+	};
+	assert(kinds("{}") == R"([{"id":"rom","kinds":["gb","zip"]},{"id":"save","kinds":["sav"]}])");
+	assert(kinds(R"({"system":"gbc"})") == R"([{"id":"rom","kinds":["gbc","zip"]},{"id":"save","kinds":["sav"]}])");
+	auto slotFor = [&](const std::string &slots, const char *settings, const char *file) {
+		return std::string(ce_package_slot_for_file(handhelds.data(), handhelds.size(), slots.data(), slots.size(), settings, std::strlen(settings), file));
+	};
+	assert(slotFor(handheldSlots, "{}", "/games/Save.SAV") == "save");
+	assert(slotFor(handheldSlots, R"({"system":"gbc"})", "C:\\games\\Game.GBC") == "rom");
+	assert(slotFor(handheldSlots, "{}", "noextension") == "rom");
+	assert(slotFor(R"({"slots": [{"id": "a", "formats": ["x"]}, {"id": "b", "formats": ["sav"]}]})", "{}", "f.sav") == "b");
+	assert(slotFor("{}", "{}", "game.gb").empty());
+	// slots hidden by exposedWhen are skipped (a link slot hidden on single-machine presets)
+	const std::string gatedSlots = R"({"slots": [
+		{"id": "game2", "formats": ["gb"], "exposedWhen": {"setting": "model", "is": "LINK2"}},
+		{"id": "game", "formats": ["gb", "gbc", "sgb"]}]})";
+	const std::string gatedCfg = R"({"machineSetting": "model",
+		"settings": [{"name": "model", "default": "GB"}],
+		"machines": [{"id": "GB", "when": ["GB"], "extensions": {".gb": "GB"}},
+		             {"id": "LINK2", "when": ["LINK2"]}]})";
+	auto gatedFor = [&](const char *settings, const char *file) {
+		return std::string(ce_package_slot_for_file(gatedCfg.data(), gatedCfg.size(), gatedSlots.data(), gatedSlots.size(),
+			settings, std::strlen(settings), file));
+	};
+	assert(gatedFor("{}", "rom.gb") == "game");
+	assert(gatedFor("{}", "rom.unknown") == "game");
+	assert(gatedFor(R"({"model":"LINK2"})", "rom.gb") == "game2");
+
 	// ---- and the SLOTS themselves: filling one can rule out another ----
 
 	auto evalSlots = [](const char *decl, const char *slots)

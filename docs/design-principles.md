@@ -10100,6 +10100,10 @@ compares its input with the project made from the movie after the game: 81
 passed, 0 failed; with the option read and dropped, that test failed (80
 passed, 1 failed).
 
+Changed on 2026-12-15: the settings and the slot `--new-project` records are
+now New Project's own, from one engine call ("chimera-run --new-project
+records what New Project records", near the end).
+
 ## Chimera's interface opens a game only in a project (user-decided, 2026-10-26)
 
 The second step of "A game runs only in a project" (above): Chimera's own
@@ -28052,3 +28056,56 @@ non-empty `PT_TLS` (0 declare zero-size `PT_TLS`). 27 already pass
 `macos-x86_64` in `runsOn` while failing (`fheroes2` has no
 `.wbx_fs_sites`; `opengmk` has 1 non-patchable `%fs` reference) and are to
 be fixed in their own core repositories.
+
+## chimera-run --new-project records what New Project records (user-decided, 2026-12-15)
+
+Decided: a project made by `chimera-run --new-project` is the same one New
+Project makes for the same core, machine, files and settings. One set of
+engine calls computes the settings and the slots for both. `chimera-run`
+still picks the machine from the game's kind of file only when `--settings`
+does not name it, as before. This section stands beside "A game runs only in
+a project" (2026-10-26), which is not rewritten.
+
+What was different: New Project recorded the settings that apply to the
+chosen machine, at that machine's own defaults. `chimera-run` recorded every
+declaration the package shows, whatever machine it belongs to, at the first
+declaration's default. So a Vectrex project made by `chimera-run` named the
+Atari 7800's BIOS, and a Dreamcast project held the NAOMI board's settings.
+Once the owner also had omitted settings start at each machine's default, a
+shared rule ensured both entry points agree.
+
+When the shared slot rule was tested across all 83 published packages and
+against existing core test scripts, `mesen` and `gambatte` failed in their
+own tests: New Project's narrowing rule dropped extensions claimed by
+another machine (`gb-test.gb` on `GBC`/`SGB`, `ws-test.ws` on `WSC`/`PCV2`),
+and `ce_package_slot_for_file` did not skip slots hidden by `exposedWhen`
+(`gambatte`'s `game2` on `SGB2`). Rather than weakening Chimera's rule
+(which also affects New Project when the machine is chosen before the game),
+the owner decided on 2026-12-15 to fix `mesen` and `gambatte` packages so
+each machine declares every format it plays (and survey other cores).
+
+What changed:
+
+- Five engine calls (`engine.h`): `ce_package_machine` (the machine the
+  values choose), `ce_package_settings_shown` (the settings shown for these
+  files on that machine, judged on the values the machine would start with),
+  `ce_package_new_project_settings` (what a new project records: every
+  setting shown, and the machine setting, at the given value else the
+  machine's default), `ce_package_slot_kinds` (the kinds of file each slot
+  takes on that machine) and `ce_package_slot_for_file` (the first exposed
+  slot accepting that kind of file, skipping slots hidden by `exposedWhen`,
+  falling back to the first exposed slot).
+- `chimera-run --new-project` uses them. A `--settings` value for a setting
+  not shown is still kept as given so a core's test gets the run it asked
+  for. File extensions match with or without a leading dot.
+- The window's settings form asks the engine which settings are shown and
+  what a new project records; New Project asks it which kinds a slot takes
+  and where an agent's game goes.
+
+**Measured across the 83 built core packages:** besides `mesen` and
+`gambatte`, `gearboy` (`GBC` and `SGB` omit `.gb`), `geargrafx` (`SGX`
+omits `.pce`), `mgba` (`GBC` and `SGB` omit `.gb`), and `ares` (`GBC`
+omits `.gb`, `WSC` omits `.ws`, `NGPC` omits `.ngp`, `SGX` omits `.pce`,
+`MSX2` omits `.msx`) follow the same backward-compatible machine extension
+pattern and keep working unless narrowed machines fail to declare a format
+they accept.
