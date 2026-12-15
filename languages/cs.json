@@ -2458,6 +2458,7 @@
 		"session.sound_on": "Zvuk zapnut",
 		"session.speed": "Rychlost: %1%",
 		"session.starting_movie": "Spouštění nového záznamu...",
+		"session.state_format_note": "; stavy uložené s ním jsou ve formátu uložených stavů %1, který toto sestavení (formát %2) neumí přečíst, takže budou vytvořeny znovu přehráním",
 		"session.state_not_loaded": "jádro jej nedokázalo načíst: %1",
 		"session.state_not_saved": "jádro nedokázalo uložit svůj stav: %1",
 		"session.the_core": "jádro",

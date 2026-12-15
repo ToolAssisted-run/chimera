@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Geluid aan",
 		"session.speed": "Snelheid: %1%",
 		"session.starting_movie": "Een nieuwe film wordt gestart...",
+		"session.state_format_note": "; de staten die ermee zijn opgeslagen hebben savestate-formaat %1, dat deze build (formaat %2) niet kan lezen, dus ze worden opnieuw gemaakt door af te spelen",
 		"session.state_not_loaded": "de core kon hem niet laden: %1",
 		"session.state_not_saved": "de core kon zijn status niet opslaan: %1",
 		"session.the_core": "core",

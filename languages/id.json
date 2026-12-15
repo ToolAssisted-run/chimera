@@ -2364,6 +2364,7 @@
 		"session.sound_on": "Suara hidup",
 		"session.speed": "Kecepatan: %1%",
 		"session.starting_movie": "Memulai movie baru...",
+		"session.state_format_note": "; state yang disimpan bersamanya memakai format savestate %1, yang tidak dapat dibaca build ini (format %2), jadi state itu akan dibuat ulang dengan memutar",
 		"session.state_not_loaded": "core tidak dapat memuatnya: %1",
 		"session.state_not_saved": "core tidak dapat menyimpan state-nya: %1",
 		"session.the_core": "core",

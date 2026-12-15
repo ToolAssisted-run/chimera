@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Ses açık",
 		"session.speed": "Hız: %1%",
 		"session.starting_movie": "Yeni bir film başlatılıyor...",
+		"session.state_format_note": "; onunla kaydedilen durumlar %1 kayıt durumu biçiminde ve bu sürüm (biçim %2) bunu okuyamıyor, bu yüzden oynatılarak yeniden oluşturulacaklar",
 		"session.state_not_loaded": "çekirdek yüklemedi: %1",
 		"session.state_not_saved": "çekirdek durumunu kaydedemedi: %1",
 		"session.the_core": "çekirdek",

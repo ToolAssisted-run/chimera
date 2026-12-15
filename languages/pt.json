@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Som ligado",
 		"session.speed": "Velocidade: %1%",
 		"session.starting_movie": "Iniciando um filme novo...",
+		"session.state_format_note": "; os estados guardados com ele estão no formato de estado %1, que esta versão (formato %2) não consegue ler, por isso serão refeitos ao reproduzir",
 		"session.state_not_loaded": "o núcleo não conseguiu carregá-lo: %1",
 		"session.state_not_saved": "o núcleo não conseguiu salvar o estado dele: %1",
 		"session.the_core": "núcleo",

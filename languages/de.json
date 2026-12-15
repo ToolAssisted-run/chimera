@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Ton an",
 		"session.speed": "Geschwindigkeit: %1%",
 		"session.starting_movie": "Ein neuer Film wird gestartet...",
+		"session.state_format_note": "; die damit gespeicherten Zustände haben das Speicherstand-Format %1, das dieser Build (Format %2) nicht lesen kann, daher werden sie durch Abspielen neu erstellt",
 		"session.state_not_loaded": "der Core konnte ihn nicht laden: %1",
 		"session.state_not_saved": "der Core konnte seinen Zustand nicht speichern: %1",
 		"session.the_core": "Core",

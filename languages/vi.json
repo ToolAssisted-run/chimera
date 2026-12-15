@@ -2364,6 +2364,7 @@
 		"session.sound_on": "Âm thanh bật",
 		"session.speed": "Tốc độ: %1%",
 		"session.starting_movie": "Đang bắt đầu bản ghi mới...",
+		"session.state_format_note": "; các trạng thái lưu cùng nó ở định dạng savestate %1, bản dựng này (định dạng %2) không đọc được, nên chúng sẽ được tạo lại bằng cách chạy lại",
 		"session.state_not_loaded": "lõi không thể tải nó: %1",
 		"session.state_not_saved": "lõi không thể lưu trạng thái của nó: %1",
 		"session.the_core": "lõi",

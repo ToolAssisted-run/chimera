@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Audio attivato",
 		"session.speed": "Velocità: %1%",
 		"session.starting_movie": "Avvio di un nuovo filmato...",
+		"session.state_format_note": "; gli stati salvati con esso sono nel formato di salvataggio %1, che questa build (formato %2) non sa leggere, quindi verranno rifatti riproducendo",
 		"session.state_not_loaded": "il core non l'ha caricato: %1",
 		"session.state_not_saved": "il core non è riuscito a salvare il suo stato: %1",
 		"session.the_core": "core",

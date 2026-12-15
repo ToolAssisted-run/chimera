@@ -2364,6 +2364,7 @@
 		"session.sound_on": "声音已开启",
 		"session.speed": "速度：%1%",
 		"session.starting_movie": "正在开始新录像...",
+		"session.state_format_note": "；随它保存的状态是存档格式 %1，此版本（格式 %2）无法读取，因此会通过重新播放再生成",
 		"session.state_not_loaded": "核心无法加载它：%1",
 		"session.state_not_saved": "核心无法保存其状态：%1",
 		"session.the_core": "核心",

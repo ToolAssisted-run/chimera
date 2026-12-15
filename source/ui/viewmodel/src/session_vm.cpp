@@ -8,6 +8,7 @@
 #include "chimera/vm/branch_state.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -7029,6 +7030,39 @@ std::vector<std::string> &restartArgumentsKept()
 void SessionViewModel::setRestartArguments(std::vector<std::string> args) { restartArgumentsKept() = std::move(args); }
 std::vector<std::string> SessionViewModel::restartArguments() { return restartArgumentsKept(); }
 
+namespace {
+/* What a save records of the build that made it (docs/project.md): the
+ * Chimera build, the first build that recorded itself, and the savestate
+ * format the project's cached states are in and the build that wrote them.
+ * The format is the engine's own number, never one written here. */
+void buildHeaders(ce_project *p)
+{
+	const char *build = ce_state_writer_id();
+	if (const char *first = ce_project_header_get(p, "OriginalEmuVersion"); first == nullptr || *first == '\0')
+		ce_project_header_set(p, "OriginalEmuVersion", build);
+	ce_project_header_set(p, "EmuVersion", build);
+	ce_project_header_set(p, "StateFormat", std::to_string(ce_state_format()).c_str());
+	ce_project_header_set(p, "StateWrittenBy", build);
+}
+
+/* Said once when a project opens: its cached states are of a savestate
+ * format this build cannot read, so they are made again by playing. Each
+ * state is still checked by itself when it is loaded; this says it at once,
+ * for the whole cache. Nothing is said for a project with no such header,
+ * or one that cannot be read. */
+std::string stateFormatNote(const ce_project *p)
+{
+	const char *text = ce_project_header_get(p, "StateFormat");
+	if (text == nullptr || *text == '\0') return {};
+	uint32_t format = 0;
+	const char *end = text + std::strlen(text);
+	const auto [at, failed] = std::from_chars(text, end, format);
+	if (failed != std::errc() || at != end) return {};
+	if (format >= ce_state_format_oldest() && format <= ce_state_format()) return {};
+	return tr("session.state_format_note", {std::to_string(format), std::to_string(ce_state_format())});
+}
+} // namespace
+
 void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &path, const std::string &packageGiven, bool keepInputs,
 	ce_project *reuse, const std::string &kept, uint64_t keptRerecords, uint32_t extraFlags)
 {
@@ -7106,6 +7140,8 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 			ce_package_free(pk);
 		}
 	}
+	/* once, when the project opens; not at a restart of the same project */
+	if (!keepInputs) note += stateFormatNote(p);
 	/* the firmware it needs, by the hashes it pins */
 	Firmware fw;
 	{
@@ -7947,6 +7983,7 @@ bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, 
 	}
 	const int64_t n = ce_session_movie_length(s_);
 	prepareProjectOnMachine();
+	buildHeaders(projectM_);
 	/* Saved under another name, the project becomes a project of its own
 	 * (owner, 2026-10-29). The two files used to share one id and so one
 	 * cache folder: the one opened next took the history the other's save

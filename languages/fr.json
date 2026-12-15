@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Son activé",
 		"session.speed": "Vitesse : %1%",
 		"session.starting_movie": "Démarrage d'un nouveau film...",
+		"session.state_format_note": "; les états enregistrés avec lui sont au format de sauvegarde %1, que cette version (format %2) ne sait pas lire : ils seront refaits en rejouant",
 		"session.state_not_loaded": "le cœur ne l'a pas chargé : %1",
 		"session.state_not_saved": "le cœur n'a pas pu enregistrer son état : %1",
 		"session.the_core": "cœur",

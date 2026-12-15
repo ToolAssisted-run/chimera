@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Hang bekapcsolva",
 		"session.speed": "Sebesség: %1%",
 		"session.starting_movie": "Új movie indítása...",
+		"session.state_format_note": "; a vele mentett állapotok %1. mentésformátumúak, amelyet ez a kiadás (%2. formátum) nem tud olvasni, ezért lejátszással újra elkészülnek",
 		"session.state_not_loaded": "a mag nem töltötte be: %1",
 		"session.state_not_saved": "a mag nem tudta elmenteni az állapotát: %1",
 		"session.the_core": "mag",

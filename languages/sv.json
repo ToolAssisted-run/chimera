@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Ljud på",
 		"session.speed": "Hastighet: %1%",
 		"session.starting_movie": "Startar en ny film...",
+		"session.state_format_note": "; tillstånden som sparats med det är i tillståndsformat %1, som den här versionen (format %2) inte kan läsa, så de skapas igen genom uppspelning",
 		"session.state_not_loaded": "kärnan kunde inte läsa in det: %1",
 		"session.state_not_saved": "kärnan kunde inte spara sitt tillstånd: %1",
 		"session.the_core": "kärnan",

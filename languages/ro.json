@@ -2458,6 +2458,7 @@
 		"session.sound_on": "Sunet pornit",
 		"session.speed": "Viteză: %1%",
 		"session.starting_movie": "Se pornește un film nou...",
+		"session.state_format_note": "; stările salvate cu el sunt în formatul de salvare %1, pe care această versiune (formatul %2) nu îl poate citi, așa că vor fi refăcute prin redare",
 		"session.state_not_loaded": "nucleul nu a putut-o încărca: %1",
 		"session.state_not_saved": "nucleul nu și-a putut salva starea: %1",
 		"session.the_core": "nucleu",

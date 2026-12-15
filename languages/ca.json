@@ -2411,6 +2411,7 @@
 		"session.sound_on": "So activat",
 		"session.speed": "Velocitat: %1%",
 		"session.starting_movie": "S'està començant una pel·lícula nova...",
+		"session.state_format_note": "; els estats desats amb ell són en el format d'estat %1, que aquesta compilació (format %2) no pot llegir, així que es tornaran a fer jugant",
 		"session.state_not_loaded": "el nucli no el podia carregar: %1",
 		"session.state_not_saved": "el nucli no ha pogut desar el seu estat: %1",
 		"session.the_core": "nucli",

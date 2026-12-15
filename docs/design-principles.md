@@ -2802,6 +2802,10 @@ The Chimera version was already rewritten by every save, with the version that
 created the project kept as `OriginalEmuVersion`; the core now follows the same
 rule.
 
+2026-12-15: those headers went with the C# window on 2026-10-27 and are written
+again; see "A saved project records the Chimera build and savestate format
+again" below.
+
 ## A game's compiled code is filed under the game (user-decided, 2026-09-17)
 
 Compiled code used to live in one directory per core and per package version:
@@ -24987,3 +24991,44 @@ crash tests and the cache manager's test were moved to the new folders;
 the cache manager's test checks that a window's folder is in use by its
 name before it has a record, and that a project's folder goes with its
 last window's.
+
+## A saved project records the Chimera build and savestate format again (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** `docs/project.md` and `docs/state-manager.md` (issue 115,
+2026-09-20) say that every save records the Chimera build in the project's
+headers (`EmuVersion`, with the first build kept as `OriginalEmuVersion`)
+and the savestate format its cached states are in (`StateFormat`, with
+`StateWrittenBy`), and that opening a project whose states are of a format
+this build cannot read says so once. The C# window wrote those headers, and
+they went with it on 2026-10-27 (commit c1ac3562). Since then no Chimera code
+wrote them, and the note at open never came. Each state file still carried
+its own format, so nothing unreadable was ever loaded.
+
+**What was decided.** The question put to the owner: write the headers
+again, as the documents describe, or drop them from the documents? The owner
+accepted the recommended answer with the others: write them again in the
+window's Save path, with the one-time note at open.
+
+**What changed.**
+- Every save from the window (Save, Save As, a backup) sets `EmuVersion` and
+  `StateWrittenBy` to this build (`ce_state_writer_id`), `StateFormat` to
+  the engine's own savestate format number (`ce_state_format`, never a
+  number written in the window), and `OriginalEmuVersion` to this build
+  only when the project has none. They are set in the view model, not in
+  the engine's `ce_project_save`, so a project written by chimera-run alone
+  carries none, as before.
+- When a project opens (not when the same project restarts), a
+  `StateFormat` outside the range this build reads (from
+  `ce_state_format_oldest` to `ce_state_format`) adds a sentence to the line
+  that says the project opened: its states cannot be read and are made
+  again by playing. No header, or one that is not a number, says nothing,
+  and a project is never refused for it. A new text, in all 26 languages.
+- The comment in `engine.h` on `ce_state_format` says where the window
+  records it. No engine function was added, changed or removed.
+
+**How it was tested.** A new test of the view models saves a project from
+the window and reads the four headers back; saves again after the file was
+given an older `OriginalEmuVersion` and `EmuVersion`, and checks the first is
+kept and the second written again; and opens the project with `StateFormat`
+99 (the sentence is said), with the oldest format this build reads, and with
+a value that is not a number (nothing is said).

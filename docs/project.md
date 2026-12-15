@@ -42,18 +42,24 @@ Chimera refuses it with a sentence saying so and keeps no reader for it
   opened and not again at each save, so a file put in its place meanwhile is
   not what a save names; the core's name stays), so the
   question is asked once rather than at every open (issue 614: the save did
-  not do this before, and the note came back at every open). The Chimera version is rewritten by
-  every save the same way, with the one that created the project kept beside it
-  (`OriginalEmuVersion`).
+  not do this before, and the note came back at every open). The Chimera build
+  is recorded by every save from the window the same way, in the header
+  `EmuVersion`, with the first build that recorded itself kept beside it
+  (`OriginalEmuVersion`, written only when the project has none).
 - **What the cached states are** (issue #115): `StateFormat`, the savestate
-  format number the engine was on when this project was last saved, and
-  `StateWrittenBy`, the build that wrote them. Read at the next open: when the
-  number has moved, the person is told once that those states cannot be loaded
-  and why, instead of finding out one refused branch at a time. The engine still
-  checks every state file for itself - this is the same news, said earlier and
-  about the whole cache (docs/state-manager.md, "The savestate format number").
-  A project saved before these existed says nothing, and silence is not a
-  disagreement.
+  format number the engine was on when this project was last saved from the
+  window, and `StateWrittenBy`, the build that wrote them. Read at the next
+  open: when the number is one this build cannot read (outside the range from
+  the oldest format it reads to its own), the line that says the project
+  opened says once that those states cannot be loaded and are made again by
+  playing, instead of the person finding out one refused branch at a time. A
+  restart of the same project does not say it again. The engine still checks
+  every state file for itself - this is the same news, said earlier and about
+  the whole cache (docs/state-manager.md, "The savestate format number"). A
+  project saved before these headers were written again (2026-12-15), one made
+  by `chimera-run --new-project` and not yet saved from the window, and one
+  whose number does not read, say nothing: silence is not a disagreement, and
+  the project is never refused for them.
 - **File manifest**: names + SHA1 + the core-defined slot id each file
   fills (cdrom, floppy, hdd, config, ...), order within a slot = swap
   order, cue-referenced bins auto-added as support, cue closure enforced.

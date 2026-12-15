@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Lyd på",
 		"session.speed": "Hastighet: %1%",
 		"session.starting_movie": "Starter en ny film...",
+		"session.state_format_note": "; tilstandene som er lagret med det, er i tilstandsformat %1, som denne versjonen (format %2) ikke kan lese, så de lages på nytt ved å spille",
 		"session.state_not_loaded": "kjernen ville ikke laste den: %1",
 		"session.state_not_saved": "kjernen kunne ikke lagre tilstanden sin: %1",
 		"session.the_core": "kjerne",

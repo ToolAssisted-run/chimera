@@ -8261,6 +8261,94 @@ static std::string projectText(const std::filesystem::path &file)
  * and version, another SHA1. Saving the project names the build it runs on,
  * so the next open says nothing; a branch made on the first build is replayed
  * once on the second, and loaded from its own state after that. */
+/* What a save records of the build that made it (docs/project.md): the
+ * Chimera build that saved it (EmuVersion), the first that recorded itself
+ * (OriginalEmuVersion, kept), the savestate format its cached states are in
+ * (StateFormat, the engine's number) and the build that wrote them
+ * (StateWrittenBy). Opening a project whose states are of a format this
+ * build cannot read says so once, in the line that says it opened; the
+ * current format and no format at all say nothing. */
+bool projectBuildHeaders(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-build-headers-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path file = gameProject(package, rom, dir / "headers.chimeraProject");
+	auto header = [&](const char *key) {
+		std::string value = "(none)";
+		if (ce_project *p = ce_project_open(file.string().c_str(), nullptr))
+		{
+			if (const char *v = ce_project_header_get(p, key)) value = v;
+			ce_project_free(p);
+		}
+		return value;
+	};
+	/* the file changed while no window has it open */
+	auto setHeader = [&](const char *key, const char *value) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		if (p == nullptr) return false;
+		ce_project_header_set(p, key, value);
+		const bool saved = ce_project_save(p, file.string().c_str(), &err) == 0;
+		ce_project_free(p);
+		return saved;
+	};
+	const std::string build = ce_state_writer_id(), format = std::to_string(ce_state_format());
+	CHECK(header("EmuVersion") == "(none)" && header("StateFormat") == "(none)");
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.cacheFolder.set((dir / "cache").string());
+		auto open = [&] {
+			const int64_t was = session.opens.get();
+			session.run("openProject", {file.string(), std::string(package)}, error);
+			const bool ok = d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60);
+			d.until([] { return false; }, 0.1);
+			return ok;
+		};
+		auto save = [&] {
+			const std::string was = readFile(file);
+			session.run("saveProject", {std::string()}, error);
+			return d.until([&] {
+				const std::string now = readFile(file);
+				return !now.empty() && now != was;
+			}, 20);
+		};
+		auto close = [&] {
+			session.run("close", {}, error);
+			return d.until([&] { return !session.isOpen.get(); }, 20);
+		};
+		const std::string note = "which this build (format " + format + ") cannot read";
+		/* no headers: nothing said; saved, all four written */
+		CHECK(open() && session.status.get().find(note) == std::string::npos);
+		session.markChanged();
+		CHECK(save() && close());
+		CHECK(header("EmuVersion") == build && header("OriginalEmuVersion") == build && header("StateFormat") == format &&
+			header("StateWrittenBy") == build);
+		/* the first build kept, the rest written again */
+		CHECK(setHeader("OriginalEmuVersion", "an older build") && setHeader("EmuVersion", "an older build"));
+		CHECK(open() && session.status.get().find(note) == std::string::npos);
+		session.markChanged();
+		CHECK(save() && close());
+		CHECK(header("OriginalEmuVersion") == "an older build" && header("EmuVersion") == build && header("StateFormat") == format);
+		/* states of a format this build cannot read: said once, at the open */
+		CHECK(setHeader("StateFormat", "99"));
+		CHECK(open());
+		CHECK(session.status.get().find("savestate format 99, " + note) != std::string::npos);
+		std::printf("build headers: the open said: %s\n", session.status.get().c_str());
+		CHECK(close());
+		/* one it reads, and one that is not a number: nothing said */
+		CHECK(setHeader("StateFormat", std::to_string(ce_state_format_oldest()).c_str()));
+		CHECK(open() && session.status.get().find(note) == std::string::npos && close());
+		CHECK(setHeader("StateFormat", "two"));
+		CHECK(open() && session.status.get().find(note) == std::string::npos && close());
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
 bool otherBuild(const char *package, const char *rom, const std::string &movies)
 {
 	namespace fs = std::filesystem;
@@ -20376,6 +20464,7 @@ int main(int argc, char **argv)
 		else if (name == "heldMemory") ran = heldMemory(argv[1], argv[2]);
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
+		else if (name == "projectBuildHeaders") ran = projectBuildHeaders(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "projectIdNamesNoFolder") ran = projectIdNamesNoFolder(argv[1], argv[2]);
 		else if (name == "crashCopy")
@@ -20522,6 +20611,7 @@ int main(int argc, char **argv)
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");
+			ranMachine = projectBuildHeaders(argv[1], argv[2]) && ranMachine;
 			if (argc >= 6) ranMachine = openByKind(argv[1], argv[2], argv[5]) && ranMachine;
 			else std::printf("SKIP choosing between cores: no second package given\n");
 			if (argc >= 7) ranMachine = newProjectWizard(argv[1], argv[2], argv[6]) && ranMachine;

@@ -2364,6 +2364,7 @@
 		"session.sound_on": "サウンドオン",
 		"session.speed": "速度: %1%",
 		"session.starting_movie": "新しいムービーを開始しています...",
+		"session.state_format_note": "; これと一緒に保存されたステートはセーブステート形式 %1 で、このビルド (形式 %2) では読めないため、再生して作り直されます",
 		"session.state_not_loaded": "コアが読み込めませんでした: %1",
 		"session.state_not_saved": "コアがその状態を保存できませんでした: %1",
 		"session.the_core": "コア",

@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Sound on",
 		"session.speed": "Speed: %1%",
 		"session.starting_movie": "Starting a new movie...",
+		"session.state_format_note": "; the states saved with it are in savestate format %1, which this build (format %2) cannot read, so they will be made again by playing",
 		"session.state_not_loaded": "the core would not load it: %1",
 		"session.state_not_saved": "the core could not save its state: %1",
 		"session.the_core": "core",

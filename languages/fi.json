@@ -2411,6 +2411,7 @@
 		"session.sound_on": "Ääni päällä",
 		"session.speed": "Nopeus: %1%",
 		"session.starting_movie": "Aloitetaan uutta elokuvaa...",
+		"session.state_format_note": "; sen mukana tallennetut tilat ovat tilamuodossa %1, jota tämä versio (muoto %2) ei osaa lukea, joten ne tehdään uudelleen toistamalla",
 		"session.state_not_loaded": "ydin ei lataisi sitä: %1",
 		"session.state_not_saved": "ydin ei voinut tallentaa tilaansa: %1",
 		"session.the_core": "ydin",
