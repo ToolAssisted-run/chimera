@@ -24909,32 +24909,50 @@ broken core ends its machine, not Chimera, in seven more ways").
 covers holds as well. Accepted with the other recommended answers: it does.
 When the system refuses to hold a page, the machine stops with the reason,
 "the system refused a memory protection change that tracking the core's
-writes needed", which names `vm.max_map_count` as the usual cause on Linux.
+writes needed", which says what to do on Linux: raise the limit on memory
+maps (`sudo sysctl -w vm.max_map_count=1048576`) and open the project again.
 The other answer, carrying such a page in every delta, was not taken:
 Linux can apply part of a refused change and not the rest, so which pages
 are still writable is not known without reading the process's map.
 
-**What changed.** In miniBox, the first refused hold is kept on the memory
-block. From then on the seal, an epoch, a planned state, a delta and a
-savestate all fail, and the host marks the machine dead with the reason,
-which `wbx_get_death` gives. A refusal at the seal refuses the machine as it
-opens. A refusal outside a hold (a core's own `mprotect`, a state finishing)
-is caught by the next of those calls. The machine stays dead for the rest of
-that process: loading a state does not tell miniBox what the system did to
-those pages, so the next epoch ends it again. The engine needed no change:
-it stores nothing after a failed epoch or planned state, and it stops at
-the next frame with the core's death, as for any other. MACHINE-SPEC, "A
-broken guest ends the machine, not the host", says so.
+**What changed.** In miniBox, the first refused change is kept on the
+memory block when it asked for a protection that is not writable and the
+run has a page in use (not free, with memory behind it): a hold, and also
+the core's own change of a page to read-only or no access, which the PS3
+core makes all the time. A page written this frame is writable in the
+system, so a refused read-only change of the core's would leave it
+writable, and its next write would raise no fault at all, not even for the
+core's own fault handler. From then on the seal, an epoch, a planned state,
+a delta, a savestate, a state load and a delta applied all fail (a load
+before it touches memory, and a planned state asks for no room), and the
+host marks the machine dead with the reason, which `wbx_get_death` gives.
+A refusal at the seal refuses the machine as it opens; a refusal at any
+other time is caught by the next of those calls. A load whose own
+refreshes were refused (a load holds again the pages it makes clean) fails
+with that reason too. The machine stays dead for the rest of that process:
+no load brings it back, because which pages the system left writable is not
+known, and a page the core then wrote unseen would be taken for clean and
+keep the core's bytes where the state's baseline belongs. A refused change
+that makes a page writable is not kept: the page stays read-only, its
+write faults, and the fault handler ends the machine if that is refused
+too. The engine needed no change: it stores nothing after a failed epoch or
+planned state, it stops at the next frame with the core's death, as for
+any other, and a load that fails is reported. MACHINE-SPEC, "A broken guest
+ends the machine, not the host", says so.
 
-**Tested.** miniBox's unit test `test_delta` has three new cases, using the
-test switch that makes the system refuse the next protection change: a
-refused hold at an epoch fails the epoch and every delta, state, planned
-state and epoch after it; a refused change that makes a page writable does
-not; and a refused hold at the seal fails the seal. The conformance runner
-(`run_guest`) checks through the host that the epoch's error and the
-machine's death name the refusal and `vm.max_map_count`, and that a state is
-then refused. With the refusal not kept, as before, 10 of `test_delta`'s 483
-checks and 3 of `run_guest`'s failed. Chimera's tests (134) and the witness
-(133 passed, 1 known) pass with the change. Not run: a PS2 or PS3 core on a
-Linux with the lower limit, and anything on Windows or macOS, where only CI
-runs these tests (it compiles for Windows).
+**Tested.** miniBox's unit test `test_delta` uses the test switch that
+makes the system refuse the next protection change: a refused hold at an
+epoch fails the epoch and every delta, state, planned state and epoch after
+it; a refused hold in a state load fails that load, and the next load and
+delta are refused without touching memory; the core's own refused change
+to read-only fails the next epoch; a refused change of a free page and one
+that makes a page writable are not kept; a refused hold at the seal fails
+the seal. The conformance runner (`run_guest`) checks through the host
+that the epoch's error and the machine's death name the refusal and say
+how to raise the limit, that a state is then refused, and that loading a
+state is refused and leaves the machine dead with the same reason. Each was
+seen to fail with its part of the change taken out; the numbers are in the
+commits. Not run: a PS2 or PS3 core on a Linux with the lower limit, and
+anything on Windows or macOS, where only CI runs these tests (it compiles
+for Windows). The paths for hosts with pages over 4 KiB and for Windows'
+large blocks have no test of their own here.
