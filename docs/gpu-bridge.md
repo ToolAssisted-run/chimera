@@ -1026,6 +1026,62 @@ the shadow.
 `CHIMERA_GL_SHADOW_TRACE=1` prints the first 20 shadows and then every power
 of two, with the buffer, its size, and whether it was filled.
 
+## Answers about the card's progress are settled (user-decided, 2026-12-15)
+
+A renderer may ask how far the graphics card has got and take another path
+when the card is late: wait for a fence or go on, read a query's result now or
+a frame later. What it then keeps in its memory depends on the card and on the
+moment, and two runs of one movie can store different states. The Vulkan
+bridge has answered those questions as if the card had finished everything
+already sent since 2026-10-19 (owner); the OpenGL bridge does the same since
+2026-12-15 (owner):
+
+- **A fence or a query.** Before `glClientWaitSync` with a time limit,
+  `glGetSynciv` of `GL_SYNC_STATUS`, and `glGetQueryObject*` or
+  `glGetQueryBufferObject*` of `GL_QUERY_RESULT_AVAILABLE` or
+  `GL_QUERY_RESULT_NO_WAIT`, the bridge waits for the card (`glFinish`). A
+  wait with a time limit then only looks, so it answers
+  `GL_ALREADY_SIGNALED`. A wait without a limit (`GL_TIMEOUT_IGNORED`) is the
+  driver's, and its "it passed while I waited" (`GL_CONDITION_SATISFIED`) is
+  answered as `GL_ALREADY_SIGNALED` too.
+- **The card's memory and clock.** `glGetIntegerv` and `glGetInteger64v` of
+  NVX_gpu_memory_info's readings answer 4 GiB (in kilobytes, as the extension
+  gives them) for the dedicated, total and free memory and 0 for evictions;
+  ATI_meminfo's three readings answer 4 GiB, 4 GiB, 0 and 0; `GL_TIMESTAMP`
+  answers 0. Every other question goes to the driver.
+- **Not settled:** the results of timer queries (`GL_TIME_ELAPSED`, and
+  `GL_TIMESTAMP` through `glQueryCounter`) are the card's: waiting does not
+  make them the same on every machine.
+
+`CHIMERA_GL_SETTLED=0` turns all of it off. At the end of a session that
+waited, standard error says how many times: `chimera gl: N waits for the card
+before a question about its progress (CHIMERA_GL_SETTLED)`.
+
+Measured on jaffanator01 on 2026-12-15, on the GeForce GTX 1060 (driver
+580.196.07; not a software renderer), with the published packages:
+frames a second of a movie with nothing pressed, every frame drawn
+(`chimera-run --gpu --render-every-frame`), from the difference between a
+short and a long run, twice each with the waits on and off in turn. Of the cores
+run, only Ruffle asks one of these questions (`glGetSynciv`, once a frame).
+Dolphin waits on its fences without a time limit, which the bridge leaves to
+the driver, and PCSX2 and Azahar asked none (nor did DuckStation and Flycast,
+in runs of about 4,000 frames that were not timed); for those the change
+costs nothing, and their differences are the runs' own.
+
+| Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
+|---|---|---|---|---|
+| Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.9% |
+| Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
+| Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
+| PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
+
+The machine was shared: 7 other jobs ran beside these runs at the start and
+8 at the end, so the figures are not exact. Two passes of one setting differ
+by up to 8% on the cores that do not wait (and one PCSX2 run was half as
+fast), more than any difference between on and off; Ruffle, the core that
+waits, was slower with the waits in all four runs, by 1 to 2%.
+
 ## The flight recorder (2026-09-13)
 
 A driver that finds its own state corrupt fast-fails: the process ends inside

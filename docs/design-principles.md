@@ -22759,6 +22759,9 @@ core was tried, which draws in software: no core drawing on a graphics
 card was run in the window, and the reporter's own case, at the machine's
 own speed with a graphics card, was not reproduced.
 
+(2026-12-15: the OpenGL bridge now settles those answers too; see "OpenGL
+answers about the card's progress are settled, as Vulkan's are" below.)
+
 ## The Linux Qt build has Qt's test library, so it can be the Windows build's host Qt (2026-12-10, issue 792)
 
 `tools/build-qt-windows.sh` cross-builds Qt for Windows and runs Qt's tools
@@ -24955,4 +24958,76 @@ and in the Vulkan bridge's "A load is always a new context". The comment on
 the setting in session.cpp says it too. No test was added: what the session
 does with Vulkan is unchanged, and a test of it would need a synthetic core
 with the Vulkan guest kit.
+
+## OpenGL answers about the card's progress are settled, as Vulkan's are (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since 2026-10-19 (owner) the Vulkan bridge waits for the device before it
+answers a question about how far the graphics card has got, and since
+2026-12-12 it answers the memory budget from the core's own allocations. The
+OpenGL bridge passed the same questions straight to the driver: whether a
+fence had passed, whether a query's result was there yet, how much of the
+card's memory was free, and the card's clock (`GL_TIMESTAMP`). A renderer
+that takes another path when the card is late then keeps something in its
+memory that depends on the card and the moment. The 2026-12-10 section on
+Turbo pictures noted the difference and recorded no decision.
+
+The question put to the owner: should OpenGL do what Vulkan does? The
+choices were yes, on by default with a switch to turn it off and the memory
+and clock readings answered with fixed values; yes, but off until a card
+measurement shows the cost; or no, written down. Decided: yes, on by
+default, and measure the cost on a real card first.
+
+**What changed** (gl_bridge.cpp, docs/gpu-bridge.md "Answers about the
+card's progress are settled"):
+- Before `glClientWaitSync` with a time limit, `glGetSynciv` of
+  `GL_SYNC_STATUS`, and the eight `glGetQueryObject*` and four
+  `glGetQueryBufferObject*` calls asking `GL_QUERY_RESULT_AVAILABLE` or
+  `GL_QUERY_RESULT_NO_WAIT`, the bridge calls `glFinish`. A wait with a time
+  limit then asks with none. A wait without a limit is the driver's, and its
+  `GL_CONDITION_SATISFIED` is answered as `GL_ALREADY_SIGNALED`, what a
+  settled wait answers.
+- `glGetIntegerv`, `glGetInteger64v` and `glGetInteger64vEXT` answer
+  NVX_gpu_memory_info's and ATI_meminfo's readings with 4 GiB free and none
+  evicted, and `GL_TIMESTAMP` with 0. Every other question goes to the
+  driver.
+- `CHIMERA_GL_SETTLED=0` turns it all off. A session that waited says at
+  its end how many times (`chimera gl: N waits for the card ...`).
+- An engine function for the tests: `ce_gl_settles`, the number of waits
+  (not in `engine.h`, declared where it is used, like
+  `ce_gl_contexts_renewed`).
+- Not settled, and not part of the question: the results of timer queries
+  (`GL_TIME_ELAPSED`, `glQueryCounter`) are the card's, and waiting does not
+  make them the same on every machine.
+
+A movie recorded before may now go down the other path where a renderer
+asked one of these questions, as the 2026-10-19 section said of Vulkan.
+Movies made with a core that draws on the card were already marked as not
+reproducible (the `GpuRenderer` header). No state, movie or project format
+changes.
+
+**Measured** before it was turned on, as the owner asked, on jaffanator01
+on 2026-12-15, on the GeForce GTX 1060 (driver 580.196.07; not a software
+renderer), with the published packages:
+frames a second of a movie with nothing pressed, every frame drawn
+(`chimera-run --gpu --render-every-frame`), from the difference between a
+short and a long run, twice each with the waits on and off in turn. Of the cores
+run, only Ruffle asks one of these questions (`glGetSynciv`, once a frame).
+Dolphin waits on its fences without a time limit, which the bridge leaves to
+the driver, and PCSX2 and Azahar asked none (nor did DuckStation and Flycast,
+in runs of about 4,000 frames that were not timed); for those the change
+costs nothing, and their differences are the runs' own.
+
+| Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
+|---|---|---|---|---|
+| Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.9% |
+| Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
+| Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
+| PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
+
+The machine was shared: 7 other jobs ran beside these runs at the start and
+8 at the end, so the figures are not exact. Two passes of one setting differ
+by up to 8% on the cores that do not wait (and one PCSX2 run was half as
+fast), more than any difference between on and off; Ruffle, the core that
+waits, was slower with the waits in all four runs, by 1 to 2%.
 

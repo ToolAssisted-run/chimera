@@ -17,6 +17,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -34,6 +35,7 @@ static uintptr_t call(uintptr_t op, void *args) { return ce_gl_dispatch(op, rein
 extern "C" void ce_gl_state_loaded(int64_t to);
 extern "C" void ce_gl_rebuild_on_state_load(int32_t on);
 extern "C" uint64_t ce_gl_contexts_renewed(void);
+extern "C" uint64_t ce_gl_settles(void);
 extern "C" uint64_t ce_gl_readback_overruns(void);
 extern "C" void ce_gl_guest_check(int (*can)(void *, uintptr_t, uintptr_t, int), void *ctx);
 
@@ -108,12 +110,124 @@ static bool isBuffer(GLuint name)
 	return is;
 }
 
-int main()
+/* ---- answers about how far the card has got (user-decided, 2026-12-15) ----
+ * Work the card cannot have finished at once: a large target cleared again
+ * and again, sent with no flush. Asked straight after, a fence, a sync's
+ * status and a query's result must all say "done" when the bridge waits for
+ * the card first (CHIMERA_GL_SETTLED, on by default), and the readings of the
+ * card's memory and clock are fixed. With the switch off, the clock is the
+ * driver's and the bridge never waits. */
+static void work(GLuint query)
 {
+	if (query != 0)
+	{
+		ChimeraGlArgs_glBeginQuery bq{ GL_TIME_ELAPSED, query };
+		call(CHIMERA_GL_OP_glBeginQuery, &bq);
+	}
+	for (int i = 0; i < 16; i++)
+	{
+		ChimeraGlArgs_glClearColor cc{ (float)(i & 1), 0.5f, (float)(i & 2) / 2.0f, 1.0f };
+		call(CHIMERA_GL_OP_glClearColor, &cc);
+		ChimeraGlArgs_glClear cl{ GL_COLOR_BUFFER_BIT };
+		call(CHIMERA_GL_OP_glClear, &cl);
+	}
+	if (query != 0)
+	{
+		ChimeraGlArgs_glEndQuery eq{ GL_TIME_ELAPSED };
+		call(CHIMERA_GL_OP_glEndQuery, &eq);
+	}
+}
+
+static void progressAnswers(bool settled)
+{
+	colourTarget(2048, 2048, 0.0f, 0.0f, 0.0f);
+	const uint64_t before = ce_gl_settles();
+	int expired = 0, unsignalled = 0, unavailable = 0;
+	const int rounds = 10;
+	for (int round = 0; round < rounds; round++)
+	{
+		work(0);
+		ChimeraGlArgs_glClientWaitSync wait{ fence(), 0, 0 };
+		if ((GLenum)call(CHIMERA_GL_OP_glClientWaitSync, &wait) == GL_TIMEOUT_EXPIRED) expired++;
+
+		work(0);
+		GLint status = 0;
+		ChimeraGlArgs_glGetSynciv sv{ fence(), GL_SYNC_STATUS, 1, nullptr, &status };
+		call(CHIMERA_GL_OP_glGetSynciv, &sv);
+		if (status != GL_SIGNALED) unsignalled++;
+
+		GLuint query = 0;
+		ChimeraGlArgs_glGenQueries gq{ 1, &query };
+		call(CHIMERA_GL_OP_glGenQueries, &gq);
+		work(query);
+		GLuint available = GL_FALSE;
+		ChimeraGlArgs_glGetQueryObjectuiv qa{ query, GL_QUERY_RESULT_AVAILABLE, &available };
+		call(CHIMERA_GL_OP_glGetQueryObjectuiv, &qa);
+		if (available != GL_TRUE) unavailable++;
+		ChimeraGlArgs_glDeleteQueries dq{ 1, &query };
+		call(CHIMERA_GL_OP_glDeleteQueries, &dq);
+		/* the old fences go at the next one after the frame (see SyncSlot) */
+		ce_gl_release();
+	}
+	std::printf("test_gl_session: %s, asked straight after work the card had not finished, %d times each:"
+		" the fence not passed %d, the sync not signalled %d, the query's result not there %d; %llu waits\n",
+		settled ? "settled" : "not settled (CHIMERA_GL_SETTLED=0)", rounds, expired, unsignalled, unavailable,
+		(unsigned long long)(ce_gl_settles() - before));
+
+	GLint free4[4] = { -1, -1, -1, -1 };
+	ChimeraGlArgs_glGetIntegerv nvx{ GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, free4 };
+	call(CHIMERA_GL_OP_glGetIntegerv, &nvx);
+	const GLint nvxAnswer = free4[0];
+	free4[0] = -1;
+	ChimeraGlArgs_glGetIntegerv ati{ GL_TEXTURE_FREE_MEMORY_ATI, free4 };
+	call(CHIMERA_GL_OP_glGetIntegerv, &ati);
+	GLint64 clock = -1;
+	ChimeraGlArgs_glGetInteger64v ts{ GL_TIMESTAMP, &clock };
+	call(CHIMERA_GL_OP_glGetInteger64v, &ts);
+	while (glGetError() != GL_NO_ERROR) { }   /* a driver without the two extensions said so */
+	ce_gl_release();
+	std::printf("test_gl_session: the card's free memory reads %d KB (NVX) and %d, %d, %d, %d KB (ATI); its clock %lld\n",
+		nvxAnswer, free4[0], free4[1], free4[2], free4[3], (long long)clock);
+	if (settled)
+	{
+		assert(expired == 0 && unsignalled == 0 && unavailable == 0);
+		assert(ce_gl_settles() - before >= (uint64_t)(3 * rounds));
+		assert(nvxAnswer == 4 * 1024 * 1024);
+		assert(free4[0] == 4 * 1024 * 1024 && free4[1] == 4 * 1024 * 1024 && free4[2] == 0 && free4[3] == 0);
+		assert(clock == 0);
+	}
+	else
+	{
+		/* the driver answers: its clock moves, and the bridge waits for nothing */
+		assert(ce_gl_settles() == before);
+		assert(clock > 0);
+		assert(nvxAnswer != 4 * 1024 * 1024 || free4[0] != 4 * 1024 * 1024);
+	}
+}
+
+int main(int argc, char **argv)
+{
+	const bool unsettled = argc > 1 && std::strcmp(argv[1], "--unsettled") == 0;
+	if (unsettled)   /* read once, at the bridge's first question */
+	{
+#ifdef _WIN32
+		_putenv("CHIMERA_GL_SETTLED=0");
+#else
+		setenv("CHIMERA_GL_SETTLED", "0", 1);
+#endif
+	}
 	char err[256] = "";
 	if (ce_gl_start(err, (int32_t)sizeof err) == 0)
 	{
 		std::printf("test_gl_session: SKIP (no GL context here: %s)\n", err);
+		return 0;
+	}
+	std::printf("test_gl_session: on %s\n", ce_gl_description());
+	if (unsettled)
+	{
+		progressAnswers(false);
+		ce_gl_session_end();
+		std::printf("test_gl_session: ok\n");
 		return 0;
 	}
 	/* the driver named for a bug report, in its own words (issue 427) */
@@ -595,6 +709,10 @@ int main()
 		for (uint8_t v : untouched) assert(v == 0xAB);       /* nor the readback */
 		ce_gl_release();
 	}
+	ce_gl_session_end();
+
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	progressAnswers(true);
 	ce_gl_session_end();
 
 	std::printf("test_gl_session: ok\n");

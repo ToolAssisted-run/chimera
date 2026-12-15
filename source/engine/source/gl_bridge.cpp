@@ -1497,6 +1497,81 @@ static uintptr_t glRefused(uintptr_t op, const char *name, const char *why)
 #define CE_GL_BAD_POINTER "the core handed it memory it does not have"
 
 /* ---------------------------------------------------------------------------
+ * Answers that depend on the graphics card's speed or on the moment
+ * (user-decided, 2026-12-15: the OpenGL bridge does what the Vulkan bridge has
+ * done since 2026-10-19).
+ *
+ * A question about how far the card has got - whether a fence has passed,
+ * whether a query's result is there yet, a wait with a time limit - is
+ * answered as if the card had finished everything already sent: the bridge
+ * waits for it first (glFinish), and a wait with a limit then only looks. A
+ * renderer that takes another path when the card is late would otherwise
+ * leave the core's memory depending on the card and the moment, and two runs
+ * of one movie could store different states.
+ *
+ * Readings of the card's memory (NVX_gpu_memory_info, ATI_meminfo) and of its
+ * clock (GL_TIMESTAMP) are answered with fixed values, for the same reason.
+ * The results of timer queries (GL_TIME_ELAPSED, glQueryCounter) still come
+ * from the card: waiting does not make them the same on every machine.
+ *
+ * CHIMERA_GL_SETTLED=0 turns all of it off. g_settles counts the waits. */
+static bool glSettled()
+{
+	static const bool on = [] {
+		const char *asked = getenv("CHIMERA_GL_SETTLED");
+		return !(asked != nullptr && asked[0] == '0');
+	}();
+	return on;
+}
+
+static uint64_t g_settles;
+
+static void glSettle()
+{
+	glFinish();
+	g_settles++;
+}
+
+extern "C" uint64_t ce_gl_settles(void) { return g_settles; }
+
+static bool askedProgress(GLenum pname) { return pname == GL_QUERY_RESULT_AVAILABLE || pname == GL_QUERY_RESULT_NO_WAIT; }
+
+/* The fixed answers: 4 GiB of memory, all of it free and none evicted, given
+ * in kilobytes as the extensions give them; a clock that reads 0. Written
+ * only for a question that is one of these, so every other goes to the
+ * driver. ATI_meminfo answers four numbers, the others one. */
+static const GLint64 kFixedMemoryKb = 4 * 1024 * 1024;
+
+static int fixedReading(GLenum pname, GLint64 out[4])
+{
+	switch (pname)
+	{
+		case GL_GPU_MEMORY_INFO_DEDICATED_VIDMEM_NVX:
+		case GL_GPU_MEMORY_INFO_TOTAL_AVAILABLE_MEMORY_NVX:
+		case GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX:
+			out[0] = kFixedMemoryKb;
+			return 1;
+		case GL_GPU_MEMORY_INFO_EVICTION_COUNT_NVX:
+		case GL_GPU_MEMORY_INFO_EVICTED_MEMORY_NVX:
+		case GL_TIMESTAMP:
+			out[0] = 0;
+			return 1;
+		case GL_VBO_FREE_MEMORY_ATI:
+		case GL_TEXTURE_FREE_MEMORY_ATI:
+		case GL_RENDERBUFFER_FREE_MEMORY_ATI:
+			/* the total free, the largest free block, and the same two for
+			 * memory beside the card's own */
+			out[0] = kFixedMemoryKb;
+			out[1] = kFixedMemoryKb;
+			out[2] = 0;
+			out[3] = 0;
+			return 4;
+		default:
+			return 0;
+	}
+}
+
+/* ---------------------------------------------------------------------------
  * Sync objects are NAMED to the guest, never handed to it.
  *
  * glFenceSync returns a GLsync, which is a pointer into the DRIVER's memory,
@@ -2913,7 +2988,18 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 			GL_PROVIDED_OR_REFUSE(glClientWaitSync);
 			GLsync sync = syncFor(p->sync);
 			if (sync == nullptr) return (uintptr_t)GL_ALREADY_SIGNALED;
-			return (uintptr_t)glClientWaitSync(sync, p->flags, p->timeout);
+			if (!glSettled()) return (uintptr_t)glClientWaitSync(sync, p->flags, p->timeout);
+			/* a wait with a limit: the card is waited for, then the fence is
+			 * only looked at (see glSettled). A wait without a limit is the
+			 * driver's, and "it passed while I waited" is answered as "it had
+			 * passed", which is what a settled wait says. */
+			if (p->timeout == GL_TIMEOUT_IGNORED)
+			{
+				const GLenum r = glClientWaitSync(sync, p->flags, p->timeout);
+				return (uintptr_t)(r == GL_CONDITION_SATISFIED ? GL_ALREADY_SIGNALED : r);
+			}
+			glSettle();
+			return (uintptr_t)glClientWaitSync(sync, p->flags, 0);
 		}
 
 		case CHIMERA_GL_OP_glWaitSync:
@@ -2932,6 +3018,7 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 			GLsync sync = syncFor(p->sync);
 			if (sync != nullptr)
 			{
+				if (p->pname == GL_SYNC_STATUS && glSettled()) glSettle();
 				glGetSynciv(sync, p->pname, p->count, p->length, p->values);
 				return 0;
 			}
@@ -2966,6 +3053,57 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 		{
 			auto *p = reinterpret_cast<ChimeraGlArgs_glIsSync *>(a);
 			return (uintptr_t)(syncFor(p->sync) != nullptr ? GL_TRUE : GL_FALSE);
+		}
+
+		/* Whether a query's result is there yet: asked after the card is
+		 * waited for (see glSettled), then answered by the generated case. */
+#define CE_GL_SETTLE_QUERY(fn) \
+		case CHIMERA_GL_OP_##fn: \
+			if (glSettled() && askedProgress(reinterpret_cast<ChimeraGlArgs_##fn *>(a)->pname)) glSettle(); \
+			break;
+		CE_GL_SETTLE_QUERY(glGetQueryObjectiv)
+		CE_GL_SETTLE_QUERY(glGetQueryObjectuiv)
+		CE_GL_SETTLE_QUERY(glGetQueryObjecti64v)
+		CE_GL_SETTLE_QUERY(glGetQueryObjectui64v)
+		CE_GL_SETTLE_QUERY(glGetQueryObjectivEXT)
+		CE_GL_SETTLE_QUERY(glGetQueryObjectuivEXT)
+		CE_GL_SETTLE_QUERY(glGetQueryObjecti64vEXT)
+		CE_GL_SETTLE_QUERY(glGetQueryObjectui64vEXT)
+		CE_GL_SETTLE_QUERY(glGetQueryBufferObjectiv)
+		CE_GL_SETTLE_QUERY(glGetQueryBufferObjectuiv)
+		CE_GL_SETTLE_QUERY(glGetQueryBufferObjecti64v)
+		CE_GL_SETTLE_QUERY(glGetQueryBufferObjectui64v)
+#undef CE_GL_SETTLE_QUERY
+
+		/* Readings of the card's memory and clock: fixed (see fixedReading).
+		 * Answered even by a driver without the extension, which a renderer
+		 * only asks when the driver names it. */
+		case CHIMERA_GL_OP_glGetIntegerv:
+		{
+			auto *p = reinterpret_cast<ChimeraGlArgs_glGetIntegerv *>(a);
+			GLint64 fixed[4];
+			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
+			if (n == 0) break;
+			for (int i = 0; i < n; i++) p->data[i] = (GLint)fixed[i];
+			return 0;
+		}
+		case CHIMERA_GL_OP_glGetInteger64v:
+		{
+			auto *p = reinterpret_cast<ChimeraGlArgs_glGetInteger64v *>(a);
+			GLint64 fixed[4];
+			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
+			if (n == 0) break;
+			for (int i = 0; i < n; i++) p->data[i] = fixed[i];
+			return 0;
+		}
+		case CHIMERA_GL_OP_glGetInteger64vEXT:
+		{
+			auto *p = reinterpret_cast<ChimeraGlArgs_glGetInteger64vEXT *>(a);
+			GLint64 fixed[4];
+			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
+			if (n == 0) break;
+			for (int i = 0; i < n; i++) p->data[i] = fixed[i];
+			return 0;
 		}
 
 		/* What the buffer pool must know of, noted on the way to the generated
@@ -3355,6 +3493,9 @@ extern "C" void ce_gl_session_end(void)
 	if (--g_holders != 0) return;
 	ce_gl_release();
 	flightNote(kFlightStopped, 0);
+	if (g_settles != 0)
+		fprintf(stderr, "chimera gl: %llu waits for the card before a question about its progress (CHIMERA_GL_SETTLED)\n",
+			(unsigned long long)g_settles);
 	end_context();
 	forgetContext();
 	glNames().clear();
@@ -3401,6 +3542,7 @@ extern "C" void ce_gl_guest_check(int (*)(void *, uintptr_t, uintptr_t, int), vo
 extern "C" uint64_t ce_gl_readback_overruns(void) { return 0; }
 extern "C" void ce_gl_state_loaded(int64_t) { }
 extern "C" uint64_t ce_gl_contexts_renewed(void) { return 0; }
+extern "C" uint64_t ce_gl_settles(void) { return 0; }
 extern "C" uintptr_t ce_gl_dispatch(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t) { return 0; }
 extern "C" int32_t ce_gl_start(char *error_out, int32_t error_len)
 {
