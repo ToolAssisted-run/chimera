@@ -31,6 +31,8 @@ constexpr uint16_t kDosDate = (0 << 9) | (1 << 5) | 1;
  * same. Regular file, rw-r--r--: what the mode SAYS matters less than that it
  * says the same thing every time. */
 constexpr uint32_t kExternalAttrs = 0100644u << 16;
+/* an empty folder: a directory, rwxr-xr-x, and MS-DOS's directory bit */
+constexpr uint32_t kFolderAttrs = (040755u << 16) | 0x10u;
 
 constexpr uint64_t kCopyChunk = 1u << 20;
 constexpr uint32_t kU32Max = 0xFFFFFFFFu;
@@ -102,6 +104,7 @@ struct ZipPlaced
 	uint32_t crc = 0;
 	uint64_t localOffset = 0;
 	bool zip64 = false;
+	bool folder = false;
 };
 
 bool copyInto(OutFile &out, const MediaEntry &e, uint32_t &crcOut, uint64_t &bytesDone,
@@ -156,8 +159,12 @@ bool copyInto(OutFile &out, const MediaEntry &e, uint32_t &crcOut, uint64_t &byt
 bool mediaWriteZipStored(const std::vector<MediaEntry> &files, const std::string &outPath,
 	const MediaProgress &progress, std::string &sha1Out, std::string &error)
 {
-	uint64_t bytesTotal = 0;
-	for (const auto &e : files) bytesTotal += e.size;
+	uint64_t bytesTotal = 0, filesTotal = 0;
+	for (const auto &e : files)
+	{
+		bytesTotal += e.size;
+		filesTotal += e.dir ? 0 : 1;
+	}
 
 	OutFile out;
 	out.hashing = false; /* this writer patches CRCs behind itself; see OutFile */
@@ -169,12 +176,41 @@ bool mediaWriteZipStored(const std::vector<MediaEntry> &files, const std::string
 
 	std::vector<ZipPlaced> placed;
 	placed.reserve(files.size());
-	uint64_t bytesDone = 0;
+	uint64_t bytesDone = 0, filesDone = 0;
 	bool ok = true;
 
 	for (size_t i = 0; i < files.size() && ok; i++)
 	{
 		const MediaEntry &e = files[i];
+		/* an empty folder: a member of its name and a '/', with nothing in it */
+		if (e.dir)
+		{
+			ZipPlaced p;
+			p.name = e.rel + "/";
+			p.localOffset = out.at;
+			p.folder = true;
+			std::vector<uint8_t> hdr;
+			put32(hdr, 0x04034B50u);
+			put16(hdr, 20);
+			put16(hdr, 0);
+			put16(hdr, 0);
+			put16(hdr, kDosTime);
+			put16(hdr, kDosDate);
+			put32(hdr, 0); /* CRC of nothing */
+			put32(hdr, 0);
+			put32(hdr, 0);
+			put16(hdr, static_cast<uint16_t>(p.name.size()));
+			put16(hdr, 0);
+			hdr.insert(hdr.end(), p.name.begin(), p.name.end());
+			if (!out.write(hdr))
+			{
+				error = chimera::lang::tr("media.disk_full");
+				ok = false;
+				break;
+			}
+			placed.push_back(std::move(p));
+			continue;
+		}
 		/* zip64 per member, and only where it is needed: a member under 4 GiB in
 		 * an archive that stays under 4 GiB is written the plain way, so the
 		 * output opens in anything. */
@@ -227,7 +263,7 @@ bool mediaWriteZipStored(const std::vector<MediaEntry> &files, const std::string
 		}
 
 		uint32_t crc = 0;
-		ok = copyInto(out, e, crc, bytesDone, bytesTotal, i + 1, files.size(), progress, error);
+		ok = copyInto(out, e, crc, bytesDone, bytesTotal, ++filesDone, filesTotal, progress, error);
 		if (!ok) break;
 		p.crc = crc;
 
@@ -281,7 +317,7 @@ bool mediaWriteZipStored(const std::vector<MediaEntry> &files, const std::string
 			put16(cd, 0); /* comment */
 			put16(cd, 0); /* disk */
 			put16(cd, 0); /* internal attrs */
-			put32(cd, kExternalAttrs);
+			put32(cd, p.folder ? kFolderAttrs : kExternalAttrs);
 			put32(cd, needOffset ? kU32Max : static_cast<uint32_t>(p.localOffset));
 			cd.insert(cd.end(), p.name.begin(), p.name.end());
 			if (any64)
@@ -382,6 +418,8 @@ bool mediaCollect(const std::string &folder, std::vector<MediaEntry> &out, std::
 	 * Windows build fails for every file on a network share, which then packed
 	 * nothing. */
 	std::string failed;
+	/* every folder below the root, to find those with nothing in them */
+	std::vector<MediaEntry> folders;
 	auto consider = [&](const fs::directory_entry &entry) {
 		/* symlink_status, not status: a symlink is skipped rather than
 		 * followed, because what it points at is not in this folder and
@@ -392,7 +430,8 @@ bool mediaCollect(const std::string &folder, std::vector<MediaEntry> &out, std::
 			if (failed.empty()) failed = entry.path().u8string() + ": " + ec.message();
 			return;
 		}
-		if (!fs::is_regular_file(st)) return;
+		const bool folder = fs::is_directory(st);
+		if (!folder && !fs::is_regular_file(st)) return;
 
 		MediaEntry e;
 		e.abs = entry.path().u8string();
@@ -406,6 +445,12 @@ bool mediaCollect(const std::string &folder, std::vector<MediaEntry> &out, std::
 		for (char &c : rel)
 			if (c == '\\') c = '/';
 		e.rel = rel;
+		if (folder)
+		{
+			e.dir = true;
+			folders.push_back(std::move(e));
+			return;
+		}
 		e.size = static_cast<uint64_t>(fs::file_size(entry.path(), ec));
 		if (ec)
 		{
@@ -438,6 +483,26 @@ bool mediaCollect(const std::string &folder, std::vector<MediaEntry> &out, std::
 	{
 		error = chimera::lang::tr("media.no_files", {folder});
 		return false;
+	}
+
+	/* An empty folder is packed, as it is on the dump (user-decided,
+	 * 2026-12-15): a folder with no file anywhere below it and no folder
+	 * inside it. A folder holding only empty folders is made on the way to
+	 * them, and one holding only links (which are not packed) is empty. It
+	 * was left out without a word, and a game that expects the folder to be
+	 * there (a save folder) found an image without it. */
+	{
+		std::vector<std::string> below;
+		below.reserve(out.size() + folders.size());
+		for (const MediaEntry &e : out) below.push_back(e.rel);
+		for (const MediaEntry &e : folders) below.push_back(e.rel);
+		std::sort(below.begin(), below.end());
+		for (MediaEntry &f : folders)
+		{
+			const std::string prefix = f.rel + "/";
+			const auto at = std::lower_bound(below.begin(), below.end(), prefix);
+			if (at == below.end() || at->compare(0, prefix.size(), prefix) != 0) out.push_back(std::move(f));
+		}
 	}
 
 	/* Byte-wise, never the locale's idea of order: a machine set to a Turkish
@@ -605,7 +670,7 @@ std::vector<std::string> mediaEarlierImages(const std::string &folder)
 	std::vector<std::string> found;
 	if (!mediaCollect(folder, files, error)) return found;
 	for (const MediaEntry &e : files)
-		if (mediaLooksLikeEarlierImage(e.rel)) found.push_back(e.rel);
+		if (!e.dir && mediaLooksLikeEarlierImage(e.rel)) found.push_back(e.rel);
 	std::sort(found.begin(), found.end());
 	return found;
 }

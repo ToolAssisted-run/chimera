@@ -25022,3 +25022,33 @@ The same change corrects two sentences of `docs/project.md` and
 only does not ask for it, and only the window asks for missing firmware when a
 project opens (`chimera-run` and the MCP server without a window ask for
 none).
+
+## An empty folder is packed into the image (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The Reproducible Media Maker packs a dumped game's folder into one file (a
+stored zip, an ISO or a floppy image). An empty folder inside that folder, a
+DOS game's SAVE folder for example, was left out of the image without a word:
+only files were collected, and the writers made a folder only on the way to a
+file. A game that expects the folder to be there then fails or behaves
+differently, and the image looks complete. The section on the media maker
+says "Refusing is a feature" and that nothing is quietly left out; this case
+had been missed.
+
+The question put to the owner: pack such folders, or refuse to pack a folder
+that holds one, naming it? Decided: pack them, as they are on the dump.
+
+- `mediaCollect` now also returns each folder with nothing below it: no file
+  at any depth and no folder inside it. A folder that holds only empty folders
+  is made on the way to them, and a folder that holds only links, which are
+  not packed, counts as empty.
+- The zip gets a member named `<folder>/` with nothing in it, marked as a
+  directory (`040755` and MS-DOS's directory bit); the ISO a folder record in
+  both trees; the floppy a directory entry with its cluster, which the check
+  that the files fit counts.
+- A folder with no file anywhere in it is still refused.
+- Only images of folders that hold an empty folder change. Any other folder
+  packs to the same bytes, and so the same SHA1, as before: a test holds the
+  three hashes the test's tree had before this change. An image made before
+  from a folder with an empty folder keeps working with the projects that pin
+  it; packing that folder again now gives another SHA1, which those projects
+  do not take.
