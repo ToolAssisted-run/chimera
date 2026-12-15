@@ -8118,6 +8118,10 @@ interface tests 1108 with none failed (23 skipped, as before), the Windows
 build compiles, and the PCSX2 core's test script 44 passed, 0 failed, 6
 skipped.
 
+(2026-12-15: reads that only copy now use miniBox's copy call and keep no
+memory back; see "A read that only copies a core's memory keeps nothing
+back from the system".)
+
 ## Opening a session keeps no copies of its files, and two threads may open at once (2026-10-18)
 
 **What was found.** Opening a session copied the core out of its package, all
@@ -19297,6 +19301,9 @@ kit `waterbox_functions.h` is both. Scripts call `core.<name>(...)`.
   and each answer too (its length, every value's type, an answer over 16
   MiB, an address outside the core's memory). The answer is copied out
   through miniBox's read view, which never runs the core's fault handler.
+  (2026-12-15: through miniBox's copy call now, which keeps no memory back;
+  see "A read that only copies a core's memory keeps nothing back from the
+  system".)
 - Nothing of Chimera's is put in `core`, so no name of a core's can clash
   with one of Chimera's. A name the open core lacks is nil.
 - A call is refused part way through a frame (in a callback of the core's,
@@ -27526,3 +27533,168 @@ than is known. Changed:
   fails while it captures standard error, holds an object of more than 3 MiB
   (the megabyte borders), a buffer too small, a remembered SHA1 and the
   refused names; the non-ASCII folder test hashes a kept object again.
+
+## A memory protection the system refuses while miniBox holds a page ends the machine (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+miniBox, the sandbox every core runs in, finds the pages a core writes by
+mapping them read-only and catching the first write. It does that at the
+seal (the start of the machine), at every frame's epoch (the record of what
+one frame wrote, from which the state history stores a frame as a delta)
+and for a planned state (a savestate whose pages are copied while the core
+runs on). Making a page read-only again is called holding it.
+
+**What was wrong.** When the system refused to hold a page, miniBox wrote a
+line in its log and went on as if the page were held. The page could stay
+writable, so the core's next write to it raised no fault: the frame's delta
+left the page out, and a state taken later could too. A later seek through
+the state history then rebuilt a machine the run never had, a desync that
+nothing reported. On Linux the system refuses when a process passes its
+limit on memory maps (`vm.max_map_count`), which page-by-page tracking can
+reach with a large core (PS2, PS3) on a distribution that keeps the limit at
+65530. A refusal in the other direction, making a page writable for the
+core's write, already ended the machine with the reason (2026-10-18, "A
+broken core ends its machine, not Chimera, in seven more ways").
+
+**What was decided.** The owner's question was whether the 2026-10-18 rule
+covers holds as well. Accepted with the other recommended answers: it does.
+When the system refuses to hold a page, the machine stops with the reason,
+"the system refused a memory protection change that tracking the core's
+writes needed". In the Linux build the reason also says to raise the limit
+`vm.max_map_count` (`sudo sysctl -w vm.max_map_count=<larger>`) and open the
+project again; it names no number, because current Ubuntu, Fedora and Arch
+already set 1048576 and a user there who still reaches the limit needs more
+than that. In the Windows and macOS builds it says only to open the project
+again. The other answer, carrying such a page in every delta, was not
+taken: Linux can apply part of a refused change and not the rest, so which
+pages are still writable is not known without reading the process's map.
+
+**What changed.** In miniBox, the first refused change is kept on the
+memory block when it asked for a protection that is not writable and the
+run has a page in use (not free, with memory behind it): a hold, and also
+the core's own change of a page to read-only or no access, which the PS3
+core makes all the time. A page written this frame is writable in the
+system, so a refused read-only change of the core's would leave it
+writable, and its next write would raise no fault at all, not even for the
+core's own fault handler. Where a host page holds several machine pages (16
+KiB on Apple silicon), what is judged is the protection each group of pages
+wants, not what the system was asked: on Apple silicon a group that wants
+read, write and execute is asked for read and execute, and a refusal of
+that loses no write. From then on the seal, an epoch, a planned state, a
+delta, a savestate, a state load and a delta applied all fail (a load
+before it touches memory, and a planned state asks for no room), and the
+host marks the machine dead with the reason, which `wbx_get_death` gives.
+A refusal at the seal refuses the machine as it opens. A refusal in the
+core's own memory call (mmap, mremap, mprotect, munmap, madvise) ends the
+core in that call: with the state history off (capture period 0) Chimera
+begins no epoch and takes no state while the game plays, so nothing else
+would notice, and a movie recorded from there would not replay the same.
+A refusal anywhere else is a hold, made by one of those state calls, which
+then fails. A load whose own refreshes were refused (a load holds again the
+pages it makes clean) fails with that reason too. That machine stays dead:
+no load brings it back, because which pages the system left writable is
+not known, and a page the core then wrote unseen would be taken for clean
+and keep the core's bytes where the state's baseline belongs. A new
+machine starts clean, and opening the project again makes one; restarting
+Chimera is not needed. A refused change that makes a page writable is not
+kept: the page stays read-only, its write faults, and the fault handler
+ends the machine if that is refused too. MACHINE-SPEC, "A broken guest ends
+the machine, not the host", says so.
+
+**What Chimera does after the stop.** No engine or window code changed;
+Chimera treats this stop as any other death of the core, which does not
+fit it in three ways (left as they are; for the owner to judge):
+- The window "The core stopped" still offers "go back to the latest safe
+  point" and "run again from frame 0". Neither can work on this machine:
+  each goes through the state history's restore, every stored state is
+  refused, and the history then gives up the stretch of frames it was asked
+  for (`StateHistory::restoreFailed`).
+- The text then shown, `engine.greenzone_lost`, says to "load a state or
+  open the project again". Loading a state cannot work, and each further
+  try, or a seek in TAStudio, gives up another stretch.
+- When the project closes after the core stopped, its state history is not
+  saved and `history.bin` is deleted (`SessionViewModel`, when the project
+  closes), so the project opened again replays the movie from frame 0.
+What still works is saving the project: the movie, its markers and
+branches are kept, and no input is lost. So the thing to do is: save the
+project, raise the limit on Linux, and open the project again.
+
+**Tested.** miniBox's unit test `test_delta` uses the test switch that
+makes the system refuse the next protection change: a refused hold at an
+epoch fails the epoch and every delta, state, planned state and epoch after
+it; a refused hold in a state load fails that load, and the next load and
+delta are refused without touching memory; the core's own refused change
+to read-only fails the next epoch; a refused change of a free page and one
+that makes a page writable are not kept; a refused hold at the seal fails
+the seal. The cases for one page are written for a whole host page, and
+`test_delta` also runs as `test_delta-grouped` with a host page of 16 KiB
+(miniBox's own build can pretend its pages are larger), so Linux CI holds
+the grouped path too; the first version of two cases failed there, because
+they assumed one machine page to a host page. The conformance runner
+(`run_guest`) checks through the host that the epoch's error and the
+machine's death name the refusal (and, in a Linux build, the limit), that a
+state is then refused, that loading a state is refused and leaves the
+machine dead with the same reason, and that a core whose own read-only
+change is refused dies in that call, with the reason, before any state
+call. Each was seen to fail with its part of the change taken out; the
+numbers are in the commits. Not run: a PS2 or PS3 core on a Linux with the
+lower limit, and anything on Windows or macOS, where only CI runs these
+tests (it compiles for Windows). Not reachable by any Linux test: the
+branch that asks Apple silicon for read and execute in place of read,
+write and execute. Windows' large blocks have no test of their own here.
+
+## A read that only copies a core's memory keeps nothing back from the system (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+On Windows, miniBox, the sandbox every core runs in, gives the memory of a
+core over 4 GiB back to the system in pieces of 16 MiB once the core frees
+them. A read view, the pointer through which the engine reads a core's
+memory without running the core's own fault handler, keeps every piece
+under it from going back for the rest of the machine's life: the engine may
+still hold the pointer. Every memory read the engine makes went through one,
+so the reads of Lua, RAM Watch, the hex editor, the MCP server and
+chimera-run's dumps, each over in a moment, kept memory a large core had
+freed, and each new address read added an entry to a list that every free
+walked in full.
+
+**What was decided.** The owner's question was whether a read that only
+copies bytes should keep anything back. Accepted with the other recommended
+answers: it does not. A read that copies keeps no memory back, through a
+new miniBox call; a caller that keeps the pointer still keeps the memory
+under it, as before. The list of read views is kept merged too.
+
+**What changed.** miniBox has a new call, `wbx_guest_read_copy(host,
+address, length, buffer)`: the same bytes a read view gives, copied into the
+caller's buffer, from the same always-readable view of the core's memory,
+so a page the core protected is read without a fault. It remembers nothing
+and gives memory to nothing: a page with no memory behind it reads as
+zeros and stays without any. The engine uses it for every read that copies
+(`ce_session_domain_read`, which all of those use, and the answer a core's
+own function leaves in its memory), and falls back to a read view with a
+miniBox that predates it. What keeps a pointer still uses a read view, and
+so still keeps the memory under it: RAM Search and the MCP server's search
+while they are open (on a domain with a pointer, both search through
+`ce_session_domain_read_ptr`, a view of the whole domain), the base the
+game properties read through, and the memory digest, which reads each
+domain whole. (Corrected 2026-12-15: this section first listed RAM Search
+among the reads that keep nothing.) The list of
+read views now merges a range with every range it overlaps or touches, so a
+tool reading page after page leaves one entry, not one a page.
+
+**Tested.** miniBox's unit tests check the copy (a page the core made
+no-access copied without a fault, zeros past the core's memory, nothing
+written past the length asked, a range outside the block refused, nothing
+remembered) and the merged list (1000 pages read one after another leave
+one entry); on Windows the large-block test also checks that a piece
+copied whole goes back to the system and reads as zeros when copied again,
+which only CI runs. The threads test reads a no-access page through the
+copy and sees the core's fault handler not run. With the merge and the
+copy taken out, 9 of `test_memblock`'s 16593 checks and the threads test's
+copy check failed. `tools/check-machine-changes.py` now lists the new
+engine helper among those that may read a domain's pointer. The engine's
+test `engine_guest_calls` loads miniBox's library and checks that the copy
+call is bound, so a library without it does not lose the copy unnoticed;
+it runs in every build's checks, Windows' included, and failed with the
+bind taken out. On Windows the large-block test also copies across the
+border of two pieces from an odd address, and pages of a piece never given
+memory. Not run on
+Windows or macOS (it compiles for Windows); the engine's use of the call
+has no test of its own beyond Chimera's tests passing with it.

@@ -32,6 +32,16 @@ int main()
 	assert(stubs.size() == 1000);
 	/* the same export and argument count is the same way in */
 	assert(chimera::bridgeGuestCall(0x10000000 + 16, 2) == chimera::bridgeGuestCall(0x10000000 + 16, 2));
+	/* The host library has the copy call (2026-12-15). The engine binds it
+	 * as optional and reads through a read view without it, without a
+	 * word, so a library that lost the export would lose the copy unseen;
+	 * this test runs in every build's checks, the Windows DLL's included. */
+	const char *error = nullptr;
+	const chimera::HostApi *host = chimera::hostApi(&error);
+	if (host == nullptr) std::fprintf(stderr, "guest_calls: the host library did not load: %s\n", error != nullptr ? error : "");
+	assert(host != nullptr);
+	if (host->wbx_guest_read_copy == nullptr) std::fprintf(stderr, "guest_calls: the host library has no wbx_guest_read_copy\n");
+	assert(host->wbx_guest_read_copy != nullptr);
 	std::printf("guest_calls: all assertions passed\n");
 	return 0;
 }
