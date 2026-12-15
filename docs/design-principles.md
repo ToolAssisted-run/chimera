@@ -24883,3 +24883,85 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## Quitting asks about RAM Watch, the Lua Console and Macro Input too (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Closing RAM Watch with a list that was not saved asks "Save watch file?".
+Closing the Lua Console with a saved session that changed asks to save the
+session, and closing Macro Input with macros not saved asks about them.
+Quitting the program asked only about the project. What happened to the
+tool windows' changes then was left to Qt, and a run of the window as it was
+showed what Qt 6.12 does.
+
+Measured on 2026-12-15 on Linux, with Qt 6.12 drawing off screen and again
+on an X server (Xvfb), with the same results. A small test program put the
+real RAM Watch window, over its view model and with a list not saved, inside
+a main window that quit as `Main.qml` did. `Qt.quit()` returned before
+anything closed. Qt's quit then closed the main window first, and RAM Watch
+refused its own close to ask "Save watch file?", which called the quit off.
+The main window was gone by then, and after No the program went on running
+with no window at all. With RAM Watch closed before the quit and its list
+changed afterwards (a script can do that), its question opened inside the
+hidden window, where nobody could see or answer it, and again the program
+went on with nothing on screen. The main window's close button did the
+same. So the list was never thrown away without a question, but the quit
+left a program running with no window.
+
+The question put to the owner: should quitting ask the same questions first,
+and should Customize's "When Chimera is closing, skip unsaved prompts" box,
+which until now skipped only the project's question, skip them too? Decided:
+yes to both, the recommended answer, accepted with the others. This changes
+what the Customize box covers: it now skips these questions on quitting, as
+its label says. Closing one of these windows by itself still asks, whatever
+the box says.
+
+What was done:
+
+- Quitting (File > Exit, its hotkey, the main window's close button, and
+  the restart that keeps a core's memory) asks the project's question first,
+  then RAM Watch's, the Lua Console's and Macro Input's, in that order. A
+  window is shown and brought to the front for its question, and only a
+  window with something to ask asks. Cancel at any question stops the quit,
+  and nothing after it is asked. The questions are kept in one small file,
+  `source/ui/qt/QuitQuestions.qml`, which `Main.qml` uses.
+- Once every question is answered, the program quits and the three windows
+  close with it without asking again. Before, a window that still had
+  changes refused Qt's close and asked again, which called the quit off
+  after the main window had already gone.
+- When the core stopped, "Save the project's inputs" and "Close Chimera
+  without saving" ask the tool windows' questions before the program quits
+  (the project was dealt with there). Cancel leaves the program running.
+- A script's `client.exit` still leaves without asking anybody (2026-10-27).
+  A run nobody watches (`--headless`) ends at a tool window's question as at
+  any other, with exit code 64 and the question on standard error.
+- A save that fails stops what it was for. Yes in RAM Watch's or the Lua
+  Console's question, with a save that fails (the file's folder gone, a
+  full disk), used to go on: closing the window threw the list away, and
+  quitting would have too. Now the window stays open with its changes and
+  says why the save failed. This follows the rule the owner set for the
+  project on 2026-12-02 ("a save that fails restarts nothing"); applying it
+  to the tool windows was the maintainer's choice. Macro Input stops the same
+  way when a save fails or its save dialog is cancelled.
+- If Qt calls a quit off while the main window is still shown, the main
+  window's next close asks again. Before, a flag set for the quit stayed
+  set, so the next close would have skipped the project's question. In the
+  runs above Qt always closed the main window first, so this is a safeguard
+  for a platform that closes windows in another order. Two windows can still
+  refuse a quit after the main window has gone, as before: Reproducible
+  Media Maker while it makes a file, and New Project while it makes a
+  project. They were not part of this decision.
+
+Tests: `quit questions` (`source/ui/qt/tests/test_quit_questions.cpp`) loads
+RAM Watch and the Lua Console over the program's view models with
+`QuitQuestions.qml`, and clicks the answers; `quit questions headless`
+(`source/ui/qt/tests/quit-questions.py`) runs the program with the synthetic
+core, makes each kind of change from a script, presses File > Exit's hotkey
+and reads which question ended the run, and reads `Main.qml` for the ways
+out a script cannot press. Each fix was taken out once and its test failed:
+without the stop after a failed save, RAM Watch's list was emptied and the
+window closed (7 checks failed) and the Lua Console's session was let go (6);
+with RAM Watch not told the program is quitting, it asked again as the quit
+closed it and the quit was called off (5); without the reset, the flag stayed
+set after a quit Qt called off (1); with File > Exit quitting straight after
+the project's question, and with `Main.qml` as it was before, the headless
+test found no question for RAM Watch, the Lua Console or Macro Input.
