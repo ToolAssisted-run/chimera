@@ -984,14 +984,24 @@ function client.reboot_core()
 	notInsideFrame("client.reboot_core()")
 	C.session.rebootForScript()
 end
+-- a project's unsaved changes, let go by a script that closes it: nobody is
+-- asked, the project on disk stays as it was, and a line on standard error
+-- says so, the line client.exit's own leaving says (Main.qml)
+local function changesLetGo()
+	C.toolWindows.tell("[tastudio] closing unattended with unsaved changes; the project on disk is unchanged")
+end
 function client.closerom()
 	notInsideFrame("client.closerom()")
+	if C.session.unsaved then changesLetGo() end
 	C.session.close()
 end
 -- at once, as Chimera's: the next line sees the project open, and the script goes on with it
 function client.openproject(path)
 	notInsideFrame("client.openproject()")
-	return C.session.openProjectForScript(path) == true
+	local unsaved = C.session.unsaved
+	local opened = C.session.openProjectForScript(path) == true
+	if opened and unsaved then changesLetGo() end
+	return opened
 end
 function client.getversion() return C.help and C.help.commit or "" end
 function client.get_approx_framerate() return C.session.fps end
@@ -999,7 +1009,8 @@ function client.SetSoundOn(on) C.session.soundOn = on end
 function client.GetSoundOn() return C.session.soundOn end
 function client.displaymessages(on) C.session.showMessages = on end
 function client.clearautohold() C.session.clearAutohold() end
--- Chimera's: the program closes (a project with changes asks first, as closing does)
+-- Chimera's: the program closes, and nobody is asked: a project's unsaved
+-- changes are let go and said (Main.qml)
 function client.exit() C.toolWindows.exit(0) end
 function client.exitCode(code) C.toolWindows.exit(code) end
 function client.opentasstudio() C.toolWindows.show("tastudio") end

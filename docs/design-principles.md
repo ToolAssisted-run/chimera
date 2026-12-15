@@ -10399,6 +10399,9 @@ go and said ("[tastudio] closing unattended with unsaved changes; the
 project on disk is unchanged"); and client.invisibleemulation runs frames
 undrawn for that run only, where Display Nothing is the person's
 remembered setting.
+(2026-12-15: client.closerom and client.openproject now say the same line
+when they let changes go; see "A script that closes a project with unsaved
+changes says so".)
 
 The compile step RPCS3's test starts with Chimera's --precompile is the
 window's chimera-run already (chimera-run --precompile), so the window has
@@ -27249,3 +27252,31 @@ exist fails in the German of the key `lua.no_surface`, while
 English the error is English again (the view models' `luaParity` test).
 The check of texts was broken once on purpose: one error put back as English
 text was reported at its line.
+
+## A script that closes a project with unsaved changes says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A script's `client.exit` leaves without asking anybody: the project's unsaved
+changes are let go, the project on disk stays as it was, and a line on
+standard error says so ("[tastudio] closing unattended with unsaved changes;
+the project on disk is unchanged"), for a run nobody watches. `client.closerom`
+and `client.openproject` let the changes go the same way, but said nothing,
+so a run that used them lost work without a word. The comment above
+`client.exit` in the Lua libraries still said that a project with changes
+asks first, which nothing does.
+
+The question put to the owner: should those two ask, as closing the window
+does, or let the changes go and say so, as `client.exit` does? Decided: let
+them go and say so. What changed:
+
+- `client.closerom` and `client.openproject` write the line `client.exit`
+  writes, through the same command (`toolWindows.tell`), when the open
+  project has unsaved changes: `closerom` before it closes, `openproject`
+  once the other project is open (a project that does not open lets
+  nothing go).
+- Their help in the Lua function list says so.
+- The comment above `client.exit` says what it does.
+
+Tested: the window's `headless` test runs a script that records 20 frames
+and then calls `client.closerom`, and another that calls `client.openproject`
+on a second project: in each the line comes on standard error before the
+script's next line, and the first project's file is unchanged.
