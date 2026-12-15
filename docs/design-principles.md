@@ -4365,6 +4365,13 @@ The window's words are the user's, from trying the staged build that day:
 the next time" - it is written to the config when it is chosen, not when
 Chimera closes.
 
+Changed on 2026-12-15: the count of packages left in the data directory's
+`Cores` and Change folder... opening on that folder are recorded as gone, and
+the `releases.json` index is still written. See "The Core Manager no longer
+points at the old data folder, and the cores still write their version index
+(user-decided, 2026-12-15: the recommended answer, accepted with the others)"
+at the end of this log.
+
 ## What a Flash core asked of the property tables (user-decided, 2026-10-08; chimera#218)
 
 The second core to list a game's variables by name (Flash Player itself, under
@@ -4430,6 +4437,13 @@ cores' own repositories (the submodule their `package-licenses.json` names
 first; a roster row may name another, as quickerNES's does), not by hand, and
 it says the day it was written: a core moves its pin without telling Chimera,
 and the core's repository is what is true today. Nothing in Chimera reads it.
+
+Changed on 2026-12-15: the table was taken out of the README the same day it
+was added, 2026-10-08, at the owner's request (commit a3745f4b). Its generator
+`tools/core-versions.py`, which could then only fail, and the two fields of
+`official-cores.json` that only it read (`emulator` in one row, and `tested`,
+empty in every row) were removed on 2026-12-15 (user-decided, 2026-12-15: the
+recommended answer, accepted with the others).
 
 ## The pictures of frames already drawn are kept, and shown after a load (user-decided, 2026-10-08; chimera#190)
 
@@ -25009,3 +25023,133 @@ Tested by a new window test, `osd input colour`: a script sets Previous Frame
 Input to cyan and Movie Input to magenta, records thirty frames with buttons
 held, pauses, and leaves recording mode on or turns it off. With it on, the
 screenshot has cyan text and no magenta; with it off, magenta and no cyan.
+
+## A reply from its author reopens an issue closed for missing information (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-09-19 (docs/issue-intake.md, decision 5a) that an
+issue labelled `needs-info` gets a reminder after 14 days without an answer,
+is closed after 28, and reopens when the reporter comments. `stale.yml` did
+the first two, and its closing message said "reply with the missing items and
+it reopens", but nothing reopened a closed issue: the action it uses works
+only on open issues, and no workflow listened for comments. A reporter who
+answered after the close was left with a closed issue that no longer showed
+in the list of open ones. `AGENTS.md` also said such an issue "stays open",
+which the 28-day close contradicts.
+
+The question put to the owner: should a new workflow reopen the issue when its
+author replies, should the messages only say that it will be reopened by hand,
+or should the 28-day close be dropped?
+
+Decided: a small workflow, `.github/workflows/reopen-on-reply.yml`. When a
+comment is written on an issue that the clock closed, and the comment is from
+the person who opened the issue, it reopens the issue and takes off `stale`
+and `needs-info`. An issue the clock closed is one that carries the label
+`stale` (which `stale.yml` adds before it closes one) and that GitHub says was
+closed by `github-actions[bot]`, the account `stale.yml` acts as. The second
+check matters because `stale` stays on an issue a maintainer closes by hand
+between day 14 and day 28, for another reason (a duplicate, say), and the
+author's thanks must not reopen it. A comment from anyone else, on an issue a
+person closed, or on a pull request, changes nothing.
+
+People have used issues to steer AI agents and automation (the owner's rule
+of 2026-12-10), and this workflow runs on every public comment with the right
+to change issues. So it is held to these limits:
+
+- It checks out nothing and runs no code from the repository.
+- No text of a comment or an issue (its body, its title, a label's name)
+  reaches a shell or an expression that is evaluated. The job's first check,
+  on the event, compares only the two logins and the issue's state. The step
+  is given the issue's number and the commenter's login through `env`, and
+  reads the issue's state, author, labels and who closed it again from
+  GitHub by number; only a fixed word, a login or true or false comes back.
+- Its only permission is `issues: write`.
+
+`stale.yml`'s comment and its two messages, `AGENTS.md` ("Handling an issue",
+item 5) and `docs/issue-intake.md` (section 5 and the list of what was set
+up) now say what happens.
+
+Tested: the step was taken out of the workflow with a YAML parser and run
+with a stand-in for `gh` that answers with real `jq` from a made-up issue and
+writes down what it is asked to change. The author's reply on a closed issue
+with `stale` reopens it and takes both labels off; a reply from someone else,
+an issue closed without `stale`, an open issue and a label named `stale2`
+change nothing; an issue number that is not digits stops the step. With the
+check of the author taken out, someone else's reply reopened the issue, so
+that check is what stops it. An issue labelled `stale` but closed by a
+person, or with no closer given, is left closed; with the check of who closed
+it taken out, the author's reply reopened such an issue. The four reads were
+also run with the real `gh` on a closed issue of this repository (read only),
+and printed `CLOSED`, its author, `false` and the login of the person who
+closed it. That `stale.yml` closes as `github-actions[bot]` is how GitHub names
+the account of a workflow's own token; it was not seen on an issue here.
+Not proved: the workflow itself runs only on GitHub, so
+its first real test is the first time a reporter answers after the close. No
+issue of this repository has carried `stale` so far.
+
+## The tool that moved old core checkouts out of this repository is deleted (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When the cores left this repository on 2026-09-07, `tools/detach-core-checkout.sh`
+turned each core's checkout, then a submodule of this one, into a repository of
+its own beside it. It was kept for anyone with a checkout from before that day.
+Nothing calls it, and only `docs/core-manager.md` named it. The question put to
+the owner: delete it, or keep it with a header saying who it is for? Decided:
+delete it. `docs/core-manager.md` names the last commit that had it, 972da573,
+so it can still be printed with `git show`.
+
+## The Core Manager no longer points at the old data folder, and the cores still write their version index (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When Chimera stopped reaching the network ("Chimera reaches for nothing over
+the network (user-decided, 2026-10-07)"), two things were added for people
+updating from a build that downloaded its cores into the data folder's
+`Cores`, which is no longer searched: the Core Manager said how many packages
+were still there, and **Change folder...** opened on that folder while some
+were. `docs/core-manager.md` still described both, but the Qt window, which
+replaced the earlier one, has neither: nothing looks in the data folder's
+`Cores`, and Change folder... opens on the cores folder in use.
+
+The question put to the owner: should the document record both as gone, or
+should the window get them back? Decided: record them as gone. There are only
+nightlies, and two months have passed since the change, so most people have
+moved their cores. `docs/core-manager.md` now says that the data folder's
+`Cores` is not searched and that nothing points to it.
+
+A second question: each core's publish still writes a `releases.json` index
+on a permanent `index` release, for Chimera builds from before 2026-10-07,
+whose Core Manager read it. Should publishing keep writing it? Decided: keep
+writing it for now, and say why where it is described. `AGENTS.md` said that
+the Core Manager reads the index, which no current build does, and named the
+published files `<id>-<commit>.chimeraCore`; it now says why the index is
+written and names the files `<id>-<version>-<arch>.chimeraCore`, as
+`tools/publish-core.sh` makes them. The comments in
+`tools/write-core-index.sh` and `.github/workflows/publish-core.yml`, and the
+text of a new `index` release, now say the same; an `index` release that
+already exists keeps its text. `tools/publish-core.sh` no longer says the Core
+Manager checks a download against the version, as it downloads nothing.
+
+Nothing in the window or the engine changes.
+
+## Single instance mode keeps Chimera's names on a computer shared by several people (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Single instance mode (Customize, Windows only, off at first) finds a running
+Chimera by a named mutex and hands it the files through a named pipe. The
+names are Chimera's own program's, so the window and that program never run
+as two single instances at once ("The window's review before it replaces
+Chimera's (user-decided, 2026-10-26)"). A mutex name is kept apart for each
+Windows session, but a pipe name is one for the whole computer. So when two
+people are signed in on one Windows computer, the second person cannot have
+a single instance of their own while the first person's Chimera runs. That
+would need the user's name in the pipe's name, as the MCP server's pipe has,
+which would undo the names of 2026-10-26.
+
+The question put to the owner: keep the names, or add the user's name?
+Decided: keep the names, and accept that while the first person's Chimera
+runs, each start by the second person opens a window of its own.
+
+`docs/qt-interface.md` says so in the Customize row, which also said that the
+names were the window's own rather than Chimera's; it now says they are
+Chimera's, as the 2026-10-26 decision and the code have it. Read from the
+code and not tried on Windows: today the second person's start may instead
+end without opening anything, as it finds the mutex of that person's first
+window and then is refused by the pipe of the same name, which is the first
+person's. Making such a start open its own window, as accepted here, is a
+change to the code that this section does not make. Nothing else changes.
