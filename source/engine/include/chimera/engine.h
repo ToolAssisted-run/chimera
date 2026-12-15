@@ -235,75 +235,11 @@ CE_API void ce_movie_log_journal_note(ce_movie_log *log, const char *record);
 CE_API int64_t ce_movie_log_journal_note_count(const ce_movie_log *log);
 CE_API const char *ce_movie_log_journal_note_at(const ce_movie_log *log, int64_t index);
 
-/* ---- the savestate/movie container ----
- *
- * Savestates and movies share one file shape: a zip of named lumps, each
- * optionally zstd-compressed (marked by a ".zst" suffix and stored, not
- * deflated), with a "ChimeraState 1.0" version lump. The engine owns the FORMAT;
- * file I/O stays with the caller - a writer produces the finished archive as
- * one buffer, a reader takes one.
- *
- * Lumps are addressed by base name, meaning the entry's
- * path up to its first '.' ("Input Log.txt" is "Input Log" - and the version
- * lump "ChimeraState 1.0" is "ChimeraState 1"). zstd needs libzstd beside this
- * library; it is loaded on first use and its absence is a put/get error.
- */
-
-typedef struct ce_state_writer ce_state_writer;
-
-/* compression_level is the config's 0-9: 0 stores, otherwise deflate for
- * plain lumps and zstd level 2n+1 for zstd lumps. emu_version fills the ChimeraVersion lump; both version lumps are written
- * here. */
-CE_API ce_state_writer *ce_state_writer_new(int32_t compression_level, const char *emu_version);
-CE_API void ce_state_writer_free(ce_state_writer *w);
-
-/* ext may be NULL for extensionless lumps ("GreenZone"). Returns 0 on
- * success; on failure see _last_error, and the writer is poisoned - finish
- * will fail too, matching the old writer's collect-errors-until-close. */
-CE_API int32_t ce_state_writer_put_lump(
-	ce_state_writer *w, const char *name, const char *ext, int32_t zstd,
-	const uint8_t *data, uint64_t len);
-
-/* The finished archive. NULL on failure (see _last_error).
- * Valid until the writer is freed. */
-CE_API const uint8_t *ce_state_writer_finish(ce_state_writer *w, uint64_t *len_out);
-
-/* "" when no error. Invalidated by the next call on the same writer. */
-CE_API const char *ce_state_writer_last_error(ce_state_writer *w);
-
-typedef struct ce_state_reader ce_state_reader;
-
-/* Returns NULL when data is not a readable container. That is two different
- * stories, told through error_out: NULL for the quiet cases the old loader
- * returned null for (not a zip; a non-movie with no version lump), a message
- * for real corruption (duplicate lump names). error_out may be NULL if the
- * caller does not care; the message is a static buffer, valid until the next
- * failed open. is_movie relaxes the missing-version-lump case to version
- * 1.0.0, as movie loading always has. */
-CE_API ce_state_reader *ce_state_reader_open(
-	const uint8_t *data, uint64_t len, int32_t is_movie, const char **error_out);
-CE_API void ce_state_reader_free(ce_state_reader *r);
-
-/* The sub version from the "ChimeraState 1.0" lump (1.0.N). */
-CE_API int32_t ce_state_reader_version(const ce_state_reader *r);
-
-/* The lump's bytes, zstd-decompressed when it was stored compressed - length
- * is the DECOMPRESSED length. NULL when absent or undecompressable (see
- * _last_error to tell which; absent is ""). ext participates only in the
- * version-1.0.2 quirk, where compression was inferred from the extension
- * instead of marked. Invalidated by the next lump read on the same reader. */
-CE_API const uint8_t *ce_state_reader_lump(
-	ce_state_reader *r, const char *name, const char *ext, uint64_t *len_out);
-
-/* "" when the last lump miss was a plain absence. Invalidated by the next
- * call on the same reader. */
-CE_API const char *ce_state_reader_last_error(ce_state_reader *r);
-
 /* ---- progress ----
  *
  * How far along a slow call is, for a frontend that shows a bar. The engine
- * reports as it works: hashing a file (bytes of its length), compressing or
- * reading a state lump (bytes), a boot's stages (no total), the compiled
+ * reports as it works: hashing a file (bytes of its length), saving or
+ * loading a state file (bytes), a boot's stages (no total), the compiled
  * objects a boot fetches (a count, no total). The callback runs on the thread
  * doing the work - the caller's own - so a frontend may pump its message loop
  * from it; it must not call back into the engine. Pass a null fn to stop. */
