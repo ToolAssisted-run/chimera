@@ -8541,7 +8541,11 @@ bool project(const char *package, const char *rom, const std::string &movies, co
 		loadIt(false);
 		CHECK(branches.status.get().find("its state could not be loaded") != std::string::npos &&
 			  branches.status.get().find("savestate format 1 ") != std::string::npos);
-		CHECK(readFile(stateFile).compare(0, 8, "CESTATE2") == 0);
+		const std::string again = readFile(stateFile);
+		CHECK(again.compare(0, 8, "CESTATE2") == 0 && again.size() > 12);
+		uint32_t format = 0;
+		for (int i = 0; i < 4; i++) format |= static_cast<uint32_t>(static_cast<uint8_t>(again[8 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(format == ce_state_format() && format == 3);
 	}
 	{
 		std::string other = note;

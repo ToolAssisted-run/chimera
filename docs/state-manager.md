@@ -2565,8 +2565,8 @@ found by the restore that needs it, which drops that stretch and says so, as
 any chain that will not walk is treated. 3 and 4 were still read then, and
 `CHIMERA_HISTORY_RAW=1` still wrote 3; since format 3 of savestates
 (2026-12-15) only 5 is read and written, and 1 to 4 are versions no longer
-read (see "Format 3" below). A spilled stretch is copied in one body at a time
-- read raw, packed, written - so an anchor is the most that is held whole
+read (see "Format 3" below). A spilled stretch is copied in one body at a
+time (read raw, packed, written), so an anchor is the most that is held whole
 meanwhile; the frontend spills nothing.
 
 **Measured, Oblivion (PS3) on the GTX 1060**, 2400 frames under an 8 GB
@@ -2854,16 +2854,20 @@ Since format 3 (below), format 1 is no longer read.
 ### Format 3 (2026-12-15)
 
 Nothing in a state changed. Format 3 removes readers of old files, as the rule
-"no code for old formats" asks (user-decided, 2026-12-15: the recommended
-answer, accepted with the others):
+"no code for old formats" (2026-10-28) asks (user-decided, 2026-12-15: the
+recommended answer, accepted with the others):
 
-- **Format 1 is no longer read.** A state file from before states carried a
-  number starts with `"CESTATE1"`; those were written before 2026-09-20. It is
-  refused by that name, and nothing after the name is read: the sentence says
-  it was written in format 1 by "a build from before states said which". A
-  branch whose state is such a file is replayed from the movie to its frame,
-  as a branch whose state is missing is, so no input is lost, and its state is
-  written again in today's format.
+- **Format 1 is no longer read, so no state written before 2026-10-18 loads.**
+  Format 1 is two kinds of file, refused for two reasons. A state file from
+  before states carried a number starts with `"CESTATE1"`; those were written
+  before 2026-09-20. It is refused by that name, and nothing after the name is
+  read: the sentence says it was written in format 1 by "a build from before
+  states said which". From 2026-09-20 to 2026-10-18 Chimera wrote `"CESTATE2"`
+  followed by the number 1; those are refused by that number. A branch whose
+  state is either kind is replayed from the movie to its frame, as a branch
+  whose state is missing is, so no input is lost, and its state is written
+  again in today's format. A loose state file of either kind (one a script,
+  the MCP server or chimera-run saved) cannot be loaded.
 - **The history files `ChimeraHistory3` and `ChimeraHistory4` are no longer
   read**, and `CHIMERA_HISTORY_RAW=1`, which wrote 3, is gone. They are
   dropped as 1 and 2 are, a version no longer read, and the history is rebuilt
@@ -2879,7 +2883,10 @@ answer, accepted with the others):
 
 Older builds read only up to their own number, so a build from before this
 refuses a state saved by this one, by its number, before it touches the
-machine; and it drops a history saved by this one as another machine's.
+machine; and it does not use a history saved by this one. A project opened in
+an older build is safe: each branch whose state this build wrote is refused,
+replays to its frame and is written again in format 2. Only a loose state file
+saved by this build cannot be opened by an older one.
 
 ### The movie a history was made from (2026-12-01)
 

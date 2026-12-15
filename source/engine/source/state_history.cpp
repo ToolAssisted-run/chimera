@@ -4237,8 +4237,9 @@ const char kMagic[] = "ChimeraHistory5";
  * work. So it is treated exactly as a history of another machine is - dropped,
  * quietly, and rebuilt by playing. 1 had a stride of one frame per link, from
  * before links could span more than a frame; 2 had no room for the caller's
- * note; 3 had raw bodies, and 4 was 3 as one zstd stream (no code for old
- * formats, user-decided, 2026-12-15). */
+ * note; 3 had raw bodies, and 4 was 3 as one zstd stream (no longer read
+ * since 2026-12-15, applying the rule of 2026-10-28, no code for old
+ * formats). */
 const char *const kSuperseded[] = { "ChimeraHistory1", "ChimeraHistory2", "ChimeraHistory3", "ChimeraHistory4" };
 
 /* A note is a frontend's lag flag and its counters - a few bytes, ridden along

@@ -62,21 +62,26 @@ namespace chimera
 
 /* The shape of a machine state as THIS build writes and reads it.
  *
- * 1: the first numbered format. Everything written before this existed is read
- *    as a 1, because 1 is what the layout was on the day the number arrived.
+ * 1: the first numbered format. Everything written before this existed is
+ *    counted as a 1, because 1 is what the layout was on the day the number
+ *    arrived.
  * 2: the sandbox's state holds the core's floating-point control words
  *    (GuestFpuState1, before the thread set) and its open files and random
  *    stream (OpenFileTable1, after it): miniBox 1c10a81 and c0c2ebc,
  *    2026-10-18. A build before them cannot read either and, seeing format 2,
  *    refuses the file by its number before it touches the machine; this build
  *    reads format 1 still, the records being optional to its reader.
- * 3: nothing in a state changed. Format 1 is no longer read: a state file
- *    from before states carried a number ("CESTATE1", written before
- *    2026-09-20) is refused by that name, and a branch whose state it is
+ * 3: nothing in a state changed. Format 1 is no longer read, which reaches
+ *    every state written before 2026-10-18: one from before states carried a
+ *    number ("CESTATE1", written before 2026-09-20) is refused by that name,
+ *    and one that says "CESTATE2" and then the number 1 (written from
+ *    2026-09-20 to 2026-10-18) by that number. A branch whose state it is
  *    replays from the movie instead. The history files "ChimeraHistory3" and
  *    "ChimeraHistory4" are no longer read either: they are dropped as a
- *    history of a version no longer read is, and rebuilt by playing. No code
- *    for old formats (user-decided, 2026-12-15). A build before this refuses
+ *    history of a version no longer read is, and rebuilt by playing. This
+ *    applies the rule of 2026-10-28, no code for old formats (user-decided,
+ *    2026-12-15: the recommended answer, accepted with the others). A build
+ *    before this refuses
  *    format 3's states by their number. And a saved history keeps, after its
  *    stretches, the states of pinned frames (markers) kept beside the history
  *    (user-decided, 2026-12-15); a history saved under format 2 ends after its

@@ -25323,10 +25323,12 @@ The rule "no code for old formats" (user-decided, 2026-10-28) says an old
 file is refused by name and not read. Three readers of old files were still
 in the engine:
 
-- savestate files from before states carried a format number. They start
-  with `CESTATE1` and were written before 2026-09-20. The 2026-10-18 section
-  "Savestate format 2" kept them readable as format 1, and kept histories of
-  format 1 too;
+- savestates of format 1, which is every state written before 2026-10-18:
+  those from before states carried a format number, which start with
+  `CESTATE1` (written before 2026-09-20), and those that start with
+  `CESTATE2` followed by the number 1 (written from 2026-09-20 to
+  2026-10-18). The 2026-10-18 section "Savestate format 2" kept them readable
+  as format 1, and kept histories of format 1 too;
 - greenzone history files of version 3 (`ChimeraHistory3`, raw), which a
   debugging switch, `CHIMERA_HISTORY_RAW=1`, still wrote;
 - greenzone history files of version 4 (`ChimeraHistory4`, version 3 as one
@@ -25343,22 +25345,30 @@ the savestate format number from 2 to 3, with 2 the oldest format read.
 What changed:
 
 - The engine writes savestate format 3 and reads formats 2 and 3. Nothing in
-  a state changed: only the number did. A state file starting `CESTATE1` is
-  refused by that name, before anything after the name is read, with the
-  usual sentence ("written in savestate format 1 by a build from before
-  states said which").
+  a state changed: only the number did. So no state written before 2026-10-18
+  loads. A state file starting `CESTATE1` is refused by that name, before
+  anything after the name is read, with the usual sentence ("written in
+  savestate format 1 by a build from before states said which"); one starting
+  `CESTATE2` with the number 1 is refused by that number. A loose state file
+  of either kind (saved by a script, the MCP server or chimera-run) cannot be
+  loaded.
 - A branch whose state is such a file replays from the movie to its frame,
   as a branch with a missing state does, and its state is then written again
   in today's format. No input is lost.
-- History files of versions 3 and 4 are dropped as versions 1 and 2 already
-  were, quietly, and the greenzone is rebuilt by playing. `CHIMERA_HISTORY_RAW`
+- History files of versions 3 and 4 are dropped and said once, as versions 1
+  and 2 already were: the window deletes the file when the project opens and
+  says once that the stored greenzone was dropped, and the greenzone is
+  rebuilt by playing. `CHIMERA_HISTORY_RAW`
   is gone, and with it the code that wrote version 3, read versions 3 and 4,
   and packed the bodies of a version-3 or version-4 file as it loaded.
 - A history saved under format 2 (`#f2` in its id) is still kept, so the
   greenzones people have today still load.
 - Older builds read only up to their own format number. A build from before
   this one refuses a state saved by this one, by its number, before it
-  touches the machine, and drops a history saved by this one.
+  touches the machine, and does not use a history saved by this one. A
+  project is safe there: each branch whose state this build wrote replays to
+  its frame and is written again in format 2. Only a loose state file saved
+  by this build cannot be opened by an older one.
 
 The 2026-10-18 section has a dated line pointing here. `docs/state-manager.md`
 has a "Format 3" section, and its sections on the history files and on states

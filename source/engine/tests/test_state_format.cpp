@@ -139,8 +139,9 @@ int main(void)
 	}
 
 	{ // 2c. a state with NO format number ("CESTATE1", written before
-	  // 2026-09-20): format 1, which this build no longer reads (no code for
-	  // old formats, user-decided, 2026-12-15). Refused by its name, with both
+	  // 2026-09-20): format 1, which this build no longer reads (the rule of
+	  // 2026-10-28, no code for old formats, applied on 2026-12-15). Refused
+	  // by its name, with both
 	  // numbers and the writer that did not say, and nothing of it is taken
 		assert(kOldestReadableStateFormat == 2 && kStateFormat == 3);
 		StateFileHeader back;
