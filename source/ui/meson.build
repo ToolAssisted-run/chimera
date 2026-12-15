@@ -312,7 +312,7 @@ synth_nofile = custom_target(
 # a core that does not start with a setting (startTrouble: 1 refused, 2 stopped,
 # 3 never coming back; 4 needs a firmware file): new settings that do not
 # start, and the machine started again with the ones it had (user-decided, 2026-12-02)
-trouble_setting = '[{"name": "startTrouble", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 4, "default": 0, "sync": true}]'
+trouble_setting = '[{"name": "startTrouble", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 4, "default": 0}]'
 trouble_firmware = '[{"id": "logo", "display": "The logo", "name": "logo.bin", "sha1": "CE31CFD83A86A850B5B110A3AC05B634F186C1F1", "requiredWhen": {"setting": "startTrouble", "is": 4}}]'
 synth_trouble = custom_target(
   'synth-trouble',
@@ -332,7 +332,7 @@ synth_saves = custom_target(
     repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Saves', '@OUTPUT@', '', '', '', '', '', '', '', '', '', '', '',
     # how many save files the machine holds, 2 or 1, for an export of one file (issue 716), or 3:
     # the two, the second failing part way, for an export that fails (issue 788)
-    '{"settings": [{"name": "initFillByte", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 255, "default": 0, "sync": true}, {"name": "saveFiles", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 1, "max": 3, "default": 2, "sync": true}]}',
+    '{"settings": [{"name": "initFillByte", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 255, "default": 0}, {"name": "saveFiles", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 1, "max": 3, "default": 2}]}',
     '{"slots": [{"id": "rom", "title": "slot.rom", "min": 1, "max": 1, "formats": ["testrom"]}, {"id": "savedata", "title": "Save data", "min": 0, "max": 2, "formats": ["sav"]}, {"id": "savedgame", "title": "Saved game", "min": 0, "max": 1, "formats": ["dat", "zip"]}, {"id": "boardmemory", "title": "Board memory", "min": 0, "max": 1, "formats": ["nvmem"]}]}'],
   build_always_stale: true,
   build_by_default: false,
@@ -807,6 +807,17 @@ if qt_dep.found()
     'restart question',
     find_program('python3'),
     args: [files('qt/tests/restart-question.py'), chimera_qt, meson.current_build_dir() / 'restart-question-test',
+      repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
+      meson.current_source_dir() / 'qt'],
+    timeout: 300,
+  )
+  # quitting asks what closing RAM Watch, the Lua Console and Macro Input
+  # asks, after the project's question; Customize's box skips them all
+  # (user-decided, 2026-12-15)
+  test(
+    'quit questions headless',
+    find_program('python3'),
+    args: [files('qt/tests/quit-questions.py'), chimera_qt, meson.current_build_dir() / 'quit-questions-headless-test',
       repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
       meson.current_source_dir() / 'qt'],
     timeout: 300,
@@ -1344,6 +1355,23 @@ endif
     )
     test('ram watch window', test_ram_watch_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # the questions asked before the program quits: the project's, then RAM
+    # Watch's, the Lua Console's and Macro Input's, answered, cancelled or
+    # closed with Escape; a save that fails stops the quit and keeps the
+    # window and its changes; the main window's close button; a window that
+    # refuses Qt's own quit (user-decided, 2026-12-15)
+    test_quit_questions = executable(
+      'test-quit-questions',
+      ['qt/tests/test_quit_questions.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('quit questions', test_quit_questions,
+      args: [meson.current_build_dir() / 'quit-questions-test', repo_root / 'build/Cores/synth-box.chimeraCore', window_game[0]],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 120)
     # the Sound Configuration window: a change heard at once, kept by OK and
     # put back by Cancel or by closing the window (issue 813)
     test_sound_window = executable(

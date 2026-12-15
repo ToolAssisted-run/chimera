@@ -92,8 +92,12 @@ except subprocess.TimeoutExpired:
 
 main = open(os.path.join(qml, "Main.qml"), encoding="utf-8").read()
 dialog = re.search(r'id: restartKeepingMemoryDialog.*?\n    }\n', main, re.S)
-check(dialog is not None and 'root.session.run("restartKeepingMemory")) root.quitProgram()' in dialog.group(0)
-      and 'root.session.run("declineRestart")' in dialog.group(0), "the window's answer starts again and quits, or declines")
+# the questions asked before quitting come first, and the new Chimera is
+# started only after them (user-decided, 2026-12-15)
+check(dialog is not None and 'quitQuestions.ask(() => {' in dialog.group(0)
+      and 'if (root.session.run("restartKeepingMemory")) { quitQuestions.now(); return }' in dialog.group(0)
+      and 'root.session.run("declineRestart")' in dialog.group(0),
+      "the window's answer asks the quit's questions, then starts again and quits, or declines")
 check(re.search(r"if \(root\.session\.restartOffered\) \{\s*restartKeepingMemoryDialog\.text", main) is not None,
       "a failed open whose memory was held asks, and others say why as before")
 print("%s: %d failed" % ("FAIL" if failures else "PASS", failures))

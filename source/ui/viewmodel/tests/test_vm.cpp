@@ -1898,6 +1898,38 @@ void pathsConfig()
 		got == (dir / "program" / "output" / "mesen").string() && !fs::exists(dir / "program" / "output"));
 	CHECK(fromValue(paths.run("outputFor", {std::string("mesen"), true}, error).value_or(Value()), got) &&
 		got == (dir / "program" / "output" / "mesen").string() && fs::is_directory(dir / "program" / "output" / "mesen"));
+	/* Output is made on first use (owner, 2026-11-26): the dialog closed with nothing saved, the folders made for it
+	 * go again, the core's and Output itself; never one that holds anything or that was there before (2026-12-15) */
+	{
+		const fs::path out = dir / "program" / "output", mesen = out / "mesen";
+		int64_t removed = -1;
+		CHECK(fromValue(paths.run("dialogClosed", {mesen.string(), std::string()}, error).value_or(Value()), removed) && removed == 2);
+		std::printf("a dialog cancelled: %lld folders made for it removed, Output %s\n", static_cast<long long>(removed),
+			fs::exists(out) ? "still there" : "gone");
+		CHECK(!fs::exists(mesen) && !fs::exists(out));
+		/* a file saved in it meanwhile: nothing is removed */
+		CHECK(fromValue(paths.run("outputFor", {std::string("mesen"), true}, error).value_or(Value()), got) && fs::is_directory(mesen));
+		std::ofstream(mesen / "save.srm") << "kept";
+		CHECK(fromValue(paths.run("dialogClosed", {mesen.string(), std::string()}, error).value_or(Value()), removed) && removed == 0);
+		CHECK(fs::is_regular_file(mesen / "save.srm"));
+		/* the file chosen in the folder, not written yet: the folder and those above it stay */
+		CHECK(fromValue(paths.run("outputFor", {std::string("nes"), true}, error).value_or(Value()), got) && fs::is_directory(out / "nes"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "nes").string(), (out / "nes" / "game.sav").string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "nes"));
+		/* and forgotten once the dialog closed: a later close removes nothing */
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "nes").string(), std::string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "nes"));
+		/* a file saved elsewhere: the empty folder made for the dialog goes, Output (which holds files) stays */
+		fs::create_directories(dir / "elsewhere");
+		CHECK(fromValue(paths.run("outputFor", {std::string("snes"), true}, error).value_or(Value()), got) && fs::is_directory(out / "snes"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "snes").string(), (dir / "elsewhere" / "game.sav").string()}, error).value_or(Value()), removed) &&
+			removed == 1 && !fs::exists(out / "snes") && fs::is_directory(out));
+		/* an empty folder that was there before the dialog: never removed */
+		fs::create_directories(out / "gba");
+		CHECK(fromValue(paths.run("outputFor", {std::string("gba"), true}, error).value_or(Value()), got) && fs::is_directory(out / "gba"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "gba").string(), std::string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "gba"));
+	}
 	removeTree(dir / "program" / "output");
 	CHECK(paths.rowLists()[0].model->columnCount() == 4 && paths.properties().size() == 5);
 	/* the person can change it, as any folder; the base is where a relative one starts */
@@ -5370,16 +5402,29 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 			session.run("saveProject", {project.string()}, error);
 			return d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20);
 		};
+		/* new settings from a script, the answer heard: the mark, which comes
+		 * before the answer, is then what it will stay */
+		auto settingsTo = [&](int fill) {
+			bool answered = false;
+			const bool opened = again([&] {
+				session.changeSettings("{\"initFillByte\": " + std::to_string(fill) + "}", [&answered](bool, std::string) { answered = true; });
+			});
+			return opened && d.until([&] { return answered; }, 20);
+		};
 		CHECK(record(5) && save());
 		/* saved: still saved after each */
 		CHECK(again(reboot) && !session.unsaved.get());
 		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && !session.unsaved.get());
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 171}", [](bool, std::string) {}); }) && !session.unsaved.get());
+		CHECK(settingsTo(0) && !session.unsaved.get());
+		/* a setting changed is a change, as Project Settings' is: not saved
+		 * until a save (2026-12-15) */
+		CHECK(settingsTo(171) && session.unsaved.get());
+		CHECK(save());
 		/* not saved: still not saved after each, its frames still there */
 		CHECK(record(10));
 		CHECK(again(reboot) && session.unsaved.get() && roll.frameCount.get() == 10);
 		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && session.unsaved.get());
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 3}", [](bool, std::string) {}); }) && session.unsaved.get());
+		CHECK(settingsTo(3) && session.unsaved.get());
 		CHECK(roll.frameCount.get() == 10 && lines(project) == 5);
 		/* the autosave writes them */
 		CHECK(record(12) && again(reboot));
@@ -5592,6 +5637,30 @@ bool settingsFallBack(const char *rom, const char *troublePackage, bool hang)
 			CHECK(keptOld(failed, "the file not located"));
 			CHECK(session.status.get().find("The firmware this project needs was not found") != std::string::npos);
 		}
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the same wait through a script's apply, on a project just saved: once
+	 * the file is located the machine starts with the new settings, and the
+	 * project is marked as not saved (2026-12-15). Saved under another name,
+	 * so that the project the other cases open is left as it was */
+	{
+		CHECK(fresh());
+		const fs::path other = dir / "p" / "saved.chimeraProject";
+		session.run("saveProject", {other.string()}, error);
+		CHECK(d.until([&] { return session.projectPath.get() == other.string() && !session.unsaved.get(); }, 20));
+		CHECK(tryIt(4, false));
+		CHECK(d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60));
+		CHECK(session.run("locateProjectFile", {int64_t{1}, logo.string()}, error).has_value());
+		CHECK(d.until([&] {
+			std::string state;
+			if (files->rowCount() == 2) fromValue(files->cell(1, 3), state);
+			return state == "found, hash matches";
+		}, 20));
+		CHECK(session.run("openWithFiles", {}, error).has_value());
+		CHECK(d.until([&] { return settings.status.get() == "The machine started again with them, at frame 0"; }, 60));
+		CHECK(d.until([&] { return session.unsaved.get(); }, 20));
+		CHECK(session.isOpen.get() && roll.frameCount.get() == 15 && trouble() == 4);
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	}
@@ -8801,6 +8870,80 @@ bool settings(const char *package, const char *rom)
 	openGame(session, package, std::string(rom), error);
 	CHECK(d.until([&] { return session.opens.get() > opensThird; }, 60));
 	CHECK(filled(0) == zeros);
+	return true;
+}
+
+/* Every change of a core's settings starts the machine again with them, on a
+ * core that exports the functions to take settings while it runs too (the
+ * synthetic core does, and fills its RAM at once if they are called): the
+ * machine starts again (user-decided, 2026-12-15). Of what Project Settings'
+ * question says a restart loses and keeps, this checks the state history and
+ * the frame (lost) and the movie, its markers and branches and the changes not
+ * saved (kept). */
+bool settingsAlwaysRestart(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-settings-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	session.cacheFolder.set((dir / "cache").string());
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	SettingsViewModel settings(d, session);
+	std::string error;
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && settings.shown.get() == 1; }, 60));
+	/* 20 frames recorded, a marker on frame 5 and a branch: none of it saved */
+	session.recordingMode.set(true);
+	while (session.frame.get() < 20)
+	{
+		const int64_t was = session.frame.get();
+		session.run("frameAdvance", {}, error);
+		if (!d.until([&] { return session.frame.get() > was; }, 20)) break;
+	}
+	CHECK(d.until([&] { return roll.frameCount.get() == 20 && session.unsaved.get(); }, 20));
+	CHECK(roll.run("addMarker", {int64_t{5}, std::string("five")}, error).has_value());
+	const int64_t made = branches.made.get();
+	CHECK(branches.run("create", {std::string("")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == made + 1 && branches.count.get() == 1; }, 20));
+	const int64_t markers = roll.markerCount.get();
+	CHECK(markers == 1);
+	auto newestState = [&] {
+		int64_t newest = -1;
+		session.onMachineWait([&](ce_session *s) {
+			if (s != nullptr) newest = ce_session_greenzone_nearest(s, INT64_MAX);
+		});
+		return newest;
+	};
+	auto filled = [&](uint8_t b) {
+		const std::vector<uint8_t> ram = session.readDomain("RAM");
+		return std::count(ram.begin(), ram.end(), b);
+	};
+	CHECK(newestState() >= 10);
+	const auto fillBefore = filled(0xAB);
+	/* a script's settings.apply */
+	const int64_t opens = session.opens.get();
+	CHECK(settings.run("set", {std::string("initFillByte"), int64_t{171}}, error).has_value());
+	CHECK(settings.run("apply", {}, error).has_value());
+	const bool restarted = d.until([&] { return session.opens.get() > opens && session.isOpen.get() && !settings.pending.get(); }, 60);
+	CHECK(restarted);
+	d.until([] { return false; }, 0.5);
+	std::printf("settings applied: restarted %d, at frame %lld, newest state %lld, %lld frames, %lld markers, %lld branches, unsaved %d; \"%s\"\n",
+		restarted, (long long)session.frame.get(), (long long)newestState(), (long long)roll.frameCount.get(), (long long)roll.markerCount.get(),
+		(long long)branches.count.get(), session.unsaved.get(), settings.status.get().c_str());
+	/* lost: the states and the frame it was on */
+	CHECK(session.frame.get() == 0 && newestState() <= 0);
+	/* kept: the movie, its marker and its branch, still not saved */
+	CHECK(roll.frameCount.get() == 20 && roll.markerCount.get() == markers && branches.count.get() == 1 && session.unsaved.get());
+	/* started with the new byte */
+	CHECK(filled(0xAB) > fillBefore && settings.status.get().find("started again") != std::string::npos);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
 	return true;
 }
 
@@ -21306,6 +21449,7 @@ int main(int argc, char **argv)
 		}
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
+		else if (name == "settingsAlwaysRestart") ran = settingsAlwaysRestart(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "branchOfOneMoment") ran = branchOfOneMoment(argv[1], argv[2]);
 		else if (name == "branchStateByInput") ran = branchStateByInput(argv[1], argv[2]);
@@ -21397,6 +21541,7 @@ int main(int argc, char **argv)
 			ranMachine = machine(argv[1], argv[2]);
 			ranMachine = ramSearch(argv[1], argv[2]) && ranMachine;
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
+			ranMachine = settingsAlwaysRestart(argv[1], argv[2]) && ranMachine;
 			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProjectIdMachines(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;

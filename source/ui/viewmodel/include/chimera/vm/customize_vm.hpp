@@ -12,7 +12,9 @@
  *   behind another (owner, 2026-10-24, Chimera's Run in background and
  *   Pause when menu activated removed).
  * - neverAskSave: changes not saved are let go without asking when a
- *   project is closed, another opened or the program quit.
+ *   project is closed, another opened or the program quit; on quitting,
+ *   RAM Watch's list, the Lua Console's saved session and Macro Input's
+ *   macros too (user-decided, 2026-12-15).
  * - luaDuringTurbo: scripts are run while turbo is held.
  * - showContextMenu: a right click on the picture opens the window's menu
  *   (Chimera's Enable Context Menu).

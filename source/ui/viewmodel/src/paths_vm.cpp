@@ -129,15 +129,21 @@ PathsViewModel::PathsViewModel(Dispatcher &dispatcher) : ViewModel("paths", disp
 	});
 	command("outputFor", "where a core's own files go by default: the Output folder, then a folder named by the core's id "
 		"(its name in lower case, dashes for spaces; never its version); the Output folder itself for \"\". With make, the "
-		"folder is made first, for a file about to be saved there (a core window's, issue 717); else nothing is made",
+		"folder is made first, for a save dialog about to open there (a core window's, issue 717; Export Core Log's, issue "
+		"722), and what was made is removed again by dialogClosed if nothing is saved in it; else nothing is made",
 		{"core", "make"}, [this](const Args &a, std::string &error) -> Value {
 			std::string core;
 			bool make = false;
 			if (!arg(a, 0, core, error) || (a.size() > 1 && !arg(a, 1, make, error))) return {};
-			const std::string folder = outputFor(core);
-			std::error_code ec;
-			if (make) fs::create_directories(fs::path(folder), ec);
-			return folder;
+			return make ? outputForDialog(core) : outputFor(core);
+		});
+	command("dialogClosed", "a save dialog that outputFor made a folder for closed, with the file chosen (\"\" for none): "
+		"each folder made for it is removed again while it is empty and does not hold that file; a folder that holds "
+		"anything, or that was there before, is never removed. How many were removed",
+		{"folder", "chosen"}, [this](const Args &a, std::string &error) -> Value {
+			std::string folder, chosen;
+			if (!arg(a, 0, folder, error) || (a.size() > 1 && !arg(a, 1, chosen, error))) return {};
+			return dialogClosed(folder, chosen);
 		});
 	command("absolute", "a path made absolute as Chimera does", {"path"},
 		[this](const Args &a, std::string &error) -> Value {
@@ -281,6 +287,65 @@ std::string PathsViewModel::outputFor(const std::string &core) const
 	/* "." and ".." are folders, not names */
 	if (name.empty() || name == "." || name == "..") return folder;
 	return tidy(fs::path(folder) / name);
+}
+
+std::string PathsViewModel::outputForDialog(const std::string &core)
+{
+	const std::string folder = outputFor(core);
+	if (folder.empty()) return folder;
+	/* the folders not there yet, from the core's own up to the first that is */
+	std::vector<std::string> missing;
+	std::error_code ec;
+	for (fs::path p = fs::path(folder); !p.empty() && !fs::exists(p, ec); p = p.parent_path())
+	{
+		missing.push_back(p.string());
+		if (p == p.parent_path()) break;
+	}
+	fs::create_directories(fs::path(folder), ec);
+	for (const std::string &m : missing)
+		if (fs::is_directory(fs::path(m), ec) &&
+			std::find(madeForDialog_.begin(), madeForDialog_.end(), m) == madeForDialog_.end())
+			madeForDialog_.push_back(m);
+	/* the deepest first, so a folder goes before the one that holds it */
+	std::sort(madeForDialog_.begin(), madeForDialog_.end(),
+		[](const std::string &x, const std::string &y) { return x.size() > y.size(); });
+	return folder;
+}
+
+int64_t PathsViewModel::dialogClosed(const std::string &folder, const std::string &chosen)
+{
+	std::error_code ec;
+	if (folder.empty()) return 0;
+	/* the folder the file chosen goes in, and every folder above it: never removed */
+	auto holdsChosen = [&](const fs::path &made) {
+		if (chosen.empty()) return false;
+		for (fs::path p = fs::path(chosen).parent_path(); !p.empty(); p = p.parent_path())
+		{
+			std::error_code e;
+			if (fs::equivalent(p, made, e) && !e) return true;
+			if (p == p.parent_path()) break;
+		}
+		return false;
+	};
+	int64_t removed = 0;
+	std::vector<std::string> kept;
+	for (const std::string &m : madeForDialog_)
+	{
+		/* only the folders made for this dialog: the one it opened in and those above it */
+		std::error_code e;
+		const fs::path made(m);
+		bool forThis = false;
+		for (fs::path p = fs::path(folder); !p.empty(); p = p.parent_path())
+		{
+			if (p == made || (fs::equivalent(p, made, e) && !e)) { forThis = true; break; }
+			if (p == p.parent_path()) break;
+		}
+		if (!forThis) { kept.push_back(m); continue; }
+		/* fs::remove refuses a folder with anything in it */
+		if (!holdsChosen(made) && fs::is_directory(made, e) && fs::is_empty(made, e) && !e && fs::remove(made, e) && !e) removed++;
+	}
+	madeForDialog_ = std::move(kept);
+	return removed;
 }
 
 int64_t PathsViewModel::Rows::rowCount() const

@@ -40,6 +40,13 @@ ApplicationWindow {
         win.afterAsk = then
         askSave.open()
     }
+    // the program quitting asks the same question first (QuitQuestions.qml);
+    // once every question is answered, the window closes with the program
+    // without asking again. Closing the window asks when this is true too
+    property bool quitting: false
+    readonly property bool asksOnQuit: win.vm.changed
+    readonly property string quitQuestion: askSave.text
+    function askOnQuit(then) { win.leaveList(then) }
     MessageDialog {
         id: askSave
         objectName: "askSaveDialog"
@@ -53,13 +60,17 @@ ApplicationWindow {
             if (button === MessageDialog.Yes) {
                 if (win.vm.path === "") { saveDialog.afterSave = then; win.openSave(); return }
                 win.vm.run("save")
+                // a save that failed goes no further: the window and the
+                // changes stay, and the window's status line says why
+                if (win.vm.changed) return
             }
             if (then) then()
         }
     }
     onClosing: (close) => {
+        if (win.quitting) return
         if (win.closingAsked) { win.closingAsked = false; return }
-        if (win.vm.changed) {
+        if (win.asksOnQuit) {
             close.accepted = false
             win.leaveList(() => {
                 // No: the changes go with the window, so it opens again on the

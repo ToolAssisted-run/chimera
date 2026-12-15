@@ -502,7 +502,7 @@ CLOCKPY
 			python3 "$repo_root/source/ui/viewmodel/tests/renamed-package.py" "$epkg" "Synth Analog" "$adir/cores/synth-analog.chimeraCore" \
 				'' '' '' '' '' '' '' '' '' '' \
 				'{"axes": [{"name": "P1 Stick X", "min": -128, "max": 127, "neutral": 0, "header": "SX"}, {"name": "P1 Stick Y", "min": -128, "max": 127, "neutral": 0, "header": "SY"}, {"name": "P1 Trigger", "min": 0, "max": 255, "neutral": 0, "header": "Tr"}, {"name": "P1 Mouse X", "min": -1000, "max": 1000, "neutral": 0, "header": "MX"}], "activeButtons": 8, "activeAxes": 4}' \
-				'' '' '[{"name": "axesProperty", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 1, "default": 1, "sync": true}]' \
+				'' '' '[{"name": "axesProperty", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 1, "default": 1}]' \
 				> "$adir/package.log" 2>&1
 			timeout 120 python3 "$here/mcp-analog.py" "$chimera_mcp" "$adir/games/gridWalker.testrom" \
 				--cores "$adir/cores" --work "$adir/work" --files "$adir/games" > "$adir/agent.log" 2>&1

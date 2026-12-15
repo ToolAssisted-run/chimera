@@ -53,8 +53,16 @@ ApplicationWindow {
         win.afterAsk = then
         askSave.open()
     }
+    // the program quitting asks the same question first (QuitQuestions.qml);
+    // once every question is answered, the window closes with the program
+    // without asking again. Closing the window asks when this is true too
+    property bool quitting: false
+    readonly property bool asksOnQuit: win.vm.changes && win.vm.sessionPath !== ""
+    readonly property string quitQuestion: askSave.text
+    function askOnQuit(then) { win.leaveSession(then) }
     MessageDialog {
         id: askSave
+        objectName: "askSaveDialog"
         title: qsTrId("common.closing_with_unsaved_changes")
         text: qsTrId("lua_console.save_lua_console_session")
         buttons: MessageDialog.Yes | MessageDialog.No | MessageDialog.Cancel
@@ -62,14 +70,19 @@ ApplicationWindow {
             const then = win.afterAsk
             win.afterAsk = null
             if (button === MessageDialog.Cancel) return
-            if (button === MessageDialog.Yes) win.vm.run("saveSession")
+            if (button === MessageDialog.Yes) {
+                win.vm.run("saveSession")
+                // a save that failed goes no further: the window and the
+                // changes stay, and the window says why
+                if (win.vm.changes) return
+            }
             if (then) then()
         }
     }
     // closing it stops every script, as Chimera's
     onClosing: (close) => {
         if (win.closingAsked) { win.closingAsked = false; return }
-        if (win.vm.changes && win.vm.sessionPath !== "") {
+        if (win.asksOnQuit && !win.quitting) {
             close.accepted = false
             win.leaveSession(() => { win.vm.run("closed"); win.closingAsked = true; win.close() })
             return

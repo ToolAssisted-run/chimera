@@ -379,6 +379,10 @@ identical runs diverge.
 config file and movie headers, so movies and configs written before this still
 load.
 
+2026-12-15: the `sync` flag and the live hand-over through `PutSettings` above
+no longer hold. Every change of a core's settings starts the machine again; see
+"A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end of this log.
+
 ## A second core for a system (2026-08-13)
 
 QuickerNesHawk - a C++ transliteration of BizHawk's NesHawk - joined quickerNES
@@ -17886,6 +17890,13 @@ A setting changed in a saved project is still not itself marked as a change
 when it is applied from the core's settings, or when a Project Settings
 restart has to wait. Those two come from reading the code, not from a run.
 
+2026-12-15: a setting changed from a script now marks the project as not
+saved, as Project Settings does; see "A change of a core's settings always
+starts the machine again, after a question" at the end of this log. A
+restart that has to wait for a missing file and then opens is marked too: a
+test shows it for a script's settings on a saved project, and for Project
+Settings the code marks it the same way (read, not run).
+
 ## MCP: reaching the window again at once works (2026-12-01)
 
 What was seen: on GitHub's ARM Mac, once, `test_mcp` (`twoFailedSends`)
@@ -18336,6 +18347,10 @@ folder. Before the change it failed that check (the folder was not made);
 with it, it passes; with the folder's making taken out again, it fails.
 Not tested: the dialog itself in the window, whose lines were checked by
 reading; Export Save Data in a real core.
+
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
 
 ## Capture Mouse: the movement goes on past the picture's edges (2026-12-02, issue 703)
 
@@ -18834,6 +18849,10 @@ and those the check can see failed `machine changes` too:
 - a branch made after a change keeping a state (4); a branch played to
   after a change given one (1); a history left with no state giving the
   machine none (1).
+
+2026-12-15: the contributor's bullet on settings applied without a restart no
+longer holds. No setting is applied without a restart now; see "A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end
+of this log.
 
 ## Tools > TAStudio brings TAStudio back, however it was lost (user-decided, 2026-12-02, issue 704)
 
@@ -19445,6 +19464,10 @@ passed (300 s). The witness passed (130 passed, 0 failed, 1 known: no
 decimal-comma locale here), and the Windows build compiles. Not tested:
 Windows and macOS themselves, where the dialog is the system's; a real
 core's log.
+
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
 
 ## New Project's firmware headings end where the table does (user-decided, 2026-12-03, issue 723)
 
@@ -26369,3 +26392,276 @@ given an older `OriginalEmuVersion` and `EmuVersion`, and checks the first is
 kept and the second written again; and opens the project with `StateFormat`
 99 (the sentence is said), with the oldest format this build reads, and with
 a value that is not a number (nothing is said).
+
+## Quitting asks about RAM Watch, the Lua Console and Macro Input too (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Closing RAM Watch with a list that was not saved asks "Save watch file?".
+Closing the Lua Console with a saved session that changed asks to save the
+session, and closing Macro Input with macros not saved asks about them.
+Quitting the program asked only about the project. What happened to the
+tool windows' changes then was left to Qt, and a run of the window as it was
+showed what Qt 6.12 does.
+
+Measured on 2026-12-15 on Linux, with Qt 6.12 drawing off screen and again
+on an X server (Xvfb), with the same results. A small test program put the
+real RAM Watch window, over its view model and with a list not saved, inside
+a main window that quit as `Main.qml` did. `Qt.quit()` returned before
+anything closed. Qt's quit then closed the main window first, and RAM Watch
+refused its own close to ask "Save watch file?", which called the quit off.
+The main window was gone by then, and after No the program went on running
+with no window at all. With RAM Watch closed before the quit and its list
+changed afterwards (a script can do that), its question opened inside the
+hidden window, where nobody could see or answer it, and again the program
+went on with nothing on screen. The main window's close button did the
+same. So the list was never thrown away without a question, but the quit
+left a program running with no window.
+
+The question put to the owner: should quitting ask the same questions first,
+and should Customize's box, When Chimera is closing, skip "unsaved changes"
+prompts and discard all, which until now skipped only the project's
+question, skip them too? Decided:
+yes to both, the recommended answer, accepted with the others. This changes
+what the Customize box covers: it now skips these questions on quitting, as
+its label says. Closing one of these windows by itself still asks, whatever
+the box says.
+
+What was done:
+
+- Quitting (File > Exit, its hotkey, the main window's close button, and
+  the restart that keeps a core's memory) asks the project's question first,
+  then RAM Watch's, the Lua Console's and Macro Input's, in that order. A
+  window is shown and brought to the front for its question, and only a
+  window with something to ask asks. Cancel at any question stops the quit,
+  and nothing after it is asked. So does a question closed with no button
+  (Escape), and a save made by hand afterwards does not go on with the quit
+  the person left. The questions are kept in one small file,
+  `source/ui/qt/QuitQuestions.qml`, which `Main.qml` uses.
+- Once every question is answered, the program quits and every window closes
+  with it; the three windows close without asking again. Before, a window
+  that still had changes refused Qt's close and asked again, which called
+  the quit off after the main window had already gone.
+- The main window's close button no longer closes only the main window when
+  there is nothing to ask: it asks (when there is something), then quits the
+  program through the same way as File > Exit. Before, it closed the main
+  window and left the program to Qt, which keeps a program running while any
+  window not owned by the main window is open: with a tool window set to
+  Settings > Float From Main Window, Chimera ran on with no main window.
+- The restart that keeps a core's memory asks every question before it
+  starts the new Chimera, and this one quits only once the new one started.
+  Before, the new one was started first, so Cancel at a question would have
+  left two running. If the new one cannot be started, this one goes on and
+  says why.
+- When the core stopped, "Save the project's inputs" and "Close Chimera
+  without saving" ask the tool windows' questions before the program quits
+  (the project was dealt with there). Cancel leaves the program running.
+- A script's `client.exit` still leaves without asking anybody (2026-10-27).
+  A run nobody watches (`--headless`) ends at a tool window's question as at
+  any other, with exit code 64 and the question on standard error.
+- A save that fails stops what it was for. Yes in RAM Watch's or the Lua
+  Console's question, with a save that fails (the file's folder gone, a
+  full disk), used to go on: closing the window threw the list away, and
+  quitting would have too. Now the window stays open with its changes and
+  says why the save failed. This follows the rule the owner set for the
+  project on 2026-12-02 ("a save that fails restarts nothing"); applying it
+  to the tool windows was the maintainer's choice. Macro Input stops the same
+  way when a save fails or its save dialog is cancelled.
+- The flag that tells the windows the program is quitting (so that they
+  close without asking again) is set only for Qt's own round of closing
+  every window, and is cleared after that round whenever the program is
+  still running, whether the main window is still shown or not. Two windows
+  can refuse a quit after the main window has gone: Reproducible Media Maker
+  while it makes a file, and New Project while it makes a project. The
+  program then goes on, and RAM Watch, the Lua Console and Macro Input ask
+  again when they are closed. The flag is cleared by a call queued from
+  inside another queued call (`Qt.callLater` twice): QML runs the calls
+  queued with `Qt.callLater` together, so a single one could join calls
+  queued before the quit and run before Qt's round, and the main window
+  would then have asked its questions a second time. That the main window
+  stays gone when a window refused the quit after it is older, and was not
+  part of this decision.
+
+Tests: `quit questions` (`source/ui/qt/tests/test_quit_questions.cpp`) loads
+RAM Watch, the Lua Console and Macro Input over the program's view models
+(Macro Input's macros over a movie of the synthetic core) with
+`QuitQuestions.qml` and a window that refuses to close while busy, clicks
+the answers and presses Escape, and quits through Qt's own quit under the
+application's event loop, as the program does; `quit questions headless`
+(`source/ui/qt/tests/quit-questions.py`) runs the program with the synthetic
+core, makes each kind of change from a script, presses File > Exit's hotkey
+and reads which question ended the run, and reads `Main.qml` for the ways
+out a script cannot press. Each fix was taken out once and its test failed:
+without the stop after a failed save, RAM Watch's list was emptied and the
+window closed (7 checks failed) and the Lua Console's session was let go (6);
+with RAM Watch not told the program is quitting, it asked again as the quit
+closed it and the quit was called off (5); without the reset, the flag stayed
+set after a quit Qt called off (1); with File > Exit quitting straight after
+the project's question, and with `Main.qml` as it was before, the headless
+test found no question for RAM Watch, the Lua Console or Macro Input.
+
+## A folder made for a save dialog in Output goes again when nothing is saved there (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-11-26 (issue 655) that the Output folder is not
+shipped but "created on first use". Since issues 717 and 722, a core
+window's Save (Export Save Data, for one) and Help > Export Core Log open
+their dialog in `output/<core id>`, and that folder, with Output itself, was
+made as the dialog opened, so a dialog cancelled left empty folders behind.
+Making them at the dialog's opening was chosen while building those
+changes, not by the owner.
+
+The question put to the owner: keep the rule, so that a folder made for the
+dialog is removed again when nothing is saved in it, or accept that the
+folder is made when the dialog opens. Decided: keep the rule, the
+recommended answer, accepted with the others. The dialog still opens in
+`output/<core id>` (the decisions of 2026-12-02 and 2026-12-03).
+
+What was done:
+
+- Paths remembers which folders it made for a dialog (the core's folder,
+  and Output when that was not there either). A new command of the Paths
+  view model, `dialogClosed`, is told the folder when the dialog closes,
+  with the file chosen or nothing. Each folder made for that dialog is then
+  removed, the deepest first, while it is empty and does not hold the file
+  chosen, and then forgotten. A folder that holds anything is never removed
+  (the removal refuses one that is not empty), and neither is a folder that
+  was there before the dialog opened, because only the folders it made are
+  remembered.
+- The file chosen keeps its folder and every folder above it even before the
+  file is written, since a core may write it a moment later on its own
+  thread. A file saved somewhere else lets the empty folder made for the
+  dialog go.
+- The main window's dialog for a core window's file and Export Core Log's
+  dialog (`CoreLog.qml`, which now also notices Cancel) call it when they
+  close. A file picked to open is not affected: that dialog makes nothing.
+
+Tests: the view models test of Paths checks that a cancelled dialog's
+folders are removed, both of them, and that nothing is removed when the
+folder holds a file, when the file chosen goes in it, when it was there
+before, or when it was already forgotten; a file chosen elsewhere lets the
+made folder go and keeps Output, which holds files. The window test `core
+log` cancels Export Core Log's dialog with no core open and finds the Output
+folder gone again, and cancels it again with the core's empty folder there
+from before and finds it kept. Each part was taken out once and its test
+failed: with nothing removed, 3 checks of the view models test and 1 of
+`core log` failed; with the folder of the file chosen not kept, 2 of the view
+models test; with a folder that was there before remembered as made, 1 of
+each, as `core log` found the core's own folder removed. Not tried on Windows
+or macOS, where the system's own dialog is shown and closes the same way.
+
+## A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)
+
+A core's settings can be changed in two ways. File > Project Settings always
+started the machine again with them. A script's `settings.apply` (Lua's
+`chimera.settings`, which the MCP server reaches through `run_lua`) handed the
+new settings to the running machine when the core exported
+`GetSettingsCapacity`, `GetSettingsBuffer` and `PutSettings`, and started it
+again only when the core did not. A project's movie plays from power-on with
+the settings the project keeps, so a machine whose settings changed part way
+through is not the machine the movie makes: the states made before the change
+were kept, the status said "Applied to the running machine", and a replay of
+the movie with the new settings could no longer reach them. The section of
+2026-08-13 said a setting's `sync` flag decided which way; nothing has read
+that flag since 2026-08-26.
+
+**Measured first.** A survey of the newest x86_64 package of all 83 official
+cores on 2026-12-15 found the three exports in two only, quickernes and
+quickerneshawk (their settings are the controller ports and the sprite
+limit). On the other 81 a settings change already started the machine again.
+On the code before this change, with the synthetic core given the three
+exports, a script's `settings.apply` on a project at frame 20 was seen not to
+restart the machine: it stayed on frame 20 with its state history up to frame
+20, and said "Applied to the running machine". That run was made once, before
+a fault in the way files were copied to the build machine was fixed, so it is
+indicative only; the same three checks failed again after the fix, with the
+restart taken out of the new code on purpose.
+
+The question put to the owner: should every settings change start the machine
+again, should a `"live": true` flag bring back the hand-over for settings
+marked so, or should the hand-over stay for every setting, with the core
+responsible? Decided by the owner, in his words: "always restart, but ask for
+approval in a dialog to warn the current project will be lost".
+
+**What changed.**
+
+- Every change of a core's settings starts the machine again with them, on
+  every core. The three exports are no longer called, and the packages that
+  have them load and work as before. The engine function that called them,
+  `ce_session_apply_settings`, is removed (the `engine.h` decision of
+  2026-12-15), with the texts only it and its caller used
+  (`session.settings_applied`, `session.core_refused_settings`,
+  `engine.settings_too_big`).
+- The question. Project Settings' Restart with these already asked
+  "Restart the machine with the new settings?" before it restarted (issue
+  370), and then, with changes not saved, "Save Chimera Project?". It is the
+  only way in the window to change a core's settings, and its words now say
+  what a restart does. Taking that question as the dialog the owner asked
+  for, rather than adding another, was chosen while carrying this out, not
+  by the owner, and is put to him in the pull request.
+- A test package's `sync` key is gone from the tests; a package that still
+  has one is not refused, and the key means nothing.
+- miniBox's guest kit (`waterbox_settings.h`) says that the exports are no
+  longer called. Nothing is removed from the kit, and what a core may export
+  is unchanged.
+
+**What a restart with new settings does**, read in `changeSettings`,
+`restartWithSettingsOnMachine` and the code that runs on every restart of the
+same project, and partly checked by the new test. Lost: the state history
+(the greenzone) and the frame the machine was on, as it starts at frame 0;
+TAStudio's undo history and its selection; recording mode, which is turned
+off; running Lua scripts and an agent's Lua code, which stop and start again
+from their files; and, while RAM Search's window is open, its search, which
+starts again. The states kept for branches were made with the old settings,
+and a state is used only by the machine that made it (the settings are part
+of what names the machine), so a branch is played from its inputs when it is
+next loaded. Kept: the project, open and on the same file (which changes only
+when it is saved), its inputs, markers and branches, the count of rerecords,
+the changes not saved, still marked so, and frozen addresses. Except for the
+states, all of this is what every restart of the same project already did,
+Reboot Core's too; this change does not alter it. The question names what a
+person can notice, and ends on what is kept. The owner's words said the
+current project would be lost; it is not, so the question says what is lost
+instead. That wording was chosen while carrying this out, not by the owner,
+and is put to him in the pull request.
+
+**A setting changed from a script is a change of the project.** It was not
+marked as one: a saved project stayed saved after a script's
+`settings.apply`, so a close did not ask to save and the autosave did not
+write it, and the next open started with the old settings (the section of
+2026-12-01 names the gap). It is now marked when the project's settings
+really changed, as Project Settings marks it; the same settings applied again
+leave a saved project saved. A restart that has to wait for a missing file
+and then opens is marked the same way. This was fixed with the change above
+because it is in the same lines; it was chosen while carrying this out, not
+by the owner.
+
+**A script, a line typed in the Lua Console and the MCP server** are not
+asked, as there may be nobody to answer; they start the machine again at
+once. That was chosen while carrying this out, not by the owner, and is put
+to him in the pull request. It keeps what they already did on the 81 cores
+without the exports, and what the section of 2026-12-02 "A restart with
+changes not saved asks to save them first" says of the question about
+changes not saved (its words: "`client.reboot_core`, a script's settings and
+its Project Settings are not asked about"). What changes for scripts on
+quickernes and quickerneshawk: a script that changed a setting there used to
+run on, with the machine where it was. Now the machine starts again at frame
+0, and that script, every other running script and an agent's Lua code are
+stopped and started again from their files, as on every other core.
+
+**Tested.** `settingsAlwaysRestart` is new in the view models' tests: on a
+project with 20 frames recorded, a marker and a branch, none of it saved, a
+script's `settings.apply` must start the machine again at frame 0 with no
+state past frame 0, the 20 frames, the marker and the branch kept, the project
+still not saved, and the RAM filled with the new byte. With the restart taken
+out on purpose it failed three of its checks (the restart, the frame and the
+states, "started again"). `rebootKeepsUnsaved` now applies the settings a
+saved project already has (it stays saved) and then a changed one (it is
+marked as not saved), waiting for the answer rather than for a fixed time;
+with the mark taken out on purpose, its check of the changed setting failed.
+`settingsFallBack` now also applies, from a script, a setting that needs a
+missing file on a saved project, locates the file and opens: the machine
+starts with the new setting and the project is marked as not saved.
+`restart-question` checks that Restart with these opens the question and that
+only its Yes restarts; it held before this change too, and nothing reads the
+question's words. The full round of this change (started 09:57:36 UTC on
+2026-12-15): the 134 meson tests passed, and the end-to-end test ended 133
+passed, 0 failed, 1 known. Not tried: quickernes and quickerneshawk
+themselves, a real game, and the window on a screen.

@@ -78,7 +78,7 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
                 cfg["input"]["axes"] = plugged["axes"]
                 for key in ("activeButtons", "activeAxes"):
                     cfg.setdefault("settings", []).append({"name": key, "display": "setting.initfillbyte", "description": "setting.initfillbyte.about",
-                        "type": "int", "min": 0, "max": 1000000, "default": plugged[key], "sync": True})
+                        "type": "int", "min": 0, "max": 1000000, "default": plugged[key]})
             if config_over is not None:
                 cfg.update(config_over)
             if more_settings:
