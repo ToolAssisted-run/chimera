@@ -8524,6 +8524,25 @@ bool project(const char *package, const char *rom, const std::string &movies, co
 	 * to: a note naming another machine, then a state cut short */
 	const fs::path stateFile = stateDir / (stateOf(0) + ".state"), noteFile = stateDir / (stateOf(0) + ".note");
 	const std::string note = readFile(noteFile), state = readFile(stateFile);
+	/* the same state as a build before 2026-09-20 wrote it, with no format
+	 * number ("CESTATE1"): format 1, no longer read since format 3. The
+	 * branch replays to its frame instead, and its state is written again in
+	 * today's format. It comes first because a state the machine took and
+	 * could not use (the one cut short below) leaves the session changed
+	 * outside its movie, and no branch state is written again after that
+	 * (user-decided, 2026-12-02) */
+	{
+		CHECK(state.compare(0, 8, "CESTATE2") == 0 && state.size() > 16);
+		uint32_t writerLen = 0;
+		for (int i = 0; i < 4; i++) writerLen |= static_cast<uint32_t>(static_cast<uint8_t>(state[12 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(16 + writerLen < state.size());
+		std::ofstream(stateFile, std::ios::binary | std::ios::trunc) << "CESTATE1" + state.substr(16 + writerLen);
+		spoil();
+		loadIt(false);
+		CHECK(branches.status.get().find("its state could not be loaded") != std::string::npos &&
+			  branches.status.get().find("savestate format 1 ") != std::string::npos);
+		CHECK(readFile(stateFile).compare(0, 8, "CESTATE2") == 0);
+	}
 	{
 		std::string other = note;
 		const size_t at = other.find("machine ");
@@ -18947,13 +18966,17 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		const size_t format = id.find("#f");
 		CHECK(mark != std::string::npos && format != std::string::npos && format < mark);
 		const std::string machine = id.substr(0, mark), noFormat = id.substr(0, format);
+		/* the oldest savestate format this build reads, and one it no longer does */
+		CHECK(ce_state_format_oldest() == 2 && ce_state_format() == 3);
+		const std::string oldest = "#f" + std::to_string(ce_state_format_oldest()), gone = "#f1";
 		const std::vector<std::pair<const char *, std::string>> older = {
 			{"this machine's", withId(now, machine)},
-			{"an older readable format", withId(now, noFormat + "#f1")},
+			{"an older readable format", withId(now, noFormat + oldest)},
 			{"from before formats", withId(now, noFormat)},
 			{"another machine's", withId(now, "another" + machine)},
-			{"the uncompressed layout", withId(now, machine, "ChimeraHistory3")},
-			{"a version no longer read", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (2)", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (3)", withId(now, machine, "ChimeraHistory3")},
+			{"a version no longer read (4)", withId(now, machine, "ChimeraHistory4")},
 		};
 		for (const auto &[name, bytes] : older)
 		{
@@ -18964,8 +18987,12 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 			if (failures != was) std::fprintf(stderr, "  (older: %s)\n", name);
 		}
 		/* an older format that is still read, with its movie said, is kept */
-		put(b.history(), withId(now, noFormat + "#f1" + id.substr(mark)));
+		put(b.history(), withId(now, noFormat + oldest + id.substr(mark)));
 		CHECK(b.open() && keptAndUsed(b, N) && b.close());
+		/* one no longer read (format 1, since format 3), its movie said: not
+		 * loaded, and not a word, as another machine's */
+		put(b.history(), withId(now, noFormat + gone + id.substr(mark)));
+		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());
 		/* another machine's, its movie said: not loaded, and not a word, as before */
 		put(b.history(), withId(now, "another" + id));
 		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());

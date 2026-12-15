@@ -7524,6 +7524,10 @@ passed), the witness (89), the interface tests (none failed), the Windows
 build, miniBox on Linux and Windows, and the PCSX2 core's test script (44
 passed, 6 skipped) pass.
 
+2026-12-15: format 1 states and format 1 histories are no longer read; see
+"Savestate format 3: format 1 and the old history files are no longer read"
+at the end of this log.
+
 ## A broken core ends its machine, not Chimera, in seven more ways (user-decided, 2026-10-18)
 
 **What was found.** The miniBox analysis of 2026-10-18 listed the ways a
@@ -24913,3 +24917,62 @@ code (`tools/check-texts-identifiers.txt`).
 Tested: the hotkey test of 2026-10-26 is turned round. Keys saved under the
 old names leave the new hotkeys on their defaults, and keys saved under the
 new names are read. With the alias put back, the test failed.
+
+## Savestate format 3: format 1 and the old history files are no longer read (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The rule "no code for old formats" (user-decided, 2026-10-28) says an old
+file is refused by name and not read. Three readers of old files were still
+in the engine:
+
+- savestate files from before states carried a format number. They start
+  with `CESTATE1` and were written before 2026-09-20. The 2026-10-18 section
+  "Savestate format 2" kept them readable as format 1, and kept histories of
+  format 1 too;
+- greenzone history files of version 3 (`ChimeraHistory3`, raw), which a
+  debugging switch, `CHIMERA_HISTORY_RAW=1`, still wrote;
+- greenzone history files of version 4 (`ChimeraHistory4`, version 3 as one
+  zstd stream), written until 2026-09-18.
+
+Removing any of them changes the layout text that `test_state_format` hashes
+(`kStateLayout`), so the savestate format number has to move with it.
+
+The question put to the owner: drop format 1 and the history readers
+together in one raise of the number, drop only the history readers, or wait
+for the next real change of format? Decided: both together, in one raise of
+the savestate format number from 2 to 3, with 2 the oldest format read.
+
+What changed:
+
+- The engine writes savestate format 3 and reads formats 2 and 3. Nothing in
+  a state changed: only the number did. A state file starting `CESTATE1` is
+  refused by that name, before anything after the name is read, with the
+  usual sentence ("written in savestate format 1 by a build from before
+  states said which").
+- A branch whose state is such a file replays from the movie to its frame,
+  as a branch with a missing state does, and its state is then written again
+  in today's format. No input is lost.
+- History files of versions 3 and 4 are dropped as versions 1 and 2 already
+  were, quietly, and the greenzone is rebuilt by playing. `CHIMERA_HISTORY_RAW`
+  is gone, and with it the code that wrote version 3, read versions 3 and 4,
+  and packed the bodies of a version-3 or version-4 file as it loaded.
+- A history saved under format 2 (`#f2` in its id) is still kept, so the
+  greenzones people have today still load.
+- Older builds read only up to their own format number. A build from before
+  this one refuses a state saved by this one, by its number, before it
+  touches the machine, and drops a history saved by this one.
+
+The 2026-10-18 section has a dated line pointing here. `docs/state-manager.md`
+has a "Format 3" section, and its sections on the history files and on states
+written before format numbers say what is read now.
+
+Tested: `test_state_format` checks that a `CESTATE1` header is refused with
+format 1 named and the formats read (2 to 3), also when the file stops right
+after its name; it failed with the old reader put back. `test_state_history`
+writes its hand-made files as version 5 and checks that files of versions 3
+and 4 are dropped with no error, as 1 and 2 are, both by the loader and when
+only the id is read; leaving version 4 out of the list of versions no longer
+read made it fail. The view-model test of saved histories drops a history of
+version 3 and of version 4, keeps one of format 2 (`#f2`), and does not load
+one of format 1 (`#f1`). The branch test turns a branch's state into a
+format-1 file and checks that loading the branch replays to its frame and
+writes a state of today's format again.

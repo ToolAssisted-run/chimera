@@ -41,7 +41,7 @@ bool takeU32(const uint8_t *data, size_t len, size_t &at, uint32_t &v)
 
 constexpr size_t kMagicLen = sizeof CE_STATE_FILE_MAGIC - 1;
 static_assert(sizeof CE_STATE_FILE_MAGIC == sizeof CE_STATE_FILE_MAGIC_V1,
-	"the two state-file magics must be the same length: a reader sniffs one read of both");
+	"the two state-file magics must be the same length: a reader tells them apart in one read");
 
 /* A tag is the frontend's counters and a writer id is a commit; neither is a
  * place to keep things, and a file claiming otherwise is damaged rather than
@@ -107,28 +107,35 @@ int readStateFileHeader(const uint8_t *data, size_t len, StateFileHeader &h, std
 		return 2;
 	}
 
+	/* A whole sentence, capitalised: it is shown to a person as it stands,
+	 * on its own or after a lead line, and never with a path in front. */
+	const auto otherFormat = [&] {
+		const std::string reads = kOldestReadableStateFormat == kStateFormat
+			? chimera::lang::tr("state.reads_one", {std::to_string(kStateFormat)})
+			: chimera::lang::tr("state.reads_range", {std::to_string(kStateFormat), std::to_string(kOldestReadableStateFormat)});
+		why = chimera::lang::tr("state.other_format", {std::to_string(h.format), h.writer.empty() ? chimera::lang::tr("state.writer_unknown") : h.writer, stateWriterId(), reads});
+		return 1;
+	};
+	if (legacy)
+	{
+		/* A state from before states carried a number: format 1, which is
+		 * what the layout was on the day the number arrived. This build does
+		 * not read format 1 (state_format.hpp), so the file is refused by its
+		 * name, and nothing after the name is read. */
+		h.format = 1;
+		return otherFormat();
+	}
+
 	size_t at = kMagicLen;
 	uint32_t writerLen = 0;
-	if (numbered)
+	if (!takeU32(data, len, at, h.format) || !takeU32(data, len, at, writerLen)
+		|| writerLen > kMaxWriter || len - at < writerLen)
 	{
-		if (!takeU32(data, len, at, h.format) || !takeU32(data, len, at, writerLen)
-			|| writerLen > kMaxWriter || len - at < writerLen)
-		{
-			why = chimera::lang::tr("state.cut_short");
-			return 2;
-		}
-		h.writer.assign(reinterpret_cast<const char *>(data + at), writerLen);
-		at += writerLen;
+		why = chimera::lang::tr("state.cut_short");
+		return 2;
 	}
-	else
-	{
-		/* A state from before states carried a number. 1 is what the layout was
-		 * on the day the number arrived, so this build - still on 1 - reads
-		 * every one of them, and the first bump is what starts refusing them
-		 * (state_format.hpp). */
-		h.format = 1;
-		h.writer.clear();
-	}
+	h.writer.assign(reinterpret_cast<const char *>(data + at), writerLen);
+	at += writerLen;
 
 	if (len - at < 1)
 	{
@@ -146,16 +153,7 @@ int readStateFileHeader(const uint8_t *data, size_t len, StateFileHeader &h, std
 	at += tagLen;
 	h.length = at;
 
-	if (h.format < kOldestReadableStateFormat || h.format > kStateFormat)
-	{
-		/* A whole sentence, capitalised: it is shown to a person as it stands,
-		 * on its own or after a lead line, and never with a path in front. */
-		const std::string reads = kOldestReadableStateFormat == kStateFormat
-			? chimera::lang::tr("state.reads_one", {std::to_string(kStateFormat)})
-			: chimera::lang::tr("state.reads_range", {std::to_string(kStateFormat), std::to_string(kOldestReadableStateFormat)});
-		why = chimera::lang::tr("state.other_format", {std::to_string(h.format), h.writer.empty() ? chimera::lang::tr("state.writer_unknown") : h.writer, stateWriterId(), reads});
-		return 1;
-	}
+	if (h.format < kOldestReadableStateFormat || h.format > kStateFormat) return otherFormat();
 	return 0;
 }
 

@@ -742,12 +742,10 @@ private:
 	 * there is no libzstd or CHIMERA_SPILL_RAW=1 asks for it. `packed` says
 	 * which it was. */
 	static bool writeSegmentBodyPacked(std::FILE *f, const Segment &seg, bool &packed);
-	/* A spilled stretch into a saved history: the body, link by link, only
-	 * as far as the stretch still answers (an edit may have truncated it).
-	 * Static, and handed the spill file, because the writer does this too. */
-	static bool copySpilledBody(std::FILE *spill, const std::function<bool(const void *, size_t)> &put,
-		const Segment &seg);
-	/* The same two, into a ChimeraHistory5 file: bodies as they are held. */
+	/* A stretch into a saved history (ChimeraHistory5), bodies as they are
+	 * held; and a spilled one, link by link, only as far as the stretch still
+	 * answers (an edit may have truncated it). Static, and handed the spill
+	 * file, because the writer does this too. */
 	static bool writeSegmentBodyV5(const std::function<bool(const void *, size_t)> &put, const Segment &seg);
 	static bool copySpilledBodyV5(std::FILE *spill, const std::function<bool(const void *, size_t)> &put,
 		const Segment &seg);
@@ -1027,11 +1025,10 @@ private:
 	void packSegmentLater(size_t index);
 	void finishPacking();
 	/* one body, here and now: what the packer does per body, and what a merge
-	 * and a load do in line */
+	 * and a save do in line */
 	static Body packBody(const Body &b);
 	/* raw bytes packed, or an empty Body when they will not pack */
 	static Body packBytes(const uint8_t *data, size_t size);
-	void packSegmentNow(Segment &seg);
 
 	WorkThread m_writer{ "history writer" };
 	std::mutex m_writtenLock;          /* only ever held by a writer job and by applyWrites */

@@ -10,8 +10,8 @@
  *
  * 2. The state file's header: same-build round trip (which must ALWAYS work),
  *    a wrong format number (refused, both numbers named), no format number at
- *    all (read as format 1 - what the layout was the day the number arrived),
- *    and things that are not state files.
+ *    all (format 1, what the layout was the day the number arrived: refused by
+ *    its name since format 3), and things that are not state files.
  *
  * 3. The sandbox's magics, checked against miniBox's own sources: a sandbox that
  *    renames its format has changed it, and this build's number must move with
@@ -138,29 +138,24 @@ int main(void)
 		assert(why[0] == 'T'); // a sentence a person reads, shown as it stands
 	}
 
-	{ // 2c. a state with NO format number: read as 1, the layout it was written under
+	{ // 2c. a state with NO format number ("CESTATE1", written before
+	  // 2026-09-20): format 1, which this build no longer reads (no code for
+	  // old formats, user-decided, 2026-12-15). Refused by its name, with both
+	  // numbers and the writer that did not say, and nothing of it is taken
+		assert(kOldestReadableStateFormat == 2 && kStateFormat == 3);
 		StateFileHeader back;
 		std::string why;
 		auto file = legacyHeader(true, tagBytes());
-		const size_t headerLen = file.size();
 		file.resize(file.size() + 32, 0xcc);
-		const int rc = readStateFileHeader(file.data(), file.size(), back, why);
+		assert(readStateFileHeader(file.data(), file.size(), back, why) == 1);
 		assert(back.format == 1);
-		assert(back.writer.empty());
-		assert(back.compressed);
-		assert(back.tag == tagBytes());
-		assert(back.length == headerLen);
-		if (kOldestReadableStateFormat <= 1)
-		{
-			/* format 1 still read: nothing in the wild is refused */
-			assert(rc == 0 && why.empty());
-		}
-		else
-		{
-			/* once 1 is no longer read: refused, and it says the writer did not say */
-			assert(rc == 1);
-			assert(why.find("from before states said which") != std::string::npos);
-		}
+		assert(back.writer.empty() && back.tag.empty() && back.length == 0);
+		assert(why.find("format 1 ") != std::string::npos);
+		assert(why.find("from before states said which") != std::string::npos);
+		assert(why.find("reads formats 2 to 3") != std::string::npos);
+		/* the name alone is enough: a file that stops after it is refused the same way */
+		file.resize(sizeof CE_STATE_FILE_MAGIC_V1 - 1);
+		assert(readStateFileHeader(file.data(), file.size(), back, why) == 1 && back.format == 1);
 	}
 
 	{ // 2e. every format from the oldest readable to this build's is read; one

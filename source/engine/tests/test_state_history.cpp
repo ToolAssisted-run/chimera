@@ -9,7 +9,6 @@
 
 #include "../source/state_history.hpp"
 #include "../source/greenzone_shape.h"
-#include "../source/zstd_dyn.hpp"
 
 #include <algorithm>
 #include <array>
@@ -102,7 +101,9 @@ void write(const std::vector<uint8_t> &bytes)
 }
 
 /* One segment with an anchor at `anchorFrame` and links landing exactly where
- * `landings` says - which is how a thinned history looks on disk. */
+ * `landings` says - which is how a thinned history looks on disk. The layout
+ * is ChimeraHistory5's, whatever `magic` says: each body raw length, held
+ * length (the same: not packed), bytes. */
 std::vector<uint8_t> historyFile(const char *magic, const char *machineId,
 	int64_t anchorFrame, const std::vector<int64_t> &landings)
 {
@@ -113,6 +114,7 @@ std::vector<uint8_t> historyFile(const char *magic, const char *machineId,
 	put64(out, 1);                      /* one segment */
 	put64(out, static_cast<uint64_t>(anchorFrame));
 	put64(out, 4);                      /* an anchor of four bytes; nothing loads it here */
+	put64(out, 4);
 	out.insert(out.end(), { 1, 2, 3, 4 });
 	put64(out, 0);                      /* and no note */
 	put64(out, landings.size());
@@ -120,6 +122,7 @@ std::vector<uint8_t> historyFile(const char *magic, const char *machineId,
 	{
 		put64(out, static_cast<uint64_t>(at));
 		put64(out, 0);                  /* no note */
+		put64(out, 2);
 		put64(out, 2);
 		out.insert(out.end(), { 9, 9 });
 	}
@@ -418,7 +421,7 @@ int main(void)
 	}
 
 	{ // strides above one: every landing is offered, nothing between them is
-		write(historyFile("ChimeraHistory3", "machine", 8, { 10, 12, 16 }));
+		write(historyFile("ChimeraHistory5", "machine", 8, { 10, 12, 16 }));
 		History h;
 		assert(h.loadFrom(kPath, "machine", error));
 		assert(h.count() == 4);                        /* the anchor and three links */
@@ -435,7 +438,7 @@ int main(void)
 	}
 
 	{ // a history of another machine is dropped rather than refused
-		write(historyFile("ChimeraHistory3", "one machine", 0, { 1, 2 }));
+		write(historyFile("ChimeraHistory5", "one machine", 0, { 1, 2 }));
 		History h;
 		assert(h.loadFrom(kPath, "another machine", error));
 		assert(h.count() == 0);
@@ -449,26 +452,32 @@ int main(void)
 		h.configure(&api, nullptr, 64ull << 20);
 		h.capture(0);
 		assert(h.count() == 1);
-		write(historyFile("ChimeraHistory3", "one machine", 0, { 1, 2 }));
+		write(historyFile("ChimeraHistory5", "one machine", 0, { 1, 2 }));
 		assert(h.loadFrom(kPath, "another machine", error));
 		assert(h.count() == 1 && h.nearest(0) == 0);
-		write(historyFile("ChimeraHistory1", "machine", 0, { 1, 2 }));   /* a format no longer read */
-		assert(h.loadFrom(kPath, "machine", error) && h.count() == 1);
+		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2", "ChimeraHistory3", "ChimeraHistory4" })
+		{
+			write(historyFile(older, "machine", 0, { 1, 2 }));   /* a format no longer read */
+			error.clear();
+			assert(h.loadFrom(kPath, "machine", error) && h.count() == 1 && error.empty());
+		}
 		write(historyFile("NotAHistory!!!!", "machine", 0, { 1, 2 }));   /* not a history: said, and nothing lost */
 		assert(!h.loadFrom(kPath, "machine", error) && h.count() == 1);
 	}
 
 	{ // one written in an older format this build still reads is kept (2026-10-18)
-		write(historyFile("ChimeraHistory3", "machine#f1", 0, { 1, 2 }));
+		write(historyFile("ChimeraHistory5", "machine#f2", 0, { 1, 2 }));
 		History h;
-		assert(h.loadFrom(kPath, "machine#f2", error, { "machine#f1" }));
+		assert(h.loadFrom(kPath, "machine#f3", error, { "machine#f2" }));
 		assert(h.count() == 3);
-		assert(h.loadFrom(kPath, "machine#f2", error));   /* and without the list, not taken: */
+		assert(h.loadFrom(kPath, "machine#f3", error));   /* and without the list, not taken: */
 		assert(h.count() == 3);                            /* what is held stays */
 	}
 
-	{ // and so is one an older build wrote: losing a cache costs replaying
-		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2" })
+	{ // and so is one an older build wrote: losing a cache costs replaying.
+	  // 3 and 4 too, which were still read until 2026-12-15 (no code for old
+	  // formats): dropped, with no error
+		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2", "ChimeraHistory3", "ChimeraHistory4" })
 		{
 			write(historyFile(older, "machine", 0, { 1, 2 }));
 			History h;
@@ -483,12 +492,12 @@ int main(void)
 		error.clear();
 		std::remove(kPath);
 		assert(History::savedId(kPath, id, error) == SavedId::Absent && id.empty() && error.empty());
-		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2" })
+		for (const char *older : { "ChimeraHistory1", "ChimeraHistory2", "ChimeraHistory3", "ChimeraHistory4" })
 		{
 			write(historyFile(older, "machine", 0, { 1, 2 }));
 			assert(History::savedId(kPath, id, error) == SavedId::Superseded && id.empty() && error.empty());
 		}
-		for (const char *read : { "ChimeraHistory3", "ChimeraHistory5" })
+		for (const char *read : { "ChimeraHistory5" })
 		{
 			const std::vector<uint8_t> whole = historyFile(read, "machine#movie=1", 0, { 1, 2 });
 			write(whole);
@@ -518,22 +527,22 @@ int main(void)
 
 	{ // links that stand still or go backwards would offer frames they cannot
 	  // walk to, so the file is damaged rather than merely odd
-		write(historyFile("ChimeraHistory3", "machine", 0, { 4, 4 }));
+		write(historyFile("ChimeraHistory5", "machine", 0, { 4, 4 }));
 		History h;
 		assert(!h.loadFrom(kPath, "machine", error));
 		assert(h.count() == 0);
 
-		write(historyFile("ChimeraHistory3", "machine", 0, { 6, 3 }));
+		write(historyFile("ChimeraHistory5", "machine", 0, { 6, 3 }));
 		assert(!h.loadFrom(kPath, "machine", error));
 		assert(h.count() == 0);
 
-		write(historyFile("ChimeraHistory3", "machine", 10, { 9 }));
+		write(historyFile("ChimeraHistory5", "machine", 10, { 9 }));
 		assert(!h.loadFrom(kPath, "machine", error));
 		assert(h.count() == 0);
 	}
 
 	{ // a file that stops in the middle is damage, not a short history
-		auto bytes = historyFile("ChimeraHistory3", "machine", 0, { 1, 2, 3 });
+		auto bytes = historyFile("ChimeraHistory5", "machine", 0, { 1, 2, 3 });
 		bytes.resize(bytes.size() - 5);
 		write(bytes);
 		History h;
@@ -3098,12 +3107,10 @@ int main(void)
 	{ // A saved history is compressed, and it comes back exactly as it went.
 	  //
 	  // A project's history is a machine's worth of mostly unwritten memory per
-	  // anchor. It was saved as one zstd stream (ChimeraHistory4); it is saved
-	  // now with each body as it is HELD (ChimeraHistory5), packed on the way
-	  // out where it was not, so a save of packed stretches is a copy and a
-	  // load takes them as they are. 3 and 4 are still read - the hand-built
-	  // files above are all 3, and a 4 is built below - and this is the half
-	  // that proves the new one is a history rather than just a smaller file.
+	  // anchor. It is saved with each body as it is HELD (ChimeraHistory5),
+	  // packed on the way out where it was not, so a save of packed stretches
+	  // is a copy and a load takes them as they are. This is the half that
+	  // proves the file is a history rather than just a smaller file.
 		const chimera::HostApi api = fakeHost();
 		g_machine = Machine{};
 		History h;
@@ -3128,8 +3135,7 @@ int main(void)
 			char magic[15] = {};
 			in.read(magic, sizeof magic);
 			const std::string m(magic, sizeof magic);
-			const bool rawAsked = getenv("CHIMERA_HISTORY_RAW") != nullptr && getenv("CHIMERA_HISTORY_RAW")[0] == '1';
-			assert(m == (rawAsked ? "ChimeraHistory3" : "ChimeraHistory5"));
+			assert(m == "ChimeraHistory5");
 		}
 		History back;
 		back.configure(&api, nullptr, 1u << 20);
@@ -3162,28 +3168,6 @@ int main(void)
 		assert(cut.count() == 0);
 		std::remove("work-history-v4.bin");
 		std::remove("work-history-v4-cut.bin");
-
-		/* a 4 - 3's layout as one zstd stream - is still read, exactly */
-		if (const chimera::ZstdApi *z = chimera::zstdApi(nullptr))
-		{
-			const std::vector<uint8_t> v3 = historyFile("ChimeraHistory3", "machine", 8, { 10, 12, 16 });
-			const size_t magicLen = std::strlen("ChimeraHistory3");
-			std::vector<uint8_t> v4;
-			putStr(v4, "ChimeraHistory4");
-			std::vector<uint8_t> frame(z->compressBound(v3.size() - magicLen));
-			const size_t n = z->compress(frame.data(), frame.size(), v3.data() + magicLen, v3.size() - magicLen, 1);
-			assert(!z->isError(n));
-			v4.insert(v4.end(), frame.begin(), frame.begin() + static_cast<std::ptrdiff_t>(n));
-			write(v4);
-			std::string id;
-			assert(History::savedId(kPath, id, error) == History::SavedId::Named && id == "machine");
-			History old;
-			old.configure(&api, nullptr, 1u << 20);
-			assert(old.loadFrom(kPath, "machine", error));
-			assert(old.count() == 4);
-			for (int64_t f : { 8, 10, 12, 16 }) assert(old.nearest(f) == f);
-			assert(old.nearest(11) == 10);
-		}
 	}
 
 	{ // The anchor spacing, chosen by weight.

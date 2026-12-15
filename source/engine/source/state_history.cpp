@@ -682,19 +682,6 @@ bool StateHistory::packingAvailable() const
 	return !packRefused() && zstdApi(nullptr) != nullptr;
 }
 
-/* Every body of a stretch, in line, and the stretch's cost corrected. */
-void StateHistory::packSegmentNow(Segment &seg)
-{
-	if (seg.spilled || !packingAvailable()) return;
-	const uint64_t was = seg.bytes;
-	seg.anchor = packBody(seg.anchor);
-	for (Link &l : seg.links) l.bytes = packBody(l.bytes);
-	seg.bytes = seg.anchor.held();
-	for (const Link &l : seg.links) seg.bytes += l.bytes.held();
-	if (was > seg.bytes) releaseBytes(was - seg.bytes, "pack");
-	else m_bytes += seg.bytes - was;
-}
-
 void StateHistory::packSegmentLater(size_t index)
 {
 	if (index >= m_segments.size() || !packingAvailable()) return;
@@ -4127,31 +4114,15 @@ namespace
  * are the flag. The file itself is not compressed: its bodies are. */
 const char kMagic[] = "ChimeraHistory5";
 
-/* One version back: 3's layout as one zstd stream behind the magic. Read, no
- * longer written. */
-const char kMagicV4[] = "ChimeraHistory4";
-
-/* Two back, uncompressed. Still read, and still what is written when
- * CHIMERA_HISTORY_RAW=1 asks for it. */
-const char kMagicRaw[] = "ChimeraHistory3";
-
-bool historyRaw()
-{
-	static const int raw = [] {
-		const char *e = getenv("CHIMERA_HISTORY_RAW");
-		return e != nullptr && e[0] != '\0' && e[0] != '0' ? 1 : 0;
-	}();
-	return raw != 0;
-}
-
 /* Versions this build can no longer read. A history from one of these is not
  * damage and not the user's doing: it is a cache written by an older build, and
  * the contract for losing a cache is that it costs recomputation and never
  * work. So it is treated exactly as a history of another machine is - dropped,
  * quietly, and rebuilt by playing. 1 had a stride of one frame per link, from
  * before links could span more than a frame; 2 had no room for the caller's
- * note. */
-const char *const kSuperseded[] = { "ChimeraHistory1", "ChimeraHistory2" };
+ * note; 3 had raw bodies, and 4 was 3 as one zstd stream (no code for old
+ * formats, user-decided, 2026-12-15). */
+const char *const kSuperseded[] = { "ChimeraHistory1", "ChimeraHistory2", "ChimeraHistory3", "ChimeraHistory4" };
 
 /* A note is a frontend's lag flag and its counters - a few bytes, ridden along
  * because keeping them in a table of the caller's own would mean mirroring
@@ -4171,31 +4142,6 @@ static bool copyFromReader(SpillBodyReader &in, const std::function<bool(const v
 		const size_t take = static_cast<size_t>(n < chunk.size() ? n : chunk.size());
 		if (!in.read(chunk.data(), take) || !put(chunk.data(), take)) return false;
 		n -= take;
-	}
-	return true;
-}
-
-bool StateHistory::copySpilledBody(std::FILE *spill, const std::function<bool(const void *, size_t)> &put,
-	const Segment &seg)
-{
-	auto u64 = [&](uint64_t v) { return put(&v, sizeof v); };
-	SpillBodyReader body;
-	if (!body.open(spill, seg.physAt, seg.physLength, seg.packed)) return false;
-	uint64_t anchorLen = 0, noteLen = 0, count = 0;
-	if (!body.readU64(anchorLen) || anchorLen > seg.spillLength) return false;
-	if (!u64(anchorLen) || !copyFromReader(body, put, anchorLen)) return false;
-	if (!body.readU64(noteLen) || noteLen > kMaxNote) return false;
-	if (!u64(noteLen) || !copyFromReader(body, put, noteLen)) return false;
-	if (!body.readU64(count)) return false;
-	if (count > seg.links.size()) count = seg.links.size();
-	if (!u64(count)) return false;
-	for (uint64_t k = 0; k < count; k++)
-	{
-		uint64_t endFrame = 0, len = 0;
-		if (!body.readU64(endFrame) || !body.readU64(noteLen) || noteLen > kMaxNote) return false;
-		if (!u64(endFrame) || !u64(noteLen) || !copyFromReader(body, put, noteLen)) return false;
-		if (!body.readU64(len) || len > seg.spillLength) return false;
-		if (!u64(len) || !copyFromReader(body, put, len)) return false;
 	}
 	return true;
 }
@@ -4284,14 +4230,13 @@ bool StateHistory::writeHistoryFile(std::FILE *spill, const char *path, const st
 	 * not. A saved history is what the greenzone was, and most of it is
 	 * already zstd frames in memory, so most of a save is a copy. Nothing of
 	 * the history is assembled in memory, which is the promise this function
-	 * exists to keep; CHIMERA_HISTORY_RAW=1 writes 3's raw layout instead. */
-	const bool packed = !historyRaw();
+	 * exists to keep. */
 	const std::function<bool(const void *, size_t)> put = [&](const void *d, size_t n) {
 		return writeAll(f, d, n);
 	};
 	auto u64 = [&](uint64_t v) { return put(&v, sizeof v); };
 
-	bool ok = writeAll(f, packed ? kMagic : kMagicRaw, sizeof kMagic - 1)
+	bool ok = writeAll(f, kMagic, sizeof kMagic - 1)
 		&& u64(id.size())
 		&& put(id.data(), id.size())
 		&& u64(segments.size());
@@ -4309,10 +4254,10 @@ bool StateHistory::writeHistoryFile(std::FILE *spill, const char *path, const st
 			 * edit that truncated it left the old timeline's links in the file,
 			 * and copying the body whole put them in the saved history, where
 			 * a reopened project offered frames the movie no longer had. */
-			ok = packed ? copySpilledBodyV5(spill, put, seg) : copySpilledBody(spill, put, seg);
+			ok = copySpilledBodyV5(spill, put, seg);
 			continue;
 		}
-		ok = packed ? writeSegmentBodyV5(put, seg) : writeSegmentBodyTo(put, seg);
+		ok = writeSegmentBodyV5(put, seg);
 	}
 	/* half a history is worse than none: not committed, the temporary file
 	 * goes and the old one stays */
@@ -4445,8 +4390,6 @@ namespace
 {
 struct FileShape
 {
-	bool packed = false;   /* 4: one zstd stream */
-	bool held = false;     /* 5: bodies as held */
 	uint64_t length = 0;
 };
 } // namespace
@@ -4460,26 +4403,18 @@ static StateHistory::SavedId readFileStart(std::FILE *f, SpillBodyReader &in, Fi
 	};
 	char magic[sizeof kMagic - 1];
 	if (!readAll(f, magic, sizeof magic)) return unreadable("history.not_history");
-	if (std::memcmp(magic, kMagic, sizeof magic) == 0)
-	{
-		shape.held = true;
-	}
-	else if (std::memcmp(magic, kMagicV4, sizeof magic) == 0)
-	{
-		shape.packed = true;
-	}
-	else if (std::memcmp(magic, kMagicRaw, sizeof magic) != 0)
+	if (std::memcmp(magic, kMagic, sizeof magic) != 0)
 	{
 		for (const char *old : kSuperseded)
 			if (std::memcmp(magic, old, sizeof magic) == 0) return SavedId::Superseded;
 		return unreadable("history.not_history");
 	}
 
-	/* The rest, raw or as one zstd stream, through the reader spilled bodies
-	 * already go through. It is bounded by the file: a record claiming more
-	 * than there is fails here rather than reading past the end. */
+	/* The rest through the reader spilled bodies already go through. It is
+	 * bounded by the file: a record claiming more than there is fails here
+	 * rather than reading past the end. */
 	if (!seekEnd(f) || !tellAt(f, shape.length) || shape.length < sizeof magic) return unreadable("history.damaged");
-	if (!in.open(f, sizeof magic, shape.length - sizeof magic, shape.packed)) return unreadable("history.unreadable");
+	if (!in.open(f, sizeof magic, shape.length - sizeof magic, false)) return unreadable("history.unreadable");
 	uint64_t idLen = 0;
 	if (!in.readU64(idLen) || idLen > (1u << 20)) return unreadable("history.damaged");
 	id.assign(static_cast<size_t>(idLen), '\0');
@@ -4536,29 +4471,22 @@ bool StateHistory::loadFrom(const char *path, const char *machineId, std::string
 		std::fclose(f);
 		return true;
 	}
-	const bool held = shape.held;
-	/* a length the file cannot hold is damage, not an allocation to try; packed,
-	 * the file holds at most what zstd's densest block (a run, 3 bytes for up to
-	 * 128 KB) could expand to */
-	const uint64_t most = shape.packed ? shape.length << 16 : shape.length;
+	/* a length the file cannot hold is damage, not an allocation to try */
+	const uint64_t most = shape.length;
 	clear();
 	taken = true;
 
-	/* A body record. 3 and 4: length, bytes. 5: raw length, held length,
-	 * bytes - and held < raw is a zstd frame, taken as it is. A frame is not
-	 * decoded here to be checked; one that will not decode is found by the
-	 * restore that needs it, which drops that stretch and says so, the way any
-	 * chain that will not walk is treated. */
+	/* A body record: raw length, held length, bytes - and held < raw is a
+	 * zstd frame, taken as it is. A frame is not decoded here to be checked;
+	 * one that will not decode is found by the restore that needs it, which
+	 * drops that stretch and says so, the way any chain that will not walk is
+	 * treated. */
 	auto readBody = [&](Body &out) {
 		uint64_t rawLen = 0, heldLen = 0;
 		if (!in.readU64(rawLen)) return false;
-		heldLen = rawLen;
-		if (held)
-		{
-			if (!in.readU64(heldLen) || heldLen > rawLen) return false;
-			/* what a frame that long could decode to, at zstd's densest */
-			if (heldLen < rawLen && rawLen > (heldLen << 16)) return false;
-		}
+		if (!in.readU64(heldLen) || heldLen > rawLen) return false;
+		/* what a frame that long could decode to, at zstd's densest */
+		if (heldLen < rawLen && rawLen > (heldLen << 16)) return false;
 		if (heldLen > most) return false;
 		Bytes bytes(static_cast<size_t>(heldLen));
 		if (!in.read(bytes.data(), bytes.size())) return false;
@@ -4600,12 +4528,7 @@ bool StateHistory::loadFrom(const char *path, const char *machineId, std::string
 			seg.links.push_back(Link{ std::move(delta), landed, std::move(note) });
 		}
 		m_bytes += seg.bytes;
-		/* An older file's bodies arrive raw and are packed here, in line,
-		 * before the budget looks at them: a history saved from twenty packed
-		 * stretches would otherwise be thinned to three the moment it came
-		 * back. The newest stretch is the one still written to, and stays raw
-		 * until it closes. A 5 arrives as it was held. */
-		if (!held && i + 1 < segCount) packSegmentNow(seg);
+		/* the bodies arrive as they were held, packed where they were */
 		m_segments.push_back(std::move(seg));
 		/* Per segment, not at the end: a history can be larger than the budget
 		 * - that is what spilling is for - and holding all of it at once while
