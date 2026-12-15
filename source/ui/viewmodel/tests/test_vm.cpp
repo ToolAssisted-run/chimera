@@ -2642,35 +2642,43 @@ bool speedAndSound(const char *package, const char *rom)
 	startingWatch.disconnect();
 	/* TAStudio's recording mode: what is held becomes the frame */
 	session.recordingMode.set(true);
-	/* frames run in a stretch of time, at a speed (the machine runs at 60 a second) */
-	auto framesIn = [&](double seconds) {
+	/* frames run in a stretch of time (measured both as raw count and frames/s) */
+	auto framesIn = [&](double seconds, double *elapsedOut = nullptr) {
 		const int64_t from = session.frame.get();
+		const auto t0 = std::chrono::steady_clock::now();
 		session.run("play", {}, error);
 		d.until([] { return false; }, seconds);
 		session.run("pause", {}, error);
 		d.until([&] { return !session.running.get(); }, 5);
+		const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+		if (elapsedOut != nullptr) *elapsedOut = elapsed;
 		return session.frame.get() - from;
 	};
+	auto rateIn = [&](double seconds) {
+		double elapsed = 0.0;
+		const int64_t ran = framesIn(seconds, &elapsed);
+		return elapsed > 0.0 ? static_cast<int64_t>(static_cast<double>(ran) / elapsed + 0.5) : ran;
+	};
 	session.speedPercent.set(25);
-	const int64_t quarter = framesIn(1.0);
+	const int64_t quarter = rateIn(1.0);
 	session.speedPercent.set(400);
-	const int64_t four = framesIn(1.0);
+	const int64_t four = rateIn(1.0);
 	session.speedPercent.set(100);
 	session.unthrottled.set(true);
-	const int64_t free = framesIn(0.5);
+	const int64_t free = rateIn(0.5);
 	session.unthrottled.set(false);
-	std::printf("speed: %lld frames a second at 25%%, %lld at 400%%, %lld in half a second unthrottled\n",
+	std::printf("speed: %lld frames/s at 25%%, %lld at 400%%, %lld unthrottled\n",
 		static_cast<long long>(quarter), static_cast<long long>(four), static_cast<long long>(free));
 	CHECK(quarter >= 8 && quarter <= 25);
 	CHECK(four >= 120 && four <= 260);
-	CHECK(free > 260);
+	CHECK(free > 520);
 	/* a machine that changes its rate as it runs is played at its new rate
 	 * (issue 569): the synth runs at as many frames a second as RAM's last
 	 * byte says, when it is not 0 */
 	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string("\x1e")}, error).has_value());
-	const int64_t thirty = framesIn(1.0);
+	const int64_t thirty = rateIn(1.0);
 	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string(1, '\0')}, error).has_value());
-	std::printf("speed: %lld frames a second with the machine at 30\n", static_cast<long long>(thirty));
+	std::printf("speed: %lld frames/s with the machine at 30\n", static_cast<long long>(thirty));
 	CHECK(thirty >= 22 && thirty <= 38);
 	/* a machine that cannot keep up loses no speed to the clock throttle
 	 * (issue 768). Each frame here is made to take a time of its own, by a
