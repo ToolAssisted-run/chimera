@@ -24910,3 +24910,43 @@ Tested by a new window test, `osd input colour`: a script sets Previous Frame
 Input to cyan and Movie Input to magenta, records thirty frames with buttons
 held, pauses, and leaves recording mode on or turns it off. With it on, the
 screenshot has cyan text and no magenta; with it off, magenta and no cyan.
+
+## RAM Watch, RAM Search, the Lua Console and column headings take the theme's list colours (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A theme gives colours by role, and the Theme window's drawing shows each role
+on the part it is meant for. Some roles had that part in Chimera but nothing
+asked for them: the lists of RAM Watch, RAM Search and the Lua Console drew
+their lines in the piano roll's `RollGridLines` rather than the lists'
+`GridLines`, the Lua Console drew its plain rows of scripts in the field
+colour rather than `RowDefault` as the two RAM windows do, and no heading of a
+list's columns used `HeaderBackground` or `HeaderText`. A theme author who
+changed one of these saw the drawing change and nothing else.
+
+Decided with the question of the roles that paint nothing (the next
+section): a role whose part exists is wired to it. Now:
+
+- RAM Watch, RAM Search and the Lua Console draw their lists' lines in
+  `GridLines`. In the built-in Dark theme that is #3C3C3C where it was
+  #3A3A3A; in Light both are the desktop's.
+- The Lua Console's plain rows are `RowDefault`, as in the RAM windows. In
+  Dark it is the same colour as before (#1E1E1E); in Light it is white where
+  the desktop's field colour was used.
+- The headings of the lists' columns (RAM Watch, RAM Search, the Lua
+  Console, New Project's firmware list and Locate Project Files) have their
+  text in `HeaderText` and are drawn on `HeaderBackground`. In Dark that is
+  #E0E0E0 on #333333, where it was the button's #E8E8E8 on the window's
+  #2B2B2B (or the button's #3A3A3A in the two windows whose headings are
+  boxed); in Light both are the desktop's control colours, as before.
+
+The menus' own roles (`MenuSelectedBackground`, `MenuSelectedText`,
+`MenuBorder`) are not wired: the menus are drawn by Chimera's style, which
+takes the window's palette and has no way to ask for a role by name, and the
+row under the pointer shares the palette's selection colour with every list.
+They are taken out with the roles that paint nothing.
+
+Tested by a new test, `theme roles` (`source/ui/qt/tests/theme-roles.py`):
+every role the built-in Dark theme names must be asked for by name somewhere
+in the window's code other than the Theme window's drawing. Until the roles
+that paint nothing are taken out in the next commit, it carries their list.
+Putting `RollGridLines` back in RAM Watch, RAM Search and the Lua Console made
+it fail naming `GridLines`.

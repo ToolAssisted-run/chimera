@@ -975,6 +975,9 @@ endif
     endif
     # every modal window is a sheet on a Mac, not over other apps (issue 541)
     test('mac sheets', find_program('python3'), args: [files('qt/tests/mac-sheets.py'), meson.current_source_dir() / 'qt'])
+    # every colour role a theme gives paints something: the window's code asks
+    # for each by name, and the shipped themes give no other
+    test('theme roles', find_program('python3'), args: [files('qt/tests/theme-roles.py'), repo_root])
     # TAStudio's Branches and Markers panels each have a Delete button for
     # the rows picked in their list (issue 692)
     test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])

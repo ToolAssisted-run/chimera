@@ -295,7 +295,7 @@ ApplicationWindow {
     // the headings' model: changed only when a column is shown or hidden, so a heading being dragged stays
     readonly property var visibleKeys: win.columns.filter((c) => win.shown(c.key)).map((c) => c.key)
     // the grid, as Chimera's list draws it, in the theme's colour: a line at the left of every column but the first
-    readonly property color gridColour: win.themeColor("RollGridLines", String(Qt.darker(palette.base, 1.25)))
+    readonly property color gridColour: win.themeColor("GridLines", String(Qt.darker(palette.base, 1.25)))
     // how wide the columns are together: wider than the list, the list scrolls sideways (issue 796)
     readonly property real columnsWidth: win.visibleColumns.reduce((sum, c) => sum + c.width, 0)
     readonly property var columnLines: {
@@ -429,6 +429,8 @@ ApplicationWindow {
                             readonly property var column: win.visibleColumns[index] || {text: "", width: 0}
                             text: column.text
                             width: index === win.visibleKeys.length - 1 ? Math.max(column.width, list.width - x) : column.width
+                            textColour: win.themeColor("HeaderText", String(palette.buttonText))
+                            fill: win.themeColor("HeaderBackground", String(palette.window))
                             onClicked: win.vm.run("sort", [modelData])
                             onResizing: (w) => win.resizeColumn(modelData, w, false)
                             onResized: (w) => win.resizeColumn(modelData, w, true)

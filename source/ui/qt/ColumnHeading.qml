@@ -1,13 +1,16 @@
 // A list's column heading: its name at the left, as the other lists' are
 // (issue 520); a click sorts by it; its right edge dragged makes the column
 // wider or narrower (issue 523), said while dragged (resizing) and when let
-// go (resized). Layout and bindings only.
+// go (resized). Its text and what is behind it are the theme's HeaderText
+// and HeaderBackground, which the window gives it. Layout and bindings only.
 import QtQuick
 import QtQuick.Controls
 
 Button {
     id: heading
     property real minimum: 24
+    property color textColour: palette.buttonText
+    property color fill: "transparent"
     signal resizing(real width)
     signal resized(real width)
     flat: true
@@ -18,8 +21,10 @@ Button {
         elide: Text.ElideRight
         horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
-        color: heading.palette.buttonText
+        color: heading.textColour
     }
+    // under the button's own background, which shows only when pointed at or pressed
+    Rectangle { z: -2; anchors.fill: parent; color: heading.fill }
     MouseArea {
         objectName: "columnEdge"
         width: 6
