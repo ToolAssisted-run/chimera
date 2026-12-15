@@ -2911,9 +2911,9 @@ A state the movie made is loaded with `ce_session_load_movie_state` or
 `ce_session_movie_state_load_file`, which record nothing: a branch's own state,
 the machine put back after a long seek, an encode or a look at the frames ahead
 (the MCP server's `try_input`, TAStudio's preview of what follows), and a branch
-state the greenzone restores from while it is off. Settings applied without a
-restart are those a core does not mark `sync`, which do not change what it
-emulates, and are not recorded.
+state the greenzone restores from while it is off. No setting is applied
+without a restart: every change of a core's settings starts the machine again
+with them (2026-12-15).
 
 `tools/check-machine-changes.py` (the meson test `machine changes`) keeps it
 so. Every engine function that takes a session it may change has to be in one

@@ -69,8 +69,7 @@ ce_session_history_save_wait
 # when the engine writes it before a frame, through ce_session_domain_write or
 # a property's write, which record it. ce_session_frame_advance plays frames
 # aside, which are put back with ce_session_load_movie_state (the MCP server's
-# try_input, TAStudio's preview). Settings applied live are those a core does
-# not mark "sync", which do not change what it emulates.
+# try_input, TAStudio's preview).
 ce_session_free
 ce_session_set_axis
 ce_session_set_button
@@ -95,7 +94,6 @@ ce_session_property_offset
 ce_session_game_time_ms
 ce_session_last_error
 ce_session_guest_death
-ce_session_apply_settings
 ce_session_savedata_count
 ce_session_savedata_read
 ce_session_trace_enable

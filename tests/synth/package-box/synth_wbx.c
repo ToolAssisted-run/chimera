@@ -376,6 +376,27 @@ ECL_EXPORT int Init(void) {
 	return 1;
 }
 
+/* --- settings handed over while the machine runs ---
+ * GetSettingsCapacity, GetSettingsBuffer and PutSettings are the exports a
+ * core once had to take a change of its settings without starting again.
+ * Chimera no longer calls them: every change of a core's settings starts the
+ * machine again with the new ones (2026-12-15). Two published cores still
+ * export them, so the synthetic core does too, and the tests show that a
+ * settings change restarts it all the same. Were PutSettings called, the
+ * RAM would be filled with the new initFillByte at once, with no restart. The
+ * buffer is in no savestate: settings are not the machine's memory. */
+#define SYNTH_SETTINGS_BYTES 4096
+ECL_INVISIBLE static char g_settingsGiven[SYNTH_SETTINGS_BYTES];
+ECL_EXPORT int32_t GetSettingsCapacity(void) { return SYNTH_SETTINGS_BYTES; }
+ECL_EXPORT char *GetSettingsBuffer(void) { return g_settingsGiven; }
+ECL_EXPORT void PutSettings(int32_t len)
+{
+	wbx_settings_use_buffer(g_settingsGiven, len);
+	const long fill = wbx_setting_long("initFillByte", 0);
+	wbx_settings_use_file();
+	if (g_synth) memset(synth_get_ram(g_synth), (int)(uint8_t)fill, 4096);
+}
+
 /* The button mask is 64-bit (guest ABI): button i of waterbox.config is bit i.
  * The synth machine has 8 buttons, so only the low byte is meaningful here. */
 /* All eight buttons at once is not a game input: it is how a test makes this

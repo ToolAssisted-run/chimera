@@ -379,6 +379,10 @@ identical runs diverge.
 config file and movie headers, so movies and configs written before this still
 load.
 
+2026-12-15: the `sync` flag and the live hand-over through `PutSettings` above
+no longer hold. Every change of a core's settings starts the machine again; see
+"A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end of this log.
+
 ## A second core for a system (2026-08-13)
 
 QuickerNesHawk - a C++ transliteration of BizHawk's NesHawk - joined quickerNES
@@ -17886,6 +17890,13 @@ A setting changed in a saved project is still not itself marked as a change
 when it is applied from the core's settings, or when a Project Settings
 restart has to wait. Those two come from reading the code, not from a run.
 
+2026-12-15: a setting changed from a script now marks the project as not
+saved, as Project Settings does; see "A change of a core's settings always
+starts the machine again, after a question" at the end of this log. A
+restart that has to wait for a missing file and then opens is marked too: a
+test shows it for a script's settings on a saved project, and for Project
+Settings the code marks it the same way (read, not run).
+
 ## MCP: reaching the window again at once works (2026-12-01)
 
 What was seen: on GitHub's ARM Mac, once, `test_mcp` (`twoFailedSends`)
@@ -18838,6 +18849,10 @@ and those the check can see failed `machine changes` too:
 - a branch made after a change keeping a state (4); a branch played to
   after a change given one (1); a history left with no state giving the
   machine none (1).
+
+2026-12-15: the contributor's bullet on settings applied without a restart no
+longer holds. No setting is applied without a restart now; see "A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end
+of this log.
 
 ## Tools > TAStudio brings TAStudio back, however it was lost (user-decided, 2026-12-02, issue 704)
 
@@ -26531,3 +26546,122 @@ failed: with nothing removed, 3 checks of the view models test and 1 of
 models test; with a folder that was there before remembered as made, 1 of
 each, as `core log` found the core's own folder removed. Not tried on Windows
 or macOS, where the system's own dialog is shown and closes the same way.
+
+## A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)
+
+A core's settings can be changed in two ways. File > Project Settings always
+started the machine again with them. A script's `settings.apply` (Lua's
+`chimera.settings`, which the MCP server reaches through `run_lua`) handed the
+new settings to the running machine when the core exported
+`GetSettingsCapacity`, `GetSettingsBuffer` and `PutSettings`, and started it
+again only when the core did not. A project's movie plays from power-on with
+the settings the project keeps, so a machine whose settings changed part way
+through is not the machine the movie makes: the states made before the change
+were kept, the status said "Applied to the running machine", and a replay of
+the movie with the new settings could no longer reach them. The section of
+2026-08-13 said a setting's `sync` flag decided which way; nothing has read
+that flag since 2026-08-26.
+
+**Measured first.** A survey of the newest x86_64 package of all 83 official
+cores on 2026-12-15 found the three exports in two only, quickernes and
+quickerneshawk (their settings are the controller ports and the sprite
+limit). On the other 81 a settings change already started the machine again.
+On the code before this change, with the synthetic core given the three
+exports, a script's `settings.apply` on a project at frame 20 was seen not to
+restart the machine: it stayed on frame 20 with its state history up to frame
+20, and said "Applied to the running machine". That run was made once, before
+a fault in the way files were copied to the build machine was fixed, so it is
+indicative only; the same three checks failed again after the fix, with the
+restart taken out of the new code on purpose.
+
+The question put to the owner: should every settings change start the machine
+again, should a `"live": true` flag bring back the hand-over for settings
+marked so, or should the hand-over stay for every setting, with the core
+responsible? Decided by the owner, in his words: "always restart, but ask for
+approval in a dialog to warn the current project will be lost".
+
+**What changed.**
+
+- Every change of a core's settings starts the machine again with them, on
+  every core. The three exports are no longer called, and the packages that
+  have them load and work as before. The engine function that called them,
+  `ce_session_apply_settings`, is removed (the `engine.h` decision of
+  2026-12-15), with the texts only it and its caller used
+  (`session.settings_applied`, `session.core_refused_settings`,
+  `engine.settings_too_big`).
+- The question. Project Settings' Restart with these already asked
+  "Restart the machine with the new settings?" before it restarted (issue
+  370), and then, with changes not saved, "Save Chimera Project?". It is the
+  only way in the window to change a core's settings, and its words now say
+  what a restart does. Taking that question as the dialog the owner asked
+  for, rather than adding another, was chosen while carrying this out, not
+  by the owner, and is put to him in the pull request.
+- A test package's `sync` key is gone from the tests; a package that still
+  has one is not refused, and the key means nothing.
+- miniBox's guest kit (`waterbox_settings.h`) says that the exports are no
+  longer called. Nothing is removed from the kit, and what a core may export
+  is unchanged.
+
+**What a restart with new settings does**, read in `changeSettings`,
+`restartWithSettingsOnMachine` and the code that runs on every restart of the
+same project, and partly checked by the new test. Lost: the state history
+(the greenzone) and the frame the machine was on, as it starts at frame 0;
+TAStudio's undo history and its selection; recording mode, which is turned
+off; running Lua scripts and an agent's Lua code, which stop and start again
+from their files; and, while RAM Search's window is open, its search, which
+starts again. The states kept for branches were made with the old settings,
+and a state is used only by the machine that made it (the settings are part
+of what names the machine), so a branch is played from its inputs when it is
+next loaded. Kept: the project, open and on the same file (which changes only
+when it is saved), its inputs, markers and branches, the count of rerecords,
+the changes not saved, still marked so, and frozen addresses. Except for the
+states, all of this is what every restart of the same project already did,
+Reboot Core's too; this change does not alter it. The question names what a
+person can notice, and ends on what is kept. The owner's words said the
+current project would be lost; it is not, so the question says what is lost
+instead. That wording was chosen while carrying this out, not by the owner,
+and is put to him in the pull request.
+
+**A setting changed from a script is a change of the project.** It was not
+marked as one: a saved project stayed saved after a script's
+`settings.apply`, so a close did not ask to save and the autosave did not
+write it, and the next open started with the old settings (the section of
+2026-12-01 names the gap). It is now marked when the project's settings
+really changed, as Project Settings marks it; the same settings applied again
+leave a saved project saved. A restart that has to wait for a missing file
+and then opens is marked the same way. This was fixed with the change above
+because it is in the same lines; it was chosen while carrying this out, not
+by the owner.
+
+**A script, a line typed in the Lua Console and the MCP server** are not
+asked, as there may be nobody to answer; they start the machine again at
+once. That was chosen while carrying this out, not by the owner, and is put
+to him in the pull request. It keeps what they already did on the 81 cores
+without the exports, and what the section of 2026-12-02 "A restart with
+changes not saved asks to save them first" says of the question about
+changes not saved (its words: "`client.reboot_core`, a script's settings and
+its Project Settings are not asked about"). What changes for scripts on
+quickernes and quickerneshawk: a script that changed a setting there used to
+run on, with the machine where it was. Now the machine starts again at frame
+0, and that script, every other running script and an agent's Lua code are
+stopped and started again from their files, as on every other core.
+
+**Tested.** `settingsAlwaysRestart` is new in the view models' tests: on a
+project with 20 frames recorded, a marker and a branch, none of it saved, a
+script's `settings.apply` must start the machine again at frame 0 with no
+state past frame 0, the 20 frames, the marker and the branch kept, the project
+still not saved, and the RAM filled with the new byte. With the restart taken
+out on purpose it failed three of its checks (the restart, the frame and the
+states, "started again"). `rebootKeepsUnsaved` now applies the settings a
+saved project already has (it stays saved) and then a changed one (it is
+marked as not saved), waiting for the answer rather than for a fixed time;
+with the mark taken out on purpose, its check of the changed setting failed.
+`settingsFallBack` now also applies, from a script, a setting that needs a
+missing file on a saved project, locates the file and opens: the machine
+starts with the new setting and the project is marked as not saved.
+`restart-question` checks that Restart with these opens the question and that
+only its Yes restarts; it held before this change too, and nothing reads the
+question's words. The full round of this change (started 09:57:36 UTC on
+2026-12-15): the 134 meson tests passed, and the end-to-end test ended 133
+passed, 0 failed, 1 known. Not tried: quickernes and quickerneshawk
+themselves, a real game, and the window on a screen.

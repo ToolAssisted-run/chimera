@@ -1712,12 +1712,6 @@ CE_API uint64_t ce_session_domain_ptr(const ce_session *s, int32_t index);
  * 0 when the domain has no linear backing or miniBox cannot give a view. */
 CE_API uint64_t ce_session_domain_read_ptr(const ce_session *s, int32_t index);
 
-/* Re-composes the effective settings (declared defaults overlaid with
- * overrides_json) and hands them to the RUNNING guest through its live-
- * settings exports. 0 = applied; 1 = the core has no live-settings group
- * (the caller must reboot instead); 2 = error (see _last_error). */
-CE_API int32_t ce_session_apply_settings(ce_session *s, const char *overrides_json);
-
 /* ---- the optional guest ABI groups ----
  *
  * A core may export any subset of three independent tooling groups that the

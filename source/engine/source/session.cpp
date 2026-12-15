@@ -4356,30 +4356,6 @@ uint64_t ce_session_domain_read_ptr(const ce_session *s, int32_t index)
 	return reinterpret_cast<uintptr_t>(domainReadView(s, index, 0, s->mdSize(index)));
 }
 
-int32_t ce_session_apply_settings(ce_session *s, const char *overrides_json)
-{
-	s->error.clear();
-	std::string err;
-	auto capacity = reinterpret_cast<int32_t (*)()>(s->proc("GetSettingsCapacity", 0, false, err));
-	auto buffer = reinterpret_cast<uintptr_t (*)()>(s->proc("GetSettingsBuffer", 0, false, err));
-	auto apply = reinterpret_cast<void (*)(int32_t)>(s->proc("PutSettings", 1, false, err));
-	if (capacity == nullptr || buffer == nullptr || apply == nullptr) return 1;
-
-	std::string json;
-	if (!composeSettings(s->cfg.defaultsJson, overrides_json, json, s->error)) return 2;
-	int32_t cap = capacity();
-	if (static_cast<int32_t>(json.size()) > cap)
-	{
-		s->error = tr("engine.settings_too_big", {s->cfg.coreName, std::to_string(json.size()), std::to_string(cap)});
-		return 2;
-	}
-	uintptr_t dest = buffer();
-	if (dest == 0) return 1;
-	std::memcpy(reinterpret_cast<void *>(dest), json.data(), json.size());
-	apply(static_cast<int32_t>(json.size()));
-	return 0;
-}
-
 int32_t ce_session_register_role(const ce_session *s, const char *role, int32_t *segment_out, int32_t *base_out)
 {
 	const auto found = role != nullptr ? s->regRoles.find(role) : s->regRoles.end();

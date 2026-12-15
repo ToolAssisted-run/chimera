@@ -312,7 +312,7 @@ synth_nofile = custom_target(
 # a core that does not start with a setting (startTrouble: 1 refused, 2 stopped,
 # 3 never coming back; 4 needs a firmware file): new settings that do not
 # start, and the machine started again with the ones it had (user-decided, 2026-12-02)
-trouble_setting = '[{"name": "startTrouble", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 4, "default": 0, "sync": true}]'
+trouble_setting = '[{"name": "startTrouble", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 4, "default": 0}]'
 trouble_firmware = '[{"id": "logo", "display": "The logo", "name": "logo.bin", "sha1": "CE31CFD83A86A850B5B110A3AC05B634F186C1F1", "requiredWhen": {"setting": "startTrouble", "is": 4}}]'
 synth_trouble = custom_target(
   'synth-trouble',
@@ -332,7 +332,7 @@ synth_saves = custom_target(
     repo_root / 'build/Cores/synth-box.chimeraCore', 'Synth Saves', '@OUTPUT@', '', '', '', '', '', '', '', '', '', '', '',
     # how many save files the machine holds, 2 or 1, for an export of one file (issue 716), or 3:
     # the two, the second failing part way, for an export that fails (issue 788)
-    '{"settings": [{"name": "initFillByte", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 255, "default": 0, "sync": true}, {"name": "saveFiles", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 1, "max": 3, "default": 2, "sync": true}]}',
+    '{"settings": [{"name": "initFillByte", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 0, "max": 255, "default": 0}, {"name": "saveFiles", "display": "setting.initfillbyte", "description": "setting.initfillbyte.about", "type": "int", "min": 1, "max": 3, "default": 2}]}',
     '{"slots": [{"id": "rom", "title": "slot.rom", "min": 1, "max": 1, "formats": ["testrom"]}, {"id": "savedata", "title": "Save data", "min": 0, "max": 2, "formats": ["sav"]}, {"id": "savedgame", "title": "Saved game", "min": 0, "max": 1, "formats": ["dat", "zip"]}, {"id": "boardmemory", "title": "Board memory", "min": 0, "max": 1, "formats": ["nvmem"]}]}'],
   build_always_stale: true,
   build_by_default: false,
