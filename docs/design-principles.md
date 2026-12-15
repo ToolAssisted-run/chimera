@@ -24883,3 +24883,58 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## A memory protection the system refuses while miniBox holds a page ends the machine (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+miniBox, the sandbox every core runs in, finds the pages a core writes by
+mapping them read-only and catching the first write. It does that at the
+seal (the start of the machine), at every frame's epoch (the record of what
+one frame wrote, from which the state history stores a frame as a delta)
+and for a planned state (a savestate whose pages are copied while the core
+runs on). Making a page read-only again is called holding it.
+
+**What was wrong.** When the system refused to hold a page, miniBox wrote a
+line in its log and went on as if the page were held. The page could stay
+writable, so the core's next write to it raised no fault: the frame's delta
+left the page out, and a state taken later could too. A later seek through
+the state history then rebuilt a machine the run never had, a desync that
+nothing reported. On Linux the system refuses when a process passes its
+limit on memory maps (`vm.max_map_count`), which page-by-page tracking can
+reach with a large core (PS2, PS3) on a distribution that keeps the limit at
+65530. A refusal in the other direction, making a page writable for the
+core's write, already ended the machine with the reason (2026-10-18, "A
+broken core ends its machine, not Chimera, in seven more ways").
+
+**What was decided.** The owner's question was whether the 2026-10-18 rule
+covers holds as well. Accepted with the other recommended answers: it does.
+When the system refuses to hold a page, the machine stops with the reason,
+"the system refused a memory protection change that tracking the core's
+writes needed", which names `vm.max_map_count` as the usual cause on Linux.
+The other answer, carrying such a page in every delta, was not taken:
+Linux can apply part of a refused change and not the rest, so which pages
+are still writable is not known without reading the process's map.
+
+**What changed.** In miniBox, the first refused hold is kept on the memory
+block. From then on the seal, an epoch, a planned state, a delta and a
+savestate all fail, and the host marks the machine dead with the reason,
+which `wbx_get_death` gives. A refusal at the seal refuses the machine as it
+opens. A refusal outside a hold (a core's own `mprotect`, a state finishing)
+is caught by the next of those calls. The machine stays dead for the rest of
+that process: loading a state does not tell miniBox what the system did to
+those pages, so the next epoch ends it again. The engine needed no change:
+it stores nothing after a failed epoch or planned state, and it stops at
+the next frame with the core's death, as for any other. MACHINE-SPEC, "A
+broken guest ends the machine, not the host", says so.
+
+**Tested.** miniBox's unit test `test_delta` has three new cases, using the
+test switch that makes the system refuse the next protection change: a
+refused hold at an epoch fails the epoch and every delta, state, planned
+state and epoch after it; a refused change that makes a page writable does
+not; and a refused hold at the seal fails the seal. The conformance runner
+(`run_guest`) checks through the host that the epoch's error and the
+machine's death name the refusal and `vm.max_map_count`, and that a state is
+then refused. With the refusal not kept, as before, 10 of `test_delta`'s 483
+checks and 3 of `run_guest`'s failed. Chimera's tests (134) and the witness
+(133 passed, 1 known) pass with the change. Not run: a PS2 or PS3 core on a
+Linux with the lower limit, and anything on Windows or macOS, where only CI
+runs these tests (it compiles for Windows).
