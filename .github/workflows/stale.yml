@@ -1,7 +1,8 @@
 # The needs-info clock (docs: the issue intake plan, 2026-09-19). An issue
-# labelled needs-info that hears nothing for 14 days gets a reminder; 28 days
-# and it closes, reopenable with one click - reopening or commenting takes
-# the label off, and the issue goes straight back into the queue. Nothing
+# labelled needs-info that hears nothing for 14 days gets a reminder and the
+# label `stale`; 14 days more and it closes. A comment while it is still open
+# takes `stale` and `needs-info` off. This workflow never reopens a closed
+# issue: reopen-on-reply.yml does, when the issue's author replies. Nothing
 # else is touched: needs-repro is on us and has no clock.
 name: needs-info clock
 on:
@@ -26,8 +27,10 @@ jobs:
           days-before-pr-close: -1
           stale-issue-message: >
             This report is waiting on the information asked for above. If it
-            does not arrive in two weeks it closes; a comment with the missing
-            items reopens it and puts it straight back in the queue.
+            does not arrive in two weeks it closes. A reply with the missing
+            items puts it straight back in the queue; once it has closed, a
+            reply from the person who opened it reopens it.
           close-issue-message: >
             Closed for lack of the information asked for. Nothing is lost:
-            reply with the missing items and it reopens.
+            when the person who opened it replies with the missing items, it
+            reopens.
