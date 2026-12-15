@@ -25409,18 +25409,21 @@ default, and measure the cost on a real card first.
 **What changed** (gl_bridge.cpp, docs/gpu-bridge.md "Answers about the
 card's progress are settled"):
 - Before `glClientWaitSync` with a time limit, `glGetSynciv` of
-  `GL_SYNC_STATUS`, and the eight `glGetQueryObject*` and four
+  `GL_SYNC_STATUS`, the eight `glGetQueryObject*` and four
   `glGetQueryBufferObject*` calls asking `GL_QUERY_RESULT_AVAILABLE` or
-  `GL_QUERY_RESULT_NO_WAIT`, the bridge calls `glFinish`. A wait with a time
-  limit then asks with none. A wait without a limit is the driver's, and its
-  `GL_CONDITION_SATISFIED` is answered as `GL_ALREADY_SIGNALED`, what a
-  settled wait answers.
-- `glGetIntegerv`, `glGetInteger64v` and `glGetInteger64vEXT` answer
-  NVX_gpu_memory_info's and ATI_meminfo's readings with 4 GiB free and none
-  evicted, and `GL_TIMESTAMP` with 0. Every other question goes to the
-  driver.
+  `GL_QUERY_RESULT_NO_WAIT`, and the two `glGetOcclusionQuery*NV` calls
+  asking `GL_PIXEL_COUNT_AVAILABLE_NV` (the same number), the bridge calls
+  `glFinish`. A wait with a time limit then asks with none. A wait without a
+  limit is the driver's. Either way its `GL_CONDITION_SATISFIED` is answered
+  as `GL_ALREADY_SIGNALED`, what a settled wait answers.
+- `glGetIntegerv`, `glGetInteger64v`, `glGetInteger64vEXT`, `glGetFloatv`,
+  `glGetDoublev` and `glGetBooleanv` answer NVX_gpu_memory_info's and
+  ATI_meminfo's readings with 4 GiB free and none evicted, and
+  `GL_TIMESTAMP` with 0, after checking that the core may write where it
+  asked. Every other question goes to the driver.
 - `CHIMERA_GL_SETTLED=0` turns it all off. A session that waited says at
-  its end how many times (`chimera gl: N waits for the card ...`).
+  its end how many times it waited in that session (`chimera gl: N waits
+  for the card in this session ...`).
 - An engine function for the tests: `ce_gl_settles`, the number of waits
   (not in `engine.h`, declared where it is used, like
   `ce_gl_contexts_renewed`).
@@ -25449,7 +25452,7 @@ costs nothing, and their differences are the runs' own.
 | Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
 |---|---|---|---|---|
 | Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
-| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.9% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.7% |
 | Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
 | Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
 | PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
@@ -25457,8 +25460,10 @@ costs nothing, and their differences are the runs' own.
 The machine was shared: 7 other jobs ran beside these runs at the start and
 8 at the end, so the figures are not exact. Two passes of one setting differ
 by up to 8% on the cores that do not wait (and one PCSX2 run was half as
-fast), more than any difference between on and off; Ruffle, the core that
-waits, was slower with the waits in all four runs, by 1 to 2%.
+fast), more than any difference between on and off. Ruffle, the core that waits,
+averaged 1.1% and 1.7% slower with the waits; single passes differed by 0.1
+to 2.4%, about as much as two passes of one setting differ on this shared
+machine.
 
 ## Name marks that grow over loads: a rule for cores, and a limit (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 

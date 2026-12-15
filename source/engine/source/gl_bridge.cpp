@@ -1524,16 +1524,19 @@ static bool glSettled()
 	return on;
 }
 
-static uint64_t g_settles;
+static uint64_t g_settles;          /* in this process: ce_gl_settles, for the tests */
+static uint64_t g_sessionSettles;   /* in this session: said when it ends */
 
 static void glSettle()
 {
 	glFinish();
 	g_settles++;
+	g_sessionSettles++;
 }
 
 extern "C" uint64_t ce_gl_settles(void) { return g_settles; }
 
+static_assert(GL_PIXEL_COUNT_AVAILABLE_NV == GL_QUERY_RESULT_AVAILABLE, "NV_occlusion_query asks it by the same number");
 static bool askedProgress(GLenum pname) { return pname == GL_QUERY_RESULT_AVAILABLE || pname == GL_QUERY_RESULT_NO_WAIT; }
 
 /* The fixed answers: 4 GiB of memory, all of it free and none evicted, given
@@ -2999,7 +3002,8 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 				return (uintptr_t)(r == GL_CONDITION_SATISFIED ? GL_ALREADY_SIGNALED : r);
 			}
 			glSettle();
-			return (uintptr_t)glClientWaitSync(sync, p->flags, 0);
+			const GLenum r = glClientWaitSync(sync, p->flags, 0);
+			return (uintptr_t)(r == GL_CONDITION_SATISFIED ? GL_ALREADY_SIGNALED : r);
 		}
 
 		case CHIMERA_GL_OP_glWaitSync:
@@ -3073,38 +3077,43 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 		CE_GL_SETTLE_QUERY(glGetQueryBufferObjectuiv)
 		CE_GL_SETTLE_QUERY(glGetQueryBufferObjecti64v)
 		CE_GL_SETTLE_QUERY(glGetQueryBufferObjectui64v)
+		/* NV_occlusion_query: GL_PIXEL_COUNT_AVAILABLE_NV has the number of
+		 * GL_QUERY_RESULT_AVAILABLE */
+		CE_GL_SETTLE_QUERY(glGetOcclusionQueryivNV)
+		CE_GL_SETTLE_QUERY(glGetOcclusionQueryuivNV)
 #undef CE_GL_SETTLE_QUERY
 
 		/* Readings of the card's memory and clock: fixed (see fixedReading).
 		 * Answered even by a driver without the extension, which a renderer
 		 * only asks when the driver names it. */
-		case CHIMERA_GL_OP_glGetIntegerv:
-		{
-			auto *p = reinterpret_cast<ChimeraGlArgs_glGetIntegerv *>(a);
-			GLint64 fixed[4];
-			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
-			if (n == 0) break;
-			for (int i = 0; i < n; i++) p->data[i] = (GLint)fixed[i];
-			return 0;
+#define CE_GL_FIXED_READING(fn, T, AS) \
+		case CHIMERA_GL_OP_##fn: \
+		{ \
+			auto *p = reinterpret_cast<ChimeraGlArgs_##fn *>(a); \
+			GLint64 fixed[4]; \
+			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0; \
+			if (n == 0) break; \
+			if (!guestCan(p->data, (size_t)n * sizeof(T), true)) return glRefused(op, #fn, CE_GL_BAD_POINTER); \
+			for (int i = 0; i < n; i++) p->data[i] = AS(fixed[i]); \
+			return 0; \
 		}
-		case CHIMERA_GL_OP_glGetInteger64v:
-		{
-			auto *p = reinterpret_cast<ChimeraGlArgs_glGetInteger64v *>(a);
-			GLint64 fixed[4];
-			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
-			if (n == 0) break;
-			for (int i = 0; i < n; i++) p->data[i] = fixed[i];
-			return 0;
-		}
-		case CHIMERA_GL_OP_glGetInteger64vEXT:
-		{
-			auto *p = reinterpret_cast<ChimeraGlArgs_glGetInteger64vEXT *>(a);
-			GLint64 fixed[4];
-			const int n = glSettled() && p->data != nullptr ? fixedReading(p->pname, fixed) : 0;
-			if (n == 0) break;
-			for (int i = 0; i < n; i++) p->data[i] = fixed[i];
-			return 0;
-		}
+#define CE_GL_AS_INT(v) ((GLint)(v))
+#define CE_GL_AS_INT64(v) ((GLint64)(v))
+#define CE_GL_AS_FLOAT(v) ((GLfloat)(v))
+#define CE_GL_AS_DOUBLE(v) ((GLdouble)(v))
+#define CE_GL_AS_BOOLEAN(v) ((GLboolean)((v) != 0 ? GL_TRUE : GL_FALSE))
+		CE_GL_FIXED_READING(glGetIntegerv, GLint, CE_GL_AS_INT)
+		CE_GL_FIXED_READING(glGetInteger64v, GLint64, CE_GL_AS_INT64)
+		CE_GL_FIXED_READING(glGetInteger64vEXT, GLint64, CE_GL_AS_INT64)
+		CE_GL_FIXED_READING(glGetFloatv, GLfloat, CE_GL_AS_FLOAT)
+		CE_GL_FIXED_READING(glGetDoublev, GLdouble, CE_GL_AS_DOUBLE)
+		CE_GL_FIXED_READING(glGetBooleanv, GLboolean, CE_GL_AS_BOOLEAN)
+#undef CE_GL_AS_INT
+#undef CE_GL_AS_INT64
+#undef CE_GL_AS_FLOAT
+#undef CE_GL_AS_DOUBLE
+#undef CE_GL_AS_BOOLEAN
+#undef CE_GL_FIXED_READING
 
 		/* What the buffer pool must know of, noted on the way to the generated
 		 * case below (see BoundRecord and bufferPool()). */
@@ -3552,9 +3561,10 @@ extern "C" void ce_gl_session_end(void)
 	if (--g_holders != 0) return;
 	ce_gl_release();
 	flightNote(kFlightStopped, 0);
-	if (g_settles != 0)
-		fprintf(stderr, "chimera gl: %llu waits for the card before a question about its progress (CHIMERA_GL_SETTLED)\n",
-			(unsigned long long)g_settles);
+	if (g_sessionSettles != 0)
+		fprintf(stderr, "chimera gl: %llu waits for the card in this session, before a question about its progress (CHIMERA_GL_SETTLED)\n",
+			(unsigned long long)g_sessionSettles);
+	g_sessionSettles = 0;
 	end_context();
 	forgetContext();
 	glNames().clear();

@@ -1037,14 +1037,16 @@ already sent since 2026-10-19 (owner); the OpenGL bridge does the same since
 2026-12-15 (owner):
 
 - **A fence or a query.** Before `glClientWaitSync` with a time limit,
-  `glGetSynciv` of `GL_SYNC_STATUS`, and `glGetQueryObject*` or
+  `glGetSynciv` of `GL_SYNC_STATUS`, `glGetQueryObject*` or
   `glGetQueryBufferObject*` of `GL_QUERY_RESULT_AVAILABLE` or
-  `GL_QUERY_RESULT_NO_WAIT`, the bridge waits for the card (`glFinish`). A
+  `GL_QUERY_RESULT_NO_WAIT`, and `glGetOcclusionQuery*NV` of
+  `GL_PIXEL_COUNT_AVAILABLE_NV`, the bridge waits for the card (`glFinish`). A
   wait with a time limit then only looks, so it answers
   `GL_ALREADY_SIGNALED`. A wait without a limit (`GL_TIMEOUT_IGNORED`) is the
-  driver's, and its "it passed while I waited" (`GL_CONDITION_SATISFIED`) is
-  answered as `GL_ALREADY_SIGNALED` too.
-- **The card's memory and clock.** `glGetIntegerv` and `glGetInteger64v` of
+  driver's. Either way "it passed while I waited" (`GL_CONDITION_SATISFIED`)
+  is answered as `GL_ALREADY_SIGNALED`.
+- **The card's memory and clock.** `glGetIntegerv`, `glGetInteger64v`,
+  `glGetFloatv`, `glGetDoublev` and `glGetBooleanv` of
   NVX_gpu_memory_info's readings answer 4 GiB (in kilobytes, as the extension
   gives them) for the dedicated, total and free memory and 0 for evictions;
   ATI_meminfo's three readings answer 4 GiB, 4 GiB, 0 and 0; `GL_TIMESTAMP`
@@ -1055,7 +1057,7 @@ already sent since 2026-10-19 (owner); the OpenGL bridge does the same since
 
 `CHIMERA_GL_SETTLED=0` turns all of it off. At the end of a session that
 waited, standard error says how many times: `chimera gl: N waits for the card
-before a question about its progress (CHIMERA_GL_SETTLED)`.
+in this session, before a question about its progress (CHIMERA_GL_SETTLED)`.
 
 Measured on jaffanator01 on 2026-12-15, on the GeForce GTX 1060 (driver
 580.196.07; not a software renderer), with the published packages:
@@ -1071,7 +1073,7 @@ costs nothing, and their differences are the runs' own.
 | Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
 |---|---|---|---|---|
 | Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
-| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.9% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.7% |
 | Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
 | Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
 | PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
@@ -1079,8 +1081,10 @@ costs nothing, and their differences are the runs' own.
 The machine was shared: 7 other jobs ran beside these runs at the start and
 8 at the end, so the figures are not exact. Two passes of one setting differ
 by up to 8% on the cores that do not wait (and one PCSX2 run was half as
-fast), more than any difference between on and off; Ruffle, the core that
-waits, was slower with the waits in all four runs, by 1 to 2%.
+fast), more than any difference between on and off. Ruffle, the core that waits,
+averaged 1.1% and 1.7% slower with the waits; single passes differed by 0.1
+to 2.4%, about as much as two passes of one setting differ on this shared
+machine.
 
 ## The flight recorder (2026-09-13)
 

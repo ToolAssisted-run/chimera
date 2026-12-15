@@ -143,7 +143,7 @@ static void progressAnswers(bool settled)
 {
 	colourTarget(2048, 2048, 0.0f, 0.0f, 0.0f);
 	const uint64_t before = ce_gl_settles();
-	int expired = 0, unsignalled = 0, unavailable = 0;
+	int expired = 0, unsignalled = 0, unavailable = 0, satisfied = 0, failedWaits = 0;
 	const int rounds = 10;
 	for (int round = 0; round < rounds; round++)
 	{
@@ -167,6 +167,14 @@ static void progressAnswers(bool settled)
 		if (available != GL_TRUE) unavailable++;
 		ChimeraGlArgs_glDeleteQueries dq{ 1, &query };
 		call(CHIMERA_GL_OP_glDeleteQueries, &dq);
+
+		/* a wait without a limit is the driver's: "it passed while I waited"
+		 * is answered as "it had passed" */
+		work(0);
+		ChimeraGlArgs_glClientWaitSync waitAll{ fence(), 0, GL_TIMEOUT_IGNORED };
+		const GLenum all = (GLenum)call(CHIMERA_GL_OP_glClientWaitSync, &waitAll);
+		if (all == GL_CONDITION_SATISFIED) satisfied++;
+		else if (all != GL_ALREADY_SIGNALED) failedWaits++;
 		/* the old fences go at the next one after the frame (see SyncSlot) */
 		ce_gl_release();
 	}
@@ -174,6 +182,9 @@ static void progressAnswers(bool settled)
 		" the fence not passed %d, the sync not signalled %d, the query's result not there %d; %llu waits\n",
 		settled ? "settled" : "not settled (CHIMERA_GL_SETTLED=0)", rounds, expired, unsignalled, unavailable,
 		(unsigned long long)(ce_gl_settles() - before));
+	std::printf("test_gl_session: a wait without a limit, %d times: \"it passed while I waited\" %d, neither answer %d\n",
+		rounds, satisfied, failedWaits);
+	assert(failedWaits == 0);
 
 	GLint free4[4] = { -1, -1, -1, -1 };
 	ChimeraGlArgs_glGetIntegerv nvx{ GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, free4 };
@@ -185,23 +196,30 @@ static void progressAnswers(bool settled)
 	GLint64 clock = -1;
 	ChimeraGlArgs_glGetInteger64v ts{ GL_TIMESTAMP, &clock };
 	call(CHIMERA_GL_OP_glGetInteger64v, &ts);
+	GLfloat asFloat = -1.0f;   /* the same reading through another getter */
+	ChimeraGlArgs_glGetFloatv fv{ GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &asFloat };
+	call(CHIMERA_GL_OP_glGetFloatv, &fv);
+	GLboolean asBoolean = GL_TRUE;
+	ChimeraGlArgs_glGetBooleanv bv{ GL_TIMESTAMP, &asBoolean };
+	call(CHIMERA_GL_OP_glGetBooleanv, &bv);
 	while (glGetError() != GL_NO_ERROR) { }   /* a driver without the two extensions said so */
 	ce_gl_release();
 	std::printf("test_gl_session: the card's free memory reads %d KB (NVX) and %d, %d, %d, %d KB (ATI); its clock %lld\n",
 		nvxAnswer, free4[0], free4[1], free4[2], free4[3], (long long)clock);
 	if (settled)
 	{
-		assert(expired == 0 && unsignalled == 0 && unavailable == 0);
+		assert(expired == 0 && unsignalled == 0 && unavailable == 0 && satisfied == 0);
 		assert(ce_gl_settles() - before >= (uint64_t)(3 * rounds));
 		assert(nvxAnswer == 4 * 1024 * 1024);
 		assert(free4[0] == 4 * 1024 * 1024 && free4[1] == 4 * 1024 * 1024 && free4[2] == 0 && free4[3] == 0);
 		assert(clock == 0);
+		assert(asFloat == 4194304.0f && asBoolean == GL_FALSE);
 	}
 	else
 	{
-		/* the driver answers: its clock moves, and the bridge waits for nothing */
+		/* the driver answers, and the bridge waits for nothing. The clock is
+		 * the driver's (printed above): Apple's OpenGL is said to read 0 */
 		assert(ce_gl_settles() == before);
-		assert(clock > 0);
 		assert(nvxAnswer != 4 * 1024 * 1024 || free4[0] != 4 * 1024 * 1024);
 	}
 }
@@ -209,14 +227,13 @@ static void progressAnswers(bool settled)
 int main(int argc, char **argv)
 {
 	const bool unsettled = argc > 1 && std::strcmp(argv[1], "--unsettled") == 0;
-	if (unsettled)   /* read once, at the bridge's first question */
-	{
+	/* read once, at the bridge's first question: set either way, so that the
+	 * settled run does not depend on the shell it is started from */
 #ifdef _WIN32
-		_putenv("CHIMERA_GL_SETTLED=0");
+	_putenv(unsettled ? "CHIMERA_GL_SETTLED=0" : "CHIMERA_GL_SETTLED=1");
 #else
-		setenv("CHIMERA_GL_SETTLED", "0", 1);
+	setenv("CHIMERA_GL_SETTLED", unsettled ? "0" : "1", 1);
 #endif
-	}
 	char err[256] = "";
 	if (ce_gl_start(err, (int32_t)sizeof err) == 0)
 	{
