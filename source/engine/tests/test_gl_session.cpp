@@ -445,6 +445,90 @@ int main(int argc, char **argv)
 	}
 	ce_gl_session_end();
 
+	/* ---- the porting rule (user-decided, 2026-12-15): a core that deletes
+	 * the names it held before it makes its objects again gets the same
+	 * numbers after every load, and its marks do not rise. Every kind the
+	 * test can make, a shader among them: programs and shaders share one
+	 * namespace and the bridge's stand-ins are empty programs ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static ChimeraGlNameMarks marks = { CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&marks), sizeof marks, 0, 0, 0) == 1);
+		ce_gl_release();
+		struct Held
+		{
+			GLuint tex[3], buf[3], fb[2], rb[2], smp[2], qry[2], va[2], pipe[2], xfb[2], shader, program;
+		};
+		auto raise = [&](int kind, const GLuint *names, int n) {
+			for (int i = 0; i < n; i++)
+				if (names[i] > marks.high[kind]) marks.high[kind] = names[i];
+		};
+		auto make = [&](Held &h) {
+			ChimeraGlArgs_glGenTextures gt{ 3, h.tex }; call(CHIMERA_GL_OP_glGenTextures, &gt); raise(CHIMERA_GL_NAME_TEXTURE, h.tex, 3);
+			ChimeraGlArgs_glGenBuffers gb{ 3, h.buf }; call(CHIMERA_GL_OP_glGenBuffers, &gb); raise(CHIMERA_GL_NAME_BUFFER, h.buf, 3);
+			ChimeraGlArgs_glGenFramebuffers gf{ 2, h.fb }; call(CHIMERA_GL_OP_glGenFramebuffers, &gf); raise(CHIMERA_GL_NAME_FRAMEBUFFER, h.fb, 2);
+			ChimeraGlArgs_glGenRenderbuffers gr{ 2, h.rb }; call(CHIMERA_GL_OP_glGenRenderbuffers, &gr); raise(CHIMERA_GL_NAME_RENDERBUFFER, h.rb, 2);
+			ChimeraGlArgs_glGenSamplers gs{ 2, h.smp }; call(CHIMERA_GL_OP_glGenSamplers, &gs); raise(CHIMERA_GL_NAME_SAMPLER, h.smp, 2);
+			ChimeraGlArgs_glGenQueries gq{ 2, h.qry }; call(CHIMERA_GL_OP_glGenQueries, &gq); raise(CHIMERA_GL_NAME_QUERY, h.qry, 2);
+			ChimeraGlArgs_glGenVertexArrays gv{ 2, h.va }; call(CHIMERA_GL_OP_glGenVertexArrays, &gv); raise(CHIMERA_GL_NAME_VERTEX_ARRAY, h.va, 2);
+			ChimeraGlArgs_glGenProgramPipelines gp{ 2, h.pipe }; call(CHIMERA_GL_OP_glGenProgramPipelines, &gp); raise(CHIMERA_GL_NAME_PIPELINE, h.pipe, 2);
+			ChimeraGlArgs_glGenTransformFeedbacks gx{ 2, h.xfb }; call(CHIMERA_GL_OP_glGenTransformFeedbacks, &gx); raise(CHIMERA_GL_NAME_TRANSFORM_FEEDBACK, h.xfb, 2);
+			ChimeraGlArgs_glCreateShader cs{ GL_VERTEX_SHADER };
+			h.shader = (GLuint)call(CHIMERA_GL_OP_glCreateShader, &cs); raise(CHIMERA_GL_NAME_PROGRAM, &h.shader, 1);
+			h.program = (GLuint)ce_gl_dispatch(CHIMERA_GL_OP_glCreateProgram, 0, 0, 0, 0, 0); raise(CHIMERA_GL_NAME_PROGRAM, &h.program, 1);
+		};
+		/* what the rule asks of a core: delete every name it held, then make */
+		auto drop = [&](Held &h) {
+			ChimeraGlArgs_glDeleteTextures dt{ 3, h.tex }; call(CHIMERA_GL_OP_glDeleteTextures, &dt);
+			ChimeraGlArgs_glDeleteBuffers db{ 3, h.buf }; call(CHIMERA_GL_OP_glDeleteBuffers, &db);
+			ChimeraGlArgs_glDeleteFramebuffers df{ 2, h.fb }; call(CHIMERA_GL_OP_glDeleteFramebuffers, &df);
+			ChimeraGlArgs_glDeleteRenderbuffers dr{ 2, h.rb }; call(CHIMERA_GL_OP_glDeleteRenderbuffers, &dr);
+			ChimeraGlArgs_glDeleteSamplers ds{ 2, h.smp }; call(CHIMERA_GL_OP_glDeleteSamplers, &ds);
+			ChimeraGlArgs_glDeleteQueries dq{ 2, h.qry }; call(CHIMERA_GL_OP_glDeleteQueries, &dq);
+			ChimeraGlArgs_glDeleteVertexArrays dv{ 2, h.va }; call(CHIMERA_GL_OP_glDeleteVertexArrays, &dv);
+			ChimeraGlArgs_glDeleteProgramPipelines dp{ 2, h.pipe }; call(CHIMERA_GL_OP_glDeleteProgramPipelines, &dp);
+			ChimeraGlArgs_glDeleteTransformFeedbacks dx{ 2, h.xfb }; call(CHIMERA_GL_OP_glDeleteTransformFeedbacks, &dx);
+			ChimeraGlArgs_glDeleteShader dsh{ h.shader }; call(CHIMERA_GL_OP_glDeleteShader, &dsh);
+			const GLenum shaderError = glGetError();
+			ChimeraGlArgs_glDeleteProgram dpr{ h.program }; call(CHIMERA_GL_OP_glDeleteProgram, &dpr);
+			return shaderError;
+		};
+		auto same = [](const Held &x, const Held &y) { return std::memcmp(&x, &y, sizeof x) == 0; };
+		while (glGetError() != GL_NO_ERROR) { }
+		Held held{};
+		make(held);
+		ce_gl_release();
+		const Held first = held;
+		const ChimeraGlNameMarks start = marks;
+		ChimeraGlNameMarks state = marks;   /* saved */
+		int sameLoads = 0, risenLoads = 0;
+		GLenum shaderError = GL_NO_ERROR;
+		for (int load = 0; load < 20; load++)
+		{
+			marks = state;   /* the state saved after the load before */
+			ce_gl_state_loaded(300 + load);
+			const GLenum e = drop(held);
+			if (e != GL_NO_ERROR) shaderError = e;
+			Held again{};
+			make(again);
+			ce_gl_release();
+			if (same(again, held)) sameLoads++;
+			if (std::memcmp(marks.high, state.high, sizeof marks.high) != 0) risenLoads++;
+			held = again;
+			state = marks;
+		}
+		std::printf("test_gl_session: 20 loads of a core that deletes the names it held first: the same numbers"
+			" after %d, a mark risen after %d; textures %u-%u, shader %u and program %u, now shader %u and program %u;"
+			" deleting the held shader's name: GL error 0x%x\n", sameLoads, risenLoads, (unsigned)first.tex[0],
+			(unsigned)first.tex[2], (unsigned)first.shader, (unsigned)first.program, (unsigned)held.shader,
+			(unsigned)held.program, (unsigned)shaderError);
+		std::fflush(stdout);   /* seen even when an assert below ends the run */
+		assert(sameLoads == 20 && risenLoads == 0 && same(held, first));
+		assert(std::memcmp(marks.high, start.high, sizeof marks.high) == 0);
+		assert(shaderError == GL_NO_ERROR);
+	}
+	ce_gl_session_end();
+
 	/* ---- fences are named by the restored machine too (2026-12-12): the
 	 * guest keeps the highest generation of a fence name it was handed
 	 * (CHIMERA_GL_NAME_SYNC), and after a load the names start from it.

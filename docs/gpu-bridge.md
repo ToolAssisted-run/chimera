@@ -1304,7 +1304,24 @@ The owner decided (2026-12-15):
   the restored one stay in the driver until the session ends. At the rates
   above Dolphin reaches it after about 2,000 loads, and PCSX2 after about
   4,900, when taking its programs again would cost about half a second a
-  load.
+  load. At the session's end standard error says how many loads kept the
+  old context (`chimera gl: <n> loads in this session kept the old context:
+  a name mark was at or above the limit`).
+- **The limit also bounds a mark that is garbage.** `reserveNames` is reached
+  only when every kind's mark is under the limit, so a mark read from a
+  damaged state no longer makes the bridge ask the driver for billions of
+  names: at most 1,048,576 of each of the 12 kinds, of which only programs
+  (up to 64 more than the mark) are real objects. Still unbounded: a test or
+  a program that raises the limit with `ce_gl_name_mark_limit`, and the
+  objects a load that keeps the old context leaves in it, which stay until
+  the session ends.
+- **A shader's name.** Shaders and programs share one set of numbers, and the
+  stand-in `reserveNames` takes for either is an empty program. The driver
+  refuses `glDeleteShader` of a program's name (`GL_INVALID_OPERATION`) and
+  keeps the number taken, so a core that followed the rule for a shader
+  would still see its marks rise. The bridge keeps a list of the stand-ins it
+  took in the context and deletes one as a program whichever delete call
+  names it.
 
 ## What the bridge writes into a state is the machine's own (2026-12-12)
 

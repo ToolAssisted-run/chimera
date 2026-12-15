@@ -287,12 +287,16 @@ driver. So before making its objects again, a renderer calls
 `glDeleteTextures`, `glDeleteProgram` and the others on the names its
 restored memory holds. In the fresh context those are the bridge's empty
 stand-ins: deleting them frees the numbers, the new objects get them, and the
-marks stop rising. Every OpenGL core measured on 2026-12-15 grows (Azahar,
+marks stop rising. A shader's name is deleted with `glDeleteShader` as usual:
+the bridge's stand-in for it is an empty program (shaders and programs share
+one set of numbers), and the bridge deletes a stand-in as what it is, so the
+number is freed whichever of the two calls names it. Every OpenGL core measured on 2026-12-15 grows (Azahar,
 Dolphin, Ruffle, PCSX2, DuckStation, Flycast: docs/gpu-bridge.md, "The marks
 grow when a core does not delete its names"). As a safety net, a load whose
 marks reach 1,048,576 names of one kind keeps the old context instead and
 says so once (`chimera gl: the restored machine holds ... names up to ...`);
-that load does not give the same names as another load of the state.
+that load does not give the same names as another load of the state, and at
+the session's end standard error says how many loads did that.
 
 A core that draws on a real card needs a third comparison, and the two above
 do not make it: **a run with a rewind in it against a straight run, on the

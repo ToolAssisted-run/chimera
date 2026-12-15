@@ -25514,16 +25514,38 @@ Vita3K, xemu and Odin were not run.
   scaled).
 - An engine function for the tests: `ce_gl_name_mark_limit` sets the limit
   (not in `engine.h`).
+- At the session's end standard error says how many loads kept the old
+  context.
+- A side effect: `reserveNames` is reached only when every kind's mark is
+  under the limit, so a mark that is garbage (read from a damaged state) no
+  longer makes the bridge ask the driver for billions of names, at most
+  1,048,576 of each of 12 kinds. Still unbounded: the limit itself, which
+  `ce_gl_name_mark_limit` can raise, and the objects a load that keeps the
+  old context leaves in it until the session ends.
+- Shaders: a stand-in in the shared set of program and shader numbers is an
+  empty program, and the driver refuses `glDeleteShader` of a program's name
+  and keeps the number taken, so a core that deleted a held shader's name
+  as the rule asks would still have grown. The bridge keeps the list of the
+  stand-ins it took in a context and deletes one as a program, whichever
+  delete call names it. Seen with that part of the bridge taken out, on
+  llvmpipe and on the GTX 1060 alike: `glDeleteShader` of the held shader's
+  name gave `GL_INVALID_OPERATION`, and over 20 loads the core's shader and
+  program went from 1 and 2 to 21 and 22.
 - A test in test_gl_session: 20 loads, each of the state saved after the
   one before, each making 10 textures again without deleting the old; with
   a limit of 64, the loads below it get a fresh context and the ones at or
   above it keep the old one.
+- A second test: 20 loads of a core that deletes every name it held first
+  (textures, buffers, framebuffers, renderbuffers, samplers, queries,
+  vertex arrays, pipelines, transform feedbacks, a shader and a program):
+  every load gives the same numbers, and no mark rises.
 - docs/gpu-bridge.md: "The marks grow when a core does not delete its
   names".
 
 **Not done here**: no core's repository was changed; each core that grows
 needs the rule in its own repository. Not done either, as they were not
-part of this decision: a bound on a mark read from a state that is garbage,
-marks for a call the driver refused, and the four name makers the guest kit
-does not watch.
+part of this decision: a bound under the limit on a mark read from a state
+that is garbage (CeGlNames::kMost, and the sizes in `reserveNames`), marks
+for a call the driver refused, and the four name makers the guest kit does
+not watch.
 

@@ -2405,6 +2405,24 @@ static uint32_t nameMark(int kind)
 	return keepsMark(kind) ? g_nameMarks->high[kind] : 0;
 }
 
+/* The names reserveNames took again as empty programs, in this context.
+ * Programs and shaders share one namespace, and a stand-in is a program: a
+ * core that held a SHADER's name and deletes it in the fresh context, as the
+ * porting rule asks (docs/porting-a-core.md), would hand glDeleteShader a
+ * program's name, which the driver refuses (GL_INVALID_OPERATION) and keeps
+ * taken. So a delete of a stand-in deletes it as what it is (glDeleteShader's
+ * case), whichever of the two calls names it. */
+static std::vector<bool> &standInPrograms()
+{
+	static std::vector<bool> v;
+	return v;
+}
+
+static bool isStandInProgram(GLuint name)
+{
+	return name < standInPrograms().size() && standInPrograms()[name];
+}
+
 /* In a fresh context (renewContext), every name the core held is taken
  * again, empty, before the core runs: names are handed out from 1 in a new
  * context, so a new object could otherwise get a number a stale call in the
@@ -2485,7 +2503,15 @@ static size_t reserveNames()
 		for (GLuint g : got)
 		{
 			if (g == 0) continue;
-			if (g <= top && (glNames().isLive(k, g) || g <= mark)) taken[g] = true;
+			if (g <= top && (glNames().isLive(k, g) || g <= mark))
+			{
+				taken[g] = true;
+				if (k == kNameProgram)
+				{
+					if (standInPrograms().size() <= g) standInPrograms().resize((size_t)g + 1, false);
+					standInPrograms()[g] = true;
+				}
+			}
 			else back.push_back(g);
 		}
 		for (uint32_t n = 1; n <= top; n++)
@@ -3043,6 +3069,22 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 			return 0;
 		}
 
+		/* a stand-in deleted as what it is (see standInPrograms) */
+		case CHIMERA_GL_OP_glDeleteShader:
+		{
+			const GLuint name = reinterpret_cast<ChimeraGlArgs_glDeleteShader *>(a)->shader;
+			if (!isStandInProgram(name)) break;
+			standInPrograms()[name] = false;
+			glDeleteProgram(name);
+			return 0;
+		}
+		case CHIMERA_GL_OP_glDeleteProgram:
+		{
+			const GLuint name = reinterpret_cast<ChimeraGlArgs_glDeleteProgram *>(a)->program;
+			if (isStandInProgram(name)) standInPrograms()[name] = false;
+			break;
+		}
+
 		case CHIMERA_GL_OP_glDeleteSync:
 		{
 			auto *p = reinterpret_cast<ChimeraGlArgs_glDeleteSync *>(a);
@@ -3434,6 +3476,7 @@ extern "C" int32_t ce_gl_start(char *error_out, int32_t error_len)
 static void forgetContext()
 {
 	bufferPool().reset();
+	standInPrograms().clear();
 	for (BoundRecord &r : g_bound) r.name = 0;
 	/* the fences went with the context; the next one starts the names again
 	 * (syncSeed) */
@@ -3477,7 +3520,7 @@ static uint64_t g_renewed;
  * is the core's (docs/porting-a-core.md, "a rebuild deletes the names it held
  * first"). ce_gl_name_mark_limit sets it, for the tests; 0 only asks. */
 static uint32_t g_markLimit = 1u << 20;
-static uint64_t g_overLimit;
+static uint64_t g_overLimit;   /* in this session: said when it ends */
 
 extern "C" uint32_t ce_gl_name_mark_limit(uint32_t limit)
 {
@@ -3565,6 +3608,10 @@ extern "C" void ce_gl_session_end(void)
 		fprintf(stderr, "chimera gl: %llu waits for the card in this session, before a question about its progress (CHIMERA_GL_SETTLED)\n",
 			(unsigned long long)g_sessionSettles);
 	g_sessionSettles = 0;
+	if (g_overLimit != 0)
+		fprintf(stderr, "chimera gl: %llu loads in this session kept the old context: a name mark was at or above the limit\n",
+			(unsigned long long)g_overLimit);
+	g_overLimit = 0;
 	end_context();
 	forgetContext();
 	glNames().clear();
