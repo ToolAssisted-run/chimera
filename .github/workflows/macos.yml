@@ -14,8 +14,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # daily, as CI's, to catch a change of the Mac runners even when nothing
+    # is committed. A nightly is made only from a commit that passed this
+    # workflow too (release.yml; user-decided, 2026-12-15).
+    - cron: '0 4 * * *'
 
-# a push supersedes an older run on the same ref, as CI's does
+# a push supersedes an older run on the same ref, as CI's does. The event is in
+# the key, so the daily run and a push do not cancel each other (ci.yml says
+# what happened on 2026-09-12 without it).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true

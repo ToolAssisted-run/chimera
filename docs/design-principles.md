@@ -4365,6 +4365,13 @@ The window's words are the user's, from trying the staged build that day:
 the next time" - it is written to the config when it is chosen, not when
 Chimera closes.
 
+Changed on 2026-12-15: the count of packages left in the data directory's
+`Cores` and Change folder... opening on that folder are recorded as gone, and
+the `releases.json` index is still written. See "The Core Manager no longer
+points at the old data folder, and the cores still write their version index
+(user-decided, 2026-12-15: the recommended answer, accepted with the others)"
+at the end of this log.
+
 ## What a Flash core asked of the property tables (user-decided, 2026-10-08; chimera#218)
 
 The second core to list a game's variables by name (Flash Player itself, under
@@ -4430,6 +4437,13 @@ cores' own repositories (the submodule their `package-licenses.json` names
 first; a roster row may name another, as quickerNES's does), not by hand, and
 it says the day it was written: a core moves its pin without telling Chimera,
 and the core's repository is what is true today. Nothing in Chimera reads it.
+
+Changed on 2026-12-15: the table was taken out of the README the same day it
+was added, 2026-10-08, at the owner's request (commit a3745f4b). Its generator
+`tools/core-versions.py`, which could then only fail, and the two fields of
+`official-cores.json` that only it read (`emulator` in one row, and `tested`,
+empty in every row) were removed on 2026-12-15 (user-decided, 2026-12-15: the
+recommended answer, accepted with the others).
 
 ## The pictures of frames already drawn are kept, and shown after a load (user-decided, 2026-10-08; chimera#190)
 
@@ -14017,6 +14031,10 @@ the newest commit CI passed. Above it were `1fa74b95` and `1a708b57`, still in
 CI, and `cfc7e46a` and `d8a2c68e`, which had no CI run of their own (pushed
 together with a later commit). The workflow's YAML parses. The release itself runs
 only on GitHub; the next nightly is its test.
+
+Changed on 2026-12-15: a nightly now also waits for the macOS workflow. See
+"A nightly waits for the macOS tests too, which run every day (user-decided,
+2026-12-15)" at the end of this log.
 
 ## Scripts can change memory values, and keep userdata with branches (user-decided, 2026-11-06)
 
@@ -24887,6 +24905,62 @@ the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
 
+## A nightly waits for the macOS tests too, which run every day (user-decided, 2026-12-15)
+
+Since 2026-11-06 a nightly was the newest commit of `main` that passed the CI
+workflow (`ci.yml`). The tests on the two Macs are a separate workflow
+(`macos.yml`), which the release did not look at, and which had no daily run.
+So a commit whose Mac tests failed could still be published, Mac apps
+included. Nightlies are never deleted, so such a build would have stayed in
+the archive.
+
+The question put to the owner: should a nightly wait for the macOS tests as
+well as for CI? The choices were: wait for both, and run the macOS tests every
+day as CI is; wait for both, with no daily run; or keep CI alone and say so.
+
+Decided by the owner: wait for both, with the macOS tests run every day.
+
+- `release.yml` releases the newest commit on main's own line that has a
+  passing run of `ci.yml` and a passing run of `macos.yml`. The macOS
+  workflow is named by its file, because its display name is easy to change
+  by accident. When main's head is not released, the log says which of the
+  two it has not passed.
+- `macos.yml` runs every day at 04:00 UTC, as `ci.yml` does, an hour before
+  the release. Its concurrency group already holds the event, so the daily run
+  and a push do not cancel each other.
+- The rest of the 2026-11-06 decision is unchanged: the search still stops at
+  the newest commit that changed the workflows, and a scheduled run still
+  publishes nothing when the commit it would release is the last nightly's.
+
+The cost, which the owner was told: the Intel Mac runner sometimes fails for
+reasons outside Chimera (a download that does not answer, a timing check a
+slow machine misses). On such a day the nightly is of an older commit, or
+there is none, until the failed job is run again and passes. A run that
+passes on a second attempt counts.
+
+Measured on 2026-12-15, with GitHub's records of the runs on `main` (read
+only): the new choice was tried on the 31 runs of the release from 2026-11-16
+to 2026-12-15, each from main's head at the time and with the test runs
+started by then. It would have picked the same commit 28 times, and an older
+one 3 times: on
+2026-12-01 and 2026-12-08 the Intel Mac's unit tests had failed on main's
+head (on 2026-12-01 the Apple silicon Mac's too), and on 2026-12-09 the
+Mac tests of main's head had not passed. No day would have been left without
+a nightly. Of the last 200 runs of `macos.yml` on `main`, 129 passed, 23
+failed and 47 were cancelled by a newer push; a passing run took 31 minutes
+at the median and 58 at the 90th percentile.
+
+Tested: the step that picks the commit was taken out of `release.yml` and run
+in a copy of `main` with a stand-in for `gh` that answered from those
+records. For main's head of 2026-12-09 it picked the commit before it and
+said the head had not passed the macOS workflow; with the macOS condition
+taken out it picked the head, so the check is what makes the difference.
+With no passing runs at all it stopped with the error. Both workflows' YAML
+parses. The release itself runs only on GitHub: a pull request's trial of it
+never runs this step (it builds the pull request's own commit), so only the
+first scheduled nightly after the merge shows the choice working, and the
+first daily run of `macos.yml` shows the schedule.
+
 ## Up and Down change a picked analog cell (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
 This adds to "The roll's keys work when the arrows are bound (user-decided,
@@ -24922,6 +24996,163 @@ Down, Shift+Up and Shift+Down and checks that each asks for its change and
 that none moves the picked frame; Page Down, Home and End still move it, and
 with nothing picked Up moves it. With the new check taken out of `navigate`,
 the test fails.
+
+## The input display uses the Previous Frame Input colour while recording (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Config > Messages has four colours: main messages, alert messages, Previous
+Frame Input and Movie Input. The setting for Previous Frame Input was saved,
+and a Lua script could read it as `LastInputColor`, but nothing drew with it:
+the input display over the picture always used the Movie Input colour. A
+person who changed the colour saw nothing change.
+
+The question put to the owner: should the setting be used, removed (which
+breaks scripts that read it), or kept and documented as doing nothing?
+
+Decided: it is used. The input display shows the input of the frame just
+run, as the movie holds it. While TAStudio's recording mode is on, each frame
+played takes the input the person holds, so the input shown is the person's
+own, and it is drawn in the Previous Frame Input colour. With recording mode
+off, the input shown is the movie's, and it is drawn in the Movie Input
+colour. The window decides this from the session's existing recording mode
+property, so nothing new is stored. As with the other colours, the colour
+left at its default is the theme's (the role `OsdLastInput`), and a colour
+chosen in Config > Messages wins over it. The Capture OSD of Encode Video
+draws the input display in the same colour as the window.
+
+Tested by a new window test, `osd input colour`: a script sets Previous Frame
+Input to cyan and Movie Input to magenta, records thirty frames with buttons
+held, pauses, and leaves recording mode on or turns it off. With it on, the
+screenshot has cyan text and no magenta; with it off, magenta and no cyan.
+
+## A reply from its author reopens an issue closed for missing information (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-09-19 (docs/issue-intake.md, decision 5a) that an
+issue labelled `needs-info` gets a reminder after 14 days without an answer,
+is closed after 28, and reopens when the reporter comments. `stale.yml` did
+the first two, and its closing message said "reply with the missing items and
+it reopens", but nothing reopened a closed issue: the action it uses works
+only on open issues, and no workflow listened for comments. A reporter who
+answered after the close was left with a closed issue that no longer showed
+in the list of open ones. `AGENTS.md` also said such an issue "stays open",
+which the 28-day close contradicts.
+
+The question put to the owner: should a new workflow reopen the issue when its
+author replies, should the messages only say that it will be reopened by hand,
+or should the 28-day close be dropped?
+
+Decided: a small workflow, `.github/workflows/reopen-on-reply.yml`. When a
+comment is written on an issue that the clock closed, and the comment is from
+the person who opened the issue, it reopens the issue and takes off `stale`
+and `needs-info`. An issue the clock closed is one that carries the label
+`stale` (which `stale.yml` adds before it closes one) and that GitHub says was
+closed by `github-actions[bot]`, the account `stale.yml` acts as. The second
+check matters because `stale` stays on an issue a maintainer closes by hand
+between day 14 and day 28, for another reason (a duplicate, say), and the
+author's thanks must not reopen it. A comment from anyone else, on an issue a
+person closed, or on a pull request, changes nothing.
+
+People have used issues to steer AI agents and automation (the owner's rule
+of 2026-12-10), and this workflow runs on every public comment with the right
+to change issues. So it is held to these limits:
+
+- It checks out nothing and runs no code from the repository.
+- No text of a comment or an issue (its body, its title, a label's name)
+  reaches a shell or an expression that is evaluated. The job's first check,
+  on the event, compares only the two logins and the issue's state. The step
+  is given the issue's number and the commenter's login through `env`, and
+  reads the issue's state, author, labels and who closed it again from
+  GitHub by number; only a fixed word, a login or true or false comes back.
+- Its only permission is `issues: write`.
+
+`stale.yml`'s comment and its two messages, `AGENTS.md` ("Handling an issue",
+item 5) and `docs/issue-intake.md` (section 5 and the list of what was set
+up) now say what happens.
+
+Tested: the step was taken out of the workflow with a YAML parser and run
+with a stand-in for `gh` that answers with real `jq` from a made-up issue and
+writes down what it is asked to change. The author's reply on a closed issue
+with `stale` reopens it and takes both labels off; a reply from someone else,
+an issue closed without `stale`, an open issue and a label named `stale2`
+change nothing; an issue number that is not digits stops the step. With the
+check of the author taken out, someone else's reply reopened the issue, so
+that check is what stops it. An issue labelled `stale` but closed by a
+person, or with no closer given, is left closed; with the check of who closed
+it taken out, the author's reply reopened such an issue. The four reads were
+also run with the real `gh` on a closed issue of this repository (read only),
+and printed `CLOSED`, its author, `false` and the login of the person who
+closed it. That `stale.yml` closes as `github-actions[bot]` is how GitHub names
+the account of a workflow's own token; it was not seen on an issue here.
+Not proved: the workflow itself runs only on GitHub, so
+its first real test is the first time a reporter answers after the close. No
+issue of this repository has carried `stale` so far.
+
+## The tool that moved old core checkouts out of this repository is deleted (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When the cores left this repository on 2026-09-07, `tools/detach-core-checkout.sh`
+turned each core's checkout, then a submodule of this one, into a repository of
+its own beside it. It was kept for anyone with a checkout from before that day.
+Nothing calls it, and only `docs/core-manager.md` named it. The question put to
+the owner: delete it, or keep it with a header saying who it is for? Decided:
+delete it. `docs/core-manager.md` names the last commit that had it, 972da573,
+so it can still be printed with `git show`.
+
+## The Core Manager no longer points at the old data folder, and the cores still write their version index (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When Chimera stopped reaching the network ("Chimera reaches for nothing over
+the network (user-decided, 2026-10-07)"), two things were added for people
+updating from a build that downloaded its cores into the data folder's
+`Cores`, which is no longer searched: the Core Manager said how many packages
+were still there, and **Change folder...** opened on that folder while some
+were. `docs/core-manager.md` still described both, but the Qt window, which
+replaced the earlier one, has neither: nothing looks in the data folder's
+`Cores`, and Change folder... opens on the cores folder in use.
+
+The question put to the owner: should the document record both as gone, or
+should the window get them back? Decided: record them as gone. There are only
+nightlies, and two months have passed since the change, so most people have
+moved their cores. `docs/core-manager.md` now says that the data folder's
+`Cores` is not searched and that nothing points to it.
+
+A second question: each core's publish still writes a `releases.json` index
+on a permanent `index` release, for Chimera builds from before 2026-10-07,
+whose Core Manager read it. Should publishing keep writing it? Decided: keep
+writing it for now, and say why where it is described. `AGENTS.md` said that
+the Core Manager reads the index, which no current build does, and named the
+published files `<id>-<commit>.chimeraCore`; it now says why the index is
+written and names the files `<id>-<version>-<arch>.chimeraCore`, as
+`tools/publish-core.sh` makes them. The comments in
+`tools/write-core-index.sh` and `.github/workflows/publish-core.yml`, and the
+text of a new `index` release, now say the same; an `index` release that
+already exists keeps its text. `tools/publish-core.sh` no longer says the Core
+Manager checks a download against the version, as it downloads nothing.
+
+Nothing in the window or the engine changes.
+
+## Single instance mode keeps Chimera's names on a computer shared by several people (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Single instance mode (Customize, Windows only, off at first) finds a running
+Chimera by a named mutex and hands it the files through a named pipe. The
+names are Chimera's own program's, so the window and that program never run
+as two single instances at once ("The window's review before it replaces
+Chimera's (user-decided, 2026-10-26)"). A mutex name is kept apart for each
+Windows session, but a pipe name is one for the whole computer. So when two
+people are signed in on one Windows computer, the second person cannot have
+a single instance of their own while the first person's Chimera runs. That
+would need the user's name in the pipe's name, as the MCP server's pipe has,
+which would undo the names of 2026-10-26.
+
+The question put to the owner: keep the names, or add the user's name?
+Decided: keep the names, and accept that while the first person's Chimera
+runs, each start by the second person opens a window of its own.
+
+`docs/qt-interface.md` says so in the Customize row, which also said that the
+names were the window's own rather than Chimera's; it now says they are
+Chimera's, as the 2026-10-26 decision and the code have it. Read from the
+code and not tried on Windows: today the second person's start may instead
+end without opening anything, as it finds the mutex of that person's first
+window and then is refused by the pipe of the same name, which is the first
+person's. Making such a start open its own window, as accepted here, is a
+change to the code that this section does not make. Nothing else changes.
 
 ## TAStudio's undo history stays within 1 GiB (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
