@@ -26,12 +26,16 @@ bindings and scripts use), and names that are data rather than writing:
 game titles, MAME's machine names, the community's patch and cheat names.
 
 What the MCP server sends an agent is English, as the descriptions of its
-tools are (user-decided, 2026-12-15): its answers and refusals are the same
-words whatever language the window is in, with or without a window. The
+tools are (user-decided, 2026-12-15): its answers and refusals are in
+English whatever language the window is in. The server without a window
+and the window do not always use the same words for the same refusal. The
 MCP Server window's own texts are still translated, as are the branch and
 the undo step an agent's change makes, which a person reads in TAStudio.
-`tools/check-texts.py` leaves English what `mcp_vm.cpp` hands to `refuse`,
-`answer` and `Json::string`. Three kinds of text still reach an agent in
+`tools/check-texts.py` leaves English, file by file, what is handed to the
+calls that answer an agent: in `mcp_vm.cpp`, `refuse`, `answer` and
+`Json::string` (not `std::string`); in `session_vm.cpp`, `mcpAnswer`,
+`mcpAnswerOnMachine` and `forAgent`; in the window's `main.cpp`,
+`mcpAnswer`. Three kinds of text still reach an agent in
 the window's language: an error a window's own command gave, which the
 server passes on as it is; a Lua error, which the Lua Console shows a person
 too; and the refusals of `create_project` that the New Project window's
@@ -48,7 +52,9 @@ BizHawk's own words and a script written for BizHawk may match on them:
 name cannot be nil" and `movie.save`'s "File ... already exists, will not
 overwrite". Each of their lines ends with the comment
 `-- BizHawk's words`, and `tools/check-texts.py` fails on any other English
-text that the libraries hand to `error`, `print` or `console.log`.
+text that the libraries hand to `error`, `print` or `console.log`. The check
+knows the five texts: a line with the comment whose text is not one of them,
+or a sixth line with the comment, fails it too.
 
 Proper nouns are never translated (owner, 2026-10-31): Chimera is always
 Chimera, and the names of other programs and services (TAStudio, GitHub,

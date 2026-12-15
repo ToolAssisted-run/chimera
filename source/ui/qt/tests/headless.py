@@ -153,6 +153,23 @@ client.exit()
 check(r is not None and r.returncode == 0 and let_go in r.stderr and "openproject returned true" in r.stderr
       and r.stderr.index(let_go) < r.stderr.index("openproject returned") and digest(proj) == before,
       "client.openproject lets the open project's changes go and says so, that project unchanged", said(r))
+# a second project that reads but cannot start (its core is not in the cores folder): the open
+# one is closed all the same, so its changes are let go, said before the script's next line
+proj, _ = project("unstarted")
+other, _ = project("nostart")
+lonely = os.path.join(work, "no-cores-for-open")
+os.makedirs(lonely)
+before = digest(proj)
+r = run(proj, script("unstarted", f"""
+tastudio.setrecording(true)
+for i = 1, 20 do joypad.set({{["P1 A"] = true}}); emu.frameadvance() end
+local opened = client.openproject([[{other}]])
+io.stderr:write("openproject returned " .. tostring(opened) .. "\\n")
+client.exit()
+"""), extra_env={"CHIMERA_CORES_DIR": lonely})
+check(r is not None and let_go in r.stderr and "openproject returned false" in r.stderr
+      and r.stderr.index(let_go) < r.stderr.index("openproject returned") and digest(proj) == before,
+      "client.openproject of a project that cannot start still says the closed project's changes went", said(r))
 
 # a core that stops: 65, and why
 proj, _ = project("stops", b"STOPONCE")

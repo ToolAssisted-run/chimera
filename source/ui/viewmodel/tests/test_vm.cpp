@@ -1258,7 +1258,7 @@ bool answeredWell(const std::string &line)
 }
 } // namespace
 
-bool mcpLetGo(const std::string &chimeraMcp)
+bool mcpLetGo(const std::string &chimeraMcp, const char *package, const char *rom)
 {
 	ManualDispatcher d;
 	InputLog inputs;
@@ -1357,6 +1357,15 @@ bool mcpLetGo(const std::string &chimeraMcp)
 		german.send(agentCall(2, "lua_functions", "{}"));
 		const std::string got = timed(german, 2, "lua_functions with the window in German");
 		CHECK(got.find("Lua cannot run in this Chimera: its library could not be loaded.") != std::string::npos);
+		/* and an answer the session gives: advance_until with nothing left
+		 * to play (a new game's movie is empty) */
+		openGame(session, package, rom, error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		mcp.allowChanges.set(true);
+		german.send(agentCall(3, "advance_until", "{\"domain\":\"Bus\",\"address\":0,\"op\":\"changed\"}"));
+		const std::string end = timed(german, 3, "advance_until at the movie's end with the window in German");
+		CHECK(end.find("The playback position is at the movie's end, frame 0, so there is nothing left to play.") != std::string::npos);
+		mcp.allowChanges.set(false);
 		ce_language_use("en");
 		german.program.closeInput();
 		CHECK(german.program.wait(5000) == 0);
@@ -21886,7 +21895,7 @@ int main(int argc, char **argv)
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
-		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"));
+		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"), argv[1], argv[2]);
 		else if (name == "performanceCores") performanceCores(), ran = true;
 		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);

@@ -649,7 +649,8 @@ nothing else in the message; caveats go to the owner beside it.
   chimera-run and `--measure` output, the descriptions of Lua functions, MCP
   tools and view-model properties, control names, and everything the MCP
   server sends an agent (the engine's `mcp.cpp` texts and the window's
-  answers in `mcp_vm.cpp`, user-decided, 2026-12-15) stay English
+  answers in `mcp_vm.cpp`, `session_vm.cpp` and `main.cpp`, user-decided,
+  2026-12-15) stay English
   ([docs/translations.md](docs/translations.md)).
 
 ### Lua, the MCP server, TAStudio and projects

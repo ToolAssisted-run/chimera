@@ -992,16 +992,16 @@ local function changesLetGo()
 end
 function client.closerom()
 	notInsideFrame("client.closerom()")
-	if C.session.unsaved then changesLetGo() end
+	-- said only when the close happens: with no machine open it raises
+	if C.session.unsaved and C.session.isOpen then changesLetGo() end
 	C.session.close()
 end
--- at once, as Chimera's: the next line sees the project open, and the script goes on with it
+-- at once, as Chimera's: the next line sees the project open, and the script goes on with it.
+-- The session says the line itself as the open project closes: one that reads closes it even
+-- when it then cannot start (no core for it, a machine that refuses)
 function client.openproject(path)
 	notInsideFrame("client.openproject()")
-	local unsaved = C.session.unsaved
-	local opened = C.session.openProjectForScript(path) == true
-	if opened and unsaved then changesLetGo() end
-	return opened
+	return C.session.openProjectForScript(path) == true
 end
 function client.getversion() return C.help and C.help.commit or "" end
 function client.get_approx_framerate() return C.session.fps end

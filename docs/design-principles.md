@@ -27167,8 +27167,9 @@ suite and Windows cross-compile pass on Linux.
 ## What the MCP server sends an agent is English (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
 An agent that drove Chimera through the MCP server got its answers in two
-languages at once. The refusals the window wrote (`mcp_vm.cpp`, 51 places)
-were keys of the language tables, so with the window in German an agent read
+languages at once. The answers and refusals the window wrote (`mcp_vm.cpp`,
+51 places; `session_vm.cpp`, 15; the window's `main.cpp`, 2) were keys of
+the language tables, so with the window in German an agent read
 "Lua kann in diesem Chimera nicht laufen", while the engine's refusals and
 those of the server without a window were English. The descriptions of the
 tools were English already.
@@ -27180,20 +27181,27 @@ translated too; or leaving the split and writing it down.
 
 Decided: English. What changed:
 
-- The answers and refusals `mcp_vm.cpp` sends an agent are English text in
-  the code, the same words the English table had, so an agent or a program
-  that reads them sees no change in English.
-- The 33 keys that only those answers used are gone from all 26 language
-  tables. Three keys they shared with the window stay
-  (`session.no_project_in_chimera`, `piano_roll.unknown_step`,
-  `agent.no_file`).
+- The answers and refusals that `mcp_vm.cpp`, `session_vm.cpp` and the
+  window's `main.cpp` send an agent are English text in the code, the same
+  words the English table had, so an agent or a program that reads them
+  sees no change in English. Among them: `advance_until` with nothing left
+  to play, a seek or a series of pictures interrupted, no project open, and
+  the screenshot of the window as it shows it, refused.
+- The 43 keys that only those answers used are gone from all 26 language
+  tables. Two keys they shared with the window stay
+  (`piano_roll.unknown_step`, `agent.no_file`).
 - The MCP Server window's own texts stay translated: its state line, the
   count of tools allowed, the note under the log. So do the default text of
   the branch kept before an agent's first change and the name of an agent's
   step in the undo history, which a person reads in TAStudio.
-- `tools/check-texts.py` leaves English what `mcp_vm.cpp` hands to `refuse`,
-  `answer` and `Json::string`, and still fails on a bare English text
-  anywhere else in that file.
+- `tools/check-texts.py` leaves English, file by file, what is handed to
+  the calls that answer an agent: in `mcp_vm.cpp` `refuse`, `answer` and
+  `Json::string`; in `session_vm.cpp` `mcpAnswer`, `mcpAnswerOnMachine`
+  and `forAgent` (a function that returns its text as it is, to mark an
+  answer made before it is handed over); in `main.cpp` `mcpAnswer`. It
+  still fails on a bare English text anywhere else in those files. A call's
+  name keeps what qualifies it, so `std::string("...")`, which the window's
+  own texts may use, is not taken for `Json::string`.
 - `docs/translations.md` says so, and names what still reaches an agent in
   the window's language: an error a window's own command gave, passed on as
   it is; a Lua error, which the Lua Console shows a person too; and the
@@ -27202,7 +27210,11 @@ Decided: English. What changed:
 Tested: a new check in the view models' MCP test (`mcpLetGo`) connects the
 real `chimera-mcp`, puts the window in German and calls `lua_functions` where
 no Lua Console is given: the window's state line reads "Gestartet. ..." and
-the refusal comes back in English.
+the refusal comes back in English. It then opens a game and calls
+`advance_until` on its empty movie, still in German: the answer is the
+English "The playback position is at the movie's end, frame 0, so there is
+nothing left to play." The server without a window and the window are both
+English, but do not always use the same words for the same refusal.
 
 ## The Lua functions' own errors are translated (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
@@ -27238,8 +27250,9 @@ list them as the exception. What changed:
   cannot be nil". `docs/translations.md` lists them.
 - `tools/check-texts.py` reads the Lua inside `R"LUA(...)LUA"`: a text
   given to `error`, `print` or `console.log` outside a `tr(...)` fails it,
-  except on a marked line. A name before a colon ("game.get: ") is not a
-  text.
+  except on a marked line. The check knows the five texts: a marked line
+  whose text is not one of them fails, and so does a sixth mark. A name
+  before a colon ("game.get: ") is not a text.
 
 English is unchanged word for word, so a script that matches on an English
 error still does with the window in English. With the window in another
@@ -27269,17 +27282,24 @@ does, or let the changes go and say so, as `client.exit` does? Decided: let
 them go and say so. What changed:
 
 - `client.closerom` and `client.openproject` write the line `client.exit`
-  writes, through the same command (`toolWindows.tell`), when the open
-  project has unsaved changes: `closerom` before it closes, `openproject`
-  once the other project is open (a project that does not open lets
-  nothing go).
+  writes when the open project has unsaved changes and is closed, before
+  the script's next line. `closerom` writes it through the same command
+  (`toolWindows.tell`) just before the close, and only when a machine is
+  open, as the close then happens. For `openproject` the session's command
+  (`openProjectForScript`) writes it, as soon as the file has been read as
+  a project: from then on the open project is closed even if the new one
+  cannot be started (its core is not installed, its machine does not
+  start), and its changes are gone. A file that is not a project leaves
+  the open one, and its changes, as they were, and nothing is written.
 - Their help in the Lua function list says so.
 - The comment above `client.exit` says what it does.
 
 Tested: the window's `headless` test runs a script that records 20 frames
-and then calls `client.closerom`, and another that calls `client.openproject`
-on a second project: in each the line comes on standard error before the
-script's next line, and the first project's file is unchanged.
+and then calls `client.closerom`, another that calls `client.openproject`
+on a second project, and a third that calls `client.openproject` on a
+project whose core is not in the cores folder (the call answers false): in
+each the line comes on standard error before the script's next line, and
+the first project's file is unchanged.
 
 ## What a script reaches of the view models, said as it is (user-decided, 2026-12-15)
 
@@ -27294,6 +27314,6 @@ The question put to the owner: give scripts those, or narrow the sentence?
 The owner was shown that the recommendation was to give scripts the lists,
 and that his rule of 2026-11-21 asks a feature to name the game whose TAS
 needs it. He chose to correct the sentence only. The two texts now say what
-a script reaches today and what it does not, and that those are given to
-scripts when a TAS needs them. Scripts get nothing new. Nothing was run:
+a script reaches today and what it does not, and that none of those is
+given to scripts until a TAS needs it. Scripts get nothing new. Nothing was run:
 the change is to a comment and a document.

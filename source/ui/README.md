@@ -22,13 +22,14 @@ Three layers, each knowing only the one below it:
   two C++ items, because they draw many cells or pixels each frame.
 
 Everything a window does goes through a registry, so other callers use the
-same names: a Lua script reaches every view model's properties and commands
-by them (`lua_bridge.cpp`: `chimera.session.play()`,
-`chimera.pianoRoll.toggle(5, 0)`, `chimera.onFrame(fn)`), though not the
-lists of rows, the pictures or the `<command>Enabled` flags the window binds
-to; those are given to scripts when a TAS needs them (user-decided,
-2026-12-15). `describe()` lists those names as JSON, which is what an MCP
-server's tools would be made from. The tests drive the view models the same way, with no window.
+same names. `describe()` lists the properties and commands as JSON, which is
+what an MCP server's tools would be made from. A Lua script reaches every
+view model's properties and commands by those names (`lua_bridge.cpp`:
+`chimera.session.play()`, `chimera.pianoRoll.toggle(5, 0)`,
+`chimera.onFrame(fn)`), though not the lists of rows, the pictures or the
+`<command>Enabled` flags the window binds to; none of those is given to
+scripts until a TAS needs it (user-decided, 2026-12-15). The tests drive the
+view models the same way, with no window.
 
 The machine runs on a thread of its own and is paced by the clock at its
 own frame rate; what it learns is posted to the window's thread. Gamepads

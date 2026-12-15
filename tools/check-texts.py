@@ -79,16 +79,29 @@ def is_text(s, known):
 # looked for in the Lua code of a raw string R"LUA(...)LUA"
 LUA_SAYS = re.compile(r"(?<![\w.:])(error|print|console\.log)\s*\(")
 LUA_LEFT = "-- BizHawk's words"
+# the five texts left in BizHawk's words (user-decided, 2026-12-15), by
+# words each holds: a marked line that holds none of them, or a sixth mark,
+# fails the check
+BIZHAWK_WORDS = ("SetRenderPlanes is not supported", "already exists, will not overwrite", "Invalid window size",
+                 "Invalid number of future frames for timeout", "Surface name cannot be nil")
 
 def lua_texts(code, first_line):
     """(line, value, calls) for each Lua string literal in what error, print
     and console.log are given, except inside a tr(...) and on a line marked
     as BizHawk's words"""
-    out = []
+    out, marked = [], []
     for m in LUA_SAYS.finditer(code):
         start = code.rfind("\n", 0, m.start()) + 1
         end = code.find("\n", m.start())
-        if LUA_LEFT in code[start:end if end >= 0 else len(code)] or "--" in code[start:m.start()]:
+        whole = code[start:end if end >= 0 else len(code)]
+        at = first_line + code.count("\n", 0, m.start())
+        if "--" in code[start:m.start()]:
+            continue
+        if LUA_LEFT in whole:
+            words = [w for w in BIZHAWK_WORDS if w in whole]
+            if len(words) != 1 or words[0] in marked:
+                out.append((at, "marked as BizHawk's words, but not one of the five texts left so", [("lua", 0)]))
+            marked += words
             continue
         i, names, word = m.end(), ["say"], ""
         while i < len(code) and names:
@@ -126,9 +139,10 @@ def lua_texts(code, first_line):
 
 def literals(text):
     """(line, value, calls) for each string literal: calls is the chain of
-    enclosing calls, innermost last, as (name, argument index)"""
+    enclosing calls, innermost last, as (name, argument index); a name keeps
+    its qualifier (Json::string, std::string)"""
     out, stack, i, line, n = [], [], 0, 1, len(text)
-    last_word, word_before = "", ""
+    last_word, word_before, qualifier = "", "", ""
     while i < n:
         c = text[i]
         if c == "\n":
@@ -178,13 +192,19 @@ def literals(text):
             i = j + 1
             last_word = ""
             continue
+        if text.startswith("::", i):
+            qualifier, last_word = last_word, ""
+            i += 2
+            continue
         if c.isalpha() or c == "_":
             m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[i:])
-            word_before, last_word = last_word, m.group(0)
-            i += len(last_word)
+            word = m.group(0)
+            word_before, last_word = last_word, (qualifier + "::" + word if qualifier else word)
+            qualifier = ""
+            i += len(word)
             continue
         if c in "([{":
-            name = word_before if word_before in DECLARED else last_word
+            name = word_before if base(word_before) in DECLARED else last_word
             stack.append([name if c == "(" else "", 0, c])
         elif c in ")]}":
             if stack:
@@ -198,16 +218,31 @@ def literals(text):
 
 # a file's calls whose every literal is left English: what the MCP server
 # sends an agent is English, as its tools' descriptions are (user-decided,
-# 2026-12-15), while the MCP Server window's own texts there are keys
-AGENT_CALLS = {"source/ui/viewmodel/src/mcp_vm.cpp": {"refuse", "answer", "string"}}
+# 2026-12-15), while the MCP Server window's own texts there are keys. A
+# name with a qualifier matches only so qualified (Json::string, not
+# std::string)
+AGENT_CALLS = {
+    "source/ui/viewmodel/src/mcp_vm.cpp": {"refuse", "answer", "Json::string"},
+    "source/ui/viewmodel/src/session_vm.cpp": {"mcpAnswer", "mcpAnswerOnMachine", "forAgent"},
+    "source/ui/qt/main.cpp": {"mcpAnswer"},
+}
+
+def base(name):
+    return name.rsplit("::", 1)[-1]
+
+def agent_call(name, agent_calls):
+    for a in agent_calls:
+        if ("::" in a and (name == a or name.endswith("::" + a))) or ("::" not in a and base(name) == a):
+            return True
+    return False
 
 def left_english(calls, agent_calls=frozenset()):
     for name, _ in calls:
-        if name in LOG_CALLS or name in agent_calls:
+        if base(name) in LOG_CALLS or agent_call(name, agent_calls):
             return True
-    if calls and calls[-1][0] in DOC_CALLS and calls[-1][1] == 1:
+    if calls and base(calls[-1][0]) in DOC_CALLS and calls[-1][1] == 1:
         return True
-    if calls and calls[-1][1] in IDENTIFIER_ARGS.get(calls[-1][0], ()):
+    if calls and calls[-1][1] in IDENTIFIER_ARGS.get(base(calls[-1][0]), ()):
         return True
     return False
 

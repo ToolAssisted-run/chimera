@@ -1898,7 +1898,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			return true;
 		});
 	command("openProjectForScript", "opens a Chimera project for a script, as Chimera's client.openproject: at once (the "
-		"script's next line sees it open), and the scripts go on with it; false for one that does not open", {"project"},
+		"script's next line sees it open), and the scripts go on with it; false for one that does not open. A file that "
+		"reads as a project closes the open one first, even if it then cannot start: changes not saved are let go, and said "
+		"so on standard error", {"project"},
 		[this](const Args &a, std::string &error) -> Value {
 			std::string project;
 			if (!arg(a, 0, project, error)) return {};
@@ -1912,6 +1914,14 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 				return false;
 			}
 			ce_project_free(probe);
+			/* the open project closes now, whether or not this one then starts
+			 * (no core for it, a machine that refuses): changes not saved are
+			 * let go, said as client.exit says it, before the script's next line */
+			if (hasProject.get() && unsaved.get())
+			{
+				std::fprintf(stderr, "[tastudio] closing unattended with unsaved changes; the project on disk is unchanged\n");
+				std::fflush(stderr);
+			}
 			/* a frame the core holds goes on to its end first, as Open
 			 * Project's (issue 610): opened inside it, the new machine
 			 * would be a second beside the held one */
@@ -3889,6 +3899,14 @@ void SessionViewModel::mcpServing(bool on)
 	});
 }
 
+/* what the MCP server sends an agent is English, whatever the window's
+ * language (user-decided, 2026-12-15): a text made here for an agent's answer
+ * is marked so, for tools/check-texts.py */
+static std::string forAgent(std::string text)
+{
+	return text;
+}
+
 void SessionViewModel::mcpAnswerOnMachine(uint64_t id, const std::string &text, bool isError)
 {
 	ce_mcp_answer(s_, id, text.c_str(), isError ? 1 : 0);
@@ -3931,7 +3949,7 @@ void SessionViewModel::mcpAnswerOpened(uint64_t id)
 	submit([this, id] {
 		if (s_ == nullptr)
 		{
-			mcpAnswerOnMachine(id, tr("session.made_not_started"), true);
+			mcpAnswerOnMachine(id, "The project was made, but its machine did not start.", true);
 			return;
 		}
 		json::Json opened;
@@ -3955,7 +3973,7 @@ void SessionViewModel::mcpSeek(uint64_t id, int64_t frame, int64_t lengthBefore)
 	submit([this, id, frame, lengthBefore] {
 		if (s_ == nullptr)
 		{
-			mcpAnswerOnMachine(id, tr("session.no_project_in_chimera"), true);
+			mcpAnswerOnMachine(id, "No project is open in Chimera.", true);
 			return;
 		}
 		const int64_t start = ce_session_frame(s_);
@@ -3970,14 +3988,14 @@ void SessionViewModel::mcpPlayUntil(uint64_t id, std::string arguments, int64_t 
 	submit([this, id, arguments, most] {
 		if (s_ == nullptr)
 		{
-			mcpAnswerOnMachine(id, tr("session.no_project_in_chimera"), true);
+			mcpAnswerOnMachine(id, "No project is open in Chimera.", true);
 			return;
 		}
 		/* what the condition means is the engine's: it reads the arguments itself */
 		const char *why = nullptr;
 		if (ce_mcp_condition_set(s_, arguments.c_str(), &why) != 1)
 		{
-			mcpAnswerOnMachine(id, why != nullptr ? why : tr("session.condition_not_understood"), true);
+			mcpAnswerOnMachine(id, why != nullptr ? why : "The condition is not one Chimera understands.", true);
 			return;
 		}
 		const int64_t start = ce_session_frame(s_), length = ce_session_movie_length(s_);
@@ -3989,7 +4007,7 @@ void SessionViewModel::mcpPlayUntil(uint64_t id, std::string arguments, int64_t 
 		}
 		if (start >= length)
 		{
-			mcpAnswerOnMachine(id, tr("session.at_movie_end", {std::to_string(length)}), true);
+			mcpAnswerOnMachine(id, "The playback position is at the movie's end, frame " + std::to_string(length) + ", so there is nothing left to play.", true);
 			return;
 		}
 		/* played a frame at a time, the condition asked after each; with Turbo
@@ -4036,7 +4054,7 @@ void SessionViewModel::mcpPictures(uint64_t id, std::vector<int64_t> frames)
 	submit([this, id, frames] {
 		if (s_ == nullptr || frames.empty())
 		{
-			mcpAnswerOnMachine(id, tr("session.no_project_in_chimera"), true);
+			mcpAnswerOnMachine(id, "No project is open in Chimera.", true);
 			return;
 		}
 		McpMove move{id, ce_session_frame(s_), frames.front(), McpMove::Pictures, {}};
@@ -4051,7 +4069,7 @@ void SessionViewModel::mcpSearchSteps(uint64_t id, std::vector<std::pair<int64_t
 	submit([this, id, steps = std::move(steps)] {
 		if (s_ == nullptr || steps.empty())
 		{
-			mcpAnswerOnMachine(id, tr("session.no_project_in_chimera"), true);
+			mcpAnswerOnMachine(id, "No project is open in Chimera.", true);
 			return;
 		}
 		McpMove move{id, ce_session_frame(s_), steps.front().first, McpMove::Steps, {}};
@@ -4066,7 +4084,7 @@ void SessionViewModel::mcpDiffMemory(uint64_t id, int64_t frameA, int64_t frameB
 	submit([this, id, frameA, frameB, arguments = std::move(arguments)] {
 		if (s_ == nullptr)
 		{
-			mcpAnswerOnMachine(id, tr("session.no_project_in_chimera"), true);
+			mcpAnswerOnMachine(id, "No project is open in Chimera.", true);
 			return;
 		}
 		McpMove move{id, ce_session_frame(s_), frameA, McpMove::Diff, {}};
@@ -4115,7 +4133,7 @@ bool SessionViewModel::mcpMoveOnMachine()
 	bool failed = false;
 	if (s_ == nullptr)
 	{
-		text = tr("session.closed_while_moving");
+		text = forAgent("The project was closed while the playback position was moving.");
 		failed = true;
 	}
 	else if (move.kind == McpMove::Pictures)
@@ -4124,12 +4142,13 @@ bool SessionViewModel::mcpMoveOnMachine()
 		const char *why = nullptr;
 		if (at != move.pictures.front())
 		{
-			text = tr("session.pictures_interrupted", {std::to_string(at), std::to_string(move.pictures.front())});
+			text = forAgent("The playback position stopped on frame " + std::to_string(at) + ", not on frame " + std::to_string(move.pictures.front()) +
+				": the pictures were interrupted.");
 			failed = true;
 		}
 		else if (ce_mcp_capture(s_, move.id, at, &why) != 1)
 		{
-			text = tr("session.picture_not_taken", {std::to_string(at), why != nullptr ? why : tr("common.no_reason")});
+			text = forAgent("The picture of frame " + std::to_string(at) + " was not taken: " + (why != nullptr ? why : "no reason given"));
 			failed = true;
 		}
 		else
@@ -4151,7 +4170,8 @@ bool SessionViewModel::mcpMoveOnMachine()
 		const bool first = move.then >= 0;
 		if (at != move.target)
 		{
-			text = tr("session.seek_interrupted", {std::to_string(at), std::to_string(move.target)});
+			text = forAgent("The playback position stopped on frame " + std::to_string(at) + ", not on frame " + std::to_string(move.target) +
+				": the seek was interrupted.");
 			failed = true;
 		}
 		else if (ce_mcp_diff_memory(s_, first ? 0 : 1, move.arguments.c_str(), &said) != 1)
@@ -4175,7 +4195,8 @@ bool SessionViewModel::mcpMoveOnMachine()
 		const char *said = nullptr;
 		if (at != move.target)
 		{
-			text = tr("session.seek_interrupted", {std::to_string(at), std::to_string(move.target)});
+			text = forAgent("The playback position stopped on frame " + std::to_string(at) + ", not on frame " + std::to_string(move.target) +
+				": the seek was interrupted.");
 			failed = true;
 		}
 		else if (ce_mcp_search_step(s_, ++move.stepsDone, move.steps.front().second.c_str(), &said) != 1)
@@ -4205,7 +4226,8 @@ bool SessionViewModel::mcpMoveOnMachine()
 	}
 	else if (at != move.target)
 	{
-		text = tr("session.seek_interrupted", {std::to_string(at), std::to_string(move.target)});
+		text = forAgent("The playback position stopped on frame " + std::to_string(at) + ", not on frame " + std::to_string(move.target) +
+				": the seek was interrupted.");
 		failed = true;
 	}
 	else if (move.lengthBefore >= 0)
@@ -4300,7 +4322,7 @@ void SessionViewModel::mcpOnMachine()
 	mcpBusyToolM_ = tool != nullptr ? tool : "";
 	later([this, id, t = std::string(tool != nullptr ? tool : ""), a = std::string(arguments != nullptr ? arguments : "{}")] {
 		if (mcpHost_) mcpHost_(id, t, a);
-		else mcpAnswer(id, tr("session.window_cannot_be_asked"), true);
+		else mcpAnswer(id, "Chimera's window cannot be asked.", true);
 	});
 }
 
