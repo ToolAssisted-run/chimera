@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Son projenin yanıtları: değiştirilmesi gerekeni değiştirin",
 		"new_project.locate": "%1 dosyasını bul",
 		"new_project.looking_up": "Bu oyun aranıyor...",
+		"new_project.machine_default": "Bu makine %1 için seçilen değeri sunmuyor: makinenin varsayılan değeri kullanılıyor.",
 		"new_project.made": "%1 oluşturuldu",
 		"new_project.made_unsaved": "Yeni proje oluşturuldu: ilk kez kaydedildiğinde yazılır",
 		"new_project.making": "Proje oluşturuluyor...",

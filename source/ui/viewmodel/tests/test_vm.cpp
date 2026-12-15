@@ -12419,7 +12419,11 @@ bool newProjectWizard(const char *package, const char *rom, const char *slotsPac
 	CHECK(portCell(3) == "mouse" && portCell(4) == "pad\nmouse\nnone");
 	/* the disk slot takes the kinds of disk this board claims */
 	CHECK(text("slots", 1, 4) == ".dsk" && text("slots", 1, 9) == "*.dsk");
+	/* the mouse chosen on board A, which board B does not offer: board B's
+	 * own default instead, and said */
+	CHECK(wizard.run("set", {std::string("port"), std::string("mouse")}, error).has_value());
 	CHECK(wizard.run("chooseMachine", {int64_t{1}}, error).has_value() && wizard.machine.get() == 1);
+	CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port: it is at the machine's default.");
 	CHECK(text("slots", 1, 4) == ".cue, .img");
 	std::ofstream(dir / "disk3.dsk") << "board A's kind of disk";
 	CHECK(!wizard.run("addFile", {std::string("disk"), (dir / "disk3.dsk").string()}, error) &&
@@ -12714,6 +12718,38 @@ bool newProjectWizard(const char *package, const char *rom, const char *slotsPac
 		CHECK(d.until([&] { return session.projectPath.get() == boardSet.string() && !session.unsaved.get(); }, 20));
 		CHECK(std::regex_search(projectText(boardSet), std::regex("\"initFillByte\"\\s*:\\s*3")));
 		CHECK(std::regex_search(projectText(boardSet), std::regex("\"clockStart\"\\s*:\\s*\"2001-02-03T04:05:06Z\"")));
+		/* board A the last project opened again, for what follows */
+		CHECK(session.run("openProject", {boardA.string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == boardA.string(); }, 60));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the last project holds a value its package does not offer (as when
+	 * the package changed): New Project opens on it with the machine's
+	 * default instead, and says so */
+	{
+		const fs::path joystick = dir / "joystick.chimeraProject";
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(boardA.string().c_str(), &err);
+		CHECK(p != nullptr);
+		if (p != nullptr)
+		{
+			uint64_t len = 0;
+			const char *was = ce_project_settings_text(p, &len);
+			const std::string settings = std::regex_replace(std::string(was, static_cast<size_t>(len)),
+				std::regex("\"port\"(\\s*:\\s*)\"[a-z]+\""), "\"port\"$1\"joystick\"");
+			CHECK(settings.find("\"joystick\"") != std::string::npos);
+			CHECK(ce_project_set_settings_text(p, settings.c_str(), &err) == 0);
+			CHECK(ce_project_save(p, joystick.string().c_str(), &err) == 0);
+			ce_project_free(p);
+		}
+		CHECK(session.run("openProject", {joystick.string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == joystick.string(); }, 60));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		CHECK(wizard.run("openOnLastProject", {}, error).has_value() && wizard.machine.get() == 0);
+		CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port: it is at the machine's default.");
+		CHECK(portCell(3) == "mouse");
 		/* board A the last project opened again, for what follows */
 		CHECK(session.run("openProject", {boardA.string()}, error).has_value());
 		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == boardA.string(); }, 60));

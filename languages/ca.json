@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Les respostes de l'últim projecte: canvieu el que calgui",
 		"new_project.locate": "Localitza %1",
 		"new_project.looking_up": "S'està cercant aquest joc...",
+		"new_project.machine_default": "Aquesta màquina no ofereix el valor triat per a %1: té el valor per defecte de la màquina.",
 		"new_project.made": "S'ha creat %1",
 		"new_project.made_unsaved": "S'ha creat un projecte nou: s'escriu quan es desa per primera vegada",
 		"new_project.making": "S'està creant el projecte...",

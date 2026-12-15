@@ -1587,6 +1587,7 @@
 		"new_project.last_answers": "前回のプロジェクトの回答です。変更したい箇所だけ変えてください",
 		"new_project.locate": "%1 を探す",
 		"new_project.looking_up": "このゲームを検索しています...",
+		"new_project.machine_default": "このマシンには %1 で選んだ値がありません。マシンの既定値にしました。",
 		"new_project.made": "%1 を作成しました",
 		"new_project.made_unsaved": "新しいプロジェクトを作成しました。最初に保存されたときに書き込まれます",
 		"new_project.making": "プロジェクトを作成しています...",

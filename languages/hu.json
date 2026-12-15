@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Az utolsó projekt válaszai: módosítsa, ami változtatandó",
 		"new_project.locate": "A(z) %1 keresése",
 		"new_project.looking_up": "Ez a játék keresése...",
+		"new_project.machine_default": "Ez a gép nem kínálja a(z) %1 beállításhoz választott értéket: a gép alapértéke van érvényben.",
 		"new_project.made": "Létrehozva: %1",
 		"new_project.made_unsaved": "Új projekt készült: az első mentéskor íródik ki",
 		"new_project.making": "A projekt készítése...",

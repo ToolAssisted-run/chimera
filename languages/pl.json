@@ -1631,6 +1631,7 @@
 		"new_project.last_answers": "Odpowiedzi z ostatniego projektu: zmień to, co trzeba",
 		"new_project.locate": "Wskaż %1",
 		"new_project.looking_up": "Wyszukiwanie tej gry...",
+		"new_project.machine_default": "Ta maszyna nie oferuje wartości wybranej dla %1: obowiązuje wartość domyślna maszyny.",
 		"new_project.made": "Utworzono %1",
 		"new_project.made_unsaved": "Utworzono nowy projekt: zostanie zapisany przy pierwszym zapisie",
 		"new_project.making": "Tworzenie projektu...",

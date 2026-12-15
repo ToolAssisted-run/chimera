@@ -1631,6 +1631,7 @@
 		"new_project.last_answers": "Răspunsurile ultimului proiect: schimbă ce trebuie schimbat",
 		"new_project.locate": "Găsește %1",
 		"new_project.looking_up": "Se caută acest joc...",
+		"new_project.machine_default": "Această mașină nu oferă valoarea aleasă pentru %1: are valoarea implicită a mașinii.",
 		"new_project.made": "%1 a fost creat",
 		"new_project.made_unsaved": "Proiect nou creat: se scrie când este salvat prima dată",
 		"new_project.making": "Se creează proiectul...",

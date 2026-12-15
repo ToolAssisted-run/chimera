@@ -1587,6 +1587,7 @@
 		"new_project.last_answers": "上一個專案的答案：變更需要變更的部分",
 		"new_project.locate": "尋找 %1",
 		"new_project.looking_up": "正在查詢此遊戲...",
+		"new_project.machine_default": "這台機器不提供為 %1 選擇的值：已使用機器的預設值。",
 		"new_project.made": "已建立 %1",
 		"new_project.made_unsaved": "已建立新專案：首次儲存時才會寫入",
 		"new_project.making": "正在建立專案...",

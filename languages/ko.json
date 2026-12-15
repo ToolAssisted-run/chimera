@@ -1587,6 +1587,7 @@
 		"new_project.last_answers": "마지막 프로젝트의 응답: 바꿀 것만 바꾸세요",
 		"new_project.locate": "%1 찾기",
 		"new_project.looking_up": "이 게임을 찾아보는 중...",
+		"new_project.machine_default": "이 기기에는 %1에 고른 값이 없습니다. 기기의 기본값으로 되어 있습니다.",
 		"new_project.made": "%1을(를) 만들었습니다",
 		"new_project.made_unsaved": "새 프로젝트를 만들었습니다. 처음 저장할 때 기록됩니다",
 		"new_project.making": "프로젝트를 만드는 중...",

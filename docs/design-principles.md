@@ -25033,3 +25033,39 @@ old reading of such a machine. The engine's side is checked by
 `test_firmware` (machines with only an `id`). All 134 meson tests and the
 end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
 for Windows, and the package tests pass on all 83 published packages.
+
+## New Project puts a value the new machine does not offer back to its default, and says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** In the New Project window, a setting kept the value
+chosen for it when the machine changed, even when the new machine does not
+offer that value: on a package whose boards narrow a port's choices, a mouse
+chosen on one board stayed chosen on a board that takes no mouse, and the
+project recorded it. The same happened when the window opened on the last
+project's answers and the package had changed since, so that a value the
+project holds is no longer one of the setting's choices.
+
+**What was decided.** When the machine changes, or a package has changed
+under the last project's answers, and a setting holds a value the new
+machine does not offer, New Project uses the new machine's default instead
+and says so on its status line. The machine's default is the one the engine
+starts the machine with (see "A setting a project leaves out starts at its
+machine's own default"): the machine's `settingOverrides` default, else the
+declaration's.
+
+**What changed.** The settings form behind the window lets go of every value
+a setting, as the chosen machine has it, does not take (a choice it does not
+offer, a number outside its range: the same check a value typed in gets), so
+that setting is at the machine's default, and New Project says "This machine
+does not offer the value chosen for Port: it is at the machine's default."
+naming the settings. Project Settings is not changed: a running machine's
+values are not moved by this. The renderer keeps its own rule (the first
+renderer the machine offers).
+
+**Tested.** The view-model test of the New Project window chooses the mouse
+on the first test board and then the second board, which takes no mouse: the
+port is at that board's default and the line says so. It then opens on a
+last project whose port holds a value the package does not offer: the port
+is at the machine's default and the line says so. Both were seen to fail
+without the change. All 134 meson tests and the end-to-end test (133 passed,
+0 failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.

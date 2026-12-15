@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "The last project's answers: change what is to change",
 		"new_project.locate": "Locate %1",
 		"new_project.looking_up": "Looking this game up...",
+		"new_project.machine_default": "This machine does not offer the value chosen for %1: it is at the machine's default.",
 		"new_project.made": "Made %1",
 		"new_project.made_unsaved": "Made a new project: it is written when it is first saved",
 		"new_project.making": "Making the project...",

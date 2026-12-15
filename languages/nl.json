@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "De antwoorden van het laatste project: wijzig wat er gewijzigd moet worden",
 		"new_project.locate": "%1 zoeken",
 		"new_project.looking_up": "Dit spel wordt opgezocht...",
+		"new_project.machine_default": "Deze machine biedt de voor %1 gekozen waarde niet aan: de standaardwaarde van de machine geldt.",
 		"new_project.made": "%1 gemaakt",
 		"new_project.made_unsaved": "Een nieuw project gemaakt: het wordt weggeschreven wanneer het voor het eerst wordt opgeslagen",
 		"new_project.making": "Het project wordt gemaakt...",

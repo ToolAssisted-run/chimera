@@ -1587,6 +1587,7 @@
 		"new_project.last_answers": "Các câu trả lời của dự án gần nhất: hãy đổi những gì cần đổi",
 		"new_project.locate": "Tìm %1",
 		"new_project.looking_up": "Đang tra cứu trò chơi này...",
+		"new_project.machine_default": "Máy này không có giá trị đã chọn cho %1: giá trị mặc định của máy được dùng.",
 		"new_project.made": "Đã tạo %1",
 		"new_project.made_unsaved": "Đã tạo dự án mới: nó sẽ được ghi khi được lưu lần đầu",
 		"new_project.making": "Đang tạo dự án...",

@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Det sidste projekts svar: ændr det, der skal ændres",
 		"new_project.locate": "Find %1",
 		"new_project.looking_up": "Slår dette spil op...",
+		"new_project.machine_default": "Denne maskine tilbyder ikke den værdi, der var valgt for %1: den har maskinens standardværdi.",
 		"new_project.made": "Lavede %1",
 		"new_project.made_unsaved": "Lavede et nyt projekt: det skrives, når det gemmes første gang",
 		"new_project.making": "Laver projektet...",

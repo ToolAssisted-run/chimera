@@ -263,8 +263,36 @@ bool SettingsForm::set(const std::string &name, const Value &value, std::string 
 		error = tr("settings.not_here", {name});
 		return false;
 	}
-	const std::string type = typeOf(*d);
 	Json v;
+	if (!check(*d, name, value, v, error)) return false;
+	setMember(values_, name, std::move(v));
+	return true;
+}
+
+std::vector<std::string> SettingsForm::keepOffered()
+{
+	std::vector<std::string> put;
+	for (size_t i : exposed_)
+	{
+		const Json &d = decl_[i];
+		const Json *n = d.find("name");
+		if (n == nullptr || values_.find(n->text) == nullptr) continue;
+		Json v;
+		std::string error;
+		if (check(d, n->text, valueOf(d, values_), v, error)) continue;
+		values_.members.erase(std::remove_if(values_.members.begin(), values_.members.end(),
+			[&](const std::pair<std::string, Json> &m) { return m.first == n->text; }), values_.members.end());
+		const Json *label = d.find("display");
+		put.push_back(label != nullptr && !label->text.empty() ? label->text : n->text);
+	}
+	if (!put.empty()) evaluate();
+	return put;
+}
+
+bool SettingsForm::check(const Json &decl, const std::string &name, const Value &value, Json &v, std::string &error)
+{
+	const Json *d = &decl;
+	const std::string type = typeOf(*d);
 	if (type == "bool")
 	{
 		bool b = false;
@@ -345,7 +373,6 @@ bool SettingsForm::set(const std::string &name, const Value &value, std::string 
 		}
 		v = Json::string(s);
 	}
-	setMember(values_, name, std::move(v));
 	return true;
 }
 

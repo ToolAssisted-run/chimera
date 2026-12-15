@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Edellisen projektin vastaukset: muuta, mitä on muutettava",
 		"new_project.locate": "Etsi %1",
 		"new_project.looking_up": "Haetaan tietoja tästä pelistä...",
+		"new_project.machine_default": "Tämä kone ei tarjoa asetukselle %1 valittua arvoa: siinä on koneen oletusarvo.",
 		"new_project.made": "Tehtiin %1",
 		"new_project.made_unsaved": "Tehtiin uusi projekti: se kirjoitetaan, kun se tallennetaan ensimmäisen kerran",
 		"new_project.making": "Tehdään projektia...",

@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Die Antworten des letzten Projekts: Ändern Sie, was geändert werden soll",
 		"new_project.locate": "%1 suchen",
 		"new_project.looking_up": "Dieses Spiel wird nachgeschlagen...",
+		"new_project.machine_default": "Diese Maschine bietet den für %1 gewählten Wert nicht an: Es gilt der Standardwert der Maschine.",
 		"new_project.made": "%1 angelegt",
 		"new_project.made_unsaved": "Ein neues Projekt angelegt: Es wird beim ersten Speichern geschrieben",
 		"new_project.making": "Projekt wird angelegt...",

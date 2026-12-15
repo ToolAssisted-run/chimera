@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Svaren från senaste projektet: ändra det som ska ändras",
 		"new_project.locate": "Leta upp %1",
 		"new_project.looking_up": "Slår upp det här spelet...",
+		"new_project.machine_default": "Den här maskinen erbjuder inte värdet som valdes för %1: maskinens standardvärde gäller.",
 		"new_project.made": "Skapade %1",
 		"new_project.made_unsaved": "Skapade ett nytt projekt: det skrivs när det sparas första gången",
 		"new_project.making": "Skapar projektet...",

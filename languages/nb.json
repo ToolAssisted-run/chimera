@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "Svarene fra forrige prosjekt: endre det som skal endres",
 		"new_project.locate": "Finn %1",
 		"new_project.looking_up": "Slår opp dette spillet...",
+		"new_project.machine_default": "Denne maskinen tilbyr ikke verdien som var valgt for %1: den har maskinens standardverdi.",
 		"new_project.made": "Laget %1",
 		"new_project.made_unsaved": "Laget et nytt prosjekt: det skrives til disken når det lagres første gang",
 		"new_project.making": "Lager prosjektet...",

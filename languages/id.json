@@ -1587,6 +1587,7 @@
 		"new_project.last_answers": "Jawaban proyek terakhir: ubah yang perlu diubah",
 		"new_project.locate": "Cari %1",
 		"new_project.looking_up": "Mencari game ini...",
+		"new_project.machine_default": "Mesin ini tidak menawarkan nilai yang dipilih untuk %1: nilainya kembali ke bawaan mesin.",
 		"new_project.made": "Membuat %1",
 		"new_project.made_unsaved": "Membuat proyek baru: ia ditulis saat pertama kali disimpan",
 		"new_project.making": "Membuat proyek...",

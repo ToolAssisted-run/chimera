@@ -1609,6 +1609,7 @@
 		"new_project.last_answers": "As respostas do último projeto: mude o que precisa mudar",
 		"new_project.locate": "Localizar %1",
 		"new_project.looking_up": "Procurando este jogo...",
+		"new_project.machine_default": "Esta máquina não oferece o valor escolhido para %1: fica com o valor predefinido da máquina.",
 		"new_project.made": "%1 criado",
 		"new_project.made_unsaved": "Novo projeto criado: ele é gravado quando for salvo pela primeira vez",
 		"new_project.making": "Criando o projeto...",

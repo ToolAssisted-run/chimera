@@ -1631,6 +1631,7 @@
 		"new_project.last_answers": "Odpovědi z posledního projektu: změňte, co se má změnit",
 		"new_project.locate": "Najít %1",
 		"new_project.looking_up": "Vyhledávání této hry...",
+		"new_project.machine_default": "Tento stroj nenabízí hodnotu zvolenou pro %1: má výchozí hodnotu stroje.",
 		"new_project.made": "Vytvořeno %1",
 		"new_project.made_unsaved": "Vytvořen nový projekt: zapíše se, až bude poprvé uložen",
 		"new_project.making": "Vytváření projektu...",

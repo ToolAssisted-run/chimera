@@ -967,6 +967,7 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 				return false;
 			}
 			if (!chooseCore(last.coreName, error, last.package)) return false;
+			machineNote_.clear();
 			Json values;
 			std::string jerr;
 			if (!json::parse(last.settings, values, jerr) || values.kind != Json::Kind::Object) values = Json(), values.kind = Json::Kind::Object;
@@ -995,7 +996,7 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 			}
 			seeding_ = false;
 			evaluate();
-			tell(tr("new_project.last_answers"));
+			tell(machineNote_.empty() ? tr("new_project.last_answers") : machineNote_);
 			return true;
 		});
 	command("create", "makes the project and opens it, as Chimera does: written nowhere until it is first saved, which "
@@ -2437,6 +2438,16 @@ void NewProjectViewModel::evaluate()
 	const std::string map = slotMap();
 	form_.setSlots(map);
 	form_.evaluate();
+	/* a value the machine now chosen does not offer (another machine's, or
+	 * the last project's under another package) is put back to this
+	 * machine's default, and said */
+	if (const std::vector<std::string> put = form_.keepOffered(); !put.empty())
+	{
+		std::string names;
+		for (const std::string &n : put) names += (names.empty() ? "" : ", ") + n;
+		machineNote_ = tr("new_project.machine_default", {names});
+		tell(machineNote_);
+	}
 	refreshRenderers();
 
 	/* the core's suggestion for the game, once a game: first, since what the
