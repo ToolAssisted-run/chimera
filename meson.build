@@ -579,7 +579,7 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
   test(
     'engine_' + engine_test,
     engine_test_exe,
-    # (the state container test finds libzstd the way the shipped library
+    # (a test that packs states finds libzstd the way the shipped library
     # does: beside its own binary, which in the build dir it is)
     # RAM search takes 9 s here and 28 to 30 s on a CI runner; the state
     # history, which writes and removes many spill files, 5 s here and 13 s
