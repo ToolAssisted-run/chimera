@@ -658,6 +658,47 @@ true` for Windows (see Savestates above).
     taken for text.
 - Settings that shape the machine are part of the reproduction contract. There
   is no such thing as a cosmetic setting here.
+- **A declared default must not override an emulator's own settings for a
+  game** (user-decided, 2026-12-15: the recommended answer, accepted with the
+  others). Each setting that applies to the machine reaches the core on every
+  start: the value the project recorded, or the declared `default` when it
+  recorded none. The window records every setting it shows, at its default
+  when the person changed nothing, so a core cannot tell "left alone" from
+  "chose the default". Many emulators keep settings of their own for the
+  games that need them: Dolphin's `GameSettings` files, Cemu's game
+  profiles, PCSX2's game database, PPSSPP's `compat.ini`. A core that
+  applies its declared default over such a list runs those games on a
+  machine their emulator would never use for them, and nothing in the core's
+  tests shows it, because the run is still the same every time. So:
+  - Where the emulator has a value of its own for some games, the setting
+    gets a choice that pins nothing, usually `"default"` and labelled
+    something like "As Cemu decides for the game", and that choice is the
+    declared default. With it the core leaves the emulator's own value in
+    place, game by game. Every other choice pins its value as before, so a
+    project that recorded one keeps its machine.
+  - A value the core sets without declaring a setting overrides the list in
+    the same way. Leave the emulator's own value in place there too, unless
+    the run cannot be the same every time without the forced value, and say
+    why in the code.
+  - The setting's description says what the emulator does for the games on
+    its list. The core logs once, at start, the value the machine got, read
+    from the machine (the Dolphin core prints
+    `[driver] game WR9E01 runs with mmu=0 texture_cache=512 dsp=hle`), and its test
+    script boots a title whose id is on the list with the declared defaults
+    and checks that line.
+  - A new default moves every project that did not record the setting, so
+    the commit that makes it says in its `For TASers:` line which games run
+    differently and that their movies may no longer play back.
+  - `SuggestSettings` (below) is the other tool: the wizard writes the
+    values it returns into a new project, where the person sees them. It
+    does not reach a project made without the wizard, and it leaves the
+    package's default as it is, so it does not replace this rule.
+
+  The Dolphin core (issue 820) and the Cemu core (its CPU mode) are the
+  examples. The reverse also happens: an emulator may apply its list over a
+  value the person chose, as DuckStation's game database does. There the
+  setting's description says so, because the project then records a value
+  the machine does not run with.
 - A change of a setting starts the machine again with the new settings, which
   the core reads in `Init` (user-decided, 2026-12-15). Chimera no longer calls
   `GetSettingsCapacity`, `GetSettingsBuffer` or `PutSettings`, which once
