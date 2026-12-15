@@ -1452,6 +1452,12 @@ void StateHistory::capturePeriod(int64_t period)
 void StateHistory::beforeAdvance()
 {
 	m_advanced = true;
+	/* A marker removed (or no longer keeping its state) lets its kept state
+	 * go here, at the next frame played, and not when it is unpinned: the
+	 * window unpins every marker and pins them again one by one, and a kept
+	 * state dropped in between would be taken again, whole, on the machine's
+	 * thread (2026-12-15). */
+	if (!m_kept.empty()) dropUnpinnedKept();
 	if (m_capturePeriod == 0) { m_epochOpen = false; return; }
 	if (!enabled() || !deltasAvailable()) { m_epochOpen = false; return; }
 	/* A delta continues the newest segment, and only while there is one with
@@ -2618,6 +2624,7 @@ void StateHistory::keepPinned(int64_t frame, const std::vector<uint8_t> &note)
 	if (storedNearest(frame) == frame) return;
 	finishPlan();   /* one whole machine read at a time */
 	if (m_beforeState && !m_beforeState()) return;
+	const auto started = std::chrono::steady_clock::now();
 	Bytes bytes;
 	ByteSink sink{ &bytes };
 	WbxReturn r{};
@@ -2631,8 +2638,9 @@ void StateHistory::keepPinned(int64_t frame, const std::vector<uint8_t> &note)
 	m_bytes += held;
 	if (historyTrace())
 	{
-		fprintf(stderr, "[history] frame %lld: kept beside the history, %llu bytes\n",
-			(long long)frame, (unsigned long long)held);
+		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+		fprintf(stderr, "[history] frame %lld: kept beside the history, %llu bytes (%llu whole), taken and packed in %.1f ms\n",
+			(long long)frame, (unsigned long long)held, (unsigned long long)m_kept.at(frame).state.size(), ms);
 		fflush(stderr);
 	}
 	evict();
@@ -2642,6 +2650,23 @@ void StateHistory::forgetKept(std::map<int64_t, Kept>::iterator it)
 {
 	releaseBytes(it->second.state.held(), "kept");
 	m_kept.erase(it);
+}
+
+void StateHistory::dropUnpinnedKept()
+{
+	for (auto it = m_kept.begin(); it != m_kept.end();)
+	{
+		if (m_pinned.count(it->first) == 0) forgetKept(it++);
+		else ++it;
+	}
+}
+
+std::map<int64_t, StateHistory::Kept> StateHistory::pinnedKept() const
+{
+	std::map<int64_t, Kept> out;
+	for (const auto &[frame, kept] : m_kept)
+		if (m_pinned.count(frame) != 0) out.emplace(frame, kept);
+	return out;
 }
 
 bool StateHistory::pinned(int64_t frame) const
@@ -4098,7 +4123,15 @@ bool StateHistory::restoreKept(int64_t frame, std::string &error, int64_t *lande
 	{
 		m_machineFrame = frame;
 		m_machineStored = false;
-		m_loadedOutside = true;
+		/* A hole is only where frames were never run past the history's end.
+		 * A kept frame is behind the end unless an edit at it took the
+		 * stretches after it away: only then can playing on from it leave
+		 * frames behind it unstored. Behind the end, playing on is a replay,
+		 * as from a stored frame, and with the greenzone off the replayed
+		 * frames do not reach captureOnce to clear the flag: set, it made a
+		 * hole at the next pinned frame past the end, and the stretch there
+		 * was let go when the hole was played into (2026-12-15). */
+		m_loadedOutside = m_segments.empty() || frame > m_segments.back().lastFrame();
 		return true;
 	}
 	error = r.errorMessage;
@@ -4402,7 +4435,7 @@ bool StateHistory::saveTo(const char *path, const char *machineId, std::string &
 	finishPlan();
 	drainWriter();   /* spilled bodies are copied from the file, so it must be whole */
 	return writeHistoryFile(m_spillRead != nullptr ? m_spillRead : m_spill, path,
-		machineId != nullptr ? machineId : "", m_segments, m_kept, error);
+		machineId != nullptr ? machineId : "", m_segments, pinnedKept(), error);
 }
 
 /* The same save, handed to the writer.
@@ -4467,7 +4500,7 @@ bool StateHistory::saveToLater(const char *path, const char *machineId, std::str
 	const std::string id = machineId != nullptr ? machineId : "";
 	const std::string where = path;
 	std::vector<Segment> snapshot = m_segments;   /* shared bodies; copied metadata */
-	std::map<int64_t, Kept> kept = m_kept;        /* the same */
+	std::map<int64_t, Kept> kept = pinnedKept();  /* the same; only those still pinned */
 	std::FILE *const spill = m_spill;
 	m_writer.post([this, spill, where, id, snapshot = std::move(snapshot), kept = std::move(kept)]() mutable {
 		std::string why;

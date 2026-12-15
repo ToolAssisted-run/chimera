@@ -10809,7 +10809,9 @@ bool greenzoneChoice(const char *package, const char *rom)
 		session.setMarkers({Marker{here, "here", true}, Marker{back, "back", true}});
 		session.watchStates(back - 1, 2);
 		CHECK(d.until([&] { return session.hasState(back); }, 10));
-		/* a seek away and back lands on it */
+		/* a seek away and back lands on it. This does not prove the kept
+		 * state is used: a seek starts from the state before its target, and
+		 * a replay lands here too. greenzoneOffRewind counts the frames */
 		session.run("seek", {here + 10}, error);
 		CHECK(d.until([&] { return session.frame.get() == here + 10; }, 30));
 		session.run("seek", {back}, error);
@@ -15357,6 +15359,30 @@ bool greenzoneOffRewind(const char *package, const char *rom)
 	CHECK(fromBranch >= 15 && fromBranch <= 25);    /* 100 - 80, not 60 */
 	CHECK(afterEdit >= 40 && afterEdit <= 56);      /* 100 - 52: from the Last input marker the edit made, not from 80 */
 	CHECK(again >= 40 && again <= 56);
+	/* A marker set after a seek back, behind the last stored frame, keeps its
+	 * state beside the history (2026-12-15). A seek goes back to the state
+	 * BEFORE its target and plays the last frame, so that state serves a seek
+	 * to the frame after the marker (one frame played), and a seek to the
+	 * marker's own frame starts from the stored state before it, as for every
+	 * marker. */
+	CHECK(roll.run("addMarker", {int64_t{140}, std::string("ahead")}, error).has_value());
+	seekTo(150);
+	CHECK(held(150) == 140);
+	seekTo(90);
+	CHECK(held(90) != 90);
+	CHECK(roll.run("addMarker", {int64_t{90}, std::string("behind")}, error).has_value());
+	d.until([] { return false; }, 0.3);
+	CHECK(held(90) == 90);
+	seekTo(130);
+	const int64_t fromBefore = held(89);
+	const int64_t toMarker = seekTo(90);
+	seekTo(130);
+	const int64_t afterMarker = seekTo(91);
+	std::printf("greenzone off: a seek to a marker kept behind the end replayed %lld frames (from %lld), a seek to the frame after it %lld\n",
+		static_cast<long long>(toMarker), static_cast<long long>(fromBefore), static_cast<long long>(afterMarker));
+	CHECK(fromBefore >= 0 && fromBefore < 89);
+	CHECK(toMarker >= 90 - fromBefore - 1 && toMarker >= 8);   /* from a state before 89, not from 90's */
+	CHECK(afterMarker >= 1 && afterMarker <= 2);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	fs::remove_all(dir, ec);

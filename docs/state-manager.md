@@ -406,12 +406,35 @@ had no state. Now the machine's whole state is taken for such a pinned frame
 when the machine stands on it (`StateHistory::keepPinned`), packed and kept in
 memory beside the stretches, once: pinning the frame again takes no second
 copy. `nearest` offers it and `restore` loads it, with the greenzone on or
-off; the frames played on from it past the history's end leave a hole
-behind them, as after a branch's load. Its bytes count in what the history
-holds. An edit at or before its frame drops it, Clear Greenzone keeps it while
-its frame is still pinned, and a state stored for the frame in the history
-itself later replaces it. A saved history holds these states after its
-stretches (savestate format 3, "Format 3" below).
+off. A seek goes back to the state BEFORE its target and plays the last frame
+(so that frame is drawn), so the kept state serves a seek to any frame after
+the marker, and an edit after it; a seek to the marker's own frame starts from
+the stored state before it, as for every marker. Its bytes count in what the
+history holds. An edit before its frame drops it (an edit at the frame keeps
+it, as it keeps a stored state there), Clear Greenzone keeps it while its
+frame is still pinned, and a state stored for the frame in the history itself
+later replaces it. A marker removed, or no longer keeping its state, lets its
+kept state go at the next frame played; not at once, because the window
+unpins every marker and pins them again one by one, and a state let go in
+between would be taken again. Playing on from a kept state behind the end is
+a replay, as from a stored frame; only from one past the end (an edit at its
+frame took the stretches after it) do the frames played on leave a hole
+behind them, as after a branch's load. A saved history holds the kept states
+of the frames still pinned, after its stretches (savestate format 3, "Format
+3" below).
+
+Taking it costs a whole state, taken and packed on the machine's thread, in
+line, once per such marker: when it is set behind the end, or the first time
+it is played through, which a seek's replay does too. Measured once
+(2026-12-15) on PCSX2 with Street Fighter EX3, frames 601 to 681 of its start,
+the software renderer, on the build machine's AMD processor
+(CHIMERA_HISTORY_TRACE=1 prints it): a whole state of 226 to 241 MB, packed to
+7.9 to 9.8 MB in 244 to 432 ms, and the frame that kept it took 263 to 459 ms
+where the next frame took 12 to 19 ms. A state later in a game, whose memory
+packs less well, may take longer; that was not measured. The packing stays on
+the machine's thread: it is once per marker, as a branch's state is written in
+line once per branch, and handing it to the packer would mean changing a kept
+state's bytes in place after it is counted.
 
 ## The policy: everything until the budget is full, then a doubling shape (user-decided, 2026-09-15)
 
@@ -658,6 +681,14 @@ the period at 600 or more it closed after every delta, and every other stored
 frame was a whole machine. The history file a project's close writes is written
 under a name of its own and moved over the old one when it is whole, so a write
 cut off by a crash or a full disk leaves the last good one.
+
+Nothing bounds the markers' states kept beside the history
+(2026-12-15): each marker behind the end costs one whole packed state, and
+they count against the same budget. When they alone pass it, every capture
+thins the history down to what never goes (each band's last snapshot, frame
+0, the pinned frames and the newest frame) and stops there, the budget
+missed, as when pinned frames alone pass it; after that each capture builds
+the list of what is left, by then a few frames, and finds nothing to take.
 
 ### Running out of memory fits the budget to what the computer holds
 
@@ -2878,8 +2909,13 @@ recommended answer, accepted with the others):
 - **A saved history holds the markers' states kept beside it** (user-decided,
   2026-12-15; see "A marker's frame is always in the greenzone"): after its
   stretches, a count, then for each its frame, in order, its body and its
-  note, as a stretch's anchor is written. A history saved under format 2 ends
-  after its stretches and is read as holding none.
+  note, as a stretch's anchor is written; only the frames still pinned are
+  written. A history saved under format 2 ends after its stretches and is
+  read as holding none. A damaged part there drops the whole history, as a
+  damaged stretch does. This part shares format 3 with the readers removed
+  above only because both reach people in the same release: a build with the
+  removal alone reads the stretches and ignores the part. Released apart,
+  the second change would have needed a number of its own.
 
 Older builds read only up to their own number, so a build from before this
 refuses a state saved by this one, by its number, before it touches the

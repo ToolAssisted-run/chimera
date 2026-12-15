@@ -25420,21 +25420,54 @@ What changed, in the engine (`StateHistory`, state_history.cpp):
   the history, packed, in memory. It is taken once: the window pins every
   marker again on many changes, and a frame that already has a state is not
   taken twice.
-- `nearest` offers such a frame and `restore` puts the machine on it, so a
-  seek, the piano roll's green cells and everything that goes through
+- `nearest` offers such a frame and `restore` puts the machine on it, so
+  the piano roll's green cells and everything that goes through
   `ce_session_greenzone_nearest` and `ce_session_greenzone_restore` use it,
-  with the greenzone on or off. Its bytes are counted in what the history
-  holds, and its note rides along as a stored frame's does.
-- It is dropped by an edit at or before its frame (`invalidateAfter`), with
-  the other states past the edit; so the states a save leaves out for a
-  machine changed outside its movie leave it out too. Clear Greenzone keeps
-  it while its frame is still a marker's. A state for the frame stored later
-  in the history itself replaces it.
+  with the greenzone on or off. Every seek of the window goes back to the
+  state BEFORE its target and plays the last frame, so the kept state serves
+  a seek to any frame after the marker, and an edit after it; a seek to the
+  marker's own frame starts from the stored state before it, as it does for
+  every marker (issue 660's section). Its bytes are counted in what the
+  history holds, and its note rides along as a stored frame's does.
+- It is dropped by an edit before its frame (`invalidateAfter`), with the
+  other states past the edit; an edit at its frame keeps it, as it keeps a
+  stored state there. So the states a save leaves out for a machine changed
+  outside its movie leave it out too. Clear Greenzone keeps it while its
+  frame is still a marker's. A state for the frame stored later in the
+  history itself replaces it.
+- A marker removed, or no longer keeping its state, lets its kept state go
+  at the next frame played (`beforeAdvance`), and a save writes only the
+  kept states of frames still pinned. Not at the unpinning: the window
+  unpins every marker and pins them again one by one, and pinning the
+  machine's own frame can capture and thin in the middle of that, so a state
+  let go there would be taken again.
+- Playing on from a kept state behind the end is a replay, as from a stored
+  frame, and leaves no hole. Only a kept state past the end (an edit at its
+  frame took the stretches after it) is treated as a load from outside,
+  whose frames played on leave a hole behind them.
 - A saved history (`history.bin`) holds these states after its stretches. A
   history saved before this ends after its stretches and is read as holding
-  none. This is part of savestate format 3, the same raise of the format
-  number as "Savestate format 3" above: there is one raise for both changes.
-  A build from before format 3 does not load a history saved by this one.
+  none, and a damaged part drops the whole history, as a damaged stretch
+  does. This is part of savestate format 3, the same raise of the format
+  number as "Savestate format 3" above. The two share one number only
+  because they reach people in the same release; released apart, this one
+  would have needed format 4. A build from before format 3 does not load a
+  history saved by this one.
+- The cost: a whole state taken and packed (zstd) on the machine's thread, in
+  line, once per such marker, when it is set behind the end or first played
+  through (a seek's replay does that too). Measured once (2026-12-15) on PCSX2
+  with Street Fighter EX3, frames 601 to 681 of its start, the software
+  renderer, on the build machine's AMD processor (CHIMERA_HISTORY_TRACE=1
+  prints it): a whole state of 226 to 241 MB, packed to 7.9 to 9.8 MB in 244
+  to 432 ms, and the frame that kept it took 263 to 459 ms where the next
+  frame took 12 to 19 ms. A state later in a game, whose memory packs less
+  well, may take longer; that was not measured. The packing stays on the
+  machine's thread: it is once per marker, as a branch's state is written in
+  line once per branch, and handing it to the packer would mean changing a
+  kept state's bytes in place after it is counted. Nothing bounds the total:
+  markers behind the end times one whole state. When they alone pass the
+  budget, the history is thinned to what never goes and the budget is missed,
+  as with pinned frames.
 
 Nothing in the window changed: it already pins each marker and asks the
 engine which frames have a state.
@@ -25452,5 +25485,12 @@ takes no second copy, that they come back from a saved history, that a file
 cut inside them is refused as damaged, and that an edit at the frame keeps
 the state and one before it drops it. Another checks Clear Greenzone. With
 the new keeping taken out, the first test failed. The view-model test of the
-Greenzone box now also seeks back, sets a marker there, sees its state at
-once, and seeks back to it.
+Greenzone box now also seeks back, sets a marker there, and sees its state at
+once. With the greenzone off, the view models' test greenzoneOffRewind counts
+the frames the machine runs: a seek to a marker kept behind the end runs the
+frames from the stored state before it, and a seek to the frame after it runs
+one frame; with nothing kept it failed. Engine tests check that a marker
+removed lets its state and its bytes go at the next frame, that a save writes
+only pinned ones, that unpinning every marker and pinning them again loses
+none, and that a kept restore behind the end leaves no hole; each failed once
+with its part taken out.

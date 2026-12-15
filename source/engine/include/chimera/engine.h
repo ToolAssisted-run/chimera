@@ -2040,9 +2040,11 @@ CE_API uint32_t ce_session_greenzone_note(
  * of the history, which only grows at its end, its whole state is kept beside
  * the history instead (user-decided, 2026-12-15): offered by
  * ce_session_greenzone_nearest and restored with the greenzone on or off,
- * dropped by an edit before it, saved with the history, and taken once, so a
- * caller that pins its set again takes no second copy. _unpin_all forgets the
- * lot, for a caller rebuilding its set. */
+ * dropped by an edit before it, saved with the history while the frame is
+ * pinned, and taken once, so a caller that pins its set again takes no second
+ * copy. _unpin_all forgets the lot, for a caller rebuilding its set; a kept
+ * state whose frame is not pinned again is let go at the next frame played,
+ * not at the unpinning. */
 CE_API void ce_session_greenzone_pin(ce_session *s, int64_t frame, int32_t pinned);
 CE_API void ce_session_greenzone_unpin_all(ce_session *s);
 

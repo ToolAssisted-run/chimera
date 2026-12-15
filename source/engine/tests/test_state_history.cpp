@@ -845,6 +845,90 @@ int main(void)
 		h.clear();
 		assert(h.nearest(25) == -1 && h.count() == 0 && h.bytes() == 0);
 	}
+	{ // A kept state outlives no marker (2026-12-15): a frame unpinned lets its
+	  // kept state go at the next frame played, with its bytes, and a save
+	  // writes only the pinned ones. The window's way of pinning (every marker
+	  // unpinned, then pinned again one by one, the machine's own frame among
+	  // them, which captures and evicts in the middle) loses none.
+		const chimera::HostApi api = fakeHost();
+		g_machine = Machine{};
+		History h;
+		h.helpers(false);
+		h.configure(&api, nullptr, 64ull << 20);
+		h.capturePeriod(20);
+		auto step = [&](int64_t f) { h.beforeAdvance(); advance(f); h.capture(f); };
+		h.capture(0);
+		for (int64_t f = 1; f <= 100; f++) step(f);
+		assert(h.restore(40, error));
+		for (int64_t f = 41; f <= 45; f++) step(f);
+		h.pin(45, true);
+		h.pin(47, true);
+		h.pin(50, true);
+		for (int64_t f = 46; f <= 50; f++) step(f);
+		assert(h.nearest(45) == 45 && h.nearest(47) == 47 && h.nearest(50) == 50);
+		const uint64_t three = h.bytes();
+		const int64_t counted = h.count();
+		/* unpinned and pinned again, the machine standing on 50: none lost, none taken twice */
+		h.unpinAll();
+		h.pin(45, true);
+		h.pin(47, true);
+		h.pin(50, true);
+		step(51);
+		assert(h.nearest(45) == 45 && h.nearest(47) == 47 && h.nearest(50) == 50);
+		assert(h.bytes() == three && h.count() == counted);
+		/* 47 unpinned: kept until a frame is played, and not saved meanwhile */
+		h.pin(47, false);
+		assert(h.nearest(47) == 47);
+		assert(h.saveTo("work-history-unpinned.bin", "fake", error));
+		{
+			History back;
+			back.helpers(false);
+			back.configure(&api, nullptr, 64ull << 20);
+			assert(back.loadFrom("work-history-unpinned.bin", "fake", error));
+			assert(back.nearest(45) == 45 && back.nearest(50) == 50 && back.nearest(47) == 45);
+			assert(back.count() == counted - 1);
+		}
+		std::remove("work-history-unpinned.bin");
+		step(52);
+		assert(h.nearest(47) == 45 && h.nearest(45) == 45 && h.nearest(50) == 50);
+		assert(h.bytes() < three && h.count() == counted - 1);
+		/* all unpinned: all go, and the bytes are what the stretches hold */
+		h.unpinAll();
+		step(53);
+		assert(h.nearest(50) == 40 && h.count() == counted - 3);
+	}
+	{ // A kept state restored behind the history's end leaves no hole
+	  // (2026-12-15). Off, 90 stored and then unpinned, the state kept for 45
+	  // restored and played on to a marker at 120 past the end: nothing was
+	  // skipped, so
+	  // the history on again, 90 restored and 91 played, keeps 120.
+		const chimera::HostApi api = fakeHost();
+		g_machine = Machine{};
+		History h;
+		h.helpers(false);
+		h.configure(&api, nullptr, 64ull << 20);
+		auto step = [&](int64_t f) { h.beforeAdvance(); advance(f); h.capture(f); };
+		h.capture(0);
+		h.capturePeriod(0);
+		h.pin(90, true);
+		for (int64_t f = 1; f <= 100; f++) step(f);
+		assert(h.nearest(100) == 90);
+		/* 90 no longer pinned: played through, it is passed over (Off) and
+		 * does not reach the code that would forget the load */
+		h.pin(90, false);
+		assert(h.restore(0, error));
+		for (int64_t f = 1; f <= 45; f++) step(f);
+		h.pin(45, true);
+		assert(h.nearest(45) == 45);
+		assert(h.restore(45, error));
+		h.pin(120, true);
+		for (int64_t f = 46; f <= 120; f++) step(f);
+		assert(h.nearest(125) == 120);
+		h.capturePeriod(1);
+		assert(h.restore(90, error));
+		step(91);
+		assert(h.nearest(125) == 120);
+	}
 	{ // Off, a pinned frame is stored when the machine plays it, and nothing else
 	  // is (issue 660): an edit far behind the machine goes back to the nearest
 	  // pinned frame instead of frame 0. An edit before it drops it as it drops

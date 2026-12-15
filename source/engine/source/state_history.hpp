@@ -257,9 +257,10 @@ public:
 	/* bytes() and the bookkeeping of every stored frame: what the budget holds */
 	uint64_t heldAgainstBudget() const;
 
-	/* Frames the history can produce, which is every anchor plus every delta -
-	 * NOT the number of stored objects, because a frame reached by walking
-	 * deltas is as reachable as one with a state of its own. */
+	/* Frames the history can produce, which is every anchor plus every delta,
+	 * plus every pinned frame's state kept beside the history - NOT the number
+	 * of stored objects, because a frame reached by walking deltas is as
+	 * reachable as one with a state of its own. */
 	int64_t count() const;
 	/* how many stretches, each one anchor - what the spacing decided */
 	int64_t anchors() const { return static_cast<int64_t>(m_segments.size()); }
@@ -947,6 +948,10 @@ private:
 	 * the machine's, and not stored in a stretch */
 	void keepPinned(int64_t frame, const std::vector<uint8_t> &note);
 	void forgetKept(std::map<int64_t, Kept>::iterator it);
+	/* the kept states whose frame is no longer pinned let go (beforeAdvance) */
+	void dropUnpinnedKept();
+	/* the kept states a save writes: those whose frame is still pinned */
+	std::map<int64_t, Kept> pinnedKept() const;
 	bool restoreKept(int64_t frame, std::string &error, int64_t *landedOn);
 	/* nearest() in the stretches alone */
 	int64_t storedNearest(int64_t frame) const;
