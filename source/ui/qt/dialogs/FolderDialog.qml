@@ -13,10 +13,14 @@ PickerBase {
     // Qt's dialog is drawn inside its window (#389)
     readonly property int popupType: qtDialog.popupType
 
+    // Qt's answer counts only while this dialog shows Qt's: close() puts
+    // this one away first, so the rejected() that Qt's own close() sends is
+    // not taken for a Cancel
     system: QtDialogs.FolderDialog {
         id: qtDialog
         popupType: Popup.Item
         onAccepted: {
+            if (!dialog.shown) return
             dialog.selectedFolder = selectedFolder
             dialog.currentFolder = currentFolder
             dialog.shown = false
@@ -24,6 +28,7 @@ PickerBase {
             dialog.accepted()
         }
         onRejected: {
+            if (!dialog.shown) return
             dialog.shown = false
             dialog.result = 0
             dialog.rejected()
@@ -45,9 +50,10 @@ PickerBase {
         }
         begin(asked)
     }
+    // hidden with no answer, on every system
     function close() {
-        if (usesSystem) qtDialog.close()
         end()
+        if (usesSystem) qtDialog.close()
     }
     onPicked: urls => {
         selectedFolder = urls[0]

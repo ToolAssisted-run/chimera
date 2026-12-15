@@ -100,7 +100,8 @@ QtObject {
         finish(answer.outcome === 0 ? answer.files : [])
         return true
     }
-    // hidden with no answer, as Qt's close()
+    // hidden with no answer: what FileDialog's and FolderDialog's close()
+    // do on every system (Qt's own close() of an open dialog answers Cancel)
     function end() {
         if (builtin && builtin.opened) {
             builtin.answered = true
