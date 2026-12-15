@@ -1384,6 +1384,7 @@
 		"main.vsync_enabled": "Đã bật đồng bộ dọc",
 		"main.vsync_throttle": "Giới hạn đồng bộ dọc",
 		"main.window_size": "Kích &thước cửa sổ",
+		"main.work_other_windows_left_was_kept": "\n\nCông việc mà các cửa sổ khác của dự án này để lại khi kết thúc cũng đã được giữ lại dưới dạng:\n%1",
 		"main.writing_to_the_wrong_address_can": " Ghi vào sai địa chỉ có thể làm core dừng, và một địa chỉ bị đóng băng được ghi ở mọi khung hình. Hãy đóng băng lại từ Tìm kiếm RAM hoặc RAM Watch nếu bạn vẫn muốn.",
 		"main.yes": "Có",
 		"main.your_inputs_branches_and_markers_are": "Input, nhánh và dấu của bạn được an toàn dù bạn chọn cái nào.",

@@ -1384,6 +1384,7 @@
 		"main.vsync_enabled": "VSync Diaktifkan",
 		"main.vsync_throttle": "Pembatasan VSync",
 		"main.window_size": "&Ukuran Jendela",
+		"main.work_other_windows_left_was_kept": "\n\nPekerjaan yang ditinggalkan jendela lain dari proyek ini saat berakhir juga telah disimpan sebagai:\n%1",
 		"main.writing_to_the_wrong_address_can": " Menulis ke alamat yang salah dapat menghentikan core, dan alamat beku ditulis di setiap frame. Bekukan lagi dari RAM Search atau RAM Watch jika Anda masih menginginkannya.",
 		"main.yes": "Ya",
 		"main.your_inputs_branches_and_markers_are": "Input, cabang, dan penanda Anda aman apa pun pilihannya.",

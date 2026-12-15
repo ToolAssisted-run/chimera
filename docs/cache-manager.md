@@ -19,7 +19,7 @@ So the window lists five kinds, and the fifth is the one exception below:
   means unzipping it again.
 * **Compiled code** - a core's translation of a game's code
   (`docs/compile-cache.md`). Losing it means minutes on the next first boot.
-* **Unsaved work** - a project's recovery journal (docs/project.md,
+* **Unsaved work** - one window's recovery journal for a project (docs/project.md,
   "Recovery"): the open session's inputs, markers and branches as they change,
   or what a crashed session left of them. Losing it loses that work.
 
@@ -58,7 +58,7 @@ Everything the window lists is under the user's data directory -
 | `Projects/<id>/` | one run's greenzone, what its project is called and where its files are on this computer |
 | `UnpackedCores/<name>-<sha1>/` | a `.chimeraCore` unzipped so it can be loaded |
 | `Cache/PrecompiledCode/<game sha1>/` | what a core compiled for one game (not the manager's: `Tools > Pre-Compiled Modules...`) |
-| `Recovery/<id>/` | unsaved work: one project's recovery journal, snapshot, the rest of the project kept since, and session |
+| `recovery/<id>/<process>-<start>/` | unsaved work: one window's recovery journal for one project, snapshot, the rest of the project kept since, and session; each window keeps its own (2026-12-15) and is a row of its own |
 | `cache-locks.json` | which entries the auto-clean may not take |
 
 **It does not have to be on the system drive** (issue #52). `Config > Data

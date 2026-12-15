@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync Enabled",
 		"main.vsync_throttle": "VSync Throttle",
 		"main.window_size": "&Window Size",
+		"main.work_other_windows_left_was_kept": "\n\nThe work that other windows of this project left when they ended has been kept too, as:\n%1",
 		"main.writing_to_the_wrong_address_can": " Writing to the wrong address can stop a core, and a frozen address is written on every frame. Freeze them again from RAM Search or RAM Watch if you still want them.",
 		"main.yes": "Yes",
 		"main.your_inputs_branches_and_markers_are": "Your inputs, branches and markers are safe whichever you choose.",

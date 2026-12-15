@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Vertikalsynk er slått på",
 		"main.vsync_throttle": "Begrensning med vertikalsynk",
 		"main.window_size": "&Vindusstørrelse",
+		"main.work_other_windows_left_was_kept": "\n\nArbeidet som andre vinduer i dette prosjektet etterlot da de ble avsluttet, er også tatt vare på som:\n%1",
 		"main.writing_to_the_wrong_address_can": " Å skrive til feil adresse kan stoppe en kjerne, og en frosset adresse skrives på hvert bilde. Frys dem på nytt fra RAM-søk eller RAM-overvåking hvis du fortsatt vil ha dem.",
 		"main.yes": "Ja",
 		"main.your_inputs_branches_and_markers_are": "Inndataene, grenene og markørene dine er trygge, uansett hva du velger.",

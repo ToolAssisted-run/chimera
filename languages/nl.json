@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Verticale synchronisatie aan",
 		"main.vsync_throttle": "Begrenzing via verticale synchronisatie",
 		"main.window_size": "&Venstergrootte",
+		"main.work_other_windows_left_was_kept": "\n\nHet werk dat andere vensters van dit project achterlieten toen ze eindigden, is ook bewaard als:\n%1",
 		"main.writing_to_the_wrong_address_can": " Schrijven naar het verkeerde adres kan een core stoppen, en een vastgezet adres wordt bij elk frame geschreven. Zet ze opnieuw vast via RAM Search of RAM Watch als u ze toch wilt.",
 		"main.yes": "Ja",
 		"main.your_inputs_branches_and_markers_are": "Uw invoer, vertakkingen en markeringen zijn veilig, wat u ook kiest.",

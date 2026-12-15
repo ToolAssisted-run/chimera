@@ -101,6 +101,10 @@ void HeadlessRun::dialogOpened(QObject *dialog)
 			: "; that session was ended by " + session_.recoveredCrash.get() + " (" + session_.recoveredCrashNote.get() + ")";
 		std::fprintf(stderr, "[recovery] unsaved work up to %s was rebuilt into %s; opening the project as it was last saved%s\n",
 			session_.recoveredUpTo.get().c_str(), session_.recoveredCopy.get().c_str(), crash.c_str());
+		/* the work of other windows that ended, rebuilt beside it */
+		if (!session_.recoveredOthers.get().empty())
+			std::fprintf(stderr, "[recovery] the work other windows of this project left was rebuilt too, into:\n%s\n",
+				session_.recoveredOthers.get().c_str());
 		QMetaObject::invokeMethod(dialog, "reject", Qt::QueuedConnection);
 		return;
 	}

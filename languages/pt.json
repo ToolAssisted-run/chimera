@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync ativado",
 		"main.vsync_throttle": "Limitar pelo VSync",
 		"main.window_size": "&Tamanho da janela",
+		"main.work_other_windows_left_was_kept": "\n\nO trabalho que outras janelas deste projeto deixaram ao terminar também foi guardado como:\n%1",
 		"main.writing_to_the_wrong_address_can": " Escrever no endereço errado pode parar um núcleo, e um endereço congelado é escrito a cada quadro. Congele-os de novo pela Busca na RAM ou pelo Monitor de RAM se ainda quiser.",
 		"main.yes": "Sim",
 		"main.your_inputs_branches_and_markers_are": "Suas entradas, ramificações e marcadores estão seguros, seja qual for a escolha.",

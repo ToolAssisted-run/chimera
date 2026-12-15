@@ -1384,6 +1384,7 @@
 		"main.vsync_enabled": "VSync 有効",
 		"main.vsync_throttle": "VSync でスロットル",
 		"main.window_size": "ウィンドウサイズ(&W)",
+		"main.work_other_windows_left_was_kept": "\n\nこのプロジェクトの他のウィンドウが終了したときに残した作業も、次の名前で残してあります:\n%1",
 		"main.writing_to_the_wrong_address_can": " 間違ったアドレスへの書き込みはコアを止めることがあり、固定したアドレスは毎フレーム書き込まれます。まだ必要なら RAM サーチか RAM ウォッチからもう一度固定してください。",
 		"main.yes": "はい",
 		"main.your_inputs_branches_and_markers_are": "どれを選んでも、入力・ブランチ・マーカーは安全です。",

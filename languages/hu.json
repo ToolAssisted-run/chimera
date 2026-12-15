@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Függőleges szinkron engedélyezve",
 		"main.vsync_throttle": "Függőleges szinkronos korlátozás",
 		"main.window_size": "&Ablakméret",
+		"main.work_other_windows_left_was_kept": "\n\nA projekt más ablakai által a bezárásukkor hátrahagyott munka is megmaradt, ezen a néven:\n%1",
 		"main.writing_to_the_wrong_address_can": " Rossz címre írva a mag leállhat, a zárolt cím pedig minden képkockán íródik. Ha továbbra is szeretné őket, zárolja újra a RAM Search vagy a RAM Watch ablakból.",
 		"main.yes": "Igen",
 		"main.your_inputs_branches_and_markers_are": "A bemenetei, ágai és jelölői biztonságban vannak, bármelyiket is választja.",

@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Vsync er slået til",
 		"main.vsync_throttle": "Vsync-begrænsning",
 		"main.window_size": "&Vinduesstørrelse",
+		"main.work_other_windows_left_was_kept": "\n\nDet arbejde, som andre vinduer i dette projekt efterlod, da de sluttede, er også gemt som:\n%1",
 		"main.writing_to_the_wrong_address_can": " Skrivning til den forkerte adresse kan stoppe en kerne, og en frosset adresse skrives ved hvert billede. Frys dem igen fra RAM Search eller RAM Watch, hvis du stadig vil have dem.",
 		"main.yes": "Ja",
 		"main.your_inputs_branches_and_markers_are": "Dine input, grene og markører er i sikkerhed, uanset hvad du vælger.",

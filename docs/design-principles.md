@@ -2424,6 +2424,9 @@ moved on first use.
 One slip worth a line: a hand-typed separator went into the source as a raw
 control character, six times over. It compiled and ran; it is now an escape.
 
+2026-12-15: each window now keeps its own folder inside `<data>/Recovery/<id>`;
+see "Each window keeps its own crash copy" below.
+
 ## A crash no handler sees still says what it was (user-decided, 2026-09-13)
 
 The crash that started the recovery work was a graphics driver's fast fail:
@@ -22689,6 +22692,9 @@ with changes not saved, a copy of the project as opened is kept once more
 in the recovery folder before the window marks it saved; the record names
 this window, and the folder goes when the project closes.
 
+2026-12-15: whose folder it is is now told by the folder's name, one folder
+for each window; see "Each window keeps its own crash copy" below.
+
 ## A frame advanced by hand is drawn at any speed (2026-12-10, issue 794)
 
 **What was reported.** With a core whose picture a graphics card draws,
@@ -24918,3 +24924,66 @@ backups. That case was in the test before, but its copy held three frames
 the project did not, so it was testing the wrong rule; it now uses a copy
 that holds the same work.
 
+## Each window keeps its own crash copy, and the work of every window that ended is offered (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** The copy Chimera keeps against a crash (a journal of
+every change, and copies of the project) was one folder per project,
+`<data>/recovery/<id>/`, written by whichever window had the project open
+first. A second window on the same project kept nothing while the first
+ran, so its unsaved work died with it. And when the first window crashed,
+the second window's next copy took the folder over: it started a fresh
+journal over the crashed window's and wrote its own project over the
+crashed window's snapshot, so the crashed window's inputs, markers and
+branches were gone before anyone opened the project again. This was shown
+on the code before this change with a test written for it and not kept:
+the crashed window's journal held 10 frames, and after the second window's
+next copy it held that window's 7.
+
+**What was decided.** The question put to the owner: should each window
+keep its own folder, with every folder whose window has ended offered at
+the next open; should a second window refuse to open a project already
+open in another Chimera; or should it stay as it was and be written down?
+The owner accepted the first, the recommended answer, with the others.
+
+**What changed.**
+- Each window keeps its work in `<data>/recovery/<id>/<process>-<start>/`,
+  named for its process id and the time that process started (a later
+  process given the same id has another start). No window writes into
+  another's folder, so nothing needs to be moved aside before a window
+  writes: a crashed window's folder is never written by anybody.
+- Whether a folder's window still runs is told by the folder's name, not by
+  its record (`session.json`), so a folder whose record was not written yet
+  (a crash in the moment between the journal and the record) is told apart
+  too. The record still says which project file it was.
+- Opening a project rebuilds the work of every folder whose window has
+  ended, each into a copy of its own among the backups. The newest is
+  offered, as before, and when there are more the question names the other
+  copies, so that none is lost whatever is answered (chosen by the
+  maintainer, 2026-12-15). The view model says them in a new property,
+  `recoveredOthers`, one a line, and a headless run prints them. Folders of
+  windows that still run, this window's own among them when a project is
+  opened over itself, are left alone.
+- A window removes only its own folder (on a save, a clean close, or when
+  the copy is turned off), and the project's folder once it is empty.
+- The cache manager lists each window's folder as an entry of its own, in
+  use while its window runs, and removing one removes the project's folder
+  once it is empty.
+- Work kept by a build from before this change lies straight in
+  `<data>/recovery/<id>/`. It is not read, by the rule against code for old
+  formats: it stays, and the cache manager lists that folder whole as
+  unsaved work. Opening the project once in the build that kept it
+  recovers it.
+
+**How it was tested.** A new test of the view models, run with the crash
+copy's test, keeps this window's work while two other windows' folders lie
+beside it: one named for a process that is running (the one that started
+the test) and one for a process that has ended. After this window has kept
+its own work several times, neither folder has changed by a byte. Then
+this window's folder is left as a crash leaves it and the project is
+opened again: both ended windows' work is rebuilt, the newest (20 frames)
+is offered and the other (12 frames) is named beside it, and the running
+window's folder is still there, unchanged, after this window closes. The
+crash tests and the cache manager's test were moved to the new folders;
+the cache manager's test checks that a window's folder is in use by its
+name before it has a record, and that a project's folder goes with its
+last window's.

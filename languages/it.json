@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync attivo",
 		"main.vsync_throttle": "Limita con il VSync",
 		"main.window_size": "&Dimensione della finestra",
+		"main.work_other_windows_left_was_kept": "\n\nAnche il lavoro lasciato da altre finestre di questo progetto quando si sono chiuse è stato conservato come:\n%1",
 		"main.writing_to_the_wrong_address_can": " Scrivere all'indirizzo sbagliato può fermare un core, e un indirizzo congelato viene scritto a ogni fotogramma. Congelali di nuovo da Ricerca RAM o Monitor RAM se li vuoi ancora.",
 		"main.yes": "Sì",
 		"main.your_inputs_branches_and_markers_are": "I tuoi input, rami e marcatori sono al sicuro, qualunque cosa tu scelga.",

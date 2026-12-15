@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Dikey senkron etkin",
 		"main.vsync_throttle": "Dikey senkron hız sınırı",
 		"main.window_size": "&Pencere Boyutu",
+		"main.work_other_windows_left_was_kept": "\n\nBu projenin diğer pencerelerinin kapanırken bıraktığı çalışma da şu adla saklandı:\n%1",
 		"main.writing_to_the_wrong_address_can": " Yanlış adrese yazmak bir çekirdeği durdurabilir ve dondurulmuş bir adres her karede yeniden yazılır. Hâlâ istiyorsanız, RAM Arama ya da RAM İzleme'den yeniden dondurun.",
 		"main.yes": "Evet",
 		"main.your_inputs_branches_and_markers_are": "Girdileriniz, dallarınız ve işaretçileriniz hangisini seçerseniz seçin güvendedir.",

@@ -1384,6 +1384,7 @@
 		"main.vsync_enabled": "수직 동기화 사용",
 		"main.vsync_throttle": "수직 동기화 속도 제한",
 		"main.window_size": "창 크기(&W)",
+		"main.work_other_windows_left_was_kept": "\n\n이 프로젝트의 다른 창이 끝날 때 남긴 작업도 다음으로 보관되었습니다:\n%1",
 		"main.writing_to_the_wrong_address_can": " 잘못된 주소에 쓰면 코어가 멈출 수 있으며, 고정된 주소는 프레임마다 다시 씁니다. 그래도 고정하려면 RAM 검색 또는 RAM 감시에서 다시 고정하세요.",
 		"main.yes": "예",
 		"main.your_inputs_branches_and_markers_are": "입력, 브랜치, 표시는 어느 쪽을 고르든 안전합니다.",

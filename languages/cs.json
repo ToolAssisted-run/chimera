@@ -1426,6 +1426,7 @@
 		"main.vsync_enabled": "Vertikální synchronizace zapnuta",
 		"main.vsync_throttle": "Omezení podle vertikální synchronizace",
 		"main.window_size": "&Velikost okna",
+		"main.work_other_windows_left_was_kept": "\n\nPráce, kterou po sobě zanechala jiná okna tohoto projektu, když skončila, byla také uchována jako:\n%1",
 		"main.writing_to_the_wrong_address_can": " Zápis na špatnou adresu může zastavit jádro a zmrazená adresa se zapisuje na každém snímku. Pokud ji ještě chcete, zmrazte ji znovu z Hledání v RAM nebo Sledování RAM.",
 		"main.yes": "Ano",
 		"main.your_inputs_branches_and_markers_are": "Vaše vstupy, větve a značky jsou v bezpečí, ať zvolíte cokoli.",

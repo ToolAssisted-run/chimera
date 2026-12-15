@@ -1697,6 +1697,8 @@ ApplicationWindow {
                : qsTrId("main.it_was_ended_by_what_windows").arg(root.session.recoveredCrash).arg(root.session.recoveredCrashNote))
             + qsTrId("main.the_work_in_progress_up_to")
             .arg(root.session.recoveredUpTo).arg(root.session.recoveredCopy)
+            + (root.session.recoveredOthers === "" ? ""
+               : qsTrId("main.work_other_windows_left_was_kept").arg(root.session.recoveredOthers))
         onAccepted: root.session.run("recoverWork", [true])
         onRejected: root.session.run("recoverWork", [false])
     }

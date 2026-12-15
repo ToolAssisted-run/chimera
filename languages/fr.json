@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync activée",
 		"main.vsync_throttle": "Limiter par la VSync",
 		"main.window_size": "&Taille de la fenêtre",
+		"main.work_other_windows_left_was_kept": "\n\nLe travail que d'autres fenêtres de ce projet ont laissé en se terminant a aussi été gardé sous :\n%1",
 		"main.writing_to_the_wrong_address_can": " Écrire à une mauvaise adresse peut arrêter un cœur, et une adresse gelée est écrite à chaque image. Gelez-les à nouveau depuis la recherche ou la surveillance de la RAM si vous les voulez encore.",
 		"main.yes": "Oui",
 		"main.your_inputs_branches_and_markers_are": "Vos entrées, branches et marqueurs sont en sécurité, quel que soit votre choix.",

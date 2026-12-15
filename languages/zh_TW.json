@@ -1384,6 +1384,7 @@
 		"main.vsync_enabled": "已啟用垂直同步",
 		"main.vsync_throttle": "垂直同步節流",
 		"main.window_size": "視窗大小(&W)",
+		"main.work_other_windows_left_was_kept": "\n\n此專案的其他視窗結束時留下的工作也已保存為：\n%1",
 		"main.writing_to_the_wrong_address_can": " 寫入錯誤的位址可能會使核心停止，而凍結的位址會在每個影格被寫入。如仍想保留，請從 RAM 搜尋或 RAM 監看中重新凍結。",
 		"main.yes": "是",
 		"main.your_inputs_branches_and_markers_are": "無論您選哪一個，您的輸入、分支與標記都是安全的。",

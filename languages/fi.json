@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "Pystysynkronointi käytössä",
 		"main.vsync_throttle": "Pystysynkronoinnin rajoitus",
 		"main.window_size": "&Ikkunan koko",
+		"main.work_other_windows_left_was_kept": "\n\nTyö, jonka tämän projektin muut ikkunat jättivät päättyessään, on myös säilytetty nimellä:\n%1",
 		"main.writing_to_the_wrong_address_can": " Kirjoittaminen väärään osoitteeseen voi pysäyttää ytimen, ja jäädytetty osoite kirjoitetaan joka kuvassa. Jäädytä ne uudelleen RAM-haulta tai RAM-valvonnasta, jos haluat ne yhä.",
 		"main.yes": "Kyllä",
 		"main.your_inputs_branches_and_markers_are": "Syötteesi, haarasi ja merkkisi ovat turvassa, kumman valitsetkin.",

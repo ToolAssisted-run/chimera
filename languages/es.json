@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync activado",
 		"main.vsync_throttle": "Limitar por VSync",
 		"main.window_size": "&Tamaño de ventana",
+		"main.work_other_windows_left_was_kept": "\n\nEl trabajo que otras ventanas de este proyecto dejaron al terminar también se ha conservado como:\n%1",
 		"main.writing_to_the_wrong_address_can": " Escribir en una dirección equivocada puede detener un núcleo, y una dirección congelada se escribe en cada fotograma. Vuelve a congelarlas desde Búsqueda en RAM u Observador de RAM si aún las quieres.",
 		"main.yes": "Sí",
 		"main.your_inputs_branches_and_markers_are": "Tus entradas, ramas y marcadores están a salvo elijas lo que elijas.",

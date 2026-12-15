@@ -1426,6 +1426,7 @@
 		"main.vsync_enabled": "Synchronizacja pionowa włączona",
 		"main.vsync_throttle": "Ograniczanie synchronizacją pionową",
 		"main.window_size": "&Rozmiar okna",
+		"main.work_other_windows_left_was_kept": "\n\nPraca, którą pozostawiły inne okna tego projektu, gdy zostały zakończone, również została zachowana jako:\n%1",
 		"main.writing_to_the_wrong_address_can": " Zapis pod złym adresem może zatrzymać rdzeń, a zamrożony adres jest zapisywany w każdej klatce. Jeśli nadal ich chcesz, zamroź je ponownie w Wyszukiwaniu w RAM lub Podglądzie RAM.",
 		"main.yes": "Tak",
 		"main.your_inputs_branches_and_markers_are": "Twoje wejścia, gałęzie i znaczniki są bezpieczne, cokolwiek wybierzesz.",

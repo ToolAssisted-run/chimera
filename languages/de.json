@@ -1405,6 +1405,7 @@
 		"main.vsync_enabled": "VSync an",
 		"main.vsync_throttle": "Bremse nach VSync",
 		"main.window_size": "&Fenstergröße",
+		"main.work_other_windows_left_was_kept": "\n\nDie Arbeit, die andere Fenster dieses Projekts hinterlassen haben, als sie endeten, wurde ebenfalls aufbewahrt als:\n%1",
 		"main.writing_to_the_wrong_address_can": " Das Schreiben an eine falsche Adresse kann einen Core anhalten, und eine eingefrorene Adresse wird in jedem Frame geschrieben. Friere sie über RAM-Suche oder RAM-Überwachung wieder ein, wenn du sie noch willst.",
 		"main.yes": "Ja",
 		"main.your_inputs_branches_and_markers_are": "Deine Eingaben, Zweige und Marker sind sicher, egal was du wählst.",

@@ -1426,6 +1426,7 @@
 		"main.vsync_enabled": "Sincronizarea verticală este activată",
 		"main.vsync_throttle": "Limitarea prin sincronizare verticală",
 		"main.window_size": "Dimensiunea &ferestrei",
+		"main.work_other_windows_left_was_kept": "\n\nMunca lăsată de alte ferestre ale acestui proiect când s-au închis a fost păstrată și ea, ca:\n%1",
 		"main.writing_to_the_wrong_address_can": " Scrierea la o adresă greșită poate opri un core, iar o adresă blocată se scrie la fiecare cadru. Blochează-le din nou din Căutare RAM sau RAM Watch dacă le mai vrei.",
 		"main.yes": "Da",
 		"main.your_inputs_branches_and_markers_are": "Intrările, ramurile și marcajele tale sunt în siguranță, oricare ai alege.",

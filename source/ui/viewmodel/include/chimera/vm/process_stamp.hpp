@@ -28,4 +28,14 @@ int64_t processStarted(int64_t pid);
  * about 50 ms; it is read once everywhere else. */
 std::string readProcessRecord(const std::filesystem::path &file);
 
+/* Each window keeps its unsaved work against a crash in a folder of its own,
+ * inside its project's recovery folder, named for the window's process and
+ * when that process started: "<id>-<start>". This window's name. */
+std::string ownWorkFolderName();
+
+/* Whether the window a folder of that name belongs to is running, its
+ * process id and start put in pid and started. False for a process that has
+ * ended, and for a name that is not of that form (then pid is 0). */
+bool workFolderWriterRunning(const std::string &name, int64_t &pid, int64_t &started);
+
 } // namespace chimera::vm

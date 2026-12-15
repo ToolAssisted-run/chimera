@@ -1,5 +1,6 @@
 #include "chimera/vm/process_stamp.hpp"
 
+#include <charconv>
 #include <fstream>
 #include <iterator>
 #ifdef _WIN32
@@ -103,6 +104,28 @@ std::string readProcessRecord(const std::filesystem::path &file)
 		return {};
 #endif
 	}
+}
+
+std::string ownWorkFolderName()
+{
+	/* the same all the process's life */
+	static const std::string name = std::to_string(currentProcessId()) + "-" + std::to_string(processStarted(currentProcessId()));
+	return name;
+}
+
+bool workFolderWriterRunning(const std::string &name, int64_t &pid, int64_t &started)
+{
+	pid = 0;
+	started = -1;
+	const char *at = name.data(), *end = name.data() + name.size();
+	int64_t id = 0, start = -1;
+	auto [afterId, idError] = std::from_chars(at, end, id);
+	if (idError != std::errc() || id <= 0 || afterId == end || *afterId != '-') return false;
+	auto [afterStart, startError] = std::from_chars(afterId + 1, end, start);
+	if (startError != std::errc() || afterStart != end) return false;
+	pid = id;
+	started = start;
+	return start >= 0 && processStarted(id) == start;
 }
 
 } // namespace chimera::vm
