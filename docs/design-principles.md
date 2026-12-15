@@ -25061,3 +25061,29 @@ already exists keeps its text. `tools/publish-core.sh` no longer says the Core
 Manager checks a download against the version, as it downloads nothing.
 
 Nothing in the window or the engine changes.
+
+## Single instance mode keeps Chimera's names on a computer shared by several people (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Single instance mode (Customize, Windows only, off at first) finds a running
+Chimera by a named mutex and hands it the files through a named pipe. The
+names are Chimera's own program's, so the window and that program never run
+as two single instances at once ("The window's review before it replaces
+Chimera's (user-decided, 2026-10-26)"). A mutex name is kept apart for each
+Windows session, but a pipe name is one for the whole computer. So when two
+people are signed in on one Windows computer, the second person cannot have
+a single instance of their own while the first person's Chimera runs. That
+would need the user's name in the pipe's name, as the MCP server's pipe has,
+which would undo the names of 2026-10-26.
+
+The question put to the owner: keep the names, or add the user's name?
+Decided: keep the names, and accept that while the first person's Chimera
+runs, each start by the second person opens a window of its own.
+
+`docs/qt-interface.md` says so in the Customize row, which also said that the
+names were the window's own rather than Chimera's; it now says they are
+Chimera's, as the 2026-10-26 decision and the code have it. Read from the
+code and not tried on Windows: today the second person's start may instead
+end without opening anything, as it finds the mutex of that person's first
+window and then is refused by the pipe of the same name, which is the first
+person's. Making such a start open its own window, as accepted here, is a
+change to the code that this section does not make. Nothing else changes.
