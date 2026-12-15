@@ -25395,3 +25395,70 @@ exists.
 Measured on 2026-12-15: of the 83 published official cores, one declares an
 optional file, xemu's `eeprom`. Its behaviour in New Project and at open does
 not change; the Firmware window now shows that row as optional.
+
+## Engine functions that nothing called are removed (user-decided, 2026-12-15)
+
+The owner decided on 2026-12-15 that `engine.h` is not a stable interface for
+programs outside this repository ("`engine.h` is the engine's own interface,
+not a stable one for other programs", above), and that the engine functions
+nothing calls are deleted, each one named here. Before each group below was
+removed, the engine, the window, chimera-run, the tests, `tools/`, the
+end-to-end test's scripts and miniBox were searched again for a caller, and
+none was found. `CE_ABI_VERSION` is not raised.
+
+- The core's surfaces: `ce_session_surface_count`, `ce_session_surface_name`,
+  `ce_session_surface_width`, `ce_session_surface_height` and
+  `ce_session_surface_render`. The Surface Viewer became the core's own
+  window on 2026-11-17 ("Chimera knows no core tool", issue 610), drawn by
+  miniBox's kit inside the core, but the engine still asked every core for
+  its surfaces when it opened and kept a buffer of each one's size. It no
+  longer asks, and the text `engine.surface` is gone from every language
+  table. A core still exports its surfaces for its own window.
+- The state history driven by its caller: `ce_session_greenzone_before_advance`,
+  `ce_session_greenzone_capture` and `ce_session_greenzone_note`, whose last
+  caller was the old C# window (the window plays through
+  `ce_session_movie_advance`, which stores the frames itself), and
+  `ce_session_greenzone_disk_bytes`, `ce_session_greenzone_spill_failed` and
+  `ce_session_history_save_pending`. The history's own code behind them stays,
+  with its tests, and the history file does not change. One of them was meant
+  to have a caller: `docs/state-manager.md` said TAStudio asks whether writing
+  the history to disk failed and says so once. Nothing ever asked, so nothing
+  says it now either; the document says so.
+- What a control is called when there is no machine to ask:
+  `ce_control_mnemonic`, `ce_control_button_header` and
+  `ce_control_axis_header`, and `ce_session_mnemonic_of`. The session's own
+  names (`ce_session_button_mnemonics`, `ce_session_button_header_of`,
+  `ce_session_axis_header_of`) stay.
+- Six more: `ce_host_build_info` (its comment said the window shows it and
+  movies record it; neither does), `ce_session_frozen`,
+  `ce_session_property_at`, `ce_session_stops_reported`, the 32-bit
+  `ce_ramsearch_would_remove` (the 64-bit `ce_ramsearch_would_remove64`, which
+  RAM Search uses, stays) and `ce_kept_at_start`.
+
+Kept, though nothing outside the engine calls them:
+
+- `ce_session_channels`, `ce_session_samples_per_frame` and
+  `ce_session_audio_rate`: work on testing the sound may give them a caller.
+- `ce_firmware_record_line`: the firmware functions are being changed by
+  other work of the same day.
+- `ce_project_core_cache_text`: the list of compiled code a project keeps is
+  other work of the same day.
+- `ce_gl_available` and `ce_keep_address_range`: their own files call them.
+- The functions only tests call, for example `ce_compile_session_begins`,
+  `ce_movie_log_insert` or `ce_project_file_remove`: a test is a caller.
+
+## `ce_mcp_service` takes no frame (chosen by the maintainer, 2026-12-15)
+
+`ce_mcp_service`, which runs the calls an AI agent made to Chimera's MCP
+server, took a `frame` argument: the frame the machine is on as the program
+calling it counts, or -1 for the session's own count (`ce_session_frame`).
+Every caller passed -1: the window, chimera-run and the engine's tests. The
+argument was carried through the code of the status, screenshot, pixel and
+memory-write tools and of the edits, captures and drawings an agent asks
+for, and a comment there said the window might pass TAStudio's frame, which
+it never did.
+
+Because `engine.h` is the engine's own interface (user-decided, 2026-12-15,
+above), reshaping one of its functions was the maintainer's to decide: the
+argument is removed with everything that carried it, and every tool counts
+from `ce_session_frame`, as it already did. Nothing an agent sees changes.

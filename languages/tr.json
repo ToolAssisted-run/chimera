@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 bozuk (çözülmüyor ya da sağlama toplamı eşleşmiyor)",
 		"engine.state_damaged_load_another": "%1 bozuk (sağlama toplamı eşleşmiyor); başka bir durum yükleyin",
 		"engine.stopped_starting": "çekirdek başlarken durdu: %1",
-		"engine.surface": "Yüzey %1",
 		"engine.the_domain": "alan",
 		"engine.tool_host_too_old": "Bu miniBox bir çekirdeğin araçlarını çalıştıramaz: onlardan daha eski.",
 		"engine.tool_no_answer": "Çekirdeğin %1 aracı yok ya da yanıt vermedi.",

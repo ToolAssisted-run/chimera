@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 är skadad (den kan inte avkodas, eller så stämmer inte dess kontrollsumma)",
 		"engine.state_damaged_load_another": "%1 är skadad (dess kontrollsumma stämmer inte); läs in ett annat tillstånd",
 		"engine.stopped_starting": "kärnan stoppades under starten: %1",
-		"engine.surface": "Yta %1",
 		"engine.the_domain": "domänen",
 		"engine.tool_host_too_old": "Denna miniBox kan inte köra en kärnas verktyg: den är äldre än de.",
 		"engine.tool_no_answer": "Kärnan har inget verktyg %1, eller så svarade den inte.",

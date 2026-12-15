@@ -678,7 +678,6 @@
 		"engine.state_damaged": "%1 已損毀（無法解碼，或其校驗碼不符）",
 		"engine.state_damaged_load_another": "%1 已損毀（其校驗碼不符）；請載入另一個狀態",
 		"engine.stopped_starting": "核心在啟動時停止：%1",
-		"engine.surface": "表面 %1",
 		"engine.the_domain": "該區域",
 		"engine.tool_host_too_old": "此 miniBox 無法執行核心的工具：它比這些工具更舊。",
 		"engine.tool_no_answer": "核心沒有工具 %1，或者沒有回答。",

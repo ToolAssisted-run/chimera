@@ -305,7 +305,7 @@ chimera::McpResult callThroughServer(chimera::McpLink &link, const char *tool, c
 	{
 		uint64_t id = 0;
 		const char *name = nullptr, *args = nullptr;
-		if (ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, -1, "{\"project\":\"the test\"}", &id, &name, &args) != 0)
+		if (ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, "{\"project\":\"the test\"}", &id, &name, &args) != 0)
 		{
 			if (hostTool != nullptr) *hostTool += std::string(hostTool->empty() ? "" : " | ") + name + " " + args;
 			if (std::strcmp(name, "keep_work") == 0) ce_mcp_answer(nullptr, id, refuseToKeep ? "the disk is full" : "branch 3", refuseToKeep ? 1 : 0);
@@ -518,7 +518,7 @@ void theBuilds()
 	{
 		uint64_t id = 0;
 		const char *name = nullptr, *args = nullptr;
-		if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args);
+		if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args);
 		if (old.wait(5, line) == PipeEvent::Line && has(line, "\"id\":1") && has(line, "\"content\"")) answer = line;
 	}
 	std::printf("an old chimera-mcp is told: %s\n", answer.c_str());
@@ -669,7 +669,7 @@ void theToolsOff()
 		{
 			uint64_t id = 0;
 			const char *name = nullptr, *args = nullptr;
-			if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args);
+			if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args);
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
 		agent.join();
@@ -868,7 +868,7 @@ void slowCalls()
 			uint64_t id = 0;
 			const char *name = nullptr, *args = nullptr;
 			/* as the window does: nothing else is taken up while a call it runs is held */
-			if (held == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args) == 1)
+			if (held == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args) == 1)
 			{
 				held = id;
 				since = std::chrono::steady_clock::now();
@@ -956,7 +956,7 @@ struct HoldingWindow
 		{
 			uint64_t id = 0;
 			const char *name = nullptr, *args = nullptr;
-			if (holding == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args) == 1)
+			if (holding == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args) == 1)
 			{
 				holding = id;
 				held++;
@@ -1673,7 +1673,7 @@ struct BigWindow
 		{
 			uint64_t id = 0;
 			const char *name = nullptr, *args = nullptr;
-			if (hold == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, -1, "{}", &id, &name, &args) == 1)
+			if (hold == 0 && ce_mcp_pending() != 0 && ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args) == 1)
 			{
 				if (std::strcmp(name, "list_markers") == 0)
 				{

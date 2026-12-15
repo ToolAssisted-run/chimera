@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 on vioittunut (sitä ei voi purkaa tai sen tarkistussumma ei täsmää)",
 		"engine.state_damaged_load_another": "%1 on vioittunut (sen tarkistussumma ei täsmää); lataa toinen tila",
 		"engine.stopped_starting": "ydin pysähtyi käynnistyessä: %1",
-		"engine.surface": "Pinta %1",
 		"engine.the_domain": "alue",
 		"engine.tool_host_too_old": "Tämä miniBox-ohjelma ei voi suorittaa ytimen työkaluja: se on niitä vanhempi.",
 		"engine.tool_no_answer": "Ytimellä ei ole työkalua %1, tai se ei vastannut.",

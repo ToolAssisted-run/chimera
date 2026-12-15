@@ -1110,11 +1110,6 @@ struct ce_session
 	std::string error;
 
 	// ---- the optional guest ABI groups, probed once post-Init ----
-	// surfaces
-	uintptr_t (*renderSurface)(int32_t) = nullptr;
-	std::vector<std::string> surfaceNames;
-	std::vector<int32_t> surfaceWidths, surfaceHeights;
-	std::vector<std::vector<uint32_t>> surfaceBufs;
 	// registers
 	int64_t (*regValue)(int32_t) = nullptr;
 	void (*regSet)(int32_t, int64_t) = nullptr;
@@ -1445,28 +1440,6 @@ void ce_session::probeOptionalGroups()
 	stateLoaded = reinterpret_cast<void (*)(void)>(opt("StateLoaded", 0));
 	stateSavingExport = reinterpret_cast<void (*)(void)>(opt("StateSaving", 0));
 	history.beforeState([this] { return stateSaving(); });
-
-	// surfaces: all five or nothing
-	{
-		auto count = reinterpret_cast<int32_t (*)()>(opt("GetSurfaceCount", 0));
-		auto name = reinterpret_cast<uintptr_t (*)(int32_t)>(opt("GetSurfaceName", 1));
-		auto width = reinterpret_cast<int32_t (*)(int32_t)>(opt("GetSurfaceWidth", 1));
-		auto height = reinterpret_cast<int32_t (*)(int32_t)>(opt("GetSurfaceHeight", 1));
-		auto render = reinterpret_cast<uintptr_t (*)(int32_t)>(opt("RenderSurface", 1));
-		if (count != nullptr && name != nullptr && width != nullptr && height != nullptr && render != nullptr)
-		{
-			int32_t n = count();
-			for (int32_t i = 0; i < n; i++)
-			{
-				const char *sn = cstr(name(i));
-				surfaceNames.emplace_back(sn != nullptr ? sn : tr("engine.surface", {std::to_string(i)}));
-				surfaceWidths.push_back(width(i));
-				surfaceHeights.push_back(height(i));
-				surfaceBufs.emplace_back(static_cast<size_t>(width(i)) * height(i), 0);
-			}
-			if (n > 0) renderSurface = render;
-		}
-	}
 
 	// registers: count/name/value required; bits, set and cycles optional
 	{
@@ -3424,11 +3397,6 @@ const char *ce_session_button_mnemonics(const ce_session *s)
 	return s->cfg.mnemonics.c_str();
 }
 
-int32_t ce_session_mnemonic_of(const ce_session *s, const char *name)
-{
-	return name != nullptr ? s->cfg.names.mnemonicOf(name) : '?';
-}
-
 const char *ce_session_button_header_of(const ce_session *s, const char *name)
 {
 	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
@@ -3451,25 +3419,6 @@ int32_t ce_session_player_of(const ce_session *s, const char *name)
 const char *ce_session_system_name(const ce_session *s)
 {
 	return s->cfg.systemName.c_str();
-}
-
-int32_t ce_control_mnemonic(const char *name)
-{
-	return name != nullptr ? chimera::genericMnemonic(name) : '?';
-}
-
-const char *ce_control_button_header(const char *name)
-{
-	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
-	*held = name != nullptr ? std::string(1, chimera::genericMnemonic(name)) : std::string();
-	return held->c_str();
-}
-
-const char *ce_control_axis_header(const char *name)
-{
-	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
-	*held = name != nullptr ? chimera::genericAxisHeader(name) : std::string();
-	return held->c_str();
 }
 
 const char *ce_session_axis_name(const ce_session *s, int64_t index)
@@ -4256,13 +4205,6 @@ const char *ce_session_guest_death(ce_session *s)
 	return s->guestDied() ? s->death.c_str() : nullptr;
 }
 
-const char *ce_host_build_info(void)
-{
-	const char *error = nullptr;
-	const chimera::HostApi *host = chimera::hostApi(&error);
-	return host != nullptr ? host->wbx_build_info() : nullptr;
-}
-
 const char *ce_session_property_table(const ce_session *s) { return s->properties.describe().c_str(); }
 
 /* A dynamic table's property is where the core says it is NOW: asked by name
@@ -4326,14 +4268,6 @@ int32_t ce_session_property_find(ce_session *s, const char *name, uint32_t *elem
 		if (index >= 0 && !s->properties.all()[static_cast<size_t>(index)].present) index = -1;
 		if (element_out != nullptr) *element_out = 0;
 	}
-	return index;
-}
-
-int32_t ce_session_property_at(const ce_session *s, const char *domain, int64_t address, uint32_t *element_out, int32_t *starts_out)
-{
-	bool starts = false;
-	const int32_t index = domain != nullptr ? s->properties.at(domain, address, element_out, &starts) : -1;
-	if (starts_out != nullptr) *starts_out = starts ? 1 : 0;
 	return index;
 }
 
@@ -4452,37 +4386,6 @@ int32_t ce_session_apply_settings(ce_session *s, const char *overrides_json)
 	std::memcpy(reinterpret_cast<void *>(dest), json.data(), json.size());
 	apply(static_cast<int32_t>(json.size()));
 	return 0;
-}
-
-int32_t ce_session_surface_count(const ce_session *s)
-{
-	return static_cast<int32_t>(s->surfaceNames.size());
-}
-
-const char *ce_session_surface_name(const ce_session *s, int32_t index)
-{
-	if (index < 0 || index >= static_cast<int32_t>(s->surfaceNames.size())) return nullptr;
-	return s->surfaceNames[static_cast<size_t>(index)].c_str();
-}
-
-int32_t ce_session_surface_width(const ce_session *s, int32_t index)
-{
-	return index >= 0 && index < static_cast<int32_t>(s->surfaceWidths.size()) ? s->surfaceWidths[static_cast<size_t>(index)] : 0;
-}
-
-int32_t ce_session_surface_height(const ce_session *s, int32_t index)
-{
-	return index >= 0 && index < static_cast<int32_t>(s->surfaceHeights.size()) ? s->surfaceHeights[static_cast<size_t>(index)] : 0;
-}
-
-const uint32_t *ce_session_surface_render(ce_session *s, int32_t index)
-{
-	if (s->renderSurface == nullptr || index < 0 || index >= static_cast<int32_t>(s->surfaceBufs.size())) return nullptr;
-	uintptr_t p = s->renderSurface(index);
-	if (p == 0) return nullptr;
-	auto &buf = s->surfaceBufs[static_cast<size_t>(index)];
-	std::memcpy(buf.data(), reinterpret_cast<const void *>(p), buf.size() * sizeof(uint32_t));
-	return buf.data();
 }
 
 int32_t ce_session_register_role(const ce_session *s, const char *role, int32_t *segment_out, int32_t *base_out)
@@ -5504,46 +5407,6 @@ void ce_session_greenzone_bands(ce_session *s, int64_t near_frames, int64_t mid_
 	s->history.bands(near_frames, mid_frames, mid_stride, far_stride, anchor_spacing);
 }
 
-void ce_session_greenzone_before_advance(ce_session *s)
-{
-	if (s == nullptr) return;
-	s->greenzoneBeforeAdvance();
-}
-
-int32_t ce_session_greenzone_capture(
-	ce_session *s, int64_t frame, const uint8_t *note, uint32_t note_len)
-{
-	if (s == nullptr) return 1;
-	/* nothing of a machine that died is worth a frame: stored, a restore would
-	 * bring it back as if it were alive */
-	if (s->guestDied()) return 0;
-	/* the caller is the one counting: if the session's own count was off, the
-	 * picture the last frame kept was filed under the wrong frame */
-	if (s->machineFrame != frame)
-	{
-		if (s->lastKept >= 0) s->pictures.drop(s->lastKept);
-		s->machineFrame = frame;
-	}
-	s->lastKept = -1;
-	s->history.capture(frame, note, note_len);
-	return 0;
-}
-
-uint32_t ce_session_greenzone_note(
-	const ce_session *s, int64_t frame, uint8_t *out, uint32_t out_len)
-{
-	if (s == nullptr) return 0;
-	size_t len = 0;
-	const uint8_t *note = s->history.noteFor(frame, len);
-	if (note == nullptr) return 0;
-	if (out != nullptr && out_len != 0)
-	{
-		const size_t n = len < out_len ? len : out_len;
-		std::memcpy(out, note, n);
-	}
-	return static_cast<uint32_t>(len);
-}
-
 int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame)
 {
 	if (s == nullptr) return 1;
@@ -5598,18 +5461,6 @@ void ce_session_greenzone_capture_period(ce_session *s, int64_t period)
 	 * and the machine of frame N was filed under it. When nobody has said
 	 * yet, the next capture stores the anchor itself. */
 	if (resuming && s->history.machineFrame() >= 0) s->history.capture(s->history.machineFrame());
-}
-
-uint64_t ce_session_greenzone_disk_bytes(const ce_session *s)
-{
-	if (s == nullptr) return 0;
-	return s->history.diskBytes();
-}
-
-int32_t ce_session_greenzone_spill_failed(const ce_session *s)
-{
-	if (s == nullptr) return 0;
-	return s->history.spillFailed() ? 1 : 0;
 }
 
 uint64_t ce_session_greenzone_held(const ce_session *s)
@@ -5843,12 +5694,6 @@ int32_t ce_session_history_save_later(ce_session *s, const char *path, const cha
 {
 	s->error.clear();
 	return s->history.saveToLater(path, historyIdToSave(s, machine_id, movie).c_str(), s->error) ? 0 : 1;
-}
-
-/* Whether a queued save is still being written. */
-int32_t ce_session_history_save_pending(ce_session *s)
-{
-	return s->history.savePending() ? 1 : 0;
 }
 
 /* Waits for a queued save. 0 when it worked - and when there was nothing to
@@ -6781,11 +6626,6 @@ int32_t ce_session_call_function(ce_session *s, const char *name, const ce_prope
 	return 0;
 }
 
-int32_t ce_session_stops_reported(const ce_session *s)
-{
-	return s != nullptr && s->stopsReported ? 1 : 0;
-}
-
 void ce_session_set_stop_callback(ce_session *s, ce_stop_fn fn, void *ctx)
 {
 	if (s == nullptr) return;
@@ -6992,17 +6832,6 @@ int32_t ce_session_freeze_enabled(const ce_session *s, int32_t index)
 {
 	if (index < 0 || static_cast<size_t>(index) >= s->freezes.size()) return -1;
 	return s->freezes[static_cast<size_t>(index)].enabled ? 1 : 0;
-}
-
-int32_t ce_session_frozen(const ce_session *s, int32_t domain, int64_t address)
-{
-	for (size_t i = 0; i < s->freezes.size(); i++)
-	{
-		const ce_session::Freeze &f = s->freezes[i];
-		if (f.enabled && f.property < 0 && f.domain == domain && address >= f.address && address < f.address + f.size)
-			return static_cast<int32_t>(i);
-	}
-	return -1;
 }
 
 int32_t ce_session_freeze_info(const ce_session *s, int32_t index, int32_t *domain, int64_t *address, int32_t *size,

@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 er skadet (den kan ikke dekodes, eller sjekksummen stemmer ikke)",
 		"engine.state_damaged_load_another": "%1 er skadet (sjekksummen stemmer ikke); last en annen tilstand",
 		"engine.stopped_starting": "kjernen stoppet under oppstarten: %1",
-		"engine.surface": "Flate %1",
 		"engine.the_domain": "området",
 		"engine.tool_host_too_old": "Denne miniBox kan ikke kjøre en kjernes verktøy: den er eldre enn dem.",
 		"engine.tool_no_answer": "Kjernen har ikke verktøyet %1, eller den svarte ikke.",

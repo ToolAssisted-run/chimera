@@ -1304,11 +1304,6 @@ int64_t ce_ramsearch_search(ce_ramsearch *rs, int32_t compare, int32_t op, int32
 	return ce_ramsearch_search64(rs, compare, op, display, widened(display, compare, value), different_by, previous_type);
 }
 
-int32_t ce_ramsearch_would_remove(const ce_ramsearch *rs, int64_t index, int32_t compare, int32_t op, int32_t display, uint32_t value, uint32_t different_by)
-{
-	return ce_ramsearch_would_remove64(rs, index, compare, op, display, widened(display, compare, value), different_by);
-}
-
 int32_t ce_ramsearch_update(ce_ramsearch *rs, int32_t previous_type)
 {
 	CE_RS_GUARD(rs->impl.update(previous_type); return 0, -1)

@@ -712,7 +712,6 @@
 		"engine.state_damaged": "%1 je poškozen (nelze jej dekódovat nebo nesedí jeho kontrolní součet)",
 		"engine.state_damaged_load_another": "%1 je poškozen (nesedí jeho kontrolní součet); načtěte jiný stav",
 		"engine.stopped_starting": "jádro se zastavilo při spouštění: %1",
-		"engine.surface": "Povrch %1",
 		"engine.the_domain": "oblast",
 		"engine.tool_host_too_old": "Tento miniBox nemůže spouštět nástroje jádra: je starší než ony.",
 		"engine.tool_no_answer": "Jádro nemá nástroj %1, nebo neodpovědělo.",

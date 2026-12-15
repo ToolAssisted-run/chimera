@@ -45,7 +45,6 @@ ce_session_rerecord_counting
 ce_session_greenzone_enable
 ce_session_greenzone_budget
 ce_session_greenzone_bands
-ce_session_greenzone_before_advance
 ce_session_greenzone_restore
 ce_session_greenzone_pin
 ce_session_greenzone_unpin_all
@@ -60,11 +59,9 @@ ce_session_greenzone_invalidate
 ce_session_greenzone_clear
 ce_session_greenzone_pictures
 ce_session_greenzone_picture_settle
-ce_session_greenzone_capture
 ce_session_history_save
 ce_session_history_load
 ce_session_history_save_later
-ce_session_history_save_pending
 ce_session_history_save_wait
 
 [changes nothing of the machine]
@@ -99,7 +96,6 @@ ce_session_game_time_ms
 ce_session_last_error
 ce_session_guest_death
 ce_session_apply_settings
-ce_session_surface_render
 ce_session_savedata_count
 ce_session_savedata_read
 ce_session_trace_enable

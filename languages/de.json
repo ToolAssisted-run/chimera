@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 ist beschädigt (es lässt sich nicht lesen, oder seine Prüfsumme stimmt nicht)",
 		"engine.state_damaged_load_another": "%1 ist beschädigt (seine Prüfsumme stimmt nicht); laden Sie einen anderen Zustand",
 		"engine.stopped_starting": "der Core wurde beim Start angehalten: %1",
-		"engine.surface": "Fläche %1",
 		"engine.the_domain": "der Bereich",
 		"engine.tool_host_too_old": "Dieses miniBox kann die Werkzeuge eines Cores nicht ausführen: Es ist älter als sie.",
 		"engine.tool_no_answer": "Der Core hat kein Werkzeug %1 oder hat nicht geantwortet.",

@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 est endommagé (il ne se décode pas, ou sa somme de contrôle ne correspond pas)",
 		"engine.state_damaged_load_another": "%1 est endommagé (sa somme de contrôle ne correspond pas) ; chargez un autre état",
 		"engine.stopped_starting": "le cœur s'est arrêté pendant le démarrage : %1",
-		"engine.surface": "Surface %1",
 		"engine.the_domain": "le domaine",
 		"engine.tool_host_too_old": "Ce miniBox ne peut pas exécuter les outils d'un cœur : il est plus ancien qu'eux.",
 		"engine.tool_no_answer": "Le cœur n'a pas d'outil %1, ou il n'a pas répondu.",
