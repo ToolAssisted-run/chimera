@@ -1028,6 +1028,66 @@ the shadow.
 `CHIMERA_GL_SHADOW_TRACE=1` prints the first 20 shadows and then every power
 of two, with the buffer, its size, and whether it was filled.
 
+## Answers about the card's progress are settled (user-decided, 2026-12-15)
+
+A renderer may ask how far the graphics card has got and take another path
+when the card is late: wait for a fence or go on, read a query's result now or
+a frame later. What it then keeps in its memory depends on the card and on the
+moment, and two runs of one movie can store different states. The Vulkan
+bridge has answered those questions as if the card had finished everything
+already sent since 2026-10-19 (owner); the OpenGL bridge does the same since
+2026-12-15 (owner):
+
+- **A fence or a query.** Before `glClientWaitSync` with a time limit,
+  `glGetSynciv` of `GL_SYNC_STATUS`, `glGetQueryObject*` or
+  `glGetQueryBufferObject*` of `GL_QUERY_RESULT_AVAILABLE` or
+  `GL_QUERY_RESULT_NO_WAIT`, and `glGetOcclusionQuery*NV` of
+  `GL_PIXEL_COUNT_AVAILABLE_NV`, the bridge waits for the card (`glFinish`). A
+  wait with a time limit then only looks, so it answers
+  `GL_ALREADY_SIGNALED`. A wait without a limit (`GL_TIMEOUT_IGNORED`) is the
+  driver's. Either way "it passed while I waited" (`GL_CONDITION_SATISFIED`)
+  is answered as `GL_ALREADY_SIGNALED`.
+- **The card's memory and clock.** `glGetIntegerv`, `glGetInteger64v`,
+  `glGetFloatv`, `glGetDoublev` and `glGetBooleanv` of
+  NVX_gpu_memory_info's readings answer 4 GiB (in kilobytes, as the extension
+  gives them) for the dedicated, total and free memory and 0 for evictions;
+  ATI_meminfo's three readings answer 4 GiB, 4 GiB, 0 and 0; `GL_TIMESTAMP`
+  answers 0. Every other question goes to the driver.
+- **Not settled:** the results of timer queries (`GL_TIME_ELAPSED`, and
+  `GL_TIMESTAMP` through `glQueryCounter`) are the card's: waiting does not
+  make them the same on every machine.
+
+`CHIMERA_GL_SETTLED=0` turns all of it off. At the end of a session that
+waited, standard error says how many times: `chimera gl: N waits for the card
+in this session, before a question about its progress (CHIMERA_GL_SETTLED)`.
+
+Measured on jaffanator01 on 2026-12-15, on the GeForce GTX 1060 (driver
+580.196.07; not a software renderer), with the published packages:
+frames a second of a movie with nothing pressed, every frame drawn
+(`chimera-run --gpu --render-every-frame`), from the difference between a
+short and a long run, twice each with the waits on and off in turn. Of the cores
+run, only Ruffle asks one of these questions (`glGetSynciv`, once a frame).
+Dolphin waits on its fences without a time limit, which the bridge leaves to
+the driver, and PCSX2 and Azahar asked none (nor did DuckStation and Flycast,
+in runs of about 4,000 frames that were not timed); for those the change
+costs nothing, and their differences are the runs' own.
+
+| Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
+|---|---|---|---|---|
+| Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.7% |
+| Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
+| Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
+| PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
+
+The machine was shared: 7 other jobs ran beside these runs at the start and
+8 at the end, so the figures are not exact. Two passes of one setting differ
+by up to 8% on the cores that do not wait (and one PCSX2 run was half as
+fast), more than any difference between on and off. Ruffle, the core that waits,
+averaged 1.1% and 1.7% slower with the waits; single passes differed by 0.1
+to 2.4%, about as much as two passes of one setting differ on this shared
+machine.
+
 ## The flight recorder (2026-09-13)
 
 A driver that finds its own state corrupt fast-fails: the process ends inside
@@ -1207,6 +1267,63 @@ with a state history, in a run with one rewind, and in a run that loads, in
 a fresh process, a state stored on the way (frame 1000 and frame 150); and
 the picture after that load is the straight run's (a title screen and a
 triangle, not black).
+
+### The marks grow when a core does not delete its names (user-decided, 2026-12-15)
+
+A core that makes its objects again after a load without first deleting the
+names its restored memory holds gets new names above the marks, so the marks
+rise by about its object count on every load, play and save, and the states
+keep the rise. Every later load takes all of those names again. Measured on
+jaffanator01 on 2026-12-15, on the GeForce GTX 1060 (driver 580.196.07, not a
+software renderer), with the published packages: play to a frame, then 100
+times load the state saved last, play 30 frames drawn, and save. Each load is
+of a state saved after the load before it.
+
+| Core, renderer, game | Grew by, each load | Marks after 100 loads | Taking the names again, a load |
+|---|---|---|---|
+| Azahar, opengl-hw, The Legend of Dark Witch | 2 textures, 1 framebuffer, 1 program | textures 220, programs 112 | 0.06 ms (at most 0.10) |
+| Dolphin, opengl-hw, Pro Rally 2002 | 512 queries, 27 programs, 6 vertex arrays, 2 samplers, 1 buffer | queries 51,200, programs 2,719 | 1.1 ms (at most 3.0) |
+| Ruffle, opengl-hw, a Flash game | 30 programs, 1 buffer | programs 3,015 | 1.0 ms (at most 2.2) |
+| PCSX2, opengl-hw, Street Fighter EX3 | about 215 programs, and textures in steps | programs 21,485, textures 280 | 6.8 ms (at most 13.7) |
+| DuckStation, opengl-hw, Final Fantasy IX | 85 programs, 2 samplers | programs 8,578 | 2.7 ms (at most 5.5) |
+| Flycast, opengl-hw, 240p Test Suite | 32 textures, 1 framebuffer, 1 renderbuffer, 2 programs | textures 3,200 | 0.09 ms (at most 0.17) |
+
+Every one grows; no core's growth stopped within the 100 loads. The cores not
+run (Cemu, RPCS3, Vita3K, xemu, Odin) were not measured.
+
+The owner decided (2026-12-15):
+- **A rule for core authors**: a renderer that makes its objects again after
+  a load deletes the names it held first (docs/porting-a-core.md). In the
+  fresh context those names are the bridge's empty stand-ins; deleting them
+  frees the numbers for the new objects. Each core that grows is fixed in its
+  own repository.
+- **A limit as a safety net.** When a kind's mark is at or above 1,048,576
+  (`1 << 20`) names, the load keeps the old context, as
+  `CHIMERA_GL_SAME_CONTEXT_ON_LOAD` does, and standard error says so once
+  (`chimera gl: the restored machine holds <kind> names up to <n>, at or above
+  the 1048576 a load takes again; ...`). Such a load does not give the same
+  names as another load of the state, and the objects of the frames after
+  the restored one stay in the driver until the session ends. At the rates
+  above Dolphin reaches it after about 2,000 loads, and PCSX2 after about
+  4,900, when taking its programs again would cost about half a second a
+  load. At the session's end standard error says how many loads kept the
+  old context (`chimera gl: <n> loads in this session kept the old context:
+  a name mark was at or above the limit`).
+- **The limit also bounds a mark that is garbage.** `reserveNames` is reached
+  only when every kind's mark is under the limit, so a mark read from a
+  damaged state no longer makes the bridge ask the driver for billions of
+  names: at most 1,048,576 of each of the 12 kinds, of which only programs
+  (up to 64 more than the mark) are real objects. Still unbounded: a test or
+  a program that raises the limit with `ce_gl_name_mark_limit`, and the
+  objects a load that keeps the old context leaves in it, which stay until
+  the session ends.
+- **A shader's name.** Shaders and programs share one set of numbers, and the
+  stand-in `reserveNames` takes for either is an empty program. The driver
+  refuses `glDeleteShader` of a program's name (`GL_INVALID_OPERATION`) and
+  keeps the number taken, so a core that followed the rule for a shader
+  would still see its marks rise. The bridge keeps a list of the stand-ins it
+  took in the context and deletes one as a program whichever delete call
+  names it.
 
 ## What the bridge writes into a state is the machine's own (2026-12-12)
 

@@ -17,6 +17,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -34,6 +35,8 @@ static uintptr_t call(uintptr_t op, void *args) { return ce_gl_dispatch(op, rein
 extern "C" void ce_gl_state_loaded(int64_t to);
 extern "C" void ce_gl_rebuild_on_state_load(int32_t on);
 extern "C" uint64_t ce_gl_contexts_renewed(void);
+extern "C" uint32_t ce_gl_name_mark_limit(uint32_t limit);
+extern "C" uint64_t ce_gl_settles(void);
 extern "C" uint64_t ce_gl_readback_overruns(void);
 extern "C" void ce_gl_guest_check(int (*can)(void *, uintptr_t, uintptr_t, int), void *ctx);
 
@@ -108,12 +111,141 @@ static bool isBuffer(GLuint name)
 	return is;
 }
 
-int main()
+/* ---- answers about how far the card has got (user-decided, 2026-12-15) ----
+ * Work the card cannot have finished at once: a large target cleared again
+ * and again, sent with no flush. Asked straight after, a fence, a sync's
+ * status and a query's result must all say "done" when the bridge waits for
+ * the card first (CHIMERA_GL_SETTLED, on by default), and the readings of the
+ * card's memory and clock are fixed. With the switch off, the clock is the
+ * driver's and the bridge never waits. */
+static void work(GLuint query)
 {
+	if (query != 0)
+	{
+		ChimeraGlArgs_glBeginQuery bq{ GL_TIME_ELAPSED, query };
+		call(CHIMERA_GL_OP_glBeginQuery, &bq);
+	}
+	for (int i = 0; i < 16; i++)
+	{
+		ChimeraGlArgs_glClearColor cc{ (float)(i & 1), 0.5f, (float)(i & 2) / 2.0f, 1.0f };
+		call(CHIMERA_GL_OP_glClearColor, &cc);
+		ChimeraGlArgs_glClear cl{ GL_COLOR_BUFFER_BIT };
+		call(CHIMERA_GL_OP_glClear, &cl);
+	}
+	if (query != 0)
+	{
+		ChimeraGlArgs_glEndQuery eq{ GL_TIME_ELAPSED };
+		call(CHIMERA_GL_OP_glEndQuery, &eq);
+	}
+}
+
+static void progressAnswers(bool settled)
+{
+	colourTarget(2048, 2048, 0.0f, 0.0f, 0.0f);
+	const uint64_t before = ce_gl_settles();
+	int expired = 0, unsignalled = 0, unavailable = 0, satisfied = 0, failedWaits = 0;
+	const int rounds = 10;
+	for (int round = 0; round < rounds; round++)
+	{
+		work(0);
+		ChimeraGlArgs_glClientWaitSync wait{ fence(), 0, 0 };
+		if ((GLenum)call(CHIMERA_GL_OP_glClientWaitSync, &wait) == GL_TIMEOUT_EXPIRED) expired++;
+
+		work(0);
+		GLint status = 0;
+		ChimeraGlArgs_glGetSynciv sv{ fence(), GL_SYNC_STATUS, 1, nullptr, &status };
+		call(CHIMERA_GL_OP_glGetSynciv, &sv);
+		if (status != GL_SIGNALED) unsignalled++;
+
+		GLuint query = 0;
+		ChimeraGlArgs_glGenQueries gq{ 1, &query };
+		call(CHIMERA_GL_OP_glGenQueries, &gq);
+		work(query);
+		GLuint available = GL_FALSE;
+		ChimeraGlArgs_glGetQueryObjectuiv qa{ query, GL_QUERY_RESULT_AVAILABLE, &available };
+		call(CHIMERA_GL_OP_glGetQueryObjectuiv, &qa);
+		if (available != GL_TRUE) unavailable++;
+		ChimeraGlArgs_glDeleteQueries dq{ 1, &query };
+		call(CHIMERA_GL_OP_glDeleteQueries, &dq);
+
+		/* a wait without a limit is the driver's: "it passed while I waited"
+		 * is answered as "it had passed" */
+		work(0);
+		ChimeraGlArgs_glClientWaitSync waitAll{ fence(), 0, GL_TIMEOUT_IGNORED };
+		const GLenum all = (GLenum)call(CHIMERA_GL_OP_glClientWaitSync, &waitAll);
+		if (all == GL_CONDITION_SATISFIED) satisfied++;
+		else if (all != GL_ALREADY_SIGNALED) failedWaits++;
+		/* the old fences go at the next one after the frame (see SyncSlot) */
+		ce_gl_release();
+	}
+	std::printf("test_gl_session: %s, asked straight after work the card had not finished, %d times each:"
+		" the fence not passed %d, the sync not signalled %d, the query's result not there %d; %llu waits\n",
+		settled ? "settled" : "not settled (CHIMERA_GL_SETTLED=0)", rounds, expired, unsignalled, unavailable,
+		(unsigned long long)(ce_gl_settles() - before));
+	std::printf("test_gl_session: a wait without a limit, %d times: \"it passed while I waited\" %d, neither answer %d\n",
+		rounds, satisfied, failedWaits);
+	assert(failedWaits == 0);
+
+	GLint free4[4] = { -1, -1, -1, -1 };
+	ChimeraGlArgs_glGetIntegerv nvx{ GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, free4 };
+	call(CHIMERA_GL_OP_glGetIntegerv, &nvx);
+	const GLint nvxAnswer = free4[0];
+	free4[0] = -1;
+	ChimeraGlArgs_glGetIntegerv ati{ GL_TEXTURE_FREE_MEMORY_ATI, free4 };
+	call(CHIMERA_GL_OP_glGetIntegerv, &ati);
+	GLint64 clock = -1;
+	ChimeraGlArgs_glGetInteger64v ts{ GL_TIMESTAMP, &clock };
+	call(CHIMERA_GL_OP_glGetInteger64v, &ts);
+	GLfloat asFloat = -1.0f;   /* the same reading through another getter */
+	ChimeraGlArgs_glGetFloatv fv{ GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX, &asFloat };
+	call(CHIMERA_GL_OP_glGetFloatv, &fv);
+	GLboolean asBoolean = GL_TRUE;
+	ChimeraGlArgs_glGetBooleanv bv{ GL_TIMESTAMP, &asBoolean };
+	call(CHIMERA_GL_OP_glGetBooleanv, &bv);
+	while (glGetError() != GL_NO_ERROR) { }   /* a driver without the two extensions said so */
+	ce_gl_release();
+	std::printf("test_gl_session: the card's free memory reads %d KB (NVX) and %d, %d, %d, %d KB (ATI); its clock %lld\n",
+		nvxAnswer, free4[0], free4[1], free4[2], free4[3], (long long)clock);
+	if (settled)
+	{
+		assert(expired == 0 && unsignalled == 0 && unavailable == 0 && satisfied == 0);
+		assert(ce_gl_settles() - before >= (uint64_t)(3 * rounds));
+		assert(nvxAnswer == 4 * 1024 * 1024);
+		assert(free4[0] == 4 * 1024 * 1024 && free4[1] == 4 * 1024 * 1024 && free4[2] == 0 && free4[3] == 0);
+		assert(clock == 0);
+		assert(asFloat == 4194304.0f && asBoolean == GL_FALSE);
+	}
+	else
+	{
+		/* the driver answers, and the bridge waits for nothing. The clock is
+		 * the driver's (printed above): Apple's OpenGL is said to read 0 */
+		assert(ce_gl_settles() == before);
+		assert(nvxAnswer != 4 * 1024 * 1024 || free4[0] != 4 * 1024 * 1024);
+	}
+}
+
+int main(int argc, char **argv)
+{
+	const bool unsettled = argc > 1 && std::strcmp(argv[1], "--unsettled") == 0;
+	/* read once, at the bridge's first question: set either way, so that the
+	 * settled run does not depend on the shell it is started from */
+#ifdef _WIN32
+	_putenv(unsettled ? "CHIMERA_GL_SETTLED=0" : "CHIMERA_GL_SETTLED=1");
+#else
+	setenv("CHIMERA_GL_SETTLED", unsettled ? "0" : "1", 1);
+#endif
 	char err[256] = "";
 	if (ce_gl_start(err, (int32_t)sizeof err) == 0)
 	{
 		std::printf("test_gl_session: SKIP (no GL context here: %s)\n", err);
+		return 0;
+	}
+	std::printf("test_gl_session: on %s\n", ce_gl_description());
+	if (unsettled)
+	{
+		progressAnswers(false);
+		ce_gl_session_end();
+		std::printf("test_gl_session: ok\n");
 		return 0;
 	}
 	/* the driver named for a bug report, in its own words (issue 427) */
@@ -274,6 +406,131 @@ int main()
 		assert(first == second && second == third);
 		/* and still none is a name the state holds */
 		for (GLuint f : first) assert(f > held2);
+	}
+	ce_gl_session_end();
+
+	/* ---- a limit under the names a load takes again (user-decided,
+	 * 2026-12-15): a core that makes its objects again after a load without
+	 * deleting the names it held raises its marks on every load-play-load
+	 * cycle. Each load here is of the state saved after the one before, and
+	 * the core makes 10 textures again; at or above the limit a load keeps
+	 * the old context instead of taking every name up to the marks ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static ChimeraGlNameMarks marks = { CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&marks), sizeof marks, 0, 0, 0) == 1);
+		ce_gl_release();
+		const uint32_t limit = 64, was = ce_gl_name_mark_limit(limit);
+		int renewedLoads = 0, keptLoads = 0;
+		uint32_t firstKept = 0;
+		for (int load = 0; load < 20; load++)
+		{
+			const ChimeraGlNameMarks state = marks;   /* saved after the load before */
+			marks = state;
+			const uint32_t mark = marks.high[CHIMERA_GL_NAME_TEXTURE];
+			const uint64_t before = ce_gl_contexts_renewed();
+			ce_gl_state_loaded(100 + load);
+			const bool renewed = ce_gl_contexts_renewed() == before + 1;
+			if (renewed) renewedLoads++;
+			else if (keptLoads++ == 0) firstKept = mark;
+			assert(renewed == (mark < limit));
+			for (int i = 0; i < 10; i++)
+			{
+				const GLuint t = texture();
+				if (t > marks.high[CHIMERA_GL_NAME_TEXTURE]) marks.high[CHIMERA_GL_NAME_TEXTURE] = t;
+			}
+			ce_gl_release();
+		}
+		std::printf("test_gl_session: 20 loads, each making 10 textures again without deleting the old: %d in a"
+			" fresh context, %d kept the old one from a texture mark of %u (limit %u); the mark is now %u\n",
+			renewedLoads, keptLoads, (unsigned)firstKept, (unsigned)limit,
+			(unsigned)marks.high[CHIMERA_GL_NAME_TEXTURE]);
+		assert(renewedLoads > 0 && keptLoads > 0 && firstKept >= limit);
+		ce_gl_name_mark_limit(was);
+	}
+	ce_gl_session_end();
+
+	/* ---- the porting rule (user-decided, 2026-12-15): a core that deletes
+	 * the names it held before it makes its objects again gets the same
+	 * numbers after every load, and its marks do not rise. Every kind the
+	 * test can make, a shader among them: programs and shaders share one
+	 * namespace and the bridge's stand-ins are empty programs ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static ChimeraGlNameMarks marks = { CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&marks), sizeof marks, 0, 0, 0) == 1);
+		ce_gl_release();
+		struct Held
+		{
+			GLuint tex[3], buf[3], fb[2], rb[2], smp[2], qry[2], va[2], pipe[2], xfb[2], shader, program;
+		};
+		auto raise = [&](int kind, const GLuint *names, int n) {
+			for (int i = 0; i < n; i++)
+				if (names[i] > marks.high[kind]) marks.high[kind] = names[i];
+		};
+		auto make = [&](Held &h) {
+			ChimeraGlArgs_glGenTextures gt{ 3, h.tex }; call(CHIMERA_GL_OP_glGenTextures, &gt); raise(CHIMERA_GL_NAME_TEXTURE, h.tex, 3);
+			ChimeraGlArgs_glGenBuffers gb{ 3, h.buf }; call(CHIMERA_GL_OP_glGenBuffers, &gb); raise(CHIMERA_GL_NAME_BUFFER, h.buf, 3);
+			ChimeraGlArgs_glGenFramebuffers gf{ 2, h.fb }; call(CHIMERA_GL_OP_glGenFramebuffers, &gf); raise(CHIMERA_GL_NAME_FRAMEBUFFER, h.fb, 2);
+			ChimeraGlArgs_glGenRenderbuffers gr{ 2, h.rb }; call(CHIMERA_GL_OP_glGenRenderbuffers, &gr); raise(CHIMERA_GL_NAME_RENDERBUFFER, h.rb, 2);
+			ChimeraGlArgs_glGenSamplers gs{ 2, h.smp }; call(CHIMERA_GL_OP_glGenSamplers, &gs); raise(CHIMERA_GL_NAME_SAMPLER, h.smp, 2);
+			ChimeraGlArgs_glGenQueries gq{ 2, h.qry }; call(CHIMERA_GL_OP_glGenQueries, &gq); raise(CHIMERA_GL_NAME_QUERY, h.qry, 2);
+			ChimeraGlArgs_glGenVertexArrays gv{ 2, h.va }; call(CHIMERA_GL_OP_glGenVertexArrays, &gv); raise(CHIMERA_GL_NAME_VERTEX_ARRAY, h.va, 2);
+			ChimeraGlArgs_glGenProgramPipelines gp{ 2, h.pipe }; call(CHIMERA_GL_OP_glGenProgramPipelines, &gp); raise(CHIMERA_GL_NAME_PIPELINE, h.pipe, 2);
+			ChimeraGlArgs_glGenTransformFeedbacks gx{ 2, h.xfb }; call(CHIMERA_GL_OP_glGenTransformFeedbacks, &gx); raise(CHIMERA_GL_NAME_TRANSFORM_FEEDBACK, h.xfb, 2);
+			ChimeraGlArgs_glCreateShader cs{ GL_VERTEX_SHADER };
+			h.shader = (GLuint)call(CHIMERA_GL_OP_glCreateShader, &cs); raise(CHIMERA_GL_NAME_PROGRAM, &h.shader, 1);
+			h.program = (GLuint)ce_gl_dispatch(CHIMERA_GL_OP_glCreateProgram, 0, 0, 0, 0, 0); raise(CHIMERA_GL_NAME_PROGRAM, &h.program, 1);
+		};
+		/* what the rule asks of a core: delete every name it held, then make */
+		auto drop = [&](Held &h) {
+			ChimeraGlArgs_glDeleteTextures dt{ 3, h.tex }; call(CHIMERA_GL_OP_glDeleteTextures, &dt);
+			ChimeraGlArgs_glDeleteBuffers db{ 3, h.buf }; call(CHIMERA_GL_OP_glDeleteBuffers, &db);
+			ChimeraGlArgs_glDeleteFramebuffers df{ 2, h.fb }; call(CHIMERA_GL_OP_glDeleteFramebuffers, &df);
+			ChimeraGlArgs_glDeleteRenderbuffers dr{ 2, h.rb }; call(CHIMERA_GL_OP_glDeleteRenderbuffers, &dr);
+			ChimeraGlArgs_glDeleteSamplers ds{ 2, h.smp }; call(CHIMERA_GL_OP_glDeleteSamplers, &ds);
+			ChimeraGlArgs_glDeleteQueries dq{ 2, h.qry }; call(CHIMERA_GL_OP_glDeleteQueries, &dq);
+			ChimeraGlArgs_glDeleteVertexArrays dv{ 2, h.va }; call(CHIMERA_GL_OP_glDeleteVertexArrays, &dv);
+			ChimeraGlArgs_glDeleteProgramPipelines dp{ 2, h.pipe }; call(CHIMERA_GL_OP_glDeleteProgramPipelines, &dp);
+			ChimeraGlArgs_glDeleteTransformFeedbacks dx{ 2, h.xfb }; call(CHIMERA_GL_OP_glDeleteTransformFeedbacks, &dx);
+			ChimeraGlArgs_glDeleteShader dsh{ h.shader }; call(CHIMERA_GL_OP_glDeleteShader, &dsh);
+			const GLenum shaderError = glGetError();
+			ChimeraGlArgs_glDeleteProgram dpr{ h.program }; call(CHIMERA_GL_OP_glDeleteProgram, &dpr);
+			return shaderError;
+		};
+		auto same = [](const Held &x, const Held &y) { return std::memcmp(&x, &y, sizeof x) == 0; };
+		while (glGetError() != GL_NO_ERROR) { }
+		Held held{};
+		make(held);
+		ce_gl_release();
+		const Held first = held;
+		const ChimeraGlNameMarks start = marks;
+		ChimeraGlNameMarks state = marks;   /* saved */
+		int sameLoads = 0, risenLoads = 0;
+		GLenum shaderError = GL_NO_ERROR;
+		for (int load = 0; load < 20; load++)
+		{
+			marks = state;   /* the state saved after the load before */
+			ce_gl_state_loaded(300 + load);
+			const GLenum e = drop(held);
+			if (e != GL_NO_ERROR) shaderError = e;
+			Held again{};
+			make(again);
+			ce_gl_release();
+			if (same(again, held)) sameLoads++;
+			if (std::memcmp(marks.high, state.high, sizeof marks.high) != 0) risenLoads++;
+			held = again;
+			state = marks;
+		}
+		std::printf("test_gl_session: 20 loads of a core that deletes the names it held first: the same numbers"
+			" after %d, a mark risen after %d; textures %u-%u, shader %u and program %u, now shader %u and program %u;"
+			" deleting the held shader's name: GL error 0x%x\n", sameLoads, risenLoads, (unsigned)first.tex[0],
+			(unsigned)first.tex[2], (unsigned)first.shader, (unsigned)first.program, (unsigned)held.shader,
+			(unsigned)held.program, (unsigned)shaderError);
+		std::fflush(stdout);   /* seen even when an assert below ends the run */
+		assert(sameLoads == 20 && risenLoads == 0 && same(held, first));
+		assert(std::memcmp(marks.high, start.high, sizeof marks.high) == 0);
+		assert(shaderError == GL_NO_ERROR);
 	}
 	ce_gl_session_end();
 
@@ -601,6 +858,10 @@ int main()
 		for (uint8_t v : untouched) assert(v == 0xAB);       /* nor the readback */
 		ce_gl_release();
 	}
+	ce_gl_session_end();
+
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	progressAnswers(true);
 	ce_gl_session_end();
 
 	std::printf("test_gl_session: ok\n");

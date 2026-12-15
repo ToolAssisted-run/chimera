@@ -8183,6 +8183,7 @@ expected failures, as before) and the state tests pass on Windows; the
 engine's 30 unit tests pass, the witness 99 passed and 0 failed, the
 interface tests 1108 with none failed (23 skipped), the Windows build
 compiles, and the PCSX2 core's test script 44 passed, 0 failed, 6 skipped.
+
 ## A core declares whether its greenzone reloads; no core is named (user-decided, 2026-10-18)
 
 **What was decided.** The interface kept a GPU-drawn project's greenzone and
@@ -8533,6 +8534,7 @@ frames in 116 seconds, status OK.
 **Still to do.** A single GPU driver call longer than the limit (a very long
 shader compile) is not stopped while it runs, but the core is stopped as soon
 as it returns. The calls through the GPU bridges do not count as work yet.
+
 ## Issues 311, 312, 313 and 314: a clipped choice, overlapping counters, a save name and dead gamepad bindings (2026-10-19)
 
 **What was found and changed.**
@@ -12258,6 +12260,7 @@ the shortcut rule ignoring Ctrl (3 checks), `setMarkerAt` adding no marker
 window's edge, as reported), and Enter not wired to OK (2). Not driven by a
 test: the click that gives the roll the keyboard (issue 462) and the double
 click itself in the window (issue 436); both were only read through.
+
 ## Buses are memory domains again, and RAM Search starts searching when it opens (2026-11-01)
 
 RAM Search had nothing to search on Ruffle, and on every core it showed no
@@ -12324,6 +12327,7 @@ bus to be read-only; the bus can be written now, and so can it. With the
 published Ruffle package, the window now lists "Heap" (1 GiB) in Lua's
 memory domains and in RAM Search, and a search of it starts when the
 window opens; ares was not tried.
+
 ## Escape empties a key box, the counters, the Core Manager's text, and folder names as before (2026-11-01)
 
 Five reports, each decided by the owner as "fix":
@@ -12460,6 +12464,7 @@ and shows and hides a TAStudio column, and checks that the rows changed in
 place and were not made again; with the reset put back the check failed.
 The page-only building and the menu made on demand were measured, not
 driven by a test.
+
 ## Header Info, Comments and Subtitles are gone (user-decided, 2026-11-01)
 
 Issue 439 asked for Header Info to be updated, and issue 440 for Comments
@@ -22851,6 +22856,9 @@ core was tried, which draws in software: no core drawing on a graphics
 card was run in the window, and the reporter's own case, at the machine's
 own speed with a graphics card, was not reproduced.
 
+(2026-12-15: the OpenGL bridge now settles those answers too; see "OpenGL
+answers about the card's progress are settled, as Vulkan's are" below.)
+
 ## The Linux Qt build has Qt's test library, so it can be the Windows build's host Qt (2026-12-10, issue 792)
 
 `tools/build-qt-windows.sh` cross-builds Qt for Windows and runs Qt's tools
@@ -23711,6 +23719,10 @@ card):
   same, which would show the Vulkan half passing the check outright. A core that keeps a GL fence (a sync name) in its state could
   still differ after two loads: the bridge names fences with a count kept
   by the process. Azahar does not show it; no core was seen to.
+
+(2026-12-15: the marks grow on every core measured, and a limit now keeps
+the old context above 1,048,576 names of a kind; see "Name marks that grow
+over loads: a rule for cores, and a limit" below.)
 
 ## A state holds nothing of the host process that stored it (2026-12-12)
 
@@ -26764,3 +26776,165 @@ on purpose once (the old resize, the old undo, no "A" lines for frames
 added, no edit recorded, no key widened), and each broke its own checks. Not
 measured: how long the lock is held, and the memory, for an insert near its
 limit of 16,777,216 frames.
+
+## OpenGL answers about the card's progress are settled, as Vulkan's are (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since 2026-10-19 (owner) the Vulkan bridge waits for the device before it
+answers a question about how far the graphics card has got, and since
+2026-12-12 it answers the memory budget from the core's own allocations. The
+OpenGL bridge passed the same questions straight to the driver: whether a
+fence had passed, whether a query's result was there yet, how much of the
+card's memory was free, and the card's clock (`GL_TIMESTAMP`). A renderer
+that takes another path when the card is late then keeps something in its
+memory that depends on the card and the moment. The 2026-12-10 section on
+Turbo pictures noted the difference and recorded no decision.
+
+The question put to the owner: should OpenGL do what Vulkan does? The
+choices were yes, on by default with a switch to turn it off and the memory
+and clock readings answered with fixed values; yes, but off until a card
+measurement shows the cost; or no, written down. Decided: yes, on by
+default, and measure the cost on a real card first.
+
+**What changed** (gl_bridge.cpp, docs/gpu-bridge.md "Answers about the
+card's progress are settled"):
+- Before `glClientWaitSync` with a time limit, `glGetSynciv` of
+  `GL_SYNC_STATUS`, the eight `glGetQueryObject*` and four
+  `glGetQueryBufferObject*` calls asking `GL_QUERY_RESULT_AVAILABLE` or
+  `GL_QUERY_RESULT_NO_WAIT`, and the two `glGetOcclusionQuery*NV` calls
+  asking `GL_PIXEL_COUNT_AVAILABLE_NV` (the same number), the bridge calls
+  `glFinish`. A wait with a time limit then asks with none. A wait without a
+  limit is the driver's. Either way its `GL_CONDITION_SATISFIED` is answered
+  as `GL_ALREADY_SIGNALED`, what a settled wait answers.
+- `glGetIntegerv`, `glGetInteger64v`, `glGetInteger64vEXT`, `glGetFloatv`,
+  `glGetDoublev` and `glGetBooleanv` answer NVX_gpu_memory_info's and
+  ATI_meminfo's readings with 4 GiB free and none evicted, and
+  `GL_TIMESTAMP` with 0, after checking that the core may write where it
+  asked. Every other question goes to the driver.
+- `CHIMERA_GL_SETTLED=0` turns it all off. A session that waited says at
+  its end how many times it waited in that session (`chimera gl: N waits
+  for the card in this session ...`).
+- An engine function for the tests: `ce_gl_settles`, the number of waits
+  (not in `engine.h`, declared where it is used, like
+  `ce_gl_contexts_renewed`).
+- Not settled, and not part of the question: the results of timer queries
+  (`GL_TIME_ELAPSED`, `glQueryCounter`) are the card's, and waiting does not
+  make them the same on every machine.
+
+A movie recorded before may now go down the other path where a renderer
+asked one of these questions, as the 2026-10-19 section said of Vulkan.
+Movies made with a core that draws on the card were already marked as not
+reproducible (the `GpuRenderer` header). No state, movie or project format
+changes.
+
+**Measured** before it was turned on, as the owner asked, on jaffanator01
+on 2026-12-15, on the GeForce GTX 1060 (driver 580.196.07; not a software
+renderer), with the published packages:
+frames a second of a movie with nothing pressed, every frame drawn
+(`chimera-run --gpu --render-every-frame`), from the difference between a
+short and a long run, twice each with the waits on and off in turn. Of the cores
+run, only Ruffle asks one of these questions (`glGetSynciv`, once a frame).
+Dolphin waits on its fences without a time limit, which the bridge leaves to
+the driver, and PCSX2 and Azahar asked none (nor did DuckStation and Flycast,
+in runs of about 4,000 frames that were not timed); for those the change
+costs nothing, and their differences are the runs' own.
+
+| Core, renderer, game | Waits a frame | Frames a second, waits on (two passes) | Waits off | Cost |
+|---|---|---|---|---|
+| Ruffle, opengl-hw, a Flash game (mario-combat) | 1 | 209.8, 205.7 | 210.0, 210.0 | 1.1% |
+| Ruffle, opengl-hw, another (nss102) | 1 | 367.4, 370.4 | 376.6, 374.2 | 1.7% |
+| Dolphin, opengl-hw, Pro Rally 2002 | 0 | 48.9, 45.0 | 47.7, 46.4 | none (no wait) |
+| Azahar, opengl-hw, The Legend of Dark Witch | 0 | 206.9, 201.3 | 198.0, 204.8 | none (no wait) |
+| PCSX2, opengl-hw, Street Fighter EX3 | 0 | 257.5, 253.2 | 274.0, 142.9 | none (no wait) |
+
+The machine was shared: 7 other jobs ran beside these runs at the start and
+8 at the end, so the figures are not exact. Two passes of one setting differ
+by up to 8% on the cores that do not wait (and one PCSX2 run was half as
+fast), more than any difference between on and off. Ruffle, the core that waits,
+averaged 1.1% and 1.7% slower with the waits; single passes differed by 0.1
+to 2.4%, about as much as two passes of one setting differ on this shared
+machine.
+
+## Name marks that grow over loads: a rule for cores, and a limit (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since 2026-12-11 (owner) a load takes again, in the fresh context, every name
+up to the restored state's marks, so that two loads of one state give the
+core the same names. A core that makes its objects again after a load
+without first deleting the names its restored memory holds gets new names
+above the marks, so each load, play and save raises them by about its object
+count, the states keep that, and every later load takes all of them again.
+
+The question put to the owner, to be answered only if a run showed growth:
+(d) a porting rule that a rebuild deletes the restored names first, fixed in
+each core that grows, with (a) as a safety net; (a) above a threshold, keep
+the old context for that load; (b) the guest kit restarts the marks after a
+context change (a miniBox change and every core rebuilt); (c) programs only,
+taking up to the highest program seen live. Decided: (d) with (a).
+
+**Measured** on jaffanator01, on the GeForce GTX 1060 (driver 580.196.07),
+with the published packages and a temporary driver in chimera-run (not
+kept): play to a frame, then 100 times load the state saved last, play 30
+frames drawn, save. The marks and the time `reserveNames` took were printed
+at each load.
+
+| Core, renderer, game | Grew by, each load | Marks after 100 loads | Taking the names again, a load |
+|---|---|---|---|
+| Azahar, opengl-hw, The Legend of Dark Witch | 2 textures, 1 framebuffer, 1 program | textures 220, programs 112 | 0.06 ms (at most 0.10) |
+| Dolphin, opengl-hw, Pro Rally 2002 | 512 queries, 27 programs, 6 vertex arrays, 2 samplers, 1 buffer | queries 51,200, programs 2,719 | 1.1 ms (at most 3.0) |
+| Ruffle, opengl-hw, a Flash game | 30 programs, 1 buffer | programs 3,015 | 1.0 ms (at most 2.2) |
+| PCSX2, opengl-hw, Street Fighter EX3 | about 215 programs, and textures in steps | programs 21,485, textures 280 | 6.8 ms (at most 13.7) |
+| DuckStation, opengl-hw, Final Fantasy IX | 85 programs, 2 samplers | programs 8,578 | 2.7 ms (at most 5.5) |
+| Flycast, opengl-hw, 240p Test Suite | 32 textures, 1 framebuffer, 1 renderbuffer, 2 programs | textures 3,200 | 0.09 ms (at most 0.17) |
+
+Every core run grows, and none stopped within 100 loads. Cemu, RPCS3,
+Vita3K, xemu and Odin were not run.
+
+**What changed.**
+- docs/porting-a-core.md: a renderer that makes its objects again after a
+  load deletes the names it held first.
+- gl_bridge.cpp, `renewContext`: when a kind's mark (or, for a guest that
+  keeps no marks, the highest name this process saw) is at or above the
+  limit, 1,048,576, the load keeps the old context, as
+  `CHIMERA_GL_SAME_CONTEXT_ON_LOAD` does, and standard error says so once.
+  The context id still moves, so the core still makes its objects again.
+  The limit is the example the question gave; it was chosen by the
+  contributor, not the owner. At the rates above Dolphin reaches it after
+  about 2,000 loads and PCSX2 after about 4,900, when taking its programs
+  again would cost about half a second a load (7 ms for 21,000 programs,
+  scaled).
+- An engine function for the tests: `ce_gl_name_mark_limit` sets the limit
+  (not in `engine.h`).
+- At the session's end standard error says how many loads kept the old
+  context.
+- A side effect: `reserveNames` is reached only when every kind's mark is
+  under the limit, so a mark that is garbage (read from a damaged state) no
+  longer makes the bridge ask the driver for billions of names, at most
+  1,048,576 of each of 12 kinds. Still unbounded: the limit itself, which
+  `ce_gl_name_mark_limit` can raise, and the objects a load that keeps the
+  old context leaves in it until the session ends.
+- Shaders: a stand-in in the shared set of program and shader numbers is an
+  empty program, and the driver refuses `glDeleteShader` of a program's name
+  and keeps the number taken, so a core that deleted a held shader's name
+  as the rule asks would still have grown. The bridge keeps the list of the
+  stand-ins it took in a context and deletes one as a program, whichever
+  delete call names it. Seen with that part of the bridge taken out, on
+  llvmpipe and on the GTX 1060 alike: `glDeleteShader` of the held shader's
+  name gave `GL_INVALID_OPERATION`, and over 20 loads the core's shader and
+  program went from 1 and 2 to 21 and 22.
+- A test in test_gl_session: 20 loads, each of the state saved after the
+  one before, each making 10 textures again without deleting the old; with
+  a limit of 64, the loads below it get a fresh context and the ones at or
+  above it keep the old one.
+- A second test: 20 loads of a core that deletes every name it held first
+  (textures, buffers, framebuffers, renderbuffers, samplers, queries,
+  vertex arrays, pipelines, transform feedbacks, a shader and a program):
+  every load gives the same numbers, and no mark rises.
+- docs/gpu-bridge.md: "The marks grow when a core does not delete its
+  names".
+
+**Not done here**: no core's repository was changed; each core that grows
+needs the rule in its own repository. Not done either, as they were not
+part of this decision: a bound under the limit on a mark read from a state
+that is garbage (CeGlNames::kMost, and the sizes in `reserveNames`), marks
+for a call the driver refused, and the four name makers the guest kit does
+not watch.
+

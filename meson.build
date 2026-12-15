@@ -595,6 +595,10 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
     # and calls nobody waits for any more (issue 808)
     test('engine_mcp_let_go', engine_test_exe, args: ['--let-go'], timeout: 30)
   endif
+  # the GL bridge with its waits for the card turned off (CHIMERA_GL_SETTLED=0)
+  if engine_test == 'gl_session'
+    test('engine_gl_session_unsettled', engine_test_exe, args: ['--unsettled'], timeout: 30)
+  endif
 endforeach
 
 # Chimera's window (Qt 6.12, issue 142): source/ui/meson.build
