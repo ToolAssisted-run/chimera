@@ -83,7 +83,10 @@ Chimera refuses it with a sentence saying so and keeps no reader for it
   another start, so a project at the default still opens in an older
   Chimera, and one with another start is refused there rather than run at
   the wrong time. It is part of the machine: the cached states of one start
-  are not used for another. A core whose clock is its own and not the
+  are not used for another. The machine is made with it, so the core's
+  start-up code reads it too (2026-12-15; before, only what the core read
+  after it had started saw it, and the cached states of a project with its
+  own start were made again once). A core whose clock is its own and not the
   sandbox's (an emulated real-time clock set some other way, Ruffle's own
   virtual date) does not follow it yet.
 - **Settings**: defined once, in the creation wizard. There is ONE kind

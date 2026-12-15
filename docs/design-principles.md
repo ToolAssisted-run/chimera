@@ -27990,3 +27990,39 @@ core window's request. The stale comment is replaced.
 
 **Tested.** Documents and a comment only; each sentence was checked against
 the code that saves and loads the open files.
+
+## A project's start for the clock reaches the core's start-up code (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A project may name the second the machine's clock starts at (issue 366,
+2026-10-24: the owner decided that a game's start-up code reads it too).
+The engine told miniBox, the sandbox every core runs in, after the machine
+was made, and miniBox makes a machine by running the core's start-up code
+(its `_start` and static constructors). So a core that reads the clock as
+it starts read May 27, 2017, the sandbox's own start, and only what it read
+after that saw the project's.
+
+**What was decided.** Accepted with the other recommended answers: miniBox
+gets a new call that makes a machine with options, the clock's start among
+them, and the engine uses it, so the start-up code sees the project's start.
+The other way offered, a setting the next machine made would read, was
+allowed if clearly smaller; it was not taken, as it would be one more
+setting that holds for the whole process between two calls.
+
+**What changed.** miniBox has `wbx_create_host_with(layout, name, reader,
+options)`. The options are a structure that begins with its own size, so
+that fields can be added later without another call, then flags saying
+which fields are given; the clock's start is the first. Options it does not
+know, a start past 2200 and a size too short for a field named are refused
+before anything is made. `wbx_set_clock_start` stays, for a frontend that
+has no start-up code to care about. The engine makes a machine with the
+start when the project names one, and refuses the project, as before, with
+a miniBox that has no such call. A project's stored states are filed under
+an identifier that now says the start reached start-up code (`clock-at-start=`
+where it said `clock=`), so states kept by an older Chimera for a
+project with its own start are made again rather than loaded onto a machine
+that may differ.
+
+**For TASers.** A movie made with its own clock start on a core that reads
+the clock while it starts may replay differently: the core now sees the
+start at once, as the 2026-10-24 decision promised. Movies with the
+sandbox's own start are not affected.
