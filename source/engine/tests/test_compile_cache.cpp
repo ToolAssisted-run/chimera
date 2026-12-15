@@ -14,11 +14,20 @@
  * - a file under the core's own name, kept before the trailer was added, is
  *   taken whole and unchecked, and a store under its name replaces it;
  * - the "[cache] fetched" line's SHA1 is of the object alone;
- * - a core may not name an object ".chimera".
+ * - an object of more than 3 MiB, across the megabyte pieces it is read in;
+ * - a buffer too small is told the size and left alone;
+ * - a module's SHA1 is remembered, and a damaged one never is;
+ * - a core may not name an object ".chimera" or "....chimera.part....", and
+ *   a refused name is said once on standard error.
+ *
+ * A check that fails is printed and counted, not asserted, so one that fails
+ * while standard error is captured still leaves its line in the log: it is
+ * printed once the stream is back.
  */
 
 #include "chimera/engine.h"
 #include "cache-bridge.h"
+#include "../source/sha1.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -47,6 +56,30 @@ extern "C" void ce_cache_announce(int32_t precompile);
 namespace fs = std::filesystem;
 
 static std::string g_cache;
+
+/* failures: printed at once, or, while a stream is captured, kept until it
+ * is put back */
+static int g_failures = 0;
+static bool g_capturing = false;
+static std::string g_held;
+static void failed(const char *what, int line)
+{
+	char text[512];
+	std::snprintf(text, sizeof text, "FAIL test_compile_cache.cpp:%d: %s\n", line, what);
+	g_failures++;
+	if (g_capturing)
+		g_held += text;
+	else
+	{
+		std::fputs(text, stdout);
+		std::fflush(stdout);
+	}
+}
+#define CHECK(c) \
+	do \
+	{ \
+		if (!(c)) failed(#c, __LINE__); \
+	} while (0)
 
 static uintptr_t store(const std::string &name, const std::string &bytes)
 {
@@ -111,7 +144,9 @@ template <typename F> static std::string said(int stream, const std::string &int
 	FILE *f = std::fopen(into.c_str(), "wb");
 	dup2(fileno(f), stream);
 #endif
+	g_capturing = true;
 	what();
+	g_capturing = false;
 	std::fflush(stdout);
 	std::fflush(stderr);
 #ifdef _WIN32
@@ -122,6 +157,12 @@ template <typename F> static std::string said(int stream, const std::string &int
 	close(was);
 #endif
 	std::fclose(f);
+	if (!g_held.empty())
+	{
+		std::fputs(g_held.c_str(), stdout);
+		std::fflush(stdout);
+		g_held.clear();
+	}
 	return onDisk(into);
 }
 
@@ -139,20 +180,26 @@ int main()
 	// CRC-32C of "123456789" is E3069283, its SHA1 F7C3BC1D... ----
 	const std::string name = "ppu/check.obj";
 	const std::string kept = g_cache + "/" + name + ".chimera", before = g_cache + "/" + name;
-	assert(store(name, "123456789") == 1);
+	CHECK(store(name, "123456789") == 1);
 	const std::string good = onDisk(kept);
-	assert(good == std::string("123456789" "\x09\0\0\0\0\0\0\0" "\x83\x92\x06\xe3" "CEc1", 25));
-	assert(!fs::exists(fs::u8path(before)));
-	assert(sizeOf(name) == 9);
-	assert(fetch(name) == "123456789");
-	assert(sha1Of(name) == "F7C3BC1D808E04732ADF679965CCC34CA7AE3441");
+	CHECK(good == std::string("123456789" "\x09\0\0\0\0\0\0\0" "\x83\x92\x06\xe3" "CEc1", 25));
+	CHECK(!fs::exists(fs::u8path(before)));
+	CHECK(sizeOf(name) == 9);
+	CHECK(fetch(name) == "123456789");
+	CHECK(sha1Of(name) == "F7C3BC1D808E04732ADF679965CCC34CA7AE3441");
+
+	// ---- a buffer too small: told the size, and nothing written in it ----
+	{
+		std::string buffer;
+		CHECK(fetchInto(name, buffer, 4) == 9 && buffer == "####");
+	}
 
 	// ---- the "[cache] fetched" line names the object's SHA1, not the file's ----
 	{
 		ce_cache_announce(1);
-		const std::string out = said(1, (dir / "stdout.txt").string(), [&] { assert(fetch(name) == "123456789"); });
+		const std::string out = said(1, (dir / "stdout.txt").string(), [&] { CHECK(fetch(name) == "123456789"); });
 		ce_cache_announce(0);
-		assert(out == "[cache] fetched ppu/check.obj F7C3BC1D808E04732ADF679965CCC34CA7AE3441\n");
+		CHECK(out == "[cache] fetched ppu/check.obj F7C3BC1D808E04732ADF679965CCC34CA7AE3441\n");
 	}
 
 	// ---- every way the file can be damaged is a miss, at the size question
@@ -185,26 +232,71 @@ int main()
 		{
 			rewrite(kept, d.bytes);
 			std::string buffer;
-			if (sizeOf(name) != 0 || fetchInto(name, buffer, 9) != 0 || !fetch(name).empty() || !sha1Of(name).empty())
-			{
-				std::fprintf(stdout, "compile cache: a file with %s was not a miss\n", d.what);
-				assert(false);
-			}
+			const bool miss = sizeOf(name) == 0 && fetchInto(name, buffer, 9) == 0 && fetch(name).empty() && sha1Of(name).empty();
+			if (!miss) failed((std::string("a file with ") + d.what + " is a miss").c_str(), __LINE__);
 		}
 		// damaged between the size question and the fetch: the fetch says 0,
 		// which the core takes for a miss
 		rewrite(kept, good);
-		assert(sizeOf(name) == 9);
+		CHECK(sizeOf(name) == 9);
 		rewrite(kept, changed(2));
 		std::string buffer;
-		assert(fetchInto(name, buffer, 9) == 0);
+		CHECK(fetchInto(name, buffer, 9) == 0);
 	});
-	assert(err == "compiled code cache: ppu/check.obj is damaged (it does not match its checksum), so it is compiled again\n");
+	CHECK(err == "compiled code cache: ppu/check.obj is damaged (it does not match its checksum), so it is compiled again\n");
 
 	// ---- the core compiles the object again and stores it: the damaged
 	// file is replaced ----
-	assert(store(name, "123456789") == 1);
-	assert(onDisk(kept) == good && fetch(name) == "123456789");
+	CHECK(store(name, "123456789") == 1);
+	CHECK(onDisk(kept) == good && fetch(name) == "123456789");
+
+	// ---- an object of 3 MiB and a few bytes, read in pieces of a megabyte:
+	// kept, its size told, fetched whole, its SHA1 the same bytes' SHA1 taken
+	// another way; one byte changed in its second megabyte is a miss ----
+	{
+		const std::string big = "ppu/big.obj", bigKept = g_cache + "/" + big + ".chimera";
+		std::string bytes(3 * 1024 * 1024 + 5, '\0');
+		for (size_t i = 0; i < bytes.size(); i++) bytes[i] = static_cast<char>((i * 2654435761u) >> 11);
+		CHECK(store(big, bytes) == 1);
+		CHECK(sizeOf(big) == bytes.size());
+		CHECK(fetch(big) == bytes);
+		rewrite((dir / "big.bin").string(), bytes);
+		char other[41];
+		CHECK(ce_sha1_file((dir / "big.bin").string().c_str(), other, nullptr) == 1 && sha1Of(big) == other);
+		std::string damaged = onDisk(bigKept);
+		damaged[1024 * 1024 + 7] = static_cast<char>(damaged[1024 * 1024 + 7] ^ 0x01);
+		rewrite(bigKept, damaged);
+		std::string buffer;
+		CHECK(sizeOf(big) == 0 && fetchInto(big, buffer, bytes.size()) == 0 && sha1Of(big).empty());
+	}
+
+	// ---- a module's SHA1 is remembered by the file's identity: a second
+	// look reads nothing of the object; a damaged module is never
+	// remembered (the clock moved on, so the files count as old enough) ----
+	{
+		chimera::sha1ClockAheadForTests(10);
+		int pieces = 0;
+		uint32_t seen = 0;
+		auto count = [&pieces, &seen](const uint8_t *piece, uint64_t size) {
+			if (piece != nullptr) pieces++, seen += static_cast<uint32_t>(size);
+			return true;
+		};
+		std::string hex;
+		CHECK(chimera::sha1HexOfFileHead(kept.c_str(), 9, hex, count) == chimera::Sha1FileResult::Done && pieces == 1 && seen == 9);
+		CHECK(chimera::sha1HexOfFileHead(kept.c_str(), 9, hex, count) == chimera::Sha1FileResult::Done && pieces == 1 &&
+			hex == "F7C3BC1D808E04732ADF679965CCC34CA7AE3441");
+		rewrite(kept, changed(4));
+		CHECK(sha1Of(name).empty());
+		pieces = 0;
+		auto refuse = [&pieces](const uint8_t *piece, uint64_t) {
+			if (piece != nullptr) pieces++;
+			return piece != nullptr;
+		};
+		CHECK(chimera::sha1HexOfFileHead(kept.c_str(), 9, hex, refuse) == chimera::Sha1FileResult::Unreadable && pieces == 1);
+		CHECK(chimera::sha1HexOfFileHead(kept.c_str(), 9, hex, refuse) == chimera::Sha1FileResult::Unreadable && pieces == 2);
+		chimera::sha1ClockAheadForTests(0);
+		CHECK(store(name, "123456789") == 1);
+	}
 
 	// ---- a file kept before the trailer was added, under the core's own
 	// name: taken whole and unchecked, as before, whatever its end looks
@@ -212,28 +304,43 @@ int main()
 	{
 		const std::string old = "ppu/older.obj", oldFile = g_cache + "/" + old;
 		rewrite(oldFile, "compiled before");
-		assert(sizeOf(old) == 15 && fetch(old) == "compiled before");
-		assert(sha1Of(old) == "3827E88AA397C5C25D2FDDEE79DBEA3A53267BF9");
+		CHECK(sizeOf(old) == 15 && fetch(old) == "compiled before");
+		CHECK(sha1Of(old) == "3827E88AA397C5C25D2FDDEE79DBEA3A53267BF9");
 		const std::string lookalike = std::string("abc") + std::string("\x03\0\0\0\0\0\0\0" "\0\0\0\0" "CEc1", 16);
 		rewrite(oldFile, lookalike);
-		assert(fetch(old) == lookalike);
-		assert(store(old, "compiled now") == 1);
-		assert(!fs::exists(fs::u8path(oldFile)) && fs::exists(fs::u8path(oldFile + ".chimera")));
-		assert(fetch(old) == "compiled now");
+		CHECK(fetch(old) == lookalike);
+		CHECK(store(old, "compiled now") == 1);
+		CHECK(!fs::exists(fs::u8path(oldFile)) && fs::exists(fs::u8path(oldFile + ".chimera")));
+		CHECK(fetch(old) == "compiled now");
 		// where both are there (a store that could not remove the old one),
 		// the checked one decides, damaged or not
 		rewrite(oldFile, "compiled before");
-		assert(fetch(old) == "compiled now");
+		CHECK(fetch(old) == "compiled now");
 		rewrite(oldFile + ".chimera", "compiled now, cut");
-		assert(fetch(old).empty());
+		CHECK(fetch(old).empty());
 	}
 
-	// ---- the cache's own name for a checked object is not a core's ----
-	for (const char *bad : { "x.chimera", "ppu/check.obj.chimera", "a/B.CHIMERA" }) assert(store(bad, "x") == 0);
+	// ---- the cache's own names are not a core's: one that ends with
+	// ".chimera", or holds ".chimera.part." (a file half written), so a
+	// core can never read one; the first refused name is said once ----
+	{
+		rewrite(kept + ".part.1.2", "half written");
+		const std::string refusedErr = said(2, (dir / "refused.txt").string(), [&] {
+			for (const char *bad : { "x.chimera", "ppu/check.obj.chimera", "a/B.CHIMERA", "ppu/check.obj.chimera.part.1.2" })
+				CHECK(store(bad, "x") == 0 && sizeOf(bad) == 0);
+		});
+		CHECK(refusedErr == "compiled code cache: the core named an object \"x.chimera\", a name the cache refuses, so that object is never kept\n");
+	}
 
 	ce_cache_dir(nullptr);
 	std::error_code ec;
 	fs::remove_all(dir, ec);
-	std::printf("compile cache: all assertions passed\n");
+	if (g_failures != 0)
+	{
+		std::printf("compile cache: %d checks failed\n", g_failures);
+		std::fflush(stdout);
+		return 1;
+	}
+	std::printf("compile cache: all checks passed\n");
 	return 0;
 }

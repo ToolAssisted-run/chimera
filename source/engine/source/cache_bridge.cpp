@@ -76,7 +76,26 @@ bool segment_ok(const std::string &seg)
 	return true;
 }
 
+std::string refused_or_path(const char *name, uint64_t len);
+
+/* a name refused is said once a process on standard error, so a core's
+ * author learns why the cache never keeps that object */
+std::atomic<bool> s_saidRefused{ false };
+
 std::string safe_path(const char *name, uint64_t len)
+{
+	std::string full = refused_or_path(name, len);
+	if (full.empty() && name != nullptr && len != 0 && !s_saidRefused.exchange(true))
+	{
+		std::string shown(name, static_cast<size_t>(std::min<uint64_t>(len, 200)));
+		for (char &c : shown)
+			if (static_cast<unsigned char>(c) < 0x20) c = '?';
+		std::fprintf(stderr, "compiled code cache: the core named an object \"%s\", a name the cache refuses, so that object is never kept\n", shown.c_str());
+	}
+	return full;
+}
+
+std::string refused_or_path(const char *name, uint64_t len)
 {
 	if (!name || !len || len > 1024) return {};
 	std::string rel(name, static_cast<size_t>(len));
@@ -90,12 +109,16 @@ std::string safe_path(const char *name, uint64_t len)
 		if (!segment_ok(rel.substr(start, end - start))) return {};
 		start = end + 1;
 	}
-	/* the name a checked copy is kept under is the cache's own (see kChecked) */
-	if (rel.size() >= sizeof ".chimera" - 1)
+	/* the names a checked copy is kept and written under are the cache's own
+	 * (see kChecked): a core's name may not end with ".chimera" or hold
+	 * ".chimera.part.", so it can never reach another process's file half
+	 * written */
 	{
-		std::string end = rel.substr(rel.size() - (sizeof ".chimera" - 1));
-		for (char &c : end) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		if (end == ".chimera") return {};
+		std::string lower = rel;
+		for (char &c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		const std::string mark = ".chimera";
+		if (lower.size() >= mark.size() && lower.compare(lower.size() - mark.size(), mark.size(), mark) == 0) return {};
+		if (lower.find(mark + ".part.") != std::string::npos) return {};
 	}
 	s_rel = rel;
 	return s_dir + "/" + rel;
@@ -117,6 +140,8 @@ std::string safe_path(const char *name, uint64_t len)
  * never hands a core a trailer as code; it compiles the object again. */
 constexpr int64_t kTrailer = 16;
 constexpr char kTrailerMagic[4] = {'C', 'E', 'c', '1'};
+/* (the window's Pre-Compiled Modules looks for a module by the same rule:
+ * compiled::moduleThere, compiled_code.cpp; a change here is one there) */
 constexpr char kChecked[] = ".chimera";
 constexpr int64_t kPiece = 1 << 20;
 
@@ -192,34 +217,34 @@ bool trailer_in(FILE *f, int64_t size, int64_t &payload, uint32_t &crc)
 	return true;
 }
 
-/* A piece of a megabyte for reading a file through, made once a thread and
- * without throwing: the core entered this callback, and an exception here
- * would end its session. Never the size of an object. */
-uint8_t *piece_buffer()
-{
-	thread_local std::unique_ptr<uint8_t[]> piece;
-	if (!piece) piece.reset(new (std::nothrow) uint8_t[kPiece]);
-	return piece.get();
-}
+/* What reading a kept object through found */
+enum class Read { Good, Mismatch, Unreadable };
 
 /* The payload of the file open in f read from its start a piece at a time,
- * into dst when one is given, and its CRC-32C compared with crc: true only
- * when every byte was read and they match */
-bool read_checked(FILE *f, int64_t payload, uint32_t crc, uint8_t *dst)
+ * into dst when one is given, and its CRC-32C compared with crc. Without dst
+ * the bytes go through a piece of a megabyte made for this call, without
+ * throwing (the core entered this callback, and an exception here would end
+ * its session; and nothing with a destructor may be thread_local in the
+ * engine, thread_string.hpp): never a buffer the size of an object. */
+Read read_checked(FILE *f, int64_t payload, uint32_t crc, uint8_t *dst)
 {
-	uint8_t *piece = dst != nullptr ? nullptr : piece_buffer();
-	if (dst == nullptr && piece == nullptr) return false;
+	std::unique_ptr<uint8_t[]> piece;
+	if (dst == nullptr)
+	{
+		piece.reset(new (std::nothrow) uint8_t[kPiece]);
+		if (!piece) return Read::Unreadable;
+	}
 	rewind(f);
 	uint32_t c = 0xFFFFFFFFu;
 	for (int64_t done = 0; done < payload;)
 	{
 		const size_t want = static_cast<size_t>(std::min<int64_t>(payload - done, kPiece));
-		uint8_t *to = dst != nullptr ? dst + done : piece;
-		if (fread(to, 1, want, f) != want) return false;
+		uint8_t *to = dst != nullptr ? dst + done : piece.get();
+		if (fread(to, 1, want, f) != want) return Read::Unreadable;
 		c = crc32c_more(c, to, want);
 		done += static_cast<int64_t>(want);
 	}
-	return (c ^ 0xFFFFFFFFu) == crc;
+	return (c ^ 0xFFFFFFFFu) == crc ? Read::Good : Read::Mismatch;
 }
 
 /* a damaged object is said once a process: the core compiles it again */
@@ -289,12 +314,13 @@ static __attribute__((noinline)) uintptr_t dispatch_impl(uintptr_t op, uintptr_t
 			const int64_t size = size_of(f);
 			const bool whole = trailer_in(f, size, payload, crc) && payload > 0;
 			const bool fill = whole && dst != nullptr && args->cap >= static_cast<uint64_t>(payload);
-			const bool good = whole && read_checked(f, payload, crc, fill ? dst : nullptr);
+			const Read read = whole ? read_checked(f, payload, crc, fill ? dst : nullptr) : Read::Mismatch;
 			fclose(f);
-			if (!good)
+			if (read != Read::Good)
 			{
 				if (!s_saidDamaged.exchange(true))
-					std::fprintf(stderr, "compiled code cache: %s is damaged (it does not match its checksum), so it is compiled again\n", rel.c_str());
+					std::fprintf(stderr, "compiled code cache: %s %s, so it is compiled again\n", rel.c_str(),
+						read == Read::Mismatch ? "is damaged (it does not match its checksum)" : "could not be read whole");
 				return 0;
 			}
 			filled = fill;
@@ -418,8 +444,8 @@ extern "C" int32_t ce_cache_object_sha1(const char *path, char out_hex[41])
 		fclose(f);
 		if (!whole) return 0;
 		/* hashed a megabyte at a time, checked on the way, and remembered by
-		 * the file's identity, so a second look at a compiled game reads
-		 * nothing (sha1.hpp) */
+		 * the file's identity, so a second look at a compiled game opens each
+		 * module and reads only its last 16 bytes (sha1.hpp) */
 		uint32_t c = 0xFFFFFFFFu;
 		const auto each = [&c, crc](const uint8_t *piece, uint64_t size) {
 			if (piece == nullptr) return (c ^ 0xFFFFFFFFu) == crc;

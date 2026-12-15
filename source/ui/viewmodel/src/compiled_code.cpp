@@ -83,4 +83,13 @@ bool claim(const std::string &dir, const Build &build)
 	return removed;
 }
 
+bool moduleThere(const fs::path &dir, const std::string &name)
+{
+	std::error_code ec;
+	const fs::path at = dir / name;
+	fs::path checked = at;
+	checked += ".chimera";
+	return fs::is_regular_file(checked, ec) || fs::is_regular_file(at, ec);
+}
+
 } // namespace chimera::vm::compiled

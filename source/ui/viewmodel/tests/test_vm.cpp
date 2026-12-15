@@ -2057,6 +2057,29 @@ void precompiledModules()
 	CHECK(!fs::exists(dir / "BBBB") && fs::exists(dir / "CCCC") && code.games().size() == 2);
 	CHECK(code.total.get().find(" in 2 games") != std::string::npos);
 	removeTree(dir);
+	/* a module is there under its name with ".chimera" after it, as this
+	 * build keeps it, or under its name alone, as builds before the checksum
+	 * kept it; missing under both, it is missing */
+	{
+		const fs::path kept = fs::temp_directory_path() / ("chimera-test-kept-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(kept / "DDDD" / "obj");
+		fs::create_directories(kept / "EEEE" / "obj");
+		std::ofstream(kept / "DDDD" / "manifest.json") << R"({"rom": "now.iso", "core": "RPCS3", "compiled": "2026-12-15T10:00:00Z", "files": [{"name": "obj/one.o"}, {"name": "obj/two.o"}]})";
+		std::ofstream(kept / "DDDD" / "obj" / "one.o.chimera") << "one";
+		std::ofstream(kept / "DDDD" / "obj" / "two.o") << "two";
+		std::ofstream(kept / "EEEE" / "manifest.json") << R"({"rom": "gap.iso", "core": "RPCS3", "compiled": "2026-12-14T10:00:00Z", "files": [{"name": "obj/one.o"}, {"name": "obj/two.o"}]})";
+		std::ofstream(kept / "EEEE" / "obj" / "one.o.chimera") << "one";
+		std::ofstream(kept / "EEEE" / "obj" / "two.o.part.1.2") << "half";
+		PrecompiledViewModel checked(d);
+		checked.root.set(kept.string());
+		CHECK(checked.games().size() == 2);
+		if (checked.games().size() == 2)
+		{
+			CHECK(checked.games()[0].name == "now.iso" && checked.games()[0].modules == 2 && checked.games()[0].complete);
+			CHECK(checked.games()[1].name == "gap.iso" && checked.games()[1].modules == 2 && !checked.games()[1].complete);
+		}
+		removeTree(kept);
+	}
 }
 
 void pianoRollWithoutAMachine()

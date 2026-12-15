@@ -1003,7 +1003,10 @@ CE_API uint64_t ce_session_cache_fetched(const ce_session *s);
 /* The SHA1 of the object kept under a name (the path of the name the core
  * gave, in a cache directory), without its trailer: what the "[cache]
  * stored" lines and a game's manifest.json name. Read a megabyte at a time
- * and remembered by the file's identity, as ce_sha1_file's are. 1 with
+ * and remembered by the file's identity, as ce_sha1_file's are; a remembered
+ * answer is given without reading the object again, so a module damaged in
+ * place since, keeping its identity, may still answer here (the fetch checks
+ * it before a core gets it). 1 with
  * out_hex set (40 hex digits and a NUL), 0 when there is no such object,
  * it cannot be read, or its bytes do not match its trailer. */
 CE_API int32_t ce_cache_object_sha1(const char *path, char out_hex[41]);

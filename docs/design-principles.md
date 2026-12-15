@@ -25432,6 +25432,12 @@ A file that lost its trailer was still taken unchecked, and the size was
 answered unchecked: see "A compiled-code file that lost its checksum is
 damaged too" (2026-12-15) below.
 
+(2026-12-15, later) Since that change each object is read and checked twice,
+about 90 ms per 100 MB: a game with 2 GB of compiled code takes about 1.8 s
+more at every session's start. And on a mismatch the core's buffer may hold
+the damaged bytes when 0 is answered; it is no longer left as it was. See the
+two sections below.
+
 ## A firmware row is optional only when every declaration it stands for is (chosen by the maintainer, 2026-12-15)
 
 A follow-up to "A firmware entry that says "required": false is optional"
@@ -25578,3 +25584,39 @@ of five rounds):
   every look cost the first one's reading. Files stored before, through
   `ce_sha1_file` as before the checksum: 0.208 s and 0.002 s. 2000 modules of
   64 KiB: 0.207 s and 0.036 s.
+
+## The compile cache's check, put right around it (2026-12-15)
+
+A review of "A compiled-code file that lost its checksum is damaged too"
+above found two faults around the design and some words that claimed more
+than is known. Changed:
+
+- Tools > Pre-Compiled Modules counted a module as there only under the
+  core's own name. This build keeps a module only under the `.chimera` name,
+  so every game it compiled was shown in the error colour as missing objects.
+  The window now looks by the fetch's own rule, the `.chimera` name and else
+  the old one, kept in one function of the window (`compiled::moduleThere`)
+  whose comment and the engine's name each other: the window reaches the
+  engine's rule through no engine function, and adding one for a file test
+  was not worth it.
+- The megabyte the host reads an object through was a `thread_local` with a
+  destructor, which the engine forbids (thread_string.hpp: in a Windows DLL
+  built with mingw-w64 it is freed twice at exit). It is made for each call
+  now, without throwing; one allocation an object costs nothing beside
+  reading it.
+- What a person waits is said with a figure: a game with 2 GB of compiled
+  code takes about 1.8 s more at every session's start, and in every compile
+  session that finds its objects, against about 0.2 s unchecked. Two ways to
+  halve it (not checking a second time a file whose identity was just
+  checked; the processor's CRC instruction) are put to the owner, not built.
+- Code compiled before the checksum is not checked until its game is
+  compiled again; `docs/compile-cache.md` says how (remove the game in
+  Pre-Compiled Modules).
+- A file that cannot be read whole is said as that, not as a checksum that
+  does not match; the answer to the core is 0 either way.
+- A core's name that holds `.chimera.part.`, the cache's files half written,
+  is refused too, and a refused name is said once a process on standard error.
+- The engine test of the cache now leaves a line in the log for a check that
+  fails while it captures standard error, holds an object of more than 3 MiB
+  (the megabyte borders), a buffer too small, a remembered SHA1 and the
+  refused names; the non-ASCII folder test hashes a kept object again.
