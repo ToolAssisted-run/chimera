@@ -595,14 +595,20 @@ every core (user-decided, 2026-12-15). A core that exports
 `GetSettingsCapacity`, `GetSettingsBuffer` and `PutSettings` once took a
 script's change while it ran; those exports are no longer called, because a
 machine whose settings changed part way through is not the one the movie
-makes from power-on. What the restart loses is said in the question before
-it: the greenzone, the frame the machine was on, and the use of the states
-kept for branches, which were made with the old settings, so a branch is
-played from its inputs when it is next loaded. The project stays open with
-its inputs, markers and branches, and changes not saved stay to be saved.
+makes from power-on. The question before the restart says what it does, as
+every restart of the same project does it: the project goes back to frame 0,
+the greenzone is cleared, TAStudio's undo history and selection are cleared,
+recording mode is turned off, running Lua scripts start over, and an open
+RAM Search starts a new search. The states kept for branches were made with
+the old settings, so a branch is played from its inputs when it is next
+loaded. The inputs, markers, branches and changes not saved are kept.
 New settings are a change of the project, from a script too: a saved project
 is marked as not saved, unless the settings are the ones it had. A script and
-the MCP server are not asked, as below.
+the MCP server are not asked, as below, and neither is a line typed in the
+Lua Console. On the two cores that exported those functions (quickernes and
+quickerneshawk), a script that changes a setting no longer runs on: the
+machine starts again, and that script, every other running script and an
+agent's Lua code start over, as they already did on every other core.
 
 ## Opening
 

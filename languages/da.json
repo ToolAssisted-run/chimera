@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "søgningen løste %1 filer",
 		"project_settings.a_change_restarts_the_machine_at": "En ændring genstarter maskinen på billede 0 med de nye indstillinger. Greenzonen ryddes; input gemmes og spilles igen, men det gør måske ikke det samme, som før. Maskinen selv følger projektets filer og ændres ikke her.",
 		"project_settings.project_settings": "Projektindstillinger",
-		"project_settings.restart_the_machine_with_the_new": "Genstart maskinen med de nye indstillinger?\n\nGreenzonen ryddes, og projektet går tilbage til billede 0. Input gemmes og spilles igen, men med andre indstillinger gør det måske ikke det samme, som før. Grene beholder deres input, men deres gemte tilstande blev lavet med de gamle indstillinger, så en gren afspilles igen fra sit input, når den indlæses. Intet andet i projektet går tabt.",
+		"project_settings.restart_the_machine_with_the_new": "Genstart maskinen med de nye indstillinger?\n\nProjektet går tilbage til billede 0, og greenzonen ryddes. Fortrydelseshistorikken og markeringen i TAStudio ryddes, optagelsestilstanden slås fra, kørende Lua-scripts starter forfra, og en åben RAM Search starter en ny søgning. Grenenes gemte tilstande blev lavet med de gamle indstillinger, så en indlæst gren afspilles igen fra sit input. Input, markører, grene og ændringer, der ikke er gemt, beholdes, men med andre indstillinger gør input måske ikke det samme som før.",
 		"project_settings.restart_with_these": "Genstart med disse",
 		"properties.bad_bits": "har et bitfelt, der ikke er hele tal",
 		"properties.bad_count": "har en tælling, der ikke er et helt tal på mindst 1",

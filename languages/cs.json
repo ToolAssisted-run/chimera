@@ -1987,7 +1987,7 @@
 		"project_files.the_scan_resolved_files": "prohledávání vyřešilo %1 souborů",
 		"project_settings.a_change_restarts_the_machine_at": "Změna restartuje stroj na snímku 0 s novými nastaveními. Greenzone se vymaže; vstupy se zachovají a přehrají se znovu, ale mohou dělat něco jiného než dříve. Samotný stroj patří k souborům projektu a zde se nemění.",
 		"project_settings.project_settings": "Nastavení projektu",
-		"project_settings.restart_the_machine_with_the_new": "Restartovat stroj s novými nastaveními?\n\nGreenzone se vymaže a projekt se vrátí na snímek 0. Vstupy se zachovají a přehrají se znovu, ale při jiných nastaveních mohou dělat něco jiného než dříve. Větve si ponechají své vstupy, ale jejich uložené stavy vznikly se starými nastaveními, takže se větev při načtení přehraje ze svých vstupů. Nic dalšího z projektu se neztratí.",
+		"project_settings.restart_the_machine_with_the_new": "Restartovat stroj s novými nastaveními?\n\nProjekt se vrátí na snímek 0 a zelená zóna se vymaže. Historie zpět a výběr v nástroji TAStudio se vymažou, režim nahrávání se vypne, běžící skripty Lua začnou znovu a otevřené Hledání v RAM začne nové hledání. Uložené stavy větví vznikly se starými nastaveními, takže se načtená větev přehraje ze svých vstupů. Vstupy, značky, větve a neuložené změny se zachovají, ale při jiných nastaveních mohou vstupy dělat něco jiného než dříve.",
 		"project_settings.restart_with_these": "Restartovat s těmito",
 		"properties.bad_bits": "má pole bitů, které nejsou celá čísla",
 		"properties.bad_count": "má počet, který není celé číslo alespoň 1",

@@ -1,9 +1,9 @@
 #pragma once
 /* A machine's settings, as its package declares them (and the game, for an
  * arcade game's dip switches): which apply is the engine's to say, from the
- * game files and the other settings; edits wait until applied, and are then
- * given to the running machine, or the machine starts again with them. Chimera
- * knows no setting by name: a row is whatever the package declared. */
+ * game files and the other settings; edits wait until applied, and then the
+ * machine starts again with them, on every core (2026-12-15). Chimera knows no
+ * setting by name: a row is whatever the package declared. */
 
 #include "chimera/vm/json.hpp"
 #include "chimera/vm/tr.hpp"

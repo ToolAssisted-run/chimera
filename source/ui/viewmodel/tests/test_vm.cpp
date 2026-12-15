@@ -4919,20 +4919,29 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 			session.run("saveProject", {project.string()}, error);
 			return d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20);
 		};
+		/* new settings from a script, the answer heard: the mark, which comes
+		 * before the answer, is then what it will stay */
+		auto settingsTo = [&](int fill) {
+			bool answered = false;
+			const bool opened = again([&] {
+				session.changeSettings("{\"initFillByte\": " + std::to_string(fill) + "}", [&answered](bool, std::string) { answered = true; });
+			});
+			return opened && d.until([&] { return answered; }, 20);
+		};
 		CHECK(record(5) && save());
 		/* saved: still saved after each */
 		CHECK(again(reboot) && !session.unsaved.get());
 		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && !session.unsaved.get());
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 0}", [](bool, std::string) {}); }) && !session.unsaved.get());
+		CHECK(settingsTo(0) && !session.unsaved.get());
 		/* a setting changed is a change, as Project Settings' is: not saved
 		 * until a save (2026-12-15) */
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 171}", [](bool, std::string) {}); }) && session.unsaved.get());
+		CHECK(settingsTo(171) && session.unsaved.get());
 		CHECK(save());
 		/* not saved: still not saved after each, its frames still there */
 		CHECK(record(10));
 		CHECK(again(reboot) && session.unsaved.get() && roll.frameCount.get() == 10);
 		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && session.unsaved.get());
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 3}", [](bool, std::string) {}); }) && session.unsaved.get());
+		CHECK(settingsTo(3) && session.unsaved.get());
 		CHECK(roll.frameCount.get() == 10 && lines(project) == 5);
 		/* the autosave writes them */
 		CHECK(record(12) && again(reboot));
@@ -5145,6 +5154,30 @@ bool settingsFallBack(const char *rom, const char *troublePackage, bool hang)
 			CHECK(keptOld(failed, "the file not located"));
 			CHECK(session.status.get().find("The firmware this project needs was not found") != std::string::npos);
 		}
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the same wait through a script's apply, on a project just saved: once
+	 * the file is located the machine starts with the new settings, and the
+	 * project is marked as not saved (2026-12-15). Saved under another name,
+	 * so that the project the other cases open is left as it was */
+	{
+		CHECK(fresh());
+		const fs::path other = dir / "p" / "saved.chimeraProject";
+		session.run("saveProject", {other.string()}, error);
+		CHECK(d.until([&] { return session.projectPath.get() == other.string() && !session.unsaved.get(); }, 20));
+		CHECK(tryIt(4, false));
+		CHECK(d.until([&] { return session.resolvingFiles.get() && files->rowCount() == 2; }, 60));
+		CHECK(session.run("locateProjectFile", {int64_t{1}, logo.string()}, error).has_value());
+		CHECK(d.until([&] {
+			std::string state;
+			if (files->rowCount() == 2) fromValue(files->cell(1, 3), state);
+			return state == "found, hash matches";
+		}, 20));
+		CHECK(session.run("openWithFiles", {}, error).has_value());
+		CHECK(d.until([&] { return settings.status.get() == "The machine started again with them, at frame 0"; }, 60));
+		CHECK(d.until([&] { return session.unsaved.get(); }, 20));
+		CHECK(session.isOpen.get() && roll.frameCount.get() == 15 && trouble() == 4);
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	}
@@ -8008,11 +8041,11 @@ bool settings(const char *package, const char *rom)
 
 /* Every change of a core's settings starts the machine again with them, on a
  * core that exports the functions to take settings while it runs too (the
- * synthetic core does, and fills its RAM at once if they are called): they
- * are not called (user-decided, 2026-12-15). What the restart loses is what
- * Project Settings' question says: the state history and the frame the
- * machine was on. The movie, its markers and branches and the changes not
- * saved stay. */
+ * synthetic core does, and fills its RAM at once if they are called): the
+ * machine starts again (user-decided, 2026-12-15). Of what Project Settings'
+ * question says a restart loses and keeps, this checks the state history and
+ * the frame (lost) and the movie, its markers and branches and the changes not
+ * saved (kept). */
 bool settingsAlwaysRestart(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;

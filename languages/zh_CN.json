@@ -1919,7 +1919,7 @@
 		"project_files.the_scan_resolved_files": "扫描找到了 %1 个文件",
 		"project_settings.a_change_restarts_the_machine_at": "更改后机器会用新设置从第 0 帧重启。绿区会被清空；输入会保留并重新播放，但可能不再产生之前的效果。机器本身随项目文件而定，不在这里更改。",
 		"project_settings.project_settings": "项目设置",
-		"project_settings.restart_the_machine_with_the_new": "用新设置重启机器？\n\n绿区会被清空，项目回到第 0 帧。输入会保留并重新播放，但在不同设置下可能不再产生之前的效果。分支会保留其输入，但其保存的状态是用旧设置生成的，因此加载分支时会根据其输入重新回放。项目的其他内容都不会丢失。",
+		"project_settings.restart_the_machine_with_the_new": "用新设置重启机器？\n\n项目回到第 0 帧，绿区会被清空。TAStudio 的撤销历史和选择会被清空，录制模式会关闭，正在运行的 Lua 脚本会从头开始，打开的 RAM 搜索会开始新的搜索。分支保存的状态是用旧设置生成的，因此加载的分支会根据其输入重新回放。输入、标记、分支和未保存的更改都会保留，但在不同设置下，输入可能不再产生之前的效果。",
 		"project_settings.restart_with_these": "用这些设置重启",
 		"properties.bad_bits": "位字段不是整数",
 		"properties.bad_count": "数量不是至少为 1 的整数",

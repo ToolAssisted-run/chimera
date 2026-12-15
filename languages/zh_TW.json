@@ -1919,7 +1919,7 @@
 		"project_files.the_scan_resolved_files": "掃描解決了 %1 個檔案",
 		"project_settings.a_change_restarts_the_machine_at": "變更後，機器會以新設定從影格 0 重新啟動。綠區會被清除；輸入會保留並重新播放，但它們的結果可能與之前不同。機器本身隨專案的檔案而定，在此不會變更。",
 		"project_settings.project_settings": "專案設定",
-		"project_settings.restart_the_machine_with_the_new": "要以新設定重新啟動機器嗎？\n\n綠區會被清除，專案會回到影格 0。輸入會保留並重新播放，但使用其他設定時，結果可能與之前不同。分支會保留其輸入，但其保留的狀態是以舊設定產生的，因此載入分支時會依其輸入重新播放。專案的其他內容都不會遺失。",
+		"project_settings.restart_the_machine_with_the_new": "要以新設定重新啟動機器嗎？\n\n專案會回到影格 0，綠區會被清除。TAStudio 的復原紀錄和選取會被清除，錄製模式會關閉，執行中的 Lua 指令碼會從頭開始，開啟中的 RAM 搜尋會開始新的搜尋。分支保留的狀態是以舊設定產生的，因此載入的分支會依其輸入重新播放。輸入、標記、分支和未儲存的變更都會保留，但使用其他設定時，輸入的結果可能與之前不同。",
 		"project_settings.restart_with_these": "以這些設定重新啟動",
 		"properties.bad_bits": "的位元欄位不是整數",
 		"properties.bad_count": "的數量不是至少為 1 的整數",

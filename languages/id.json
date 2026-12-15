@@ -1919,7 +1919,7 @@
 		"project_files.the_scan_resolved_files": "pemindaian menyelesaikan %1 berkas",
 		"project_settings.a_change_restarts_the_machine_at": "Perubahan memulai ulang mesin di frame 0 dengan pengaturan baru. Greenzone dihapus; input disimpan dan diputar lagi, tetapi mungkin tidak menghasilkan hal yang sama seperti sebelumnya. Mesinnya sendiri mengikuti berkas proyek dan tidak diubah di sini.",
 		"project_settings.project_settings": "Pengaturan Proyek",
-		"project_settings.restart_the_machine_with_the_new": "Mulai ulang mesin dengan pengaturan baru?\n\nGreenzone dihapus dan proyek kembali ke frame 0. Input disimpan dan diputar lagi, tetapi dengan pengaturan lain hasilnya mungkin berbeda dari sebelumnya. Cabang tetap menyimpan inputnya, tetapi status tersimpannya dibuat dengan pengaturan lama, jadi cabang diputar ulang dari inputnya saat dimuat. Tidak ada bagian lain dari proyek yang hilang.",
+		"project_settings.restart_the_machine_with_the_new": "Mulai ulang mesin dengan pengaturan baru?\n\nProyek kembali ke frame 0 dan greenzone dihapus. Riwayat pembatalan dan pilihan TAStudio dihapus, mode rekam dimatikan, skrip Lua yang berjalan dimulai lagi dari awal, dan RAM Search yang terbuka memulai pencarian baru. Status tersimpan milik cabang dibuat dengan pengaturan lama, jadi cabang yang dimuat diputar ulang dari inputnya. Input, penanda, cabang, dan perubahan yang belum disimpan tetap ada, tetapi dengan pengaturan lain hasil input mungkin berbeda dari sebelumnya.",
 		"project_settings.restart_with_these": "Mulai ulang dengan ini",
 		"properties.bad_bits": "punya bidang bit yang bukan bilangan bulat",
 		"properties.bad_count": "punya jumlah yang bukan bilangan bulat minimal 1",

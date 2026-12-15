@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "sökningen löste %1 filer",
 		"project_settings.a_change_restarts_the_machine_at": "En ändring startar om maskinen vid bildruta 0 med de nya inställningarna. Greenzonen töms; indata behålls och spelas upp igen, men de kanske inte gör det de gjorde förut. Maskinen själv hör till projektets filer och ändras inte här.",
 		"project_settings.project_settings": "Projektinställningar",
-		"project_settings.restart_the_machine_with_the_new": "Starta om maskinen med de nya inställningarna?\n\nGreenzonen töms och projektet går tillbaka till bildruta 0. Indata behålls och spelas upp igen, men med andra inställningar kanske de inte gör det de gjorde förut. Grenar behåller sina indata, men deras sparade tillstånd gjordes med de gamla inställningarna, så en gren spelas om från sina indata när den läses in. Inget annat i projektet går förlorat.",
+		"project_settings.restart_the_machine_with_the_new": "Starta om maskinen med de nya inställningarna?\n\nProjektet går tillbaka till bildruta 0 och grönzonen töms. Ångrahistoriken och markeringen i TAStudio töms, inspelningsläget stängs av, Lua-skript som körs börjar om och en öppen RAM-sökning börjar en ny sökning. Grenarnas sparade tillstånd gjordes med de gamla inställningarna, så en inläst gren spelas om från sina indata. Indata, markörer, grenar och ändringar som inte sparats behålls, men med andra inställningar kanske indata inte gör det de gjorde förut.",
 		"project_settings.restart_with_these": "Starta om med dessa",
 		"properties.bad_bits": "har ett bitfält som inte är heltal",
 		"properties.bad_count": "har ett antal som inte är ett heltal på minst 1",

@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "tarama %1 dosyayı çözdü",
 		"project_settings.a_change_restarts_the_machine_at": "Bir değişiklik makineyi yeni ayarlarla 0. karede yeniden başlatır. Yeşil bölge temizlenir; girdiler korunur ve yeniden oynatılır, ama daha önce yaptıkları şeyi yapmayabilirler. Makinenin kendisi projenin dosyalarıyla birlikte gelir ve burada değiştirilmez.",
 		"project_settings.project_settings": "Proje Ayarları",
-		"project_settings.restart_the_machine_with_the_new": "Makine yeni ayarlarla yeniden başlatılsın mı?\n\nYeşil bölge temizlenir ve proje 0. kareye döner. Girdiler korunur ve yeniden oynatılır, ama diğer ayarlarla daha önce yaptıkları şeyi yapmayabilirler. Dallar girdilerini korur, ama kayıtlı durumları eski ayarlarla yapıldığı için bir dal yüklendiğinde girdilerinden yeniden oynatılır. Projeden başka hiçbir şey kaybolmaz.",
+		"project_settings.restart_the_machine_with_the_new": "Makine yeni ayarlarla yeniden başlatılsın mı?\n\nProje 0. kareye döner ve greenzone temizlenir. TAStudio'nun geri alma geçmişi ve seçimi temizlenir, kayıt kipi kapanır, çalışan Lua betikleri baştan başlar ve açık bir RAM Arama yeni bir arama başlatır. Dalların kayıtlı durumları eski ayarlarla yapıldığı için yüklenen bir dal girdilerinden yeniden oynatılır. Girdiler, işaretçiler, dallar ve kaydedilmemiş değişiklikler korunur, ama diğer ayarlarla girdiler daha önce yaptıkları şeyi yapmayabilir.",
 		"project_settings.restart_with_these": "Bunlarla yeniden başlat",
 		"properties.bad_bits": "bit alanı tam sayı olmayan değerler içeriyor",
 		"properties.bad_count": "sayısı en az 1 olan bir tam sayı değil",

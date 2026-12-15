@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "the scan resolved %1 files",
 		"project_settings.a_change_restarts_the_machine_at": "A change restarts the machine at frame 0 with the new settings. The greenzone is cleared; the inputs are kept and play again, but they may not do what they did before. The machine itself goes with the project's files and is not changed here.",
 		"project_settings.project_settings": "Project Settings",
-		"project_settings.restart_the_machine_with_the_new": "Restart the machine with the new settings?\n\nThe greenzone is cleared and the project goes back to frame 0. The inputs are kept and play again, but with other settings they may not do what they did before. Branches keep their inputs, but their saved states were made with the old settings, so a branch is replayed from its inputs when it is loaded. Nothing else of the project is lost.",
+		"project_settings.restart_the_machine_with_the_new": "Restart the machine with the new settings?\n\nThe project goes back to frame 0 and the greenzone is cleared. TAStudio's undo history and selection are cleared, recording mode is turned off, running Lua scripts start over, and an open RAM Search starts a new search. Branches' saved states were made with the old settings, so a loaded branch is replayed from its inputs. The inputs, markers, branches and changes not saved are kept, but with other settings the inputs may not do what they did before.",
 		"project_settings.restart_with_these": "Restart with these",
 		"properties.bad_bits": "has a bit field that is not whole numbers",
 		"properties.bad_count": "has a count that is not a whole number of at least 1",

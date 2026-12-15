@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "az átvizsgálás %1 fájlt oldott meg",
 		"project_settings.a_change_restarts_the_machine_at": "Változtatásnál a gép a 0. képkockától indul az új beállításokkal. A zöldzóna törlődik; a bemenetek megmaradnak, és újra lejátszódnak, de előfordulhat, hogy nem azt teszik, mint korábban. A gép maga a projekt fájljaival együtt jár, és itt nem változik.",
 		"project_settings.project_settings": "Projektbeállítások",
-		"project_settings.restart_the_machine_with_the_new": "Újraindítja a gépet az új beállításokkal?\n\nA zöldzóna törlődik, és a projekt visszatér a 0. képkockára. A bemenetek megmaradnak és újra lejátszódnak, de más beállításokkal előfordulhat, hogy nem azt teszik, mint korábban. Az ágak megtartják a bemeneteiket, de a mentett állapotaik a régi beállításokkal készültek, ezért betöltéskor az ág a bemeneteiből játszódik le újra. A projektből semmi más nem vész el.",
+		"project_settings.restart_the_machine_with_the_new": "Újraindítja a gépet az új beállításokkal?\n\nA projekt visszatér a 0. képkockára, és a zöld zóna törlődik. A TAStudio visszavonási előzményei és kijelölése törlődnek, a rögzítési mód kikapcsol, a futó Lua-szkriptek elölről kezdődnek, és a nyitott RAM Search új keresést kezd. Az ágak mentett állapotai a régi beállításokkal készültek, ezért a betöltött ág a bemeneteiből játszódik le újra. A bemenetek, a jelölők, az ágak és a nem mentett változtatások megmaradnak, de más beállításokkal előfordulhat, hogy a bemenetek nem azt teszik, mint korábban.",
 		"project_settings.restart_with_these": "Újraindítás ezekkel",
 		"properties.bad_bits": "olyan bitmezője van, amely nem egész számokból áll",
 		"properties.bad_count": "darabszáma nem legalább 1 egész szám",

@@ -1953,7 +1953,7 @@
 		"project_files.the_scan_resolved_files": "etsintä ratkaisi %1 tiedostoa",
 		"project_settings.a_change_restarts_the_machine_at": "Muutos käynnistää koneen uudelleen kuvasta 0 uusilla asetuksilla. Vihreä vyöhyke tyhjennetään; syötteet säilytetään ja toistuvat, mutta ne eivät ehkä tee samaa kuin ennen. Itse kone seuraa projektin tiedostoja, eikä sitä muuteta täällä.",
 		"project_settings.project_settings": "Projektin asetukset",
-		"project_settings.restart_the_machine_with_the_new": "Käynnistetäänkö kone uudelleen uusilla asetuksilla?\n\nVihreä vyöhyke tyhjennetään, ja projekti palaa kuvaan 0. Syötteet säilytetään ja toistuvat, mutta muilla asetuksilla ne eivät ehkä tee samaa kuin ennen. Haarat säilyttävät syötteensä, mutta niiden tallennetut tilat tehtiin vanhoilla asetuksilla, joten haara toistetaan syötteistään, kun se ladataan. Mitään muuta projektista ei menetetä.",
+		"project_settings.restart_the_machine_with_the_new": "Käynnistetäänkö kone uudelleen uusilla asetuksilla?\n\nProjekti palaa kuvaan 0, ja greenzone tyhjennetään. TAStudio-työkalun kumoushistoria ja valinta tyhjennetään, tallennustila kytketään pois, käynnissä olevat Lua-skriptit alkavat alusta ja avoin RAM-haku aloittaa uuden haun. Haarojen tallennetut tilat tehtiin vanhoilla asetuksilla, joten ladattu haara toistetaan syötteistään. Syötteet, merkit, haarat ja tallentamattomat muutokset säilyvät, mutta muilla asetuksilla syötteet eivät ehkä tee samaa kuin ennen.",
 		"project_settings.restart_with_these": "Käynnistä uudelleen näillä",
 		"properties.bad_bits": "bittikenttä ei ole kokonaislukuja",
 		"properties.bad_count": "määrä ei ole kokonaisluku, joka on vähintään 1",
