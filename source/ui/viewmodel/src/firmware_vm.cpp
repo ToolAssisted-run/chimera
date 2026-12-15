@@ -377,10 +377,21 @@ void FirmwareViewModel::survey()
 						r.acceptAny = acceptsAnyFile(decl);
 						/* declarations of one id and dump are one row, optional only
 						 * when every one of them is: New Project asks for the file
-						 * when any one that applies is required */
+						 * when any one that applies is required. A row made required
+						 * so shows when a required declaration needs it, and when
+						 * two required ones say different things, no condition */
 						if (const auto dup = std::find(seen.begin(), seen.end(), r.id + "#" + lower(r.sha1)); dup != seen.end())
 						{
-							if (r.required) rows_[g.rows[static_cast<size_t>(dup - seen.begin())]].required = true;
+							Row &kept = rows_[g.rows[static_cast<size_t>(dup - seen.begin())]];
+							if (r.required && !kept.required)
+							{
+								kept.required = true;
+								kept.condition = r.condition;
+								kept.declJson = r.declJson;
+								kept.acceptAny = r.acceptAny;
+							}
+							else if (r.required && kept.condition != r.condition)
+								kept.condition.clear();
 							continue;
 						}
 						seen.push_back(r.id + "#" + lower(r.sha1));

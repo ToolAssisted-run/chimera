@@ -25432,7 +25432,7 @@ A file that lost its trailer was still taken unchecked, and the size was
 answered unchecked: see "A compiled-code file that lost its checksum is
 damaged too" (2026-12-15) below.
 
-## A firmware row is optional only when every declaration it stands for is (2026-12-15)
+## A firmware row is optional only when every declaration it stands for is (chosen by the maintainer, 2026-12-15)
 
 A follow-up to "A firmware entry that says "required": false is optional"
 above, found when that change was reviewed. Config > Firmware shows the
@@ -25451,6 +25451,13 @@ The same change corrects two sentences of `docs/project.md` and
 only does not ask for it, and only the window asks for missing firmware when a
 project opens (`chimera-run` and the MCP server without a window ask for
 none).
+
+A row made required this way showed the condition of the first declaration,
+which could be the optional one: a "card" optional with a disk and required
+with a tape showed "required, when a disk is given", the one case where it is
+not needed. Since a later change the same day, such a row shows the condition
+of the required declaration, and none when two required declarations of the
+row give different conditions.
 
 ## An empty folder is packed into the image (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 

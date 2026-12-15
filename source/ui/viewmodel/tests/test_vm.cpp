@@ -15151,7 +15151,9 @@ bool optionalFirmware(const char *package, const char *rom)
 					{"id":"card","name":"card.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
 					{"id":"card","name":"card.bin","size":4,"requiredWhen":{"slot":"tape"}},
 					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
-					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"tape"}}])", firmware, err));
+					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"tape"}},
+					{"id":"rtc","name":"rtc.bin","size":4,"requiredWhen":{"slot":"disk"}},
+					{"id":"rtc","name":"rtc.bin","size":4,"requiredWhen":{"slot":"tape"}}])", firmware, err));
 				for (auto &[k, v] : cfg.members)
 					if (k == "coreName") v.text = "Synth Optional";
 				cfg.members.emplace_back("firmware", firmware);
@@ -15182,15 +15184,20 @@ bool optionalFirmware(const char *package, const char *rom)
 		int rows = 0;
 		for (const auto &r : survey.items())
 			if (r.core == "Synth Optional") row[r.id] = &r, rows++;
-		CHECK(rows == 4 && row.size() == 4);
-		if (row.size() == 4)
+		CHECK(rows == 5 && row.size() == 5);
+		if (row.size() == 5)
 		{
 			CHECK(!row["eeprom"]->required && row["eeprom"]->state == FirmwareViewModel::Missing && row["eeprom"]->statusText() == "optional - core default used");
 			CHECK(row["boot"]->required && row["boot"]->state == FirmwareViewModel::Missing && row["boot"]->statusText() == "not found");
 			CHECK(row["card"]->required && row["card"]->statusText() == "not found");
 			CHECK(!row["clock"]->required && row["clock"]->statusText() == "optional - core default used");
+			/* the condition shown: the required declaration's (a tape), not the
+			 * optional one's (a disk, which "clock" shows); none for two
+			 * required ones that differ */
+			CHECK(!row["card"]->condition.empty() && !row["clock"]->condition.empty() && row["card"]->condition != row["clock"]->condition);
+			CHECK(row["rtc"]->required && row["rtc"]->condition.empty());
 		}
-		CHECK(survey.missing.get() == 2);
+		CHECK(survey.missing.get() == 3);
 	}
 	/* New Project: the boot file asked for, the EEPROM listed as optional */
 	{
