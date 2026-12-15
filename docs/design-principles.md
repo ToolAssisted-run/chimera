@@ -4365,6 +4365,13 @@ The window's words are the user's, from trying the staged build that day:
 the next time" - it is written to the config when it is chosen, not when
 Chimera closes.
 
+Changed on 2026-12-15: the count of packages left in the data directory's
+`Cores` and Change folder... opening on that folder are recorded as gone, and
+the `releases.json` index is still written. See "The Core Manager no longer
+points at the old data folder, and the cores still write their version index
+(user-decided, 2026-12-15: the recommended answer, accepted with the others)"
+at the end of this log.
+
 ## What a Flash core asked of the property tables (user-decided, 2026-10-08; chimera#218)
 
 The second core to list a game's variables by name (Flash Player itself, under
@@ -25022,3 +25029,35 @@ Nothing calls it, and only `docs/core-manager.md` named it. The question put to
 the owner: delete it, or keep it with a header saying who it is for? Decided:
 delete it. `docs/core-manager.md` names the last commit that had it, 972da573,
 so it can still be printed with `git show`.
+
+## The Core Manager no longer points at the old data folder, and the cores still write their version index (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When Chimera stopped reaching the network ("Chimera reaches for nothing over
+the network (user-decided, 2026-10-07)"), two things were added for people
+updating from a build that downloaded its cores into the data folder's
+`Cores`, which is no longer searched: the Core Manager said how many packages
+were still there, and **Change folder...** opened on that folder while some
+were. `docs/core-manager.md` still described both, but the Qt window, which
+replaced the earlier one, has neither: nothing looks in the data folder's
+`Cores`, and Change folder... opens on the cores folder in use.
+
+The question put to the owner: should the document record both as gone, or
+should the window get them back? Decided: record them as gone. There are only
+nightlies, and two months have passed since the change, so most people have
+moved their cores. `docs/core-manager.md` now says that the data folder's
+`Cores` is not searched and that nothing points to it.
+
+A second question: each core's publish still writes a `releases.json` index
+on a permanent `index` release, for Chimera builds from before 2026-10-07,
+whose Core Manager read it. Should publishing keep writing it? Decided: keep
+writing it for now, and say why where it is described. `AGENTS.md` said that
+the Core Manager reads the index, which no current build does, and named the
+published files `<id>-<commit>.chimeraCore`; it now says why the index is
+written and names the files `<id>-<version>-<arch>.chimeraCore`, as
+`tools/publish-core.sh` makes them. The comments in
+`tools/write-core-index.sh` and `.github/workflows/publish-core.yml`, and the
+text of a new `index` release, now say the same; an `index` release that
+already exists keeps its text. `tools/publish-core.sh` no longer says the Core
+Manager checks a download against the version, as it downloads nothing.
+
+Nothing in the window or the engine changes.

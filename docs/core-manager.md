@@ -195,7 +195,9 @@ engine's sources.
 
 The cores' own publish jobs still write a `releases.json` index
 (`tools/write-core-index.sh`). Nothing in this Chimera reads it; builds from
-before this change do, which is the reason it is still written.
+before this change do, which is the reason it is still written, and it stays
+written for now (user-decided, 2026-12-15: the recommended answer, accepted
+with the others).
 
 ## Where cores live
 
@@ -222,10 +224,15 @@ only ever adds, has no window, and the manager removes nothing from them.
 downloaded cores put them (`%LOCALAPPDATA%\Chimera\Cores` on Windows,
 `~/.local/share/chimera/Cores` on Linux, or under a moved data directory; on a
 Mac that folder is the cores folder itself).
-Somebody updating from one would otherwise open Chimera to find every core
-apparently gone, so the manager says when packages are still there and how
-many, and **Change folder...** opens on that folder, so making it the cores
-folder is choosing it. Nothing is moved or copied for them.
+Nothing is moved or copied from it, and nothing points to it any more. At
+first the manager said how many packages were still there, and **Change
+folder...** opened on that folder while some were, for people updating from
+a build that downloaded its cores. The window that replaced the first one
+has neither: Change folder... opens on the cores folder in use. They are not
+brought back, as there are only nightlies and the change was made on
+2026-10-07 (user-decided, 2026-12-15: the recommended answer, accepted with
+the others). Somebody who still has packages there moves them into the
+cores folder, or picks that folder in Change folder... as the cores folder.
 
 ### One file per version, and no version is ever replaced
 
