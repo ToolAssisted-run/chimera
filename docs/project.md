@@ -58,10 +58,10 @@ Chimera refuses it with a sentence saying so and keeps no reader for it
   fills (cdrom, floppy, hdd, config, ...), order within a slot = swap
   order, cue-referenced bins auto-added as support, cue closure enforced.
   The generic image/support/savedata role triple retires; opening
-  validates the manifest against the core's slot declaration. The
-  standalone `.chimeraMultiFile` format does not survive as a GUI-facing
-  concept; the engine's `ce_multifile_*` code evolves into this section,
-  and headless descriptors remain available during the transition.
+  validates the manifest against the core's slot declaration. It replaced
+  the `.chimeraMultiFile` descriptor of 2026-08, whose engine code was
+  removed on 2026-12-15 (docs/design-principles.md); chimera-run refuses a
+  descriptor by name.
 - **Firmware**: resolved at creation, pinned by hash.
 - **Compiled code**: for a core that translates the machine's code before
   running it, the list of objects it compiled for this game - names and
@@ -870,9 +870,10 @@ opened a project. It does now, with the engine's sentence as the refusal.
 
 - **Serializer in the engine**: `ce_project_*` in libchimera reads,
   writes and validates the project (manifest, core pin, settings, input
-  log, markers, branches), evolving `ce_multifile_*` and the
-  engine-resident input log. chimera-run and every gate consume projects
-  for free; the window only shows it.
+  log, markers, branches). The file list's rules (bare names, slot ids,
+  SHA1s, cue closure) are in `project.cpp` and `manifest_util.cpp`.
+  chimera-run and every gate consume projects for free; the window only
+  shows it.
 - **Movie code is absorbed**: the engine's input-log/movie code becomes
   the project's input-log section and the standalone movie format retires
   from the GUI. Headless chimera-run and the gates keep old movie files

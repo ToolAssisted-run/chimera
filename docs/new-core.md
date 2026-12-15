@@ -16,7 +16,7 @@ code, what to copy, what "done" means, and what is the owner's to decide.
 | miniBox `docs/MACHINE-SPEC.md` (`extern/chimera-common-minibox`) | The machine a guest runs on: memory kinds, stacks, syscalls |
 | [gpu-bridge.md](gpu-bridge.md) | A renderer on a real GPU: what it costs a savestate, and what a load loses |
 | [game-cores.md](game-cores.md) | A core that is a game and not a machine: properties, the kind |
-| [multi-file.md](multi-file.md), [save-data.md](save-data.md) | Projects of several files; what a machine remembers |
+| [project.md](project.md#the-slot-declaration-file_slotsjson), [save-data.md](save-data.md) | Projects of several files (the slots a package declares); what a machine remembers |
 | [core-manager.md](core-manager.md) | What a core release is, and how a user gets one |
 | [issue-intake.md](issue-intake.md) | How issues are labelled, answered and closed |
 | The closest core's `docs/PLAN.md`, `docs/BUILDING.md`, `AGENTS.md` | Everything this page says, done once already |
