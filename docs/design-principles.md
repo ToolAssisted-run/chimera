@@ -25465,3 +25465,48 @@ Because `engine.h` is the engine's own interface (user-decided, 2026-12-15,
 above), reshaping one of its functions was the maintainer's to decide: the
 argument is removed with everything that carried it, and every tool counts
 from `ce_session_frame`, as it already did. Nothing an agent sees changes.
+
+## TAStudio's undo history stays within 1 GiB (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+TAStudio kept up to 1000 undo steps (the "Max" of its Undo History window),
+whatever each one held. One step can be large: a paint over many frames keeps
+every frame it changed, and the frames recorded while the game runs join into
+one step for as long as it runs ("TAStudio keeps up with the game",
+2026-10-29, issue 404), so a long run past the movie's end, or many large
+edits, could hold more and more memory until the history was cleared or the
+project closed. RAM Search's undo already forgets its oldest levels past a
+budget of 1 GiB ("RAM search on big memories: undo within a budget",
+user-decided, 2026-10-18).
+
+The question put to the owner: should TAStudio's undo forget its oldest steps
+past a memory budget, should that budget be a setting, and may one long
+recording be split into several steps? Decided: a fixed budget of 1 GiB, as
+RAM Search's. The oldest steps are forgotten first, the newest step is always
+kept even when it alone is larger, a recording stays one step, and there is
+no new setting.
+
+How it is done: each step keeps an estimate of the memory it holds, made when
+it is kept and brought up to date as a recording or a paint stroke grows it.
+The estimate counts each frame's entry as a tree node of its own beside the
+buttons and analog values it holds, and each block of memory with a few bytes
+for the allocator. Whenever a step is kept or grows, the history forgets its
+oldest steps until the rest is within the budget or only the newest is left.
+The limit on the number of steps works beside it, as before. Steps that were
+undone keep their memory until the next edit forgets them, as before; nothing
+is added to the history meanwhile, so that does not take it past the budget.
+
+Measured on Linux (x86_64, the synthetic core): a paint of 100,000 frames made one step
+that the estimate put at 12,800,610 bytes, about 128 bytes a frame; clearing
+the history then gave back 12,896,096 bytes of the main thread's memory
+(glibc's `mallinfo2`), so the estimate was within 1% of what the step held.
+A frame recorded past the movie's end is the same kind of entry. At that
+size the budget holds about 8 million frames of edits or recording, about
+39 hours of a game at 60 frames a second, before the oldest steps go. This
+was measured once with code that is not kept in the test.
+
+Tested: in the view models' test, six one-frame steps with a budget of three
+and a half of them keep three, a new step pushes out the oldest, and a step of
+ten frames, larger than the budget, is kept alone and undoes; a recording run
+whose step grows past a budget a little larger than the two steps before it
+pushes both out and stays one step that undoes. With the check of the budget
+taken out of the history's trimming, these checks fail.

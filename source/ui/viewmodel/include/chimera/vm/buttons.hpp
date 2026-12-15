@@ -56,6 +56,8 @@ public:
 		return std::any_of(words_.begin(), words_.end(), [](uint64_t w) { return w != 0; });
 	}
 	void clear() { words_.clear(); }
+	/* the bytes its words take in memory, for a measure of what is kept */
+	size_t heapBytes() const { return words_.capacity() * sizeof(uint64_t); }
 	/* the first 64, as one number (a script's joypad, the tests) */
 	uint64_t low() const { return words_.empty() ? 0 : words_[0]; }
 	/* f(i) for each button pressed, in order */

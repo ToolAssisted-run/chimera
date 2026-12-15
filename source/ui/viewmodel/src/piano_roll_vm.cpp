@@ -20,6 +20,20 @@ bool withinFillLimit(int64_t last, std::string &error)
 	error = tr("piano_roll.movie_too_long");
 	return false;
 }
+
+/* About the memory the parts of an undo step take, for its budget: each entry
+ * of a map is a tree node of its own (four pointers' worth of links beside the
+ * entry), each list of buttons or of values a block of its own, and each block
+ * costs the allocator a few bytes more */
+constexpr uint64_t kNodeLinks = 4 * sizeof(void *), kBlockCost = 16;
+uint64_t blockOf(size_t bytes) { return bytes == 0 ? 0 : bytes + kBlockCost; }
+uint64_t heldBy(const Buttons &b) { return blockOf(b.heapBytes()); }
+uint64_t heldBy(const std::vector<int32_t> &v) { return blockOf(v.capacity() * sizeof(int32_t)); }
+template <class Change>
+uint64_t entryOf(const Change &change)
+{
+	return kNodeLinks + kBlockCost + sizeof(int64_t) + sizeof(Change) + heldBy(change.first) + heldBy(change.second);
+}
 } // namespace
 
 PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs, SessionViewModel &session)
@@ -1477,20 +1491,33 @@ void PianoRollViewModel::keep(Step step, bool join)
 		for (const auto &[f, change] : step.frames)
 		{
 			auto it = last.frames.find(f);
-			if (it == last.frames.end()) last.frames.emplace(f, change);
-			else it->second.second = change.second;
+			if (it == last.frames.end()) last.bytes += entryOf(last.frames.emplace(f, change).first->second);
+			else
+			{
+				last.bytes -= heldBy(it->second.second);
+				it->second.second = change.second;
+				last.bytes += heldBy(it->second.second);
+			}
 		}
 		for (const auto &[f, change] : step.axes)
 		{
 			auto it = last.axes.find(f);
-			if (it == last.axes.end()) last.axes.emplace(f, change);
-			else it->second.second = change.second;
+			if (it == last.axes.end()) last.bytes += entryOf(last.axes.emplace(f, change).first->second);
+			else
+			{
+				last.bytes -= heldBy(it->second.second);
+				it->second.second = change.second;
+				last.bytes += heldBy(it->second.second);
+			}
 		}
 		last.sizeAfter = step.sizeAfter;
+		/* a recording goes on as one step, so it is in the budget as it grows */
+		trimHistory();
 	}
 	else
 	{
 		stroke_ = false;
+		step.bytes = bytesOf(step);
 		undo_.push_back(std::move(step));
 		trimHistory();
 	}
@@ -1503,8 +1530,44 @@ void PianoRollViewModel::keep(Step step, bool join)
 void PianoRollViewModel::trimHistory()
 {
 	const size_t most = static_cast<size_t>(std::max<int64_t>(1, maxUndoSteps.get()));
-	if (undo_.size() > most) undo_.erase(undo_.begin(), undo_.begin() + static_cast<std::ptrdiff_t>(undo_.size() - most));
+	size_t drop = undo_.size() > most ? undo_.size() - most : 0;
+	/* the oldest forgotten while the rest is over the budget; the newest stays,
+	 * however large (user-decided, 2026-12-15) */
+	uint64_t held = 0;
+	for (size_t i = drop; i < undo_.size(); i++) held += undo_[i].bytes;
+	while (drop + 1 < undo_.size() && held > undoBudget_) held -= undo_[drop++].bytes;
+	if (drop > 0) undo_.erase(undo_.begin(), undo_.begin() + static_cast<std::ptrdiff_t>(drop));
 	historyChanged();
+}
+
+uint64_t PianoRollViewModel::bytesOf(const Step &step)
+{
+	uint64_t bytes = sizeof(Step) + blockOf(step.name.capacity());
+	for (const auto &entry : step.frames) bytes += entryOf(entry.second);
+	for (const auto &entry : step.axes) bytes += entryOf(entry.second);
+	bytes += blockOf(step.removedButtons.capacity() * sizeof(Buttons)) + blockOf(step.removedAxes.capacity() * sizeof(std::vector<int32_t>));
+	for (const Buttons &b : step.removedButtons) bytes += heldBy(b);
+	for (const std::vector<int32_t> &v : step.removedAxes) bytes += heldBy(v);
+	for (const auto *markers : {&step.markersBefore, &step.markersAfter})
+		if (markers->has_value())
+			for (const auto &entry : **markers)
+				bytes += kNodeLinks + kBlockCost + sizeof(entry) + blockOf(entry.second.text.capacity());
+	return bytes;
+}
+
+void PianoRollViewModel::setUndoBudgetForTests(uint64_t bytes)
+{
+	undoBudget_ = bytes;
+	trimHistory();
+	canUndo.set(!undo_.empty());
+}
+
+uint64_t PianoRollViewModel::undoBytesForTests() const
+{
+	uint64_t bytes = 0;
+	for (const Step &step : undo_) bytes += step.bytes;
+	for (const Step &step : redo_) bytes += step.bytes;
+	return bytes;
 }
 
 void PianoRollViewModel::historyChanged()
