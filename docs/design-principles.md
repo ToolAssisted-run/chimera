@@ -24943,3 +24943,56 @@ parses. The release itself runs only on GitHub: a pull request's trial of it
 never runs this step (it builds the pull request's own commit), so only the
 first scheduled nightly after the merge shows the choice working, and the
 first daily run of `macos.yml` shows the schedule.
+
+## A reply from its author reopens an issue closed for missing information (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-09-19 (docs/issue-intake.md, decision 5a) that an
+issue labelled `needs-info` gets a reminder after 14 days without an answer,
+is closed after 28, and reopens when the reporter comments. `stale.yml` did
+the first two, and its closing message said "reply with the missing items and
+it reopens", but nothing reopened a closed issue: the action it uses works
+only on open issues, and no workflow listened for comments. A reporter who
+answered after the close was left with a closed issue that no longer showed
+in the list of open ones. `AGENTS.md` also said such an issue "stays open",
+which the 28-day close contradicts.
+
+The question put to the owner: should a new workflow reopen the issue when its
+author replies, should the messages only say that it will be reopened by hand,
+or should the 28-day close be dropped?
+
+Decided: a small workflow, `.github/workflows/reopen-on-reply.yml`. When a
+comment is written on an issue that is closed and carries the label `stale`
+(which `stale.yml` adds before it closes one), and the comment is from the
+person who opened the issue, it reopens the issue and takes off `stale` and
+`needs-info`. A comment from anyone else, or on a pull request, changes
+nothing.
+
+People have used issues to steer AI agents and automation (the owner's rule
+of 2026-12-10), and this workflow runs on every public comment with the right
+to change issues. So it is held to these limits:
+
+- It checks out nothing and runs no code from the repository.
+- No text of a comment or an issue (its body, its title, a label's name)
+  reaches a shell or an expression that is evaluated. The job's first check,
+  on the event, compares only the two logins and the issue's state. The step
+  is given the issue's number and the commenter's login through `env`, and
+  reads the issue's state, author and labels again from GitHub by number;
+  only a fixed word, a login or true or false comes back.
+- Its only permission is `issues: write`.
+
+`stale.yml`'s comment and its two messages, `AGENTS.md` ("Handling an issue",
+item 5) and `docs/issue-intake.md` (section 5 and the list of what was set
+up) now say what happens.
+
+Tested: the step was taken out of the workflow with a YAML parser and run
+with a stand-in for `gh` that answers with real `jq` from a made-up issue and
+writes down what it is asked to change. The author's reply on a closed issue
+with `stale` reopens it and takes both labels off; a reply from someone else,
+an issue closed without `stale`, an open issue and a label named `stale2`
+change nothing; an issue number that is not digits stops the step. With the
+check of the author taken out, someone else's reply reopened the issue, so
+that check is what stops it. The three reads were also run with the real `gh`
+on a closed issue of this repository (read only), and printed `CLOSED`, its
+author and `false`. Not proved: the workflow itself runs only on GitHub, so
+its first real test is the first time a reporter answers after the close. No
+issue of this repository has carried `stale` so far.

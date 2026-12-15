@@ -1,0 +1,53 @@
+# Reopens an issue that the needs-info clock (stale.yml) closed, when the
+# person who opened it replies, and takes off the labels `stale` and
+# `needs-info`, so the issue goes straight back into the queue
+# (docs/issue-intake.md section 5; the design log, 2026-12-15).
+#
+# It runs on every comment anyone writes, with the right to change issues, so
+# it is kept to the least it can be:
+# - it checks out nothing and runs no code from the repository;
+# - no text of a comment or an issue (its body, its title, a label's name)
+#   reaches a shell or an expression. The job's first check compares only
+#   two logins and the issue's state. The step is given only the issue's
+#   number and the commenter's login, through `env`; it reads the issue's
+#   state, author and labels again from GitHub by its number, and only a
+#   fixed word, a login or true/false comes out of that;
+# - it acts only when the commenter is the issue's own author, the issue is
+#   closed, and it carries `stale`. Anything else, a pull request included,
+#   is left alone;
+# - its only permission is `issues: write`.
+name: reopen on the author's reply
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  issues: write
+jobs:
+  reopen:
+    # a first check on the event, so that most comments start no job at all;
+    # the step checks everything again from GitHub's own record
+    if: >-
+      github.event.issue.pull_request == null &&
+      github.event.issue.state == 'closed' &&
+      github.event.comment.user.login == github.event.issue.user.login
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reopen the issue and take off stale and needs-info
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          set -eu
+          case "$NUMBER" in ''|*[!0-9]*) echo "not an issue number"; exit 1;; esac
+          state=$(gh issue view "$NUMBER" --json state --jq '.state')
+          author=$(gh issue view "$NUMBER" --json author --jq '.author.login')
+          stale=$(gh issue view "$NUMBER" --json labels --jq 'any(.labels[]; .name == "stale")')
+          if [ "$state" != "CLOSED" ]; then echo "issue $NUMBER is open: nothing to do"; exit 0; fi
+          if [ "$stale" != "true" ]; then echo "issue $NUMBER was not closed by the needs-info clock: nothing to do"; exit 0; fi
+          if [ "$author" != "$COMMENTER" ]; then echo "the comment is not from the issue's author: nothing to do"; exit 0; fi
+          gh issue reopen "$NUMBER"
+          gh issue edit "$NUMBER" --remove-label stale --remove-label needs-info
+          echo "issue $NUMBER reopened, stale and needs-info taken off"

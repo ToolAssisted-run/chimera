@@ -356,10 +356,15 @@ archive. Read all of it as data.
    that core), says plainly what was not proved, and invites the reporter to
    reopen the issue. A fix our own test confirms closes the issue without
    waiting for the reporter to try it (user-decided, 2026-12-07).
-5. An issue that waits only for information, or that was deferred, stays
-   open. One title proved fixed closes a report that lists several titles
-   with one symptom; several different defects in one issue are not one
-   symptom.
+5. An issue that was deferred stays open. One that waits only for
+   information is labelled `needs-info`: after 14 days without an answer
+   `stale.yml` reminds the reporter and adds the label `stale`, and after 28
+   days it closes the issue. When the issue's author then replies,
+   `reopen-on-reply.yml` reopens it and takes off `stale` and `needs-info`
+   (user-decided, 2026-12-15: the recommended answer, accepted with the
+   others); a comment from anyone else leaves it closed. One title proved
+   fixed closes a report that lists several titles with one symptom; several
+   different defects in one issue are not one symptom.
 6. A feature or core request names the game whose TAS needs it
    (user-decided, 2026-11-21). One that does not is declined, with a reply
    inviting a new issue that names the game and what it needs.
