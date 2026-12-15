@@ -7,13 +7,19 @@
  * picture is a 16 by 8 checkerboard, drawn sharp, below a strip a fraction of
  * a screen pixel tall (as the menu bar can be), with integer scale on; the
  * window is shot and each square of the board must be the same whole number
- * of screen pixels, across and down, and the largest that fits. */
+ * of screen pixels, across and down, and the largest that fits.
+ * Then, the window left idle, the item is told the screen's scale changed (as
+ * Qt tells it when the window moves to a screen of another scale) and must be
+ * painted again: a paused machine sends no frame that would do it. This
+ * proves the item's answer to that notice, not that a real change of screen
+ * sends it; Qt's offscreen screen cannot change its scale while running. */
 #include <QGuiApplication>
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -47,6 +53,22 @@ std::vector<int> runs(const QImage &shot, bool across, int at, int a, int b)
 	return out;
 }
 
+/* the picture's item, with the notice of a new scale given by hand and its paints counted */
+class TellableItem : public chimera::qt::PictureItem
+{
+public:
+	using PictureItem::PictureItem;
+	std::atomic<int> paints{0};
+	void tellRatio(qreal ratio) { itemChange(ItemDevicePixelRatioHasChanged, ItemChangeData(ratio)); }
+
+protected:
+	QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *data) override
+	{
+		paints++;
+		return PictureItem::updatePaintNode(old, data);
+	}
+};
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -62,7 +84,7 @@ int main(int argc, char **argv)
 	chimera::vm::Signal<> changed;
 	chimera::qt::QmlPicture source(picture, changed, nullptr);
 	/* below a strip 7.4 units tall: at 125% it ends 9.25 screen pixels down */
-	auto *item = new chimera::qt::PictureItem(window.contentItem());
+	auto *item = new TellableItem(window.contentItem());
 	item->setPosition(QPointF(0, 7.4));
 	item->setSize(QSizeF(103, 80));
 	item->setSmoothScaling(false);
@@ -113,6 +135,18 @@ int main(int argc, char **argv)
 			for (int n : column) CHECK(n == fits);
 		}
 	}
+	/* idle: no paint for half a second, then the notice of a new scale */
+	int idle = item->paints.load();
+	for (int waited = 0; waited < 5000; waited += 500)
+	{
+		QTest::qWait(500);
+		if (item->paints.load() == idle) break;
+		idle = item->paints.load();
+	}
+	item->tellRatio(ratio * 2);
+	const bool painted = QTest::qWaitFor([&] { return item->paints.load() > idle; }, 2000);
+	std::printf("picture scale: told of a new scale while idle, painted again: %s\n", painted ? "yes" : "no");
+	CHECK(painted);
 	std::printf("picture scale: %d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
 }

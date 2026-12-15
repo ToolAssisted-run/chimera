@@ -81,6 +81,7 @@ Q_SIGNALS:
 
 protected:
 	QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
+	void itemChange(ItemChange change, const ItemChangeData &value) override;
 
 private:
 	QPointer<QmlPicture> source_;

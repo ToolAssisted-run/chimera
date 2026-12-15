@@ -120,6 +120,16 @@ PictureItem::Drawn PictureItem::drawnAs(const uint32_t *pixels, int width, int h
 	return d;
 }
 
+/* The window moved to a screen of another scale: the picture's place is
+ * worked out in the screen's pixels, so it is worked out again now. Its size
+ * in Qt's units has not changed, and a paused machine sends no frame, so
+ * nothing else would ask for it before the next frame or resize. */
+void PictureItem::itemChange(ItemChange change, const ItemChangeData &value)
+{
+	if (change == ItemDevicePixelRatioHasChanged) update();
+	QQuickItem::itemChange(change, value);
+}
+
 QSGNode *PictureItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
 	auto *node = static_cast<QSGSimpleTextureNode *>(old);

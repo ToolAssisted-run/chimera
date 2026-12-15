@@ -25311,6 +25311,29 @@ pixels a game pixel), where before it filled the 640 unevenly. With integer
 scale off, the picture is placed as before, its edges now on whole screen
 pixels, which moves an edge by less than a pixel.
 
+The same holds at every other scale. On a screen at 200% (a Mac's Retina
+screen, a 4K monitor set to 200%), integer scale now grows the picture by
+whole screen pixels, so a game pixel can be 3 or 5 screen pixels, one and a
+half or two and a half times its size in Qt's units, where before it grew by
+twos. For example, in an area 400 units wide (800 screen pixels) a picture
+256 pixels wide was 256 units wide and is now 384 (3 screen pixels a game
+pixel). A window of View > Window Size's Nx, whose picture area is N times
+the game's size in Qt's units, is filled exactly by an integer-scaled picture
+when N times the scale is a whole number: at 125% only 4x and 8x, at 150%
+every even step, at 200% every step; the other steps leave a border.
+
+A window moved to a screen of another scale keeps its size in Qt's units, so
+the picture item is not marked as changed, and while the machine is paused
+no frame comes. The picture kept the place worked out for the other screen
+until the next frame or resize: moved from 125% to 100%, a picture of 409.6
+units was drawn 409.6 pixels wide, 1.6 pixels a game pixel. The item now
+asks to be drawn again when Qt tells it the scale changed (the item change
+`ItemDevicePixelRatioHasChanged`, which Qt's window sends to every item that
+draws when its device pixel ratio changes). A move of the picture inside the
+window without a change of its size or a new frame (a bar above it changing
+height while paused) still waits for the next frame or resize: Qt tells an
+item when it moves within its parent, but not when an item above it moves.
+
 Tested by a new window test run three times, `picture scale`, `picture scale
 125` and `picture scale 150` (`source/ui/qt/tests/test_picture_scale.cpp`,
 with `QT_SCALE_FACTOR` unset, 1.25 and 1.5): a 16 by 8 checkerboard is drawn
@@ -25323,3 +25346,13 @@ squares were 8 and 7 screen pixels in turn (7.5 on average, where 8 fit) and
 the picture started at 4.375, 29.25; at 150% and at 100% the squares were
 even (9 and 6) but the picture started between two screen pixels (5.25,
 35.1 and 3.5, 23.4), as a centred picture can.
+
+The same test then leaves the window idle, tells the item the scale changed,
+and waits for the item to be drawn again. Without the item's answer to that
+notice it was not drawn again in two seconds. This proves the item's answer
+to the notice, not that a real change of screen sends it: Qt's offscreen
+screen cannot change its scale while the program runs.
+
+All of this was seen only through Qt's software renderer, with the screen's
+scale imitated by `QT_SCALE_FACTOR`. It was not tried on a real scaled
+screen, on a graphics card, on Windows or on macOS.
