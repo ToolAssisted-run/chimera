@@ -60,7 +60,8 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
                  "settingOverrides": {"port": {"default": "mouse"}}},
                 {"id": "SynthB", "label": "Board B", "when": ["b"],
                  "extensions": {".cue": "SynthB", ".img": "SynthB"},
-                 "settingOverrides": {"port": {"options": ["pad", "none"], "default": "none"}}},
+                 "settingOverrides": {"port": {"options": ["pad", "none"], "default": "none"},
+                                      "renderer": {"options": ["software"]}}},
             ]
             # two entries share an id, a setting picking which (issue 390):
             # the fastest disks want a BIOS of their own
