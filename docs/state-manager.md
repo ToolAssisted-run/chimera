@@ -2813,11 +2813,10 @@ take raises both. They are checked in three places:
   does: it is dropped, quietly, and rebuilt by playing. That is the contract for
   losing a cache - it costs recomputation, never work. One of an older format it
   still reads is kept.
-- **Nothing else.** The zip-of-lumps container (`ChimeraState 1.0`) holds no
-  machine state any more: the greenzone cache zip keeps the lag log, the session
-  position, branch state FILE NAMES and screenshots, and the states themselves
-  are the engine's own files. There is nothing there for a format number to
-  guard.
+- **Nothing else.** The states are the engine's own files, the two above.
+  The zip-of-lumps container (`ChimeraState 1.0`) that once held them was
+  removed from the engine on 2026-12-15, so there is no other file for a
+  format number to guard.
 
 ### Format 2 (2026-10-18)
 

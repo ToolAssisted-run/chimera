@@ -719,6 +719,16 @@ if qt_dep.found()
     env: ['CHIMERA_QT_STRICT_QML=1'],
     timeout: 300,
   )
+  # the input display is drawn in Previous Frame Input's colour while
+  # TAStudio records, and in Movie Input's otherwise
+  test(
+    'osd input colour',
+    find_program('python3'),
+    args: [files('qt/tests/osd-input-colour.py'), chimera_qt, meson.current_build_dir() / 'osd-input-colour-test', window_game[0],
+      repo_root / 'build/Cores/synth-box.chimeraCore'],
+    env: ['CHIMERA_QT_STRICT_QML=1'],
+    timeout: 300,
+  )
   # a branch loaded from a reopened project shows its picture at the size the
   # machine's frames are, and the window keeps the size Window Size gives it (issue 688)
   test(

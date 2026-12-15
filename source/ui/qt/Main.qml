@@ -118,6 +118,10 @@ ApplicationWindow {
     readonly property color osdMessageColor: root.messageColor(root.messages.messagesColor, "#FFFFFFFF", "OsdMessage")
     readonly property color osdAlertColor: root.messageColor(root.messages.alertColor, "#FFFF0000", "OsdAlert")
     readonly property color osdMovieInputColor: root.messageColor(root.messages.movieInputColor, "#FF808080", "OsdMovieInput")
+    // the input display: while TAStudio records, the input shown is the person's own and has Previous Frame Input's colour;
+    // otherwise it is the movie's and has Movie Input's
+    readonly property color osdInputColor: root.session.recordingMode
+        ? root.messageColor(root.messages.lastInputColor, "#FFFFA500", "OsdLastInput") : root.osdMovieInputColor
     // where each thing over the picture goes: a corner and a distance from it, as Chimera does
     readonly property var osdPositions: JSON.parse(root.messages.positions)
     // Config > Display's Scale OSD text with system scale: off, what is over
@@ -193,7 +197,7 @@ ApplicationWindow {
         }
         if (root.session.showFrameCounter)
             place("Frame Counter", [root.session.frameCounterText], root.session.lagFrame ? root.osdAlertColor : root.osdMessageColor)
-        if (root.session.showInput) place("Input Display", [root.session.inputText], root.osdMovieInputColor)
+        if (root.session.showInput) place("Input Display", [root.session.inputText], root.osdInputColor)
         if (root.session.showLagCounter) place("Lag Counter", [String(root.session.lagCount)], root.osdAlertColor)
         if (root.session.stickyArmed) place("Autohold", [root.session.stickyText], root.osdColor("OsdAutoHold", "#FFFFFF"))
         // the watches while RAM Watch is open (issue 524), in as many columns as the height needs (issue 521)
@@ -1542,7 +1546,7 @@ ApplicationWindow {
             place: "Input Display"
             visible: root.session.isOpen && root.session.showInput
             text: root.session.inputText
-            color: root.osdMovieInputColor
+            color: root.osdInputColor
         }
         OsdText {
             objectName: "osdLagCounter"
