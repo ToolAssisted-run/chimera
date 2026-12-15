@@ -1,7 +1,9 @@
 /* TAStudio's piano roll (issue 621): with more columns than room it scrolls
  * along them, and a click still lands on the column shown there; a press on
- * a cell picks that frame, as a press on the frame number does; a drag held
- * past the bottom of the roll scrolls its rows on and goes on setting cells;
+ * a cell picks that frame, as a press on the frame number does, and so does
+ * a press in the narrow column before the numbers, which also moves the
+ * machine there (issue 828); a drag held past the bottom of the roll
+ * scrolls its rows on and goes on setting cells;
  * the middle button is a signal of its own (TAStudio plays or pauses). The
  * clicks go through a real window, the way Qt delivers them.
  *
@@ -91,6 +93,41 @@ int main(int argc, char **argv)
 	/* with Shift held, the frames from there to the one pressed */
 	QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, QPoint(150, h + 5 * h + h / 2));
 	CHECK(firstPicked == 2 && lastPicked == 5);
+
+	/* the narrow column left of the frame numbers: a press there moves the
+	 * machine to the frame and picks it too, as a press on a cell does, Shift
+	 * extending from where picking began; while the press is held the machine
+	 * follows the pointer and the frame picked stays (issue 828) */
+	{
+		qint64 clicked = -1;
+		const QMetaObject::Connection seeks =
+			QObject::connect(&roll, &chimera::qt::PianoRollItem::frameClicked, &roll, [&](qint64 row) { clicked = row; });
+		const int narrow = 3, y4 = h + 4 * h + h / 2, y7 = h + 7 * h + h / 2;
+		pressedRow = -1;
+		QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, QPoint(narrow, y4));
+		std::printf("a click in the narrow column on frame 4: the machine sent to %lld, frames %lld to %lld picked\n",
+			static_cast<long long>(clicked), static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(clicked == 4 && pressedRow == -1);
+		CHECK(firstPicked == 4 && lastPicked == 4);
+		if (const QString folder = qEnvironmentVariable("CHIMERA_TEST_PICTURES"); !folder.isEmpty())
+			window.grabWindow().save(folder + QStringLiteral("/roll-narrow-column-click.png"));
+		QTest::mouseClick(&window, Qt::LeftButton, Qt::ShiftModifier, QPoint(narrow, y7));
+		std::printf("  then with Shift on frame 7: the machine sent to %lld, frames %lld to %lld picked\n", static_cast<long long>(clicked),
+			static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(clicked == 7);
+		CHECK(firstPicked == 4 && lastPicked == 7);
+		/* a drag from frame 2 down to frame 6: the machine follows, the picking stays on frame 2 */
+		QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(narrow, y2));
+		QTest::mouseMove(&window, QPoint(narrow, y2 + 2 * h));
+		QTest::mouseMove(&window, QPoint(narrow, y2 + 4 * h));
+		std::printf("  a drag from frame 2 to frame 6: the machine sent to %lld, frames %lld to %lld picked\n", static_cast<long long>(clicked),
+			static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(clicked == 6);
+		CHECK(firstPicked == 2 && lastPicked == 2);
+		QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(narrow, y2 + 4 * h));
+		CHECK(firstPicked == 2 && lastPicked == 2 && pressedRow == -1);
+		QObject::disconnect(seeks);
+	}
 
 	/* scrolled along, the same place is a column further on, and never past the end */
 	roll.setScrollX(100);

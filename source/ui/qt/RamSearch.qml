@@ -440,6 +440,8 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
                 id: list
                 objectName: "ramSearchList"
+                // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826)
+                readonly property color underBars: win.color
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

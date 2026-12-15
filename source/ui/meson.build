@@ -1084,6 +1084,22 @@ endif
     )
     test('window room', test_window_room, args: [meson.current_build_dir() / 'window-room-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # texts measured in every language: Configure Hotkeys' names whole, with a
+    # gap before their boxes, and three whole columns as it opens (issue 825),
+    # and Special Commands' texts and OK whole inside its window (issue 827)
+    test_window_texts = executable(
+      'test-window-texts',
+      ['qt/tests/test_window_texts.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        'qt/key_names.cpp', 'qt/translations.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/key_names.hpp'],
+          dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('window texts', test_window_texts, args: [files('qt/main.cpp')],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 180)
     # the Emulator menu: only what the core offers, nothing of Chimera's own (issue 428)
     test_emulator_menu = executable(
       'test-emulator-menu',
@@ -1360,7 +1376,7 @@ endif
     # the Core Manager's and the Firmware window's rows end where their scroll bar begins (issue 724)
     test_list_rows = executable(
       'test-list-rows',
-      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp', 'qt/translations.cpp',
         qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
           dependencies: [qt_dep]),
         qt_rcc, qt_dialogs_rcc],

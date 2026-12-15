@@ -24504,3 +24504,321 @@ macOS (the rule is the same code there, and `C:\x` is among the ids the
 engine's test refuses), and an old project whose id was not hex: it opens
 with a new id, so whatever its old cache folder held (states that can be
 made again, where its files were found) is not used.
+
+## Configure Hotkeys shows every action's name whole (2026-12-14, issue 825)
+
+A person on Windows 11 saw names cut off in Configure Hotkeys ("Previous
+Compare..." in the RAM Search tab, "Seek To Green Arr..." in the TAStudio
+tab), and no gap between a name and its box. Each action was a row 250
+pixels wide: its name in 120 pixels, cut with "..." when longer, then its
+box in 120. A name of 120 pixels or a little less ended right at its box.
+
+What changed: the names' column is as wide as the widest of all the
+actions' names, in the language and the font in use, then comes a gap of
+6 pixels, the box, and 10 pixels before the next column. It is one width
+for every tab, so the boxes stand in the same place in each, as they did.
+The width is measured, not fixed: a column of every action's name, never
+shown, is as wide as the widest, and every name shown takes that width.
+So no name is cut and the boxes stay in line, whatever the system's font.
+That column holds names only, and is made with the window, because the
+window's width needs it before the window shows; the boxes are still
+built only for the tab shown (issue 388).
+
+With whole names a column is wider than the old 250 pixels, so at its old
+width of 783 the window showed only two whole columns where it showed
+three before: in English the General tab's third column showed no box,
+and the TAStudio tab's third column of boxes was cut by the window's edge.
+Now the window opens wide enough for three whole columns, with its
+margins, the tab's padding and the room the tab keeps for its bar down the
+side, unless the screen is narrower than that: then it opens as wide as
+the screen has room for, less 16 pixels for the window's frame, and never
+narrower than 783. A tab with more columns than that scrolls sideways, as
+the General tab (42 actions) and the TAStudio tab (56) did before. The
+other three tabs have six to eight actions, one column. Opening every
+column of the TAStudio tab would take a window of more than 2,000
+pixels in Hungarian (chosen by the contributor: three columns, as before, and
+sideways scrolling for the rest, after a review of the first version).
+The note at the end of the TAStudio tab still fits under its column.
+
+Measured with the new window test "window texts" (test_window_texts.cpp),
+on Linux with Qt's offscreen platform and software drawing, in the
+DejaVu Sans font. It gives Configure Hotkeys the 118 actions the program
+adds (read from source/ui/qt/main.cpp: General 42, Movie 6, Tools 8, RAM
+Search 6, TAStudio 56) and opens every tab in each of the 26 languages.
+Before the change, 112 of the 130 tabs had a name cut, 870 names in all,
+13 of them in English (the widest English name, "Screen Raw to
+Clipboard", needs 157 pixels), and 117 tabs had a name closer than 4
+pixels to its box. After it, no name is cut, every gap is at least 4
+pixels and the boxes of each tab are in line, in all 130. A tab's widest
+name in any language needs from 202 pixels (RAM Search, in Greek) to 297
+(General, in Hungarian), and the widest of all, the one width every tab
+uses, is 157 pixels in English, 253 in German and 297 in Hungarian. With
+the names' column put back to 120 pixels on purpose (in a first version
+of the change, which measured each tab on its own), 112 tabs failed again.
+
+The test gives the window a screen 1,100 pixels wide, so that it opens
+three columns wide in the languages that need less (English among them)
+and as wide as the screen has room for in the others; it checks the width
+it opens at in all 26, then makes the window as wide as three columns need
+and checks that the first three columns of every tab, each name and each
+box, are whole in the tab's view, and that nothing is left over past the
+third. Three columns need 920 pixels in English, so it opens 920 wide;
+they need 1,210 in German, so on a screen that wide or wider it opens
+1,210 wide, and on the test's screen 1,084. The narrowest is Korean, 804;
+the widest Hungarian, 1,341. Broken on purpose: with the window opening
+at its least width, 22 languages opened narrower than they should; with
+each name as wide as its own words, the boxes were out of line in 129 of
+the 130 tabs and the names' column differed between tabs in 104.
+
+The test's screen is described to Qt's offscreen platform in a file. The
+file is written in the folder the test runs in and named without a
+folder, because Qt cuts what a platform is given at each ':' and ';'. The
+first version named the file by its whole path in the temporary folder;
+on Windows that path starts "C:\", the platform was given "C", and the
+test ended at once ("Could not find platform config file C") in CI's
+Windows run. A test that hands a platform a file names it without a
+folder.
+
+The window's own rows had the same trouble, seen in German while this was
+measured: the row along the bottom (the tips, Auto Tab, Misc..., Save and
+Cancel) is wider than 783 pixels in 20 of the 26 languages, so its last
+buttons and the Find box ran past the window's edge, and Misc..., Save
+and Cancel were 60 pixels wide whatever their words, so "Sonstiges..."
+was cut in German. Now the window is never narrower than its Find row and
+its bottom row need, as the Firmware window does (issue 507), and those
+three buttons are at least as wide as their words. In English the window
+needs no more than 783 pixels for them; Russian needs the most, 1,193.
+The same test checks both rows in every language, with the window at its
+least width: with the least width and the buttons put back as they were,
+20 languages had a row past the edge and 14 a button too narrow for its
+words; after the change none.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
+
+This change alone (without those for 826 to 828) was also built and its
+test run: "window texts", 1,094 checks, 0 failed.
+
+## The Firmware window opens with its columns in view, and nothing shows under a scroll bar (2026-12-14, issue 826)
+
+A person on Windows 11 saw, in the Firmware window as it opened, a scroll
+bar along the bottom of the list drawn over its last row, and the Status
+column's text running on under the scroll bar down the side. Three things
+made it:
+
+- The columns are 836 pixels wide, and the window opened 860 wide, which
+  leaves 842 for the list and 832 beside its scroll bar: 4 pixels short, so
+  the bar along the bottom was there from the start (issue 796 added it).
+- The Status column's text was given 200 pixels more than its column, so
+  it ran past the end of its line and under the bar down the side.
+- The style's scroll bars (style/ScrollBar.qml) have a see-through groove,
+  a quarter-strength grey with rounded ends. In a list whose columns can
+  be wider than it (issue 796), the rows pass under the bar along the
+  bottom while it is scrolled to anywhere but its last row, and under the
+  bar down the side while it is scrolled to anywhere but its right end, so
+  the rows showed through both. The lists made that way have it: the
+  Firmware window's, RAM Watch's, RAM Search's, New Project's firmware
+  table, Pre-Compiled Modules', Locate Project Files' and TAStudio's
+  Branches and Markers (RollTable.qml).
+
+What changed:
+
+- The Firmware window opens as wide as its columns, the scroll bar down
+  the side and its margins need (864 pixels), and never less than 860: the
+  columns keep the widths they have (chosen by the contributor).
+- Its last column, Status, takes the room left in a line, heading and text
+  alike, as New Project's firmware table does (issue 723), so no text runs
+  past the end of its line. A folded core's line and a core's heading end
+  there too.
+- The scroll bars look as they did: the same rounded, see-through groove,
+  pixel for pixel, wherever nothing passes under them. One thing is new: a
+  list whose rows pass under its bars says what colour its rows lie on, in
+  a property of its own, underBars, and its bars draw that colour whole
+  under the groove, so the rows are not seen through a bar. Those seven
+  lists say it, each with its own: the Firmware window's, New Project's
+  firmware table, Pre-Compiled Modules' and Locate Project Files' the
+  colour of the box they are in (the base colour); RAM Watch's and RAM
+  Search's the window's colour, which their rows lie on; TAStudio's
+  Branches and Markers the roll's background, a theme colour. A list that
+  does not say it, and every other scroll bar (a pane's, TAStudio's own,
+  the hex editor's), draws nothing more, so a frame's border under a bar
+  still shows and a dark theme gets no strip of another colour. The QML
+  check "list rows qml" now asks every list with a bar along its bottom and
+  a margin for it to say underBars. A first version made every groove
+  solid and square instead; it hid the border of the frame round Configure
+  Hotkeys' tabs and guessed the colour under every bar, so it was dropped
+  in review.
+
+Measured on Linux in the chimera-dev container (Qt's offscreen platform,
+software drawing, DejaVu Sans, the window in English), with the synthetic
+core's two packages installed:
+
+- "list rows" opens the Firmware window. Before the change it opened 860
+  wide with its list 842 wide, 832 beside the bar down the side, a bar
+  along the bottom and 4 pixels to scroll sideways, and the Status text
+  ended at x 1041 against the side bar at 841. After it, the window opens
+  864 wide with no bar along the bottom and every line ends where the
+  side bar begins. Made as small as it goes (690 by 300, 174 pixels to
+  scroll sideways), its headings still start where its rows do and its
+  last column scrolls wholly into view.
+- What is seen in a bar is measured at nine places, the list scrolled to
+  its start, middle and end each way: the window is pictured twice, as it
+  is and with the list's rows hidden, and every pixel of the bars but the
+  handles must be the same in both (to within two levels of 255, see the
+  next point), so what a bar shows does not hang on the rows under it,
+  whatever the groove looks like. This is done for the
+  Firmware window as it opens and made small, the same again in a dark
+  palette (window #2d2d2d, base #1b1b1b, as the reporter's dark theme),
+  RAM Watch's list with every column shown (731 pixels in a list of 560,
+  42 rows) and Locate Project Files with a column dragged wider than the
+  list. RAM Watch's and Locate Project Files' tests now use the program's
+  own style instead of Fusion, so that it is the program's bars that are
+  measured. After the change no bar changes when the rows are hidden: "list
+  rows" 22 checks, "ram watch window" 77, "project files window" 28, none
+  failed. With the seven underBars lines taken out on purpose, 3 checks
+  failed in "list rows" (the Firmware window made small, 6 bars in the
+  light palette and 3 in the dark one showing the rows), 1 in "ram watch
+  window" (rows seen in both bars at all nine places, over 2,000 pixels a
+  bar), 1 in "project files window", and "list rows qml" named all 7
+  lists. With the window put back to 860 wide on purpose (in the first
+  version), "list rows" failed 4 checks.
+- On arm64 that check failed in CI though nothing shows through a bar.
+  The two pictures were one level of 255 apart where only the bar is
+  drawn: in 22 pixels where RAM Watch's two grooves meet (#e2e2e2 with
+  the rows, #e1e1e1 without) and in one pixel on the smoothed edge of
+  Locate Project Files' groove (#efefef and #f0f0f0), with no popup shown
+  and the handles where they were. On x86_64 the pictures do not differ
+  at all (0 of the 124,304 pixels looked at). The likely cause, not
+  proved: the software renderer blends four pixels at a time where it can
+  and the rest one by one, the two round differently on arm64, and which
+  pixels get which hangs on how a fill is cut up by what else is drawn.
+  So a pixel counts as changed only when a colour is more than two levels
+  apart, and each check prints how many pixels were apart by less, and by
+  how much. What that allowance costs, measured on x86_64: with RAM
+  Watch's underBars line taken out on purpose, "ram watch window" fails
+  as before (rows seen in 12 of its 18 pictures of a bar, over 2,000
+  pixels in each); with the colour under every bar made 97% opaque on
+  purpose, "ram watch window", "project files window" and "list rows" in
+  the light palette fail, and "list rows" in the dark palette does not
+  notice (3 pixels, one level apart), which the check without the
+  allowance would have.
+- The frame round Configure Hotkeys' tabs is whole, and its bottom right
+  corner is pixel for pixel as it was before this change.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
+
+## Special Commands is as large as its texts (2026-12-14, issue 827)
+
+A person on Windows 11 saw the texts of Path Configuration's Special
+Commands window cut off on the right. The window was 466 by 190 pixels,
+and its lines are wider than that in English already.
+
+What changed: the window is as wide and as tall as its layout's texts
+need, in the language in use, and cannot be made smaller than that, so
+every line and the OK button are whole.
+
+Measured with the new window test "window texts", on Linux in the DejaVu
+Sans font, in each of the 26 languages. Before the change, the texts were
+cut in 22 languages (in English, "Sets the path to the folder above the
+base path" needs 286 pixels where 190 were left), and the OK button was
+outside the window in the same 22. After it, no text is cut and OK is
+whole in all 26: the window is 575 by 170 pixels in English, from 347
+(Korean) to 696 (Vietnamese) wide. With the window put back to 466 pixels
+wide on purpose, 22 languages failed again.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
+
+## A click in the roll's thin column picks the frame too (2026-12-14, issue 828)
+
+In TAStudio's piano roll, a click in the thin column left of the frame
+numbers moved the machine to that frame but left the frames picked where
+they were, so a person had to click twice to go to a frame and pick it.
+A click on a frame number or on a cell picks its frame.
+
+What changed: a press in the thin column now also picks its frame, as a
+press on a cell does: alone, or with Shift from where the picking began.
+The machine still goes to the frame, and while the button is held it
+still follows the pointer up and down the roll; the frames picked do not
+follow it. BizHawk's own roll picks the row on such a click too; its
+source was read for that idea only, and nothing of it was copied.
+
+Measured with the roll's window test "roll scroll" (test_roll_scroll.cpp),
+which clicks in that column through a real window. Before the change, a
+click on frame 4 sent the machine to frame 4 and left frames 2 to 5
+picked; after it, frame 4 is picked, Shift and a click on frame 7 pick 4
+to 7, and a drag from frame 2 to frame 6 sends the machine to 6 with only
+frame 2 picked. 33 checks, 0 failed; before the change, and with the new
+line taken out on purpose, 4 failed.
+
+Tested: the whole round on the final code of the four changes (issues 825
+to 828), on Linux in the chimera-dev container: "meson test", 134 tests,
+134 passed, none skipped; the witness (tests/synth/run-witness.sh), 133
+passed, 0 failed, 1 known (the decimal-comma locale test did not run: no
+such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself, and the
+widths were measured in DejaVu Sans, not in Windows' own font.
+
+## Configure Hotkeys: the tips wrap, and the window keeps to its own screen (2026-12-14, issue 825)
+
+Two things the first change for issue 825 left wrong in Configure Hotkeys.
+
+The window's least width followed its row along the bottom whole, tips
+included, and in long languages that is wide: up to 1,193 pixels, in
+Russian. A window cannot be made narrower than its least width, so on a
+screen with less room (a 1366-pixel laptop at 125 percent scaling has
+1,093) the window was wider than the screen and Save and Cancel were off
+it. Now the two tips wrap: on one line when there is room, each on its own
+line when there is not, and a tip wider than the room wraps onto more
+lines; the row grows taller for it. "Tips:", Auto Tab and the three
+buttons stay whole on the row, and the tips' first line stays in line
+with the buttons' words. The least width is the largest of 783, what the
+Find row needs and what the bottom row's fixed things need ("Tips:",
+Auto Tab, the three buttons and the spacing) with some 240 pixels for the
+tips, with the margins (chosen in review, over keeping the whole row:
+wrapping is the only layout that holds on every screen). The width the
+window opens at keeps its rule, so there the tips are on one line in most
+languages.
+
+The room the window may open into was the desktop's available width,
+which with two monitors is both of them. Now it is the smaller of the
+width of the screen the window is on and the desktop's available width,
+less 16 pixels for the window's frame. It is that screen's whole width,
+not its available width, which QML does not give for one screen; a panel
+at a side of the screen is rare.
+
+Measured with "window texts" (test_window_texts.cpp), in each of the 26
+languages, at the window's least width: every item of the Find row and
+of the bottom row is inside the window, each button is as wide as its
+words, and each tip is whole, all its lines inside its label and the
+window. The least width is 783 in all 26: the most the Find row needs is
+246 pixels (French), and the most the bottom row's fixed things and 240
+for the tips need is 724 (Russian). At 783 the tips take two lines in 20
+languages, English among them, and three in 6 (Catalan, Greek, Finnish,
+Hungarian, Dutch and Russian, where one tip wraps). With the
+tips not wrapping, on purpose, a tip ran past its label or the window in
+6 languages. The window still opens 920 wide in English with its tips on
+one line; the test's screen is as wide as its desktop, so the test does
+not tell the two rooms apart. 1,406 checks, 0 failed.
+
+Tested: the whole round on this change, on Linux in the chimera-dev
+container: "meson test", 134 tests, 134 passed, none skipped; the witness,
+133 passed, 0 failed, 1 known (the decimal-comma locale test did not run:
+no such locale could be built in the container); and the Windows build
+(x86_64, mingw-w64) compiles. Nothing was tried on Windows itself.

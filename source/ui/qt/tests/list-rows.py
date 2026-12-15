@@ -21,6 +21,11 @@
 # sideways with the rows. How far it scrolls, that bar and the right margin
 # do not go by whether the bar down the side shows: that bar shows or not as
 # the scrolling room changes, a binding loop the window tests refuse.
+#
+# A list whose rows pass under its bar along the bottom (one with that bar
+# and a bottom margin) says what colour its rows lie on, underBars, which
+# its scroll bars draw under their groove, so the rows are not seen through
+# a bar (issue 826).
 #   list-rows.py <folder of the window's QML>
 import os
 import re
@@ -29,6 +34,7 @@ import sys
 folder = sys.argv[1]
 failures = 0
 lists = 0
+under = 0
 
 
 def check(ok, what):
@@ -108,6 +114,10 @@ for path in files:
             continue
         ids = [l[4:].strip() for l in mine if l.startswith("id: ")]
         what = "%s:%d (%s)" % (name, text.count("\n", 0, m.start()) + 1, ids[0] if ids else "a list")
+        if any(l.startswith("ScrollBar.horizontal:") for l in mine) and any(l.startswith("bottomMargin:") for l in mine):
+            under += 1
+            check(any(l.startswith("readonly property color underBars:") for l in mine),
+                  what + ": its rows pass under its bar along the bottom, and it says what colour they lie on (underBars)")
         d = own_object(body, "delegate")
         if d is None:
             continue
@@ -132,6 +142,7 @@ for path in files:
 
 for f, n in sorted(sideways_lists - sideways_found):
     check(False, "%s (%s): not found, or its rows are given no width" % (f, n))
-print("%d lists with rows given a width, %d of them scrolling sideways" % (lists, len(sideways_found)))
+print("%d lists with rows given a width, %d of them scrolling sideways; %d with rows passing under a bar along the bottom"
+      % (lists, len(sideways_found), under))
 print("%s: %d failed" % ("FAIL" if failures or lists == 0 else "PASS", failures))
 sys.exit(1 if failures or lists == 0 else 0)

@@ -18,7 +18,9 @@ ApplicationWindow {
     property var folderOf: null
     property var themeColor: (role, fallback) => fallback
     title: qsTrId("firmware_config.firmware")
-    width: 860
+    // as wide as the columns, the scroll bar down the side and the margins need, so the window opens with
+    // every column in view and no scroll bar along the list's bottom (issue 826)
+    width: Math.max(860, win.columnsWidth + lineBar.width + 18)
     height: 440
     // as wide as its widest row of buttons and boxes needs, in any language (issue 507)
     minimumWidth: Math.max(640, findRow.implicitWidth + 16, buttonRow.implicitWidth + 16)
@@ -108,6 +110,7 @@ ApplicationWindow {
             RadioButton { text: qsTrId("common.games"); checked: win.vm.shows === 2; onClicked: win.vm.shows = 2; padding: 2 }
         }
         Rectangle {
+            id: listBox
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: palette.base
@@ -131,7 +134,7 @@ ApplicationWindow {
                                 required property int index
                                 required property string modelData
                                 text: modelData
-                                width: win.widths[index]
+                                width: index === win.widths.length - 1 ? list.lastWidth : win.widths[index]
                                 leftPadding: 4
                                 topPadding: 2; bottomPadding: 2
                                 elide: Text.ElideRight
@@ -144,6 +147,8 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
                     id: list
                     objectName: "firmwareList"
+                    // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826)
+                    readonly property color underBars: listBox.color
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -159,6 +164,11 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar { id: lineBar }
                     // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                     readonly property real rowWidth: width - (lineBar.visible ? lineBar.width : 0)
+                    // a line is as wide as the columns, or as the rows' room when that is wider, and the last
+                    // column (Status) takes the room left, heading and cells alike: no text runs on past the
+                    // end of its line, under the scroll bar (issue 826)
+                    readonly property real lineWidth: Math.max(win.columnsWidth, rowWidth)
+                    readonly property real lastWidth: win.widths[win.widths.length - 1] + lineWidth - win.columnsWidth
                     // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
                     // columns; the last row scrolls above that bar, and the last column out from under the bar
                     // down the side (issue 796). How far it scrolls, and whether that bar is there, go by the
@@ -173,7 +183,8 @@ ApplicationWindow {
                     section.property: "heading"
                     section.delegate: Label {
                         required property string section
-                        width: list.width
+                        width: list.lineWidth
+                        elide: Text.ElideRight
                         text: section
                         font.bold: true
                         topPadding: 6
@@ -207,12 +218,12 @@ ApplicationWindow {
                         Row {
                             anchors.verticalCenter: parent.verticalCenter
                             Item { width: win.widths[0]; height: 16; Mark { anchors.centerIn: parent; mark: line.mark } }
-                            Label { text: line.kind === "folded" ? line.firmware + "    " + line.release : line.firmware; color: line.ink; width: line.kind === "row" ? win.widths[1] : 800; elide: Text.ElideRight; leftPadding: 4 }
+                            Label { text: line.kind === "folded" ? line.firmware + "    " + line.release : line.firmware; color: line.ink; width: line.kind === "row" ? win.widths[1] : line.width - win.widths[0]; elide: Text.ElideRight; leftPadding: 4 }
                             Label { visible: line.kind === "row"; text: line.release; color: line.ink; width: win.widths[2]; elide: Text.ElideRight; leftPadding: 4 }
                             Label { visible: line.kind === "row"; text: line.expected; color: line.ink; width: win.widths[3]; font.family: "monospace"; leftPadding: 4 }
                             Label { visible: line.kind === "row"; text: line.found; color: line.ink; width: win.widths[4]; elide: Text.ElideRight; leftPadding: 4 }
                             Label { visible: line.kind === "row"; text: line.where; color: line.ink; width: win.widths[5]; elide: Text.ElideRight; leftPadding: 4 }
-                            Label { visible: line.kind === "row"; text: line.status; color: line.ink; width: win.widths[6] + 200; elide: Text.ElideRight; leftPadding: 4 }
+                            Label { visible: line.kind === "row"; text: line.status; color: line.ink; width: list.lastWidth; elide: Text.ElideRight; leftPadding: 4 }
                         }
                         TapHandler {
                             onTapped: { win.vm.picked = line.index; list.forceActiveFocus() }

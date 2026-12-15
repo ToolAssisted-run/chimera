@@ -171,15 +171,21 @@ ApplicationWindow {
         }
     }
 
-    // Chimera's Special Commands window: what the special words in a path mean
+    // Chimera's Special Commands window: what the special words in a path mean,
+    // as wide and as tall as its texts need in the language in use, so none is
+    // cut and OK is in view (issue 827: 466 by 190 cut the longer lines)
     Window {
         id: specialCommands
+        objectName: "specialCommandsWindow"
         title: qsTrId("paths_config.special_commands")
-        width: 466
-        height: 190
+        width: commandsGrid.implicitWidth + 26
+        height: commandsGrid.implicitHeight + 26
+        minimumWidth: commandsGrid.implicitWidth + 26
+        minimumHeight: commandsGrid.implicitHeight + 26
         transientParent: win
         color: palette.window
         GridLayout {
+            id: commandsGrid
             anchors.fill: parent
             anchors.margins: 13
             columns: 2

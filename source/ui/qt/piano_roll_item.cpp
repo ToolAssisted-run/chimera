@@ -301,9 +301,9 @@ void PianoRollItem::rowsTouched(qint64 first, qint64 last)
 }
 
 /* TAStudio's two columns before the buttons: a narrow one a press in moves
- * the machine to its frame, then the frame numbers, which pick frames; as
- * wide as Chimera's ("10" less four, and "0000000" and seven, each with three
- * pixels a side) */
+ * the machine to its frame and picks it, then the frame numbers, which pick
+ * frames; as wide as Chimera's ("10" less four, and "0000000" and seven, each
+ * with three pixels a side) */
 int PianoRollItem::cursorWidth() const
 {
 	return QFontMetrics(font_).horizontalAdvance(QStringLiteral("10")) - 4 + 6;
@@ -883,6 +883,11 @@ void PianoRollItem::mousePressEvent(QMouseEvent *e)
 		}
 		if (at.x() < cursorWidth())
 		{
+			/* the frame is picked, as a press on its number or on a cell picks it
+			 * (Shift extends from where picking began); the picking stays there
+			 * while the machine follows a drag (issue 828) */
+			if (!(e->modifiers() & Qt::ShiftModifier) || selectAnchor_ < 0) selectAnchor_ = row;
+			Q_EMIT selectionRequested(std::min(selectAnchor_, row), std::max(selectAnchor_, row));
 			/* the machine goes to the frame, and follows the pointer while it is held */
 			cursorDragging_ = true;
 			cursorDragRow_ = row;

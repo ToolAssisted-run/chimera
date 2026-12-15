@@ -77,6 +77,7 @@ ApplicationWindow {
         anchors.margins: 8
         Label { text: qsTrId("project_files.the_project_needs_these_files_locate") }
         Rectangle {
+            id: listBox
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: palette.base
@@ -113,6 +114,8 @@ ApplicationWindow {
                     boundsBehavior: Flickable.StopAtBounds
                     id: files
                     objectName: "projectFileList"
+                    // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826)
+                    readonly property color underBars: listBox.color
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
