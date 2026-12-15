@@ -139,9 +139,13 @@ closes and needs-info comments; everything else waits.
 - The needs-info comment names exactly what is missing, as a checklist.
 - 14 days without an answer: a reminder comment (automatic, GitHub Action
   `actions/stale` on the `needs-info` label).
-- 28 days: closed as "not enough information; reopen with the items above
-  and it goes straight back into the queue." Reopening is one click and
-  loses nothing.
+- 28 days: closed as "not enough information". When the person who opened
+  the issue replies, the workflow `reopen-on-reply.yml` reopens it and takes
+  off the labels `stale` and `needs-info`, and it goes straight back into the
+  queue; nothing is lost. A comment from anyone else does not reopen it, and
+  neither does any comment on an issue a person closed, even one that still
+  carries `stale` (user-decided, 2026-12-15: the recommended answer, accepted
+  with the others; see the design log).
 - `needs-repro` is NOT time-boxed: that is on us.
 
 **DECIDE 5a**: 14/28 days, or 7/21? Recommendation: 14/28 - TASers file in
@@ -243,7 +247,9 @@ Execution order (main session, not this fork):
    per published core), state, severity, as in section 3, plus `duplicate`.
    Apply them to the 17 open issues per the 2026-09-19 triage.
 3. `.github/workflows/stale.yml` on `needs-info`: 14/28, exempt everything
-   else, reopen on comment (stale removes the label on activity).
+   else. A comment on an open issue takes the labels off. An issue the clock
+   closed is reopened by `.github/workflows/reopen-on-reply.yml` when its
+   author replies (added 2026-12-15).
 4. README "Reporting a problem" section: build string, same-day
    frontend+core rule, where the three crash files are (verify the folder
    crash-notes-wer writes to before writing it down), Tools > Export Core
