@@ -7264,52 +7264,7 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 	ce_session_set_rerecords(s, keepInputs ? keptRerecords : ce_project_rerecords(p));
 	/* the Greenzone box's choice, from TAStudio's part of the project */
 	std::function<void()> columnsLater;
-	if (!keepInputs)
-	{
-		int64_t period = 1;
-		uint64_t tlen = 0;
-		json::Json tastudio;
-		std::string terr;
-		if (const char *t = ce_project_tastudio_text(p, &tlen);
-			t != nullptr && tlen > 0 && json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr))
-			if (const json::Json *o = tastudio.find("o"))
-				if (const json::Json *g = o->find("GreenzonePeriod")) period = std::max<int64_t>(0, static_cast<int64_t>(g->number()));
-		periodM_.store(period);
-		later([this, period] { greenzonePeriod.set(period); });
-		/* the piano roll's columns: the first roll's hidden ones, as
-		 * Chimera's TAStudio saved them; none saved, its defaults */
-		std::vector<std::string> hidden, held;
-		bool saved = false;
-		if (const json::Json *o = tastudio.find("o"))
-			if (const json::Json *rolls = o->find("Columns"); rolls != nullptr && rolls->kind == json::Json::Kind::Array && !rolls->items.empty())
-			{
-				saved = true;
-				for (const json::Json &c : rolls->items[0].items)
-				{
-					const json::Json *name = c.find("Name");
-					const json::Json *visible = c.find("Visible");
-					const json::Json *emphasis = c.find("Emphasis");
-					if (name != nullptr && visible != nullptr && visible->kind == json::Json::Kind::Bool && !visible->boolean)
-						hidden.push_back(name->text);
-					if (name != nullptr && name->text != "CursorColumn" && name->text != "FrameColumn" && emphasis != nullptr &&
-						emphasis->kind == json::Json::Kind::Bool && emphasis->boolean)
-						held.push_back(name->text);
-				}
-			}
-		/* given once the window has this machine's buttons (adoptOnMachine,
-		 * below): a project with none saved hides by them */
-		columnsLater = [this, held, hidden, saved] {
-			autoHeldColumnsLoaded.emit(held);
-			if (saved) hiddenColumnsLoaded.emit(hidden);
-			else loadDefaultColumns();
-		};
-		/* the rest of TAStudio's part, for the view models that keep it */
-		std::map<std::string, std::string> members;
-		if (const json::Json *o = tastudio.find("o"))
-			for (const auto &[k, v] : o->members) members[k] = json::write(v);
-		tastudioMembersM_.clear();
-		later([this, members] { tastudioLoaded.emit(members); });
-	}
+	if (!keepInputs) columnsLater = readTastudioPartOnMachine(p);
 
 	if (!keepInputs)
 	{
@@ -7754,6 +7709,149 @@ void SessionViewModel::loadDefaultColumns()
 	hiddenColumnsLoaded.emit(defaultHiddenColumns(controls, shownDeclared_, shownColumns_));
 }
 
+std::function<void()> SessionViewModel::readTastudioPartOnMachine(ce_project *p)
+{
+	std::function<void()> columnsLater;
+	int64_t period = 1;
+	uint64_t tlen = 0;
+	json::Json tastudio;
+	std::string terr;
+	if (const char *t = ce_project_tastudio_text(p, &tlen);
+		t != nullptr && tlen > 0 && json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr))
+		if (const json::Json *o = tastudio.find("o"))
+			if (const json::Json *g = o->find("GreenzonePeriod")) period = std::max<int64_t>(0, static_cast<int64_t>(g->number()));
+	periodM_.store(period);
+	later([this, period] { greenzonePeriod.set(period); });
+	/* the piano roll's columns: the first roll's hidden ones, as
+	 * Chimera's TAStudio saved them; none saved, its defaults */
+	std::vector<std::string> hidden, held;
+	bool saved = false;
+	if (const json::Json *o = tastudio.find("o"))
+		if (const json::Json *rolls = o->find("Columns"); rolls != nullptr && rolls->kind == json::Json::Kind::Array && !rolls->items.empty())
+		{
+			saved = true;
+			for (const json::Json &c : rolls->items[0].items)
+			{
+				const json::Json *name = c.find("Name");
+				const json::Json *visible = c.find("Visible");
+				const json::Json *emphasis = c.find("Emphasis");
+				if (name != nullptr && visible != nullptr && visible->kind == json::Json::Kind::Bool && !visible->boolean)
+					hidden.push_back(name->text);
+				if (name != nullptr && name->text != "CursorColumn" && name->text != "FrameColumn" && emphasis != nullptr &&
+					emphasis->kind == json::Json::Kind::Bool && emphasis->boolean)
+					held.push_back(name->text);
+			}
+		}
+	/* given once the window has this machine's buttons (adoptOnMachine,
+	 * below): a project with none saved hides by them */
+	columnsLater = [this, held, hidden, saved] {
+		autoHeldColumnsLoaded.emit(held);
+		if (saved) hiddenColumnsLoaded.emit(hidden);
+		else loadDefaultColumns();
+	};
+	/* the rest of TAStudio's part, for the view models that keep it */
+	std::map<std::string, std::string> members;
+	if (const json::Json *o = tastudio.find("o"))
+		for (const auto &[k, v] : o->members) members[k] = json::write(v);
+	tastudioMembersM_.clear();
+	later([this, members] { tastudioLoaded.emit(members); });
+	return columnsLater;
+}
+
+void SessionViewModel::writeTastudioPartOnMachine()
+{
+	uint64_t tlen = 0;
+	json::Json tastudio;
+	std::string terr;
+	const char *t = ce_project_tastudio_text(projectM_, &tlen);
+	if (t == nullptr || tlen == 0 || !json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr) ||
+		tastudio.kind != json::Json::Kind::Object)
+	{
+		tastudio = json::Json();
+		tastudio.kind = json::Json::Kind::Object;
+	}
+	json::Json *o = nullptr;
+	for (auto &[k, v] : tastudio.members)
+		if (k == "o") o = &v;
+	if (o == nullptr || o->kind != json::Json::Kind::Object)
+	{
+		if (o == nullptr)
+		{
+			tastudio.members.emplace_back("o", json::Json());
+			o = &tastudio.members.back().second;
+		}
+		*o = json::Json();
+		o->kind = json::Json::Kind::Object;
+	}
+	/* a type name older projects carry there, which nothing reads */
+	o->members.erase(std::remove_if(o->members.begin(), o->members.end(), [](const auto &m) { return m.first == "$type"; }),
+		o->members.end());
+	bool set = false;
+	for (auto &[k, v] : o->members)
+		if (k == "GreenzonePeriod")
+		{
+			v = json::Json::integer(periodM_.load());
+			set = true;
+		}
+	if (!set) o->members.emplace_back("GreenzonePeriod", json::Json::integer(periodM_.load()));
+	/* the piano roll's columns: shown or hidden on the project's own
+	 * entries (their widths and the rest left as Chimera saved them),
+	 * else a roll of Chimera's shape */
+	json::Json *rolls = nullptr;
+	for (auto &[k, v] : o->members)
+		if (k == "Columns" && v.kind == json::Json::Kind::Array && !v.items.empty()) rolls = &v;
+	json::Json fresh;
+	std::string ferr;
+	const bool haveFresh = !freshColumnsM_.empty() && json::parse(freshColumnsM_, fresh, ferr);
+	if (rolls != nullptr && haveFresh)
+	{
+		for (json::Json &roll : rolls->items)
+			for (json::Json &c : roll.items)
+			{
+				const json::Json *name = c.find("Name");
+				if (name == nullptr || name->text == "CursorColumn" || name->text == "FrameColumn") continue;
+				const bool hide = std::find(hiddenColumnsM_.begin(), hiddenColumnsM_.end(), name->text) != hiddenColumnsM_.end();
+				const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
+				for (auto &[ck, cv] : c.members)
+				{
+					if (ck == "Visible") cv = json::Json::boolean_(!hide);
+					if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
+				}
+			}
+	}
+	else if (haveFresh)
+	{
+		for (json::Json &c : fresh.items)
+			if (const json::Json *name = c.find("Name"))
+			{
+				const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
+				for (auto &[ck, cv] : c.members)
+					if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
+			}
+		json::Json all;
+		all.kind = json::Json::Kind::Array;
+		all.items.push_back(fresh);
+		o->members.emplace_back("Columns", all);
+	}
+	/* what the view models keep there, over what the project had */
+	for (const auto &[name, text] : tastudioMembersM_)
+	{
+		json::Json value;
+		std::string verr;
+		if (!json::parse(text, value, verr)) continue;
+		bool there = false;
+		for (auto &[k, v] : o->members)
+			if (k == name)
+			{
+				v = value;
+				there = true;
+			}
+		if (!there) o->members.emplace_back(name, value);
+	}
+	const char *err = nullptr;
+	ce_project_set_tastudio_text(projectM_, json::write(tastudio).c_str(), &err);
+}
+
 void SessionViewModel::setAutoHeldColumns(const std::vector<std::string> &names)
 {
 	submit([this, names] { autoHeldColumnsM_ = names; });
@@ -7873,98 +7971,7 @@ void SessionViewModel::prepareProjectOnMachine(bool work)
 	 * cannot be read again leaves the pin as it was. */
 	pinRunningPackageOnMachine(projectM_);
 	/* the Greenzone box's choice, into TAStudio's part, whatever else is there */
-	{
-		uint64_t tlen = 0;
-		json::Json tastudio;
-		std::string terr;
-		const char *t = ce_project_tastudio_text(projectM_, &tlen);
-		if (t == nullptr || tlen == 0 || !json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr) ||
-			tastudio.kind != json::Json::Kind::Object)
-		{
-			tastudio = json::Json();
-			tastudio.kind = json::Json::Kind::Object;
-		}
-		json::Json *o = nullptr;
-		for (auto &[k, v] : tastudio.members)
-			if (k == "o") o = &v;
-		if (o == nullptr || o->kind != json::Json::Kind::Object)
-		{
-			if (o == nullptr)
-			{
-				tastudio.members.emplace_back("o", json::Json());
-				o = &tastudio.members.back().second;
-			}
-			*o = json::Json();
-			o->kind = json::Json::Kind::Object;
-		}
-		/* a type name older projects carry there, which nothing reads */
-		o->members.erase(std::remove_if(o->members.begin(), o->members.end(), [](const auto &m) { return m.first == "$type"; }),
-			o->members.end());
-		bool set = false;
-		for (auto &[k, v] : o->members)
-			if (k == "GreenzonePeriod")
-			{
-				v = json::Json::integer(periodM_.load());
-				set = true;
-			}
-		if (!set) o->members.emplace_back("GreenzonePeriod", json::Json::integer(periodM_.load()));
-		/* the piano roll's columns: shown or hidden on the project's own
-		 * entries (their widths and the rest left as Chimera saved them),
-		 * else a roll of Chimera's shape */
-		json::Json *rolls = nullptr;
-		for (auto &[k, v] : o->members)
-			if (k == "Columns" && v.kind == json::Json::Kind::Array && !v.items.empty()) rolls = &v;
-		json::Json fresh;
-		std::string ferr;
-		const bool haveFresh = !freshColumnsM_.empty() && json::parse(freshColumnsM_, fresh, ferr);
-		if (rolls != nullptr && haveFresh)
-		{
-			for (json::Json &roll : rolls->items)
-				for (json::Json &c : roll.items)
-				{
-					const json::Json *name = c.find("Name");
-					if (name == nullptr || name->text == "CursorColumn" || name->text == "FrameColumn") continue;
-					const bool hide = std::find(hiddenColumnsM_.begin(), hiddenColumnsM_.end(), name->text) != hiddenColumnsM_.end();
-					const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
-					for (auto &[ck, cv] : c.members)
-					{
-						if (ck == "Visible") cv = json::Json::boolean_(!hide);
-						if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
-					}
-				}
-		}
-		else if (haveFresh)
-		{
-			for (json::Json &c : fresh.items)
-				if (const json::Json *name = c.find("Name"))
-				{
-					const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
-					for (auto &[ck, cv] : c.members)
-						if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
-				}
-			json::Json all;
-			all.kind = json::Json::Kind::Array;
-			all.items.push_back(fresh);
-			o->members.emplace_back("Columns", all);
-		}
-		/* what the view models keep there, over what the project had */
-		for (const auto &[name, text] : tastudioMembersM_)
-		{
-			json::Json value;
-			std::string verr;
-			if (!json::parse(text, value, verr)) continue;
-			bool there = false;
-			for (auto &[k, v] : o->members)
-				if (k == name)
-				{
-					v = value;
-					there = true;
-				}
-			if (!there) o->members.emplace_back(name, value);
-		}
-		const char *err = nullptr;
-		ce_project_set_tastudio_text(projectM_, json::write(tastudio).c_str(), &err);
-	}
+	writeTastudioPartOnMachine();
 	for (int32_t i = ce_project_marker_count(projectM_) - 1; i >= 0; i--) ce_project_marker_remove(projectM_, i);
 	for (const Marker &m : markersM_) ce_project_marker_add(projectM_, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
 	if (work && (!same || branchesGenM_ != preparedBranchesM_))

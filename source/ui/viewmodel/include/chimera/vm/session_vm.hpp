@@ -1231,6 +1231,13 @@ private:
 	 * save; with `work` false, all but the movie and the branches, which
 	 * the copy kept against a crash then leaves out (issue 746) */
 	void prepareProjectOnMachine(bool work = true);
+	/* TAStudio's part of the project file (its "o": the Greenzone box's
+	 * GreenzonePeriod, the piano roll's Columns, and what the view models
+	 * keep there): read when a project opens, returning what gives the
+	 * columns once the window has the machine's buttons; and put in the
+	 * project for a save */
+	std::function<void()> readTastudioPartOnMachine(ce_project *p);
+	void writeTastudioPartOnMachine();
 	/* what it last put there: for which project, the movie's change stamp
 	 * (ce_session_movie_changes) and the branches' (branchesGenM_, one more
 	 * for every new list of them) */
