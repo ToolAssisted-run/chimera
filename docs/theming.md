@@ -64,7 +64,8 @@ theme in ASCII without spaces, each got `"author": "Nelson/Geferulf"`, line
 breaks inside four descriptions were written as JSON escapes, and four
 descriptions that quoted song lyrics or a translated poem at length were cut to
 a few words (Electric Eye, Plumbers, Skellington, Dim Sum). No colour was
-changed.
+changed. On 2026-12-15 the 29 roles that painted nothing were taken out of
+every file (see "The roles"); no colour that paints anything changed.
 
 ## The file
 
@@ -112,32 +113,31 @@ A file with no name or no `colors` does not load. A role a theme does not give
 is painted in the window's own colour for that place, and a role name the
 window does not know is ignored, so a misspelled role shows as the window's
 colour rather than the theme's. Starting from "Write a Copy to Edit" avoids
-both.
+both. A theme written before 2026-12-15 may still give roles that were taken
+out then; it loads as before, and those colours are not used.
 
 ## The roles
 
 The two built-in themes name every role there is
-(`source/ui/qt/themes/light.json` and `dark.json`, 107 roles). They fall into
-groups:
+(`source/ui/qt/themes/light.json` and `dark.json`, 78 roles), and every role
+paints a part of Chimera. They fall into groups:
 
 - **Window chrome** - `WindowBackground`, `WindowText`, `DisabledText`,
-  `DisabledBackground`, `MutedText`, `Border`, `LinkText`, `ShadedBackground`,
-  `GlyphForeground`, `GlyphShadow`.
-- **Fields** - `InputBackground`, `InputText`, `ReadOnlyBackground`,
-  `InputAwaitingBackground` (a key-binding box waiting for a press).
+  `DisabledBackground`, `MutedText`, `Border`, `LinkText`, `GlyphShadow`.
+  The main window's status bar is drawn in the window's colours, with a line
+  in `Border` above it.
+- **Fields** - `InputBackground`, `InputText`, `InputAwaitingBackground` (a
+  key-binding box waiting for a press).
 - **Buttons** - `ButtonBackground`, `ButtonText`, `ButtonBorder`.
-- **Menus and strips** - `MenuBackground`, `MenuText`,
-  `MenuSelectedBackground`, `MenuSelectedText`, `MenuBorder`, `MenuSeparator`,
-  `ToolStripBackground`, `ToolStripText`, `StatusBarBackground`,
-  `StatusBarText`.
-- **Selection** - `Selection`, `SelectionText`, `InactiveSelection`,
-  `InactiveSelectionText`.
-- **Lists and grids** - `GridLines`, `HeaderBackground`, `HeaderText`,
-  `AlternateRowBackground`.
-- **Meaning** - `AccentGood`, `AccentReady`, `AccentWarning`, `AccentError`,
-  `AccentWarningBackground`, and the five that colour the firmware icons:
-  `GlyphGood`, `GlyphWarning`, `GlyphWarningInk`, `GlyphError`,
-  `GlyphNeutral`.
+- **Menus** - `MenuBackground`, `MenuText`, `MenuSeparator`. The row under
+  the pointer in a menu is drawn in the selection's colours.
+- **Selection** - `Selection`, `SelectionText`.
+- **Lists and grids** - `GridLines` (the lines of RAM Watch's, RAM Search's
+  and the Lua Console's lists), `HeaderBackground` and `HeaderText` (the
+  headings of the lists' columns), `AlternateRowBackground`.
+- **Meaning** - `AccentGood`, `AccentWarning`, `AccentError`, and the five
+  that colour the firmware icons: `GlyphGood`, `GlyphWarning`,
+  `GlyphWarningInk`, `GlyphError`, `GlyphNeutral`.
 - **The piano roll's own chrome** - `RollBackground`, `RollText`,
   `RollGridLines`, `RollColumnBackground`, `RollColumnBorder`, `RollSelection`,
   `RollSelectionText`, `RollHintText`, `RollEmphasisColumn`.
@@ -149,22 +149,27 @@ groups:
   (`TasIconPlayback`, `TasIconRecording`, `TasIconMarker`, `TasIconAnchor`,
   `TasIconLagAnchor`).
 - **Lists with a state** - `RowDefault`, `RowInvalid`, `RowActive`,
-  `RowPaused`, `RowExcluded`, `RowExcludedActive`: RAM search and watch, the
-  Lua console's script list, breakpoints, the disassembler's current line.
+  `RowPaused`, `RowExcluded`, `RowExcludedActive`: RAM Search, RAM Watch and
+  the Lua Console's list of scripts.
 - **The hex editor** - `HexBackground`, `HexText`, `HexMenuBar`, `HexFreeze`,
   `HexHighlight`, `HexHighlightFreeze`.
-- **The analog-range widget** - `AnalogRangeBackground`, `AnalogRangeField`,
-  `AnalogRangeDot`, `AnalogRangeAxis`, `AnalogRangeLimit`.
-- **The recording level meter** - `MeterTrough`, `MeterLow`, `MeterMid`,
-  `MeterHigh`, `MeterPeak`, `MeterText`.
-- **The emulated picture** - `EmulatorViewport`, behind and around the game.
-  Black in both built-in themes: anything else shows up as a border round the
-  picture.
-- **The on-screen display** - `OsdMessage`, `OsdAlert`, `OsdLastInput`,
-  `OsdMovieInput`, `OsdStickyInput`, `OsdCurrentAndPreviousInput`,
+- **The on-screen display** - `OsdMessage`, `OsdAlert`, `OsdLastInput` (the
+  input display while TAStudio's recording mode is on, when the input shown
+  is the person's own), `OsdMovieInput` (the input display otherwise),
   `OsdAutoHold`. These are drawn over the game, not over the frontend, so both
   built-in themes give them the same values. They are also settable per-user in
   Config > Messages, and a value chosen there wins over the theme.
+
+Until 2026-12-15 the themes had 29 more roles that nothing in Chimera
+painted: a tool strip, a status bar and menu rows of their own, rows under the
+pointer or chosen without the focus, a read-only field, a shaded box, a
+drop-down's arrow, a "ready" colour and a warning box, an analog-range widget,
+a recording level meter, the area around the game, and two more input
+displays. A theme author who changed one saw the Theme window's drawing change
+and nothing else. They were taken out of the two built-in themes, the drawing
+and the sixty shipped themes, and a test (`theme roles`) now holds that every
+role is asked for by the window's code and that no shipped theme gives one
+that is not.
 
 ## Where a theme does not reach
 
@@ -173,6 +178,7 @@ groups:
   colours the script gives them.
 - **The padding colour a core declares** for its own picture is its own,
   not the theme's.
+- **The area around the game's picture** in the main window is black.
 
 ## How it is applied
 

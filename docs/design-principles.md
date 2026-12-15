@@ -2925,6 +2925,9 @@ other core; the declaration stays in the engine, default true, for a core that
 genuinely needs it. Verified: rebuild active, five rewinds, 12.34% near-black
 and 44,375 colours against a straight-run control of 12.34% / 44,384.
 
+(2026-12-15: the declaration is for OpenGL renderers only; see
+"`video.rebuildOnStateLoad` is for OpenGL renderers only" below.)
+
 ## RAM Search has no size it refuses (user-decided, 2026-09-17)
 
 Issue #89: DOSBox-X's 1997 machine exposes 95 MiB of extended memory and 96 MiB
@@ -5082,6 +5085,9 @@ receives can still hold both declarations of a name; the guest reads the
 first. The frontend sends every effective value, so this did not cause the
 bug above, but a headless run that leaves a machine-scoped setting unset
 gets the first declaration's default whatever the machine is.
+
+2026-12-15: the engine now gives each machine its own settings, once each;
+see "A setting a project leaves out starts at its machine's own default".
 
 ## miniBox: four pull requests merged, and the frontend's own signals on Linux (user-decided, 2026-10-10)
 
@@ -7690,6 +7696,10 @@ reference dumps, and the one that records another value is refused. With the
 defaults left out of the check, the first is refused again. Engine tests (30),
 witness (93), interface tests and the Windows build pass.
 
+2026-12-15: the defaults the slots are checked with are now the machine's
+own; see "A setting a project leaves out starts at its machine's own
+default".
+
 ## A control a movie's LogKey does not name joins it (user-decided, 2026-10-18)
 
 **What was found.** The engine analysis of 2026-10-18: a movie's first line,
@@ -8930,6 +8940,10 @@ Tested:
 
 Not tried: clicking through the window by hand in the Windows build. The
 harness opens it, picks and accepts in code.
+
+2026-12-15: the 29 colour roles that painted nothing were taken out of the
+sixty files, no other colour changed; see "Theme roles that paint nothing are
+taken out of the themes".
 
 ## A package's picture size is room, not a buffer held (2026-10-19)
 
@@ -20983,6 +20997,10 @@ its range. The engine's, the window's and miniBox's test suites and the
 witness pass; the Windows build compiles. Nothing has been drawn on a real
 card or on Windows yet.
 
+(2026-12-15: Mesa's EGL on a Mac asks once for OpenGL 3.3, for either
+profile, with no list of versions to walk; see "On a Mac, the GPU bridge
+uses Mesa's OpenGL first, then Apple's" below.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -25465,3 +25483,339 @@ Because `engine.h` is the engine's own interface (user-decided, 2026-12-15,
 above), reshaping one of its functions was the maintainer's to decide: the
 argument is removed with everything that carried it, and every tool counts
 from `ce_session_frame`, as it already did. Nothing an agent sees changes.
+
+## TAStudio's undo history stays within 1 GiB (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+TAStudio kept up to 1000 undo steps (the "Max" of its Undo History window),
+whatever each one held. One step can be large: a paint over many frames keeps
+every frame it changed, and the frames recorded while the game runs join into
+one step for as long as it runs ("TAStudio keeps up with the game",
+2026-10-29, issue 404), so a long run past the movie's end, or many large
+edits, could hold more and more memory until the history was cleared or the
+project closed. RAM Search's undo already forgets its oldest levels past a
+budget of 1 GiB ("RAM search on big memories: undo within a budget",
+user-decided, 2026-10-18).
+
+The question put to the owner: should TAStudio's undo forget its oldest steps
+past a memory budget, should that budget be a setting, and may one long
+recording be split into several steps? Decided: a fixed budget of 1 GiB, as
+RAM Search's. The oldest steps are forgotten first, the newest step is always
+kept even when it alone is larger, a recording stays one step, and there is
+no new setting.
+
+How it is done: each step keeps an estimate of the memory it holds, made when
+it is kept and brought up to date as a recording or a paint stroke grows it.
+The estimate counts each frame's entry as a tree node of its own beside the
+buttons and analog values it holds, and each block of memory with a few bytes
+for the allocator. Whenever a step is kept or grows, the history forgets its
+oldest steps until the rest is within the budget or only the newest is left.
+The limit on the number of steps works beside it, as before. Steps that were
+undone keep their memory until the next edit forgets them, as before; nothing
+is added to the history meanwhile, so that does not take it past the budget.
+
+Measured on Linux (x86_64, the synthetic core): a paint of 100,000 frames made one step
+that the estimate put at 12,800,610 bytes, about 128 bytes a frame; clearing
+the history then gave back 12,896,096 bytes of the main thread's memory
+(glibc's `mallinfo2`), so the estimate was within 1% of what the step held.
+A frame recorded past the movie's end is the same kind of entry. At that
+size the budget holds about 8 million frames of edits or recording, about
+39 hours of a game at 60 frames a second, before the oldest steps go. This
+was measured once with code that is not kept in the test.
+
+Tested: in the view models' test, six one-frame steps with a budget of three
+and a half of them keep three, a new step pushes out the oldest, and a step of
+ten frames, larger than the budget, is kept alone and undoes; a recording run
+whose step grows past a budget a little larger than the two steps before it
+pushes both out and stays one step that undoes. With the check of the budget
+taken out of the history's trimming, these checks fail.
+
+## A setting a project leaves out starts at its machine's own default (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** A package may be several machines (a `machines` list,
+chosen by the machine setting). A setting may apply to some machines only
+(its `when` list), and a machine may give a setting its own default
+(`settingOverrides`). The window read both. The engine read neither: the
+settings it gave a core held every declaration's default, so a name declared
+once for the console and once for an arcade board reached the core twice,
+and the core read whichever copy its reader takes. A project that left a
+setting out (one an AI agent made through the MCP server, one made by hand,
+or one older than the setting) therefore ran with the first declaration's
+default whatever its machine was, while Project Settings showed the
+machine's own. The section "A setting has one declaration on every machine"
+of 2026-10-10 named this as known and not changed.
+
+**What was decided.** The question put to the owner: once the engine
+applies `when` and `settingOverrides`, a project that leaves a setting out
+may start with another value than before, so its movie may desync, and its
+kept states (the greenzone, the branches) would be loaded into a machine
+they were not made on, because the machine id hashed only the settings the
+project records. The choices were: apply the new rule and add a line to the
+machine id only for a left-out setting whose value changes; write the old
+value into old projects when they are first opened; or apply the new rule
+and leave the machine id as it was. The owner accepted the first, the
+recommended answer.
+
+**What changed.**
+
+- The engine works out the settings a core starts with in one place
+  (`source/engine/source/machine_settings.cpp`). The machine setting's value
+  chooses the machine, as before. Every setting that applies to that machine
+  is given once, at the machine's own default, and the project's values go
+  over it. docs/project.md, "One core, several machines", says the rule.
+- A new engine function, `ce_package_settings`, gives that answer for a
+  package's `waterbox.config` and a project's settings. The window's choice
+  of renderer (and so of the graphics card) asks it instead of keeping its
+  own copy of the rule.
+- `ce_project_machine_id` takes the package's `waterbox.config`. When a
+  setting the project leaves out now starts at another value than the first
+  declaration's default it had before, the machine id gains a line with the
+  new values, so the window makes its kept states again instead of loading
+  them. A setting that no longer reaches the core because it does not apply
+  to the machine is not counted: that machine does not read it, or reads it
+  with a fallback equal to the declared default. This was checked by reading
+  the cores' own code for every such setting, in the November checkouts of
+  ares, dsda, duckstation, flycast, gearboy, geargrafx, gearsystem,
+  mamehome, mednafen, mesen, rawgl and supermodel; nothing was run, and the
+  published builds may be newer than those checkouts. Every other project
+  keeps its id and its caches.
+- The window works out the firmware a project needs with the same rule
+  (`neededFirmware` asks `ce_package_settings`), so a machine that starts
+  with its own default for a setting is also given the firmware file that
+  default names.
+
+**Which published cores this touches.** The newest x86_64 package of each of
+the 83 official cores was read on 2026-12-15. Only these give a machine
+another value than the first declaration's default:
+
+- mamehome: `bios` (Vectrex, Channel F, Channel F II, TI-83, BBC Micro
+  Model A, BBC Micro Model B, BBC Master 128) and `config.Monitor` (all five
+  BBC machines);
+- mesen: `ramPowerOnState` ("random" where the first declaration says
+  "zeros") on the Super NES, Super Game Boy, Game Boy, Game Boy Color, PC
+  Engine, SuperGrafx, PC Engine CD, Master System, Game Gear and SG-1000.
+  The Game Boy Advance and the ColecoVision keep "zeros"; the WonderSwans
+  and the PC-V2 are not given the setting. `smsPort2` is declared twice with
+  the same default;
+- pcsx2: `bios` (NAMCO246, NAMCO256, NAMCOSUPER256) and `arcade_ram`
+  (NAMCO256, NAMCOSUPER256), from the arcade boards' own defaults;
+- puae: `port2` (CD32: "cd32pad" where the first declaration says
+  "joystick").
+
+Only a project on one of those machines that leaves such a setting out
+starts differently, and only its kept states are made again. A project made
+in the New Project window records every setting that applies to its
+machine, and one made with `chimera-run --new-project` records every setting
+it shows, so neither leaves these out. A project made through the MCP server
+or by hand may.
+
+For mamehome such a project did not start before: by a reading of the
+core's code (checkout of 2026-11-28, `waterbox/wbx-entry.cpp`), a machine
+given a BIOS or monitor name it does not have stops its load with a "bad
+setting" error, and the first declaration's names are another machine's.
+Such projects now start. This was read, not run.
+
+**Tested.** New engine tests: `test_firmware` gives a package of three
+machines, two declarations of one name and a machine's own defaults to
+`ce_package_settings`, and checks each machine's settings hold the name once
+at that machine's value, with and without the project's own; also machines
+with only an `id`, a machine setting with no machines (every declaration
+applies, as before), and a package of one machine. `test_project` checks
+that the machine id gains its line for an arcade project that leaves its
+Boot ROM out and for a board that leaves out a setting its machine gives
+another default, and keeps it for every project that records those settings,
+for the home machine, and for a package of one machine. Each was seen to
+fail with the rule taken out: with every declaration applying to every
+machine, and with the machine id's new line left out. The view-model test of
+the renderer a project asks for now uses a package whose three machines are
+all listed, as published packages list them. All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.
+
+Added after review: a view-model test, `machineDefaults`, makes the test
+core a package of two boards, the second starting its RAM filled with 171
+unless told otherwise, with a firmware file for each fill. A project of the
+second board that leaves the fill out opens with only the second board's
+file on hand, starts with its RAM filled with 171, and the note of a branch
+it keeps names the machine id the engine gives with the package's config. It
+was seen to fail three ways: with the session's old rule for the settings,
+with the window's old rule for the firmware, and with the window not passing
+the config to the machine id. A check of `neededFirmware` alone gives a
+machine with its own default the firmware entry that default names. All 134
+meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
+the engine compiles for Windows, and the package tests pass on all 83
+published packages.
+
+## RAM Watch, RAM Search, the Lua Console and column headings take the theme's list colours (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A theme gives colours by role, and the Theme window's drawing shows each role
+on the part it is meant for. Some roles had that part in Chimera but nothing
+asked for them: the lists of RAM Watch, RAM Search and the Lua Console drew
+their lines in the piano roll's `RollGridLines` rather than the lists'
+`GridLines`, the Lua Console drew its plain rows of scripts in the field
+colour rather than `RowDefault` as the two RAM windows do, and no heading of a
+list's columns used `HeaderBackground` or `HeaderText`. A theme author who
+changed one of these saw the drawing change and nothing else.
+
+Decided with the question of the roles that paint nothing (the next
+section): a role whose part exists is wired to it. Now:
+
+- RAM Watch, RAM Search and the Lua Console draw their lists' lines in
+  `GridLines`. In the built-in Dark theme that is #3C3C3C where it was
+  #3A3A3A; in Light both are the desktop's.
+- The Lua Console's plain rows are `RowDefault`, as in the RAM windows. In
+  Dark it is the same colour as before (#1E1E1E); in Light it is white where
+  the desktop's field colour was used.
+- The headings of the lists' columns (RAM Watch, RAM Search, the Lua
+  Console, New Project's firmware list and Locate Project Files) have their
+  text in `HeaderText` and are drawn on `HeaderBackground`. In Dark that is
+  #E0E0E0 on #333333, where it was the button's #E8E8E8 on the window's
+  #2B2B2B (or the button's #3A3A3A in the two windows whose headings are
+  boxed); in Light both are the desktop's control colours, as before.
+
+The menus' own roles (`MenuSelectedBackground`, `MenuSelectedText`,
+`MenuBorder`) are not wired: the menus are drawn by Chimera's style, which
+takes the window's palette and has no way to ask for a role by name, and the
+row under the pointer shares the palette's selection colour with every list.
+They are taken out with the roles that paint nothing.
+
+Tested by a new test, `theme roles` (`source/ui/qt/tests/theme-roles.py`):
+every role the built-in Dark theme names must be asked for by name somewhere
+in the window's code other than the Theme window's drawing. Until the roles
+that paint nothing are taken out in the next commit, it carries their list.
+Putting `RollGridLines` back in RAM Watch, RAM Search and the Lua Console made
+it fail naming `GridLines`.
+
+## Theme roles that paint nothing are taken out of the themes (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The two built-in themes named 107 colour roles, and the sixty shipped themes
+gave all 107. After the roles whose part exists were wired (the section
+before this one), 29 were still asked for by nothing in Chimera:
+`ShadedBackground`, `GlyphForeground`, `ReadOnlyBackground`,
+`MenuSelectedBackground`, `MenuSelectedText`, `MenuBorder`,
+`ToolStripBackground`, `ToolStripText`, `StatusBarBackground`,
+`StatusBarText`, `InactiveSelection`, `InactiveSelectionText`,
+`HoverBackground`, `AccentReady`, `AccentWarningBackground`, the five
+`AnalogRange` roles, the six `Meter` roles, `EmulatorViewport`,
+`OsdStickyInput` and `OsdCurrentAndPreviousInput`. Chimera has no tool strip,
+level meter or analog-range widget; its status bar is drawn in the window's
+colours, its menus' chosen row in the selection's (the style that draws them
+cannot ask for a role by name), and the area around the game is black. The
+Theme window's drawing and docs/theming.md showed each of these on a part, so
+a theme author who changed one saw the drawing change and nothing in Chimera.
+
+The question put to the owner: take them out, keep them listed as retired, or
+keep them as reserved for later?
+
+Decided: take them out of the two built-in themes, the Theme window's
+drawing, docs/theming.md and the sixty shipped files, with no colour that
+paints anything changed. The shipped themes were otherwise taken as given on
+2026-10-19 (the section "Chimera ships sixty themes"); only the 29 lines were
+removed from each file, by a script that checked each file's other colours
+were unchanged.
+
+- The built-in themes and every shipped file now give 78 roles.
+- The Theme window's drawing no longer shows the tool strip, the read-only
+  field, the drop-down's arrow, the "ready" word, the warning box, the level
+  meter, the analog-range box, the shaded box, or the list rows under the
+  pointer and chosen without the focus. Its status bar is drawn as the main
+  window's is (the window's colours with a `Border` line above it), and its
+  menu's chosen rows in `Selection` and `SelectionText`, as the menus are.
+  The nine texts only those parts used are taken out of the 26 language
+  tables.
+- A theme file that still gives the old roles loads as before: a role the
+  window does not know is ignored, as it always was, so nothing reads them.
+
+Tested:
+
+- `theme roles` now has no list of roles waiting: every role Dark names must
+  be asked for by the window's code, Light must name the same, and no shipped
+  theme may give a role Dark does not have. Adding a made-up role to
+  dark.json made it fail naming the role; a shipped file that still gave the
+  old roles made it fail naming the file.
+- A new window test, `theme old roles`, runs the window three times with one
+  theme in the same folder, a script choosing it and opening fourteen tool
+  and Config windows besides the main one, the Theme window among them:
+  twice with Dark's colours, which must give the same pictures (so that the
+  comparison can tell), and once with Dark's colours plus every role taken
+  out given a loud magenta, as an old file would give them, which must give
+  the same pictures again and load with no file refused. Before the drawing
+  was changed, the Theme window's picture differed in that run.
+- Measured once, not kept as a test: the main window and thirteen tool and
+  Config windows were shot under each of the 62 themes before and after the
+  roles were taken out (the Theme window left out, as its drawing changed on
+  purpose). All 806 pictures of the thirteen windows other than TAStudio
+  were the same, byte for byte. Of the 62 pictures of TAStudio, 25 were the
+  same; the other 37 differed only inside the piano roll, and 25 of those
+  also differed between two runs of the same build before the change: the
+  roll sometimes keeps the colours of the theme that was on when it was
+  first drawn (Dark, at first), whatever theme is chosen after it. Of the 12
+  that were steady before the change and differed after it, every one had
+  the roll in exactly Dark's colours in one of the two pictures and in the
+  theme's own in the other. That is an older fault of the roll, not of this
+  change, and it is left as it is.
+
+## On a Mac, the GPU bridge uses Mesa's OpenGL first, then Apple's (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since the macOS port (commit 55307a92, 2026-11-03) the OpenGL bridge on a
+Mac first tries Mesa's OpenGL, through Mesa's EGL: zink, which draws through
+Vulkan, on KosmicKrisp, Mesa's Vulkan on Metal. Only when Mesa is not
+installed, or makes no context, does it use Apple's OpenGL, through CGL,
+which stops at 4.1. Before Mesa starts it sets
+`MESA_GL_VERSION_OVERRIDE=4.6` and `MESA_GLSL_VERSION_OVERRIDE=460` in
+Chimera's whole environment (not over a value the person set), so every
+program Chimera starts inherits them. `CHIMERA_GL_APPLE=1` keeps to Apple's.
+No section of this log recorded that choice, and the documents said the
+bridge on a Mac was Apple's OpenGL alone.
+
+The question put to the owner: keep it as it is; keep Mesa first but limit
+the two variables to Mesa's start (which needs a Mac with Mesa to test); or
+use Apple's first and Mesa only when asked for. Decided: keep Mesa first and
+keep the two variables, and write it down as the code has it. What was
+chosen on 2026-11-03 is not marked as the owner's: only the decision to keep
+it is.
+
+**Why the two variables.** KosmicKrisp has no geometry shaders and no
+transform feedback, so zink calls itself OpenGL 2.1 there although it has
+the rest of 4.6. With the variables it says 4.6, and a renderer that uses one
+of the two missing stages is refused when it compiles the shader.
+
+**What changed** (documents only): docs/gpu-bridge.md has a part "On a Mac"
+under "Turning it on", and its compatibility-profile part says that Mesa's
+EGL on a Mac asks once for OpenGL 3.3, with no list of versions to walk
+(Linux walks from 4.6 down). docs/macos.md ("The GPU bridge", "What has been
+tested") and docs/platforms.md say that the bridge uses Mesa's OpenGL when
+the person has installed it, and that neither Mesa nor a Vulkan loader comes
+with the app. Nothing was run on a Mac: all of it is written from the code
+(`create_context`, `load_mesa`, `create_mesa_context` and `replace_context`
+in gl_bridge.cpp), and Mesa's OpenGL on a Mac has never been tried.
+
+## `video.rebuildOnStateLoad` is for OpenGL renderers only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A package can declare `video.rebuildOnStateLoad` false so that a load in the
+same session keeps its renderer's objects and its context ("A restore is a
+new context, unless the core says it is not", 2026-09-17). That was decided
+for OpenGL, before the Vulkan bridge existed. The Vulkan bridge never read
+it: after every load `ce_session::vulkanStateLoaded` has the bridge make a
+new device, and the core makes its objects again. Making Vulkan obey it
+would mean keeping the bridge's table of handles across a load, which cuts
+across the rule that two loads of one state give the core the same handles
+(owner, 2026-12-11). No core declares it today: RPCS3, the core it was made
+for, stopped declaring it the same day once its teardown was fixed.
+
+The question put to the owner: should the declaration apply to Vulkan
+renderers too? The choices were no, written down; no, with the package
+contract tests also refusing it in a package whose renderers are all Vulkan;
+or yes, with the session skipping the Vulkan bridge's renewal when a core
+declares false. Decided: no. It is for OpenGL renderers only, and the
+documents say so.
+
+**What changed** (documents and a comment only; nothing behaves
+differently): docs/porting-a-core.md lists the declaration beside
+`video.glProfile`, as OpenGL's only, and its paragraph on the context id says
+the exception is a core's OpenGL objects. docs/gpu-bridge.md says it in "...
+unless the core says otherwise", in the part on the context id after a load,
+and in the Vulkan bridge's "A load is always a new context". The comment on
+the setting in session.cpp says it too. No test was added: what the session
+does with Vulkan is unchanged, and a test of it would need a synthetic core
+with the Vulkan guest kit.
+

@@ -104,7 +104,8 @@ ApplicationWindow {
                                 objectName: "projectFileHeading" + index
                                 text: modelData
                                 width: win.shownWidth(index, files.width)
-                                background: Rectangle { color: palette.button; border.color: palette.mid }
+                                textColour: win.themeColor("HeaderText", String(palette.buttonText))
+                                background: Rectangle { color: win.themeColor("HeaderBackground", String(palette.button)); border.color: palette.mid }
                                 onResizing: (w) => { const all = win.widths.slice(); all[index] = w; win.widths = all }
                             }
                         }

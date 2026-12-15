@@ -325,6 +325,7 @@ engine_src = files(
   'source/engine/source/progress.cpp',
   'source/engine/source/firmware.cpp',
   'source/engine/source/conditions.cpp',
+  'source/engine/source/machine_settings.cpp',
   'source/engine/source/manifest_util.cpp',
   'source/engine/source/project.cpp',
   'source/engine/source/file_io.cpp',

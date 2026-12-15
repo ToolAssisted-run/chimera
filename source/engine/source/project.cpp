@@ -21,6 +21,7 @@
 #include "file_io.hpp"
 #include "manifest_util.hpp"
 #include "conditions.hpp"
+#include "machine_settings.hpp"
 #include "project_check.hpp"
 #include "sha1.hpp"
 #include "thread_string.hpp"
@@ -2007,12 +2008,58 @@ std::string upperHex(const char *s)
 	for (char &c : out) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
 	return out;
 }
+
+/* The settings a project leaves out that now start at another value than
+ * before the engine read a setting's "when" and a machine's
+ * "settingOverrides" (design log, 2026-12-15), with their new values as JSON.
+ * Before, a setting left out started at the first declaration's default of
+ * its name, whatever the machine. A setting that no longer reaches the core
+ * because it does not apply to the machine is not counted: that machine does
+ * not read it. Empty for every other project, so those keep their id and
+ * their caches. */
+std::string changedDefaults(const char *configText, uint64_t configLen, const char *settingsText)
+{
+	if (configText == nullptr) return {};
+	cJSON *config = cJSON_ParseWithLength(configText, static_cast<size_t>(configLen));
+	cJSON *recorded = cJSON_Parse(settingsText != nullptr ? settingsText : "");
+	std::string out;
+	if (cJSON_IsObject(config))
+	{
+		cJSON *now = ceMachineDefaults(config, recorded);
+		cJSON *before = ceFirstDeclaredDefaults(config);
+		cJSON *changed = cJSON_CreateObject();
+		const cJSON *v = nullptr;
+		cJSON_ArrayForEach(v, now)
+		{
+			if (cJSON_GetObjectItemCaseSensitive(recorded, v->string) != nullptr) continue;
+			const cJSON *old = cJSON_GetObjectItemCaseSensitive(before, v->string);
+			if (old == nullptr || !cJSON_Compare(old, v, 1)) cJSON_AddItemToObject(changed, v->string, cJSON_Duplicate(v, 1));
+		}
+		if (changed->child != nullptr)
+		{
+			cJSON *sorted = canonicalJson(changed);
+			char *printed = cJSON_PrintUnformatted(sorted);
+			out = printed != nullptr ? printed : "";
+			cJSON_free(printed);
+			cJSON_Delete(sorted);
+		}
+		cJSON_Delete(changed);
+		cJSON_Delete(before);
+		cJSON_Delete(now);
+	}
+	cJSON_Delete(recorded);
+	cJSON_Delete(config);
+	return out;
+}
 } // namespace
 
-extern "C" void ce_project_machine_id(ce_project *p, const char *running_core_sha1, char *out41)
+extern "C" void ce_project_machine_id(ce_project *p, const char *running_core_sha1, const char *config_json, uint64_t config_len,
+	char *out41)
 {
 	std::string id = "core=" + upperHex(running_core_sha1 != nullptr && *running_core_sha1 != '\0' ? running_core_sha1 : ce_project_core_sha1(p)) + "\n";
 	id += "settings=" + canonicalJsonText(ce_project_settings_text(p, nullptr)) + "\n";
+	if (const std::string changed = changedDefaults(config_json, config_len, ce_project_settings_text(p, nullptr)); !changed.empty())
+		id += "defaults=" + changed + "\n";
 	id += "firmware=" + canonicalJsonText(ce_project_firmware_text(p, nullptr)) + "\n";
 	/* another start for the machine's clock is another machine (issue 366); the
 	 * sandbox's own adds nothing, so a cache made before the choice still matches */

@@ -726,6 +726,16 @@ if qt_dep.found()
     env: ['CHIMERA_QT_STRICT_QML=1'],
     timeout: 300,
   )
+  # a theme file that still gives the roles taken out of the themes on
+  # 2026-12-15 loads, and those roles change no window's picture
+  test(
+    'theme old roles',
+    find_program('python3'),
+    args: [files('qt/tests/theme-old-roles.py'), chimera_qt, meson.current_build_dir() / 'theme-old-roles-test', window_game[0],
+      repo_root / 'build/Cores/synth-box.chimeraCore', meson.current_source_dir() / 'qt/themes/dark.json'],
+    env: ['CHIMERA_QT_STRICT_QML=1'],
+    timeout: 300,
+  )
   # a branch loaded from a reopened project shows its picture at the size the
   # machine's frames are, and the window keeps the size Window Size gives it (issue 688)
   test(
@@ -975,6 +985,15 @@ endif
     endif
     # every modal window is a sheet on a Mac, not over other apps (issue 541)
     test('mac sheets', find_program('python3'), args: [files('qt/tests/mac-sheets.py'), meson.current_source_dir() / 'qt'])
+    # every colour role a theme gives paints something: the window's code asks
+    # for each by name, and the shipped themes give no other. It reads the
+    # repository's own files, the whole source folder and the themes, so a
+    # build for another system does not carry it: that build's tests are
+    # packed with the files they name (tools/export-tests.py) and run on a
+    # machine that has no repository
+    if not cross_build_for_other_os
+      test('theme roles', find_program('python3'), args: [files('qt/tests/theme-roles.py'), repo_root])
+    endif
     # TAStudio's Branches and Markers panels each have a Delete button for
     # the rows picked in their list (issue 692)
     test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])

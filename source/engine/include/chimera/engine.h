@@ -405,6 +405,23 @@ CE_API const char *ce_settings_evaluate(
 	const char *settings_json, uint64_t settings_len,
 	uint64_t *len_out);
 
+/* The settings a core starts with (docs/project.md, "One core, several
+ * machines"). config_json is the package's whole waterbox.config and
+ * settings_json the settings a project records (a JSON object; NULL or ""
+ * for none). The machine setting's value chooses the machine (a machine
+ * whose "when" holds it, else one whose "id" is it when it has no "when",
+ * else the first). Every setting that applies to that machine is there once,
+ * at the machine's default: a declaration with a "when" list applies only to
+ * the machines it names, and a machine's "settingOverrides" default comes
+ * before the declaration's. The given settings go over them, a name the
+ * package no longer declares included. Returns the JSON object
+ * (thread-local; invalidated by the next call), or NULL when either text is
+ * not a JSON object. */
+CE_API const char *ce_package_settings(
+	const char *config_json, uint64_t config_len,
+	const char *settings_json, uint64_t settings_len,
+	uint64_t *len_out);
+
 /* And gating the SLOTS themselves, within the file form (docs/project.md):
  * a slot in file_slots.json may carry "exposedWhen" over the CURRENT slot
  * map, so filling one slot can make another unavailable (a Famicom disk
@@ -558,8 +575,14 @@ CE_API int32_t ce_project_set_firmware_text(ce_project *p, const char *json, con
  * greenzone - is checked against this before it reaches the sandbox, which
  * checks only the core binary (issue #63). running_core_sha1 is the package
  * that will run, which can differ from the one the project pins; NULL or ""
- * takes the pin. */
-CE_API void ce_project_machine_id(ce_project *p, const char *running_core_sha1, char *out41);
+ * takes the pin. config_json is that package's waterbox.config (NULL for
+ * none): a setting the project leaves out, whose value the machine starts
+ * with changed when the engine began to read a setting's "when" and a
+ * machine's "settingOverrides" (design log, 2026-12-15), adds a line, so
+ * states made with the old value are made again rather than loaded into
+ * another machine. Every other project keeps its id. */
+CE_API void ce_project_machine_id(ce_project *p, const char *running_core_sha1,
+	const char *config_json, uint64_t config_len, char *out41);
 
 /* The input log lump, exactly what ce_movie_log_parse/_serialize exchange
  * (LogKey line + entries). "" for a project with no frames yet. */
