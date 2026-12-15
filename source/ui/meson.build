@@ -983,6 +983,9 @@ endif
     test('tastudio menu prompts', find_program('python3'), args: [files('qt/tests/tastudio-menu-prompts.py'), meson.current_source_dir() / 'qt'])
     # every list's rows end where its scroll bar begins, read from the QML (issue 724)
     test('list rows qml', find_program('python3'), args: [files('qt/tests/list-rows.py'), meson.current_source_dir() / 'qt'])
+    # no two items of one menu share a shortcut letter, in any language (2026-12-15)
+    test('menu letters', find_program('python3'),
+      args: [files('qt/tests/menu-letters.py'), meson.current_source_dir() / 'qt', meson.project_source_root() / 'languages'])
     # a button clicked ends the editing of a box: a number typed is its value
     # when OK reads it, on a Mac too (issue 540)
     test_button_focus = executable(
