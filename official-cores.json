@@ -1,5 +1,5 @@
 {
-  "_comment": "The official cores: the ones this project makes, publishes and supports, and which repository publishes each one. Cores other people make are in third-party-cores.json. Chimera does NOT read this file and does not ship it - the frontend downloads nothing and lists only the packages somebody put in its Cores folder (docs/core-manager.md). It is kept in the repository for two readers: CI, which fetches each core's published package to check the frontend against it (tools/fetch-cores.sh), and the documentation, which lists where the cores are. A row carries each system's id (what movies and projects are keyed by) and the CORE'S OWN NAME for it, copied from the core's package when it joined; a test holds the row to what the packages say. \"tested\" is not used.",
+  "_comment": "The official cores: the ones this project makes, publishes and supports, and which repository publishes each one. Cores other people make are in third-party-cores.json. Chimera does NOT read this file and does not ship it - the frontend downloads nothing and lists only the packages somebody put in its Cores folder (docs/core-manager.md). It is kept in the repository for two readers: CI, which fetches each core's published package to check the frontend against it (tools/fetch-cores.sh), and the documentation, which lists where the cores are. A row carries each system's id (what movies and projects are keyed by) and the CORE'S OWN NAME for it, copied from the core's package when it joined; a test holds the row to what the packages say.",
   "formatVersion": 2,
   "cores": [
     {
@@ -8,9 +8,7 @@
       "systems": [
         { "id": "NES", "name": "Nintendo Entertainment System" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-quickernes",
-      "emulator": "source/quickNES/core",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-quickernes"
     },
     {
       "id": "quickerneshawk",
@@ -19,8 +17,7 @@
         { "id": "NES", "name": "Nintendo Entertainment System" },
         { "id": "FDS", "name": "Famicom Disk System" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-quickerneshawk",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-quickerneshawk"
     },
     {
       "id": "mesen",
@@ -43,8 +40,7 @@
         { "id": "WSC", "name": "WonderSwan Color" },
         { "id": "PCV2", "name": "Pocket Challenge V2" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-mesen",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-mesen"
     },
     {
       "id": "gpgx",
@@ -56,8 +52,7 @@
         { "id": "SG", "name": "SG-1000" },
         { "id": "PICO", "name": "Sega Pico" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gpgx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gpgx"
     },
     {
       "id": "snes9x",
@@ -65,8 +60,7 @@
       "systems": [
         { "id": "SNES", "name": "Super Nintendo" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-snes9x",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-snes9x"
     },
     {
       "id": "bsnes115",
@@ -74,8 +68,7 @@
       "systems": [
         { "id": "SNES", "name": "Super Nintendo" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-bsnes115",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-bsnes115"
     },
     {
       "id": "stella",
@@ -83,8 +76,7 @@
       "systems": [
         { "id": "A26", "name": "Atari 2600" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-stella",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-stella"
     },
     {
       "id": "opera",
@@ -92,8 +84,7 @@
       "systems": [
         { "id": "3DO", "name": "3DO Interactive Multiplayer" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-opera",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-opera"
     },
     {
       "id": "dosbox-x",
@@ -101,8 +92,7 @@
       "systems": [
         { "id": "DOS", "name": "MS-DOS" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-dosbox-x",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-dosbox-x"
     },
     {
       "id": "flycast",
@@ -113,8 +103,7 @@
         { "id": "NAOMI2", "name": "Sega NAOMI 2" },
         { "id": "AW", "name": "Sammy Atomiswave" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-flycast",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-flycast"
     },
     {
       "id": "dolphin",
@@ -124,8 +113,7 @@
         { "id": "Wii", "name": "Wii" },
         { "id": "Triforce", "name": "Triforce" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-dolphin",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-dolphin"
     },
     {
       "id": "cemu",
@@ -133,8 +121,7 @@
       "systems": [
         { "id": "WIIU", "name": "Wii U" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-cemu",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-cemu"
     },
     {
       "id": "ppsspp",
@@ -142,8 +129,7 @@
       "systems": [
         { "id": "PSP", "name": "PlayStation Portable" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-ppsspp",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-ppsspp"
     },
     {
       "id": "pcsx2",
@@ -151,8 +137,7 @@
       "systems": [
         { "id": "PS2", "name": "PlayStation 2" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-pcsx2",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-pcsx2"
     },
     {
       "id": "rpcs3",
@@ -160,8 +145,7 @@
       "systems": [
         { "id": "PS3", "name": "PlayStation 3" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-rpcs3",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rpcs3"
     },
     {
       "id": "xemu",
@@ -169,8 +153,7 @@
       "systems": [
         { "id": "XBOX", "name": "Xbox" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-xemu",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-xemu"
     },
     {
       "id": "eka2l1",
@@ -178,8 +161,7 @@
       "systems": [
         { "id": "SYMBIAN", "name": "Symbian (Nokia N-Gage)" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-eka2l1",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-eka2l1"
     },
     {
       "id": "ares",
@@ -216,8 +198,7 @@
         { "id": "MCD32X", "name": "Mega CD 32X / Sega CD 32X" },
         { "id": "PCECD", "name": "PC Engine CD" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-ares",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-ares"
     },
     {
       "id": "ruffle",
@@ -225,8 +206,7 @@
       "systems": [
         { "id": "Flash", "name": "Flash" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-ruffle",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-ruffle"
     },
     {
       "id": "applewin",
@@ -234,8 +214,7 @@
       "systems": [
         { "id": "AppleII", "name": "Apple II" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-applewin",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-applewin"
     },
     {
       "id": "pcem",
@@ -243,8 +222,7 @@
       "systems": [
         { "id": "PC", "name": "IBM PC compatible" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-pcem",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-pcem"
     },
     {
       "id": "86box",
@@ -252,8 +230,7 @@
       "systems": [
         { "id": "PC", "name": "IBM PC compatible" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-86box",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-86box"
     },
     {
       "id": "qemu",
@@ -261,8 +238,7 @@
       "systems": [
         { "id": "PC", "name": "IBM PC compatible" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-qemu",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-qemu"
     },
     {
       "id": "geardox",
@@ -270,8 +246,7 @@
       "systems": [
         { "id": "DOS", "name": "MS-DOS" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-geardox",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-geardox"
     },
     {
       "id": "fbneo",
@@ -284,8 +259,7 @@
         { "id": "SYS16", "name": "Sega System 16" },
         { "id": "NEOCD", "name": "SNK Neo Geo CD" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-fbneo",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-fbneo"
     },
     {
       "id": "azahar",
@@ -293,8 +267,7 @@
       "systems": [
         { "id": "3DS", "name": "Nintendo 3DS" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-azahar",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-azahar"
     },
     {
       "id": "x68k",
@@ -302,8 +275,7 @@
       "systems": [
         { "id": "X68000", "name": "Sharp X68000" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-x68k",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-x68k"
     },
     {
       "id": "touchhle",
@@ -311,8 +283,7 @@
       "systems": [
         { "id": "iOS", "name": "iPhone OS" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-touchhle",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-touchhle"
     },
     {
       "id": "freej2me",
@@ -320,8 +291,7 @@
       "systems": [
         { "id": "J2ME", "name": "J2ME (Java phones)" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-freej2me",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-freej2me"
     },
     {
       "id": "vita3k",
@@ -329,8 +299,7 @@
       "systems": [
         { "id": "PSV", "name": "PlayStation Vita" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-vita3k",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-vita3k"
     },
     {
       "id": "duckstation",
@@ -340,8 +309,7 @@
         { "id": "NAMCOS11", "name": "Namco System 11" },
         { "id": "KONAMIGQ", "name": "Konami GQ" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-duckstation",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-duckstation"
     },
     {
       "id": "xenia",
@@ -349,8 +317,7 @@
       "systems": [
         { "id": "X360", "name": "Xbox 360" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-xenia",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-xenia"
     },
     {
       "id": "zeebx",
@@ -358,8 +325,7 @@
       "systems": [
         { "id": "ZEEBO", "name": "Zeebo" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-zeebx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-zeebx"
     },
     {
       "id": "cadmium",
@@ -367,8 +333,7 @@
       "systems": [
         { "id": "CHIP8", "name": "CHIP-8" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-cadmium",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-cadmium"
     },
     {
       "id": "fuse",
@@ -376,8 +341,7 @@
       "systems": [
         { "id": "ZXS", "name": "ZX Spectrum" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-fuse",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-fuse"
     },
     {
       "id": "zesarux",
@@ -385,8 +349,7 @@
       "systems": [
         { "id": "ZXN", "name": "ZX Spectrum Next" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-zesarux",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-zesarux"
     },
     {
       "id": "mame",
@@ -394,8 +357,7 @@
       "systems": [
         { "id": "ARCADE", "name": "Arcade" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-mame",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-mame"
     },
     {
       "id": "mamehome",
@@ -411,8 +373,7 @@
         { "id": "BBC", "name": "BBC Micro" },
         { "id": "SuperACan", "name": "Super A'Can" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-mamehome",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-mamehome"
     },
     {
       "id": "mednafen",
@@ -424,8 +385,7 @@
         { "id": "LYNX", "name": "Atari Lynx" },
         { "id": "STV", "name": "Sega ST-V" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-mednafen",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-mednafen"
     },
     {
       "id": "melonds",
@@ -434,8 +394,7 @@
         { "id": "NDS", "name": "Nintendo DS" },
         { "id": "DSI", "name": "Nintendo DSi" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-melonds",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-melonds"
     },
     {
       "id": "gambatte",
@@ -446,8 +405,7 @@
         { "id": "SGB", "name": "Super Game Boy" },
         { "id": "GBL", "name": "Game Boy Link" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gambatte",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gambatte"
     },
     {
       "id": "puae",
@@ -457,8 +415,7 @@
         { "id": "CD32", "name": "Amiga CD32" },
         { "id": "CDTV", "name": "Commodore CDTV" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-puae",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-puae"
     },
     {
       "id": "vice",
@@ -466,8 +423,7 @@
       "systems": [
         { "id": "C64", "name": "Commodore 64" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-vice",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-vice"
     },
     {
       "id": "virtualjaguar",
@@ -476,8 +432,7 @@
         { "id": "JAG", "name": "Atari Jaguar" },
         { "id": "JAGCD", "name": "Atari Jaguar CD" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-virtualjaguar",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-virtualjaguar"
     },
     {
       "id": "tic80",
@@ -485,8 +440,7 @@
       "systems": [
         { "id": "TIC80", "name": "TIC-80" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-tic80",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-tic80"
     },
     {
       "id": "uzem",
@@ -494,8 +448,7 @@
       "systems": [
         { "id": "UZE", "name": "Uzebox" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-uzem",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-uzem"
     },
     {
       "id": "godot47",
@@ -503,8 +456,7 @@
       "systems": [
         { "id": "Godot", "name": "Godot 4" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-godot47",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-godot47"
     },
     {
       "id": "godot46",
@@ -512,8 +464,7 @@
       "systems": [
         { "id": "Godot", "name": "Godot 4" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-godot46",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-godot46"
     },
     {
       "id": "godot45",
@@ -521,8 +472,7 @@
       "systems": [
         { "id": "Godot", "name": "Godot 4" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-godot45",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-godot45"
     },
     {
       "id": "godot44",
@@ -530,8 +480,7 @@
       "systems": [
         { "id": "Godot", "name": "Godot 4" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-godot44",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-godot44"
     },
     {
       "id": "openbor",
@@ -539,8 +488,7 @@
       "systems": [
         { "id": "OpenBOR", "name": "OpenBOR" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-openbor",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-openbor"
     },
     {
       "id": "sdlpop",
@@ -549,8 +497,7 @@
         { "id": "PrinceOfPersia", "name": "Prince of Persia" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-sdlpop",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-sdlpop"
     },
     {
       "id": "sdlpop2",
@@ -559,8 +506,7 @@
         { "id": "PrinceOfPersia2", "name": "Prince of Persia 2" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-sdlpop2",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-sdlpop2"
     },
     {
       "id": "opensamurai",
@@ -569,8 +515,7 @@
         { "id": "SwordOfTheSamurai", "name": "Sword of the Samurai" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-opensamurai",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-opensamurai"
     },
     {
       "id": "syndicatfx",
@@ -579,8 +524,7 @@
         { "id": "Syndicate", "name": "Syndicate" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-syndicatfx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-syndicatfx"
     },
     {
       "id": "rawgl",
@@ -589,8 +533,7 @@
         { "id": "AnotherWorld", "name": "Another World" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-rawgl",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rawgl"
     },
     {
       "id": "rsdkv3",
@@ -599,8 +542,7 @@
         { "id": "SonicCD", "name": "Sonic CD" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-rsdkv3",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rsdkv3"
     },
     {
       "id": "rsdkv4",
@@ -610,8 +552,7 @@
         { "id": "Sonic2", "name": "Sonic the Hedgehog 2 (2013)" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-rsdkv4",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rsdkv4"
     },
     {
       "id": "rsdkv5",
@@ -620,8 +561,7 @@
         { "id": "SonicMania", "name": "Sonic Mania" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-rsdkv5",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rsdkv5"
     },
     {
       "id": "rsdkv5u",
@@ -630,8 +570,7 @@
         { "id": "SonicOrigins", "name": "Sonic Origins (Sonic 1, Sonic 2, Sonic CD)" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-rsdkv5u",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-rsdkv5u"
     },
     {
       "id": "dsda",
@@ -640,8 +579,7 @@
         { "id": "Doom", "name": "Doom" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-dsda",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-dsda"
     },
     {
       "id": "uzdoom",
@@ -650,8 +588,7 @@
         { "id": "UZDOOM", "name": "UZDoom (Doom-engine games)" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-uzdoom",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-uzdoom"
     },
     {
       "id": "open4dboxing",
@@ -660,8 +597,7 @@
         { "id": "4DSportsBoxing", "name": "4D Sports Boxing" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-open4dboxing",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-open4dboxing"
     },
     {
       "id": "ikemen",
@@ -669,8 +605,7 @@
       "systems": [
         { "id": "IkemenGO", "name": "Ikemen GO" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-ikemen",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-ikemen"
     },
     {
       "id": "scummvm",
@@ -678,8 +613,7 @@
       "systems": [
         { "id": "ScummVM", "name": "ScummVM" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-scummvm",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-scummvm"
     },
     {
       "id": "supermodel",
@@ -689,8 +623,7 @@
         { "id": "Model2", "name": "Sega Model 2" },
         { "id": "Model1", "name": "Sega Model 1" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-supermodel",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-supermodel"
     },
     {
       "id": "odin",
@@ -698,8 +631,7 @@
       "systems": [
         { "id": "HIKARU", "name": "Sega Hikaru" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-odin",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-odin"
     },
     {
       "id": "gearboy",
@@ -710,8 +642,7 @@
         { "id": "SGB", "name": "Super Game Boy" },
         { "id": "GBL", "name": "Game Boy Link" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gearboy",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gearboy"
     },
     {
       "id": "mgba",
@@ -722,8 +653,7 @@
         { "id": "GBC", "name": "Game Boy Color" },
         { "id": "SGB", "name": "Super Game Boy" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-mgba",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-mgba"
     },
     {
       "id": "gearsystem",
@@ -735,8 +665,7 @@
         { "id": "GGL", "name": "Game Gear Link" },
         { "id": "M3L", "name": "Mark III Link" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gearsystem",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gearsystem"
     },
     {
       "id": "gearcoleco",
@@ -745,8 +674,7 @@
         { "id": "CV", "name": "ColecoVision" },
         { "id": "ADAM", "name": "Coleco ADAM" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gearcoleco",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gearcoleco"
     },
     {
       "id": "geargrafx",
@@ -756,8 +684,7 @@
         { "id": "SGX", "name": "SuperGrafx" },
         { "id": "PCECD", "name": "PC Engine CD" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-geargrafx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-geargrafx"
     },
     {
       "id": "gearlynx",
@@ -766,8 +693,7 @@
         { "id": "LYNX", "name": "Atari Lynx" },
         { "id": "LYNXLINK", "name": "Atari Lynx Link" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-gearlynx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-gearlynx"
     },
     {
       "id": "pokket",
@@ -775,8 +701,7 @@
       "systems": [
         { "id": "POCKETSTATION", "name": "Sony PocketStation" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-pokket",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-pokket"
     },
     {
       "id": "geartowns",
@@ -784,8 +709,7 @@
       "systems": [
         { "id": "FMTowns", "name": "FM Towns" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-geartowns",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-geartowns"
     },
     {
       "id": "bluemsx",
@@ -796,8 +720,7 @@
         { "id": "MSX2P", "name": "MSX2+" },
         { "id": "MSXTR", "name": "MSX turbo R" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-bluemsx",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-bluemsx"
     },
     {
       "id": "sonic3air",
@@ -806,8 +729,7 @@
         { "id": "S3AIR", "name": "Sonic 3 A.I.R." }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-sonic3air",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-sonic3air"
     },
     {
       "id": "fheroes2",
@@ -816,8 +738,7 @@
         { "id": "HoMM2", "name": "Heroes of Might and Magic II" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-fheroes2",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-fheroes2"
     },
     {
       "id": "thextech",
@@ -826,8 +747,7 @@
         { "id": "SMBX", "name": "Super Mario Bros. X" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-thextech",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-thextech"
     },
     {
       "id": "opengmk",
@@ -836,8 +756,7 @@
         { "id": "GameMaker8", "name": "GameMaker 8" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-opengmk",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-opengmk"
     },
     {
       "id": "xavixemu",
@@ -845,8 +764,7 @@
       "systems": [
         { "id": "XAVIX", "name": "XaviX" }
       ],
-      "repo": "ToolAssisted-run/chimera-core-xavixemu",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-xavixemu"
     },
     {
       "id": "opensurge",
@@ -855,8 +773,7 @@
         { "id": "OpenSurge", "name": "Open Surge Engine" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-opensurge",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-opensurge"
     },
     {
       "id": "codenameengine",
@@ -865,8 +782,7 @@
         { "id": "CodenameEngine", "name": "Codename Engine (Friday Night Funkin')" }
       ],
       "kind": "game",
-      "repo": "ToolAssisted-run/chimera-core-codenameengine",
-      "tested": ""
+      "repo": "ToolAssisted-run/chimera-core-codenameengine"
     }
   ]
 }
