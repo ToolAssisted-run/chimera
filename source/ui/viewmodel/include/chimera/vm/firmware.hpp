@@ -121,9 +121,12 @@ std::vector<bool> firmwareRequired(const json::Json &firmwareDecl);
  * needs, each with the file found for it. firmwareDecl: the package's
  * "firmware" array; settingsDecl its "settings" array (their defaults fill
  * what `settings` leaves out); pins: a project's "firmware" array of
- * {"id", "sha1"}, or empty. */
+ * {"id", "sha1"}, or empty. config: the package's waterbox.config, when
+ * given the settings `settings` leaves out are the ones the engine starts
+ * the machine with (its machine's own defaults: ce_package_settings), and
+ * settingsDecl fills only what that does not name. */
 std::vector<FirmwareNeed> neededFirmware(const json::Json &firmwareDecl, const json::Json &settingsDecl,
 	const std::string &slotsJson, const json::Json &settings, const json::Json &pins,
-	const std::vector<FirmwareFile> &index);
+	const std::vector<FirmwareFile> &index, const json::Json *config = nullptr);
 
 } // namespace chimera::vm

@@ -1693,6 +1693,8 @@ private:
 	std::string packageSha1M_;
 	/* its waterbox.config "version", read with the SHA-1 when the machine opened */
 	std::string packageVersionM_;
+	/* and its waterbox.config, for the machine id (ce_project_machine_id) */
+	std::string packageConfigM_;
 	void pinRunningPackageOnMachine(ce_project *p);
 	/* the mark that a project's session is running, removed when it ends */
 	std::filesystem::path runningMarkM_;

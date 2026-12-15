@@ -194,9 +194,10 @@ separate entries with disjoint conditions, exactly like firmware. The
 project records every EXPOSED sync setting explicitly at its effective
 value - the settings section is exactly the knobs the decisions
 offered, nothing else. A project made some other way (by an AI agent
-through the MCP server, or by hand) may leave settings out; the engine
-then checks its files against the slots with the package's default for
-each setting left out, the value the machine will start with (2026-10-18).
+through the MCP server, or by hand) may leave settings out; the machine
+then starts with its own default for each setting left out (see "One
+core, several machines" below), and the engine checks the project's files
+against the slots with those same values (2026-10-18, 2026-12-15).
 Before, a slot shown only for one machine setting refused such a project
 although the machine would have started. And LAST, the firmware - last because everything
 before it has a say: the core itself may need a file regardless of
@@ -246,9 +247,23 @@ substitute. It decides whether a person is shown the setting; `when` decides
 whether the setting applies to the machine at all. This matters most when two
 declarations share a name, for example a console's Boot ROM and an arcade
 board's: each must name its machines in `when`, so that every machine is left
-with exactly one declaration. Without it both stay, and the later one's
-default wins on every machine. The package tests refuse a package that
+with exactly one declaration. The package tests refuse a package that
 leaves a machine with two declarations of one setting.
+
+The settings a core starts with are worked out by the engine
+(`ce_package_settings`), the same for every project however it was made
+(2026-12-15). The machine setting's value chooses the machine: the machine
+whose `when` holds the value, or for a machine with no `when` the one whose
+`id` is the value, and the first machine when none does. Every setting that
+applies to that machine is then given to the core once: one with no `when`,
+or one whose `when` names the machine (one of its `when` values, or its `id`
+when it has none). A package that lists no machines is one machine, and
+every setting applies to it. A setting the project leaves out starts at the
+machine's default: its `settingOverrides` default when it gives one, else
+the declaration's. If a package still leaves a machine with two declarations of
+one name, the first one counts. The project's own values go over these
+defaults, and a value for a setting the package no longer declares is
+passed on as it is.
 
 A choice setting (`"type": "enum"`) may give its values words to be shown
 by: `"optionLabels": { "ps2-0230a-20080220": "USA v2.30 (2008-02-20)" }`.

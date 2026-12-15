@@ -5083,6 +5083,9 @@ first. The frontend sends every effective value, so this did not cause the
 bug above, but a headless run that leaves a machine-scoped setting unset
 gets the first declaration's default whatever the machine is.
 
+2026-12-15: the engine now gives each machine its own settings, once each;
+see "A setting a project leaves out starts at its machine's own default".
+
 ## miniBox: four pull requests merged, and the frontend's own signals on Linux (user-decided, 2026-10-10)
 
 Four pull requests from two contributors were waiting on miniBox. The owner
@@ -7689,6 +7692,10 @@ its default setting: the project with no settings opens and plays to the
 reference dumps, and the one that records another value is refused. With the
 defaults left out of the check, the first is refused again. Engine tests (30),
 witness (93), interface tests and the Windows build pass.
+
+2026-12-15: the defaults the slots are checked with are now the machine's
+own; see "A setting a project leaves out starts at its machine's own
+default".
 
 ## A control a movie's LogKey does not name joins it (user-decided, 2026-10-18)
 
@@ -25510,3 +25517,119 @@ ten frames, larger than the budget, is kept alone and undoes; a recording run
 whose step grows past a budget a little larger than the two steps before it
 pushes both out and stays one step that undoes. With the check of the budget
 taken out of the history's trimming, these checks fail.
+
+## A setting a project leaves out starts at its machine's own default (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** A package may be several machines (a `machines` list,
+chosen by the machine setting). A setting may apply to some machines only
+(its `when` list), and a machine may give a setting its own default
+(`settingOverrides`). The window read both. The engine read neither: the
+settings it gave a core held every declaration's default, so a name declared
+once for the console and once for an arcade board reached the core twice,
+and the core read whichever copy its reader takes. A project that left a
+setting out (one an AI agent made through the MCP server, one made by hand,
+or one older than the setting) therefore ran with the first declaration's
+default whatever its machine was, while Project Settings showed the
+machine's own. The section "A setting has one declaration on every machine"
+of 2026-10-10 named this as known and not changed.
+
+**What was decided.** The question put to the owner: once the engine
+applies `when` and `settingOverrides`, a project that leaves a setting out
+may start with another value than before, so its movie may desync, and its
+kept states (the greenzone, the branches) would be loaded into a machine
+they were not made on, because the machine id hashed only the settings the
+project records. The choices were: apply the new rule and add a line to the
+machine id only for a left-out setting whose value changes; write the old
+value into old projects when they are first opened; or apply the new rule
+and leave the machine id as it was. The owner accepted the first, the
+recommended answer.
+
+**What changed.**
+
+- The engine works out the settings a core starts with in one place
+  (`source/engine/source/machine_settings.cpp`). The machine setting's value
+  chooses the machine, as before. Every setting that applies to that machine
+  is given once, at the machine's own default, and the project's values go
+  over it. docs/project.md, "One core, several machines", says the rule.
+- A new engine function, `ce_package_settings`, gives that answer for a
+  package's `waterbox.config` and a project's settings. The window's choice
+  of renderer (and so of the graphics card) asks it instead of keeping its
+  own copy of the rule.
+- `ce_project_machine_id` takes the package's `waterbox.config`. When a
+  setting the project leaves out now starts at another value than the first
+  declaration's default it had before, the machine id gains a line with the
+  new values, so the window makes its kept states again instead of loading
+  them. A setting that no longer reaches the core because it does not apply
+  to the machine is not counted: that machine does not read it, or reads it
+  with a fallback equal to the declared default. This was checked by reading
+  the cores' own code for every such setting, in the November checkouts of
+  ares, dsda, duckstation, flycast, gearboy, geargrafx, gearsystem,
+  mamehome, mednafen, mesen, rawgl and supermodel; nothing was run, and the
+  published builds may be newer than those checkouts. Every other project
+  keeps its id and its caches.
+- The window works out the firmware a project needs with the same rule
+  (`neededFirmware` asks `ce_package_settings`), so a machine that starts
+  with its own default for a setting is also given the firmware file that
+  default names.
+
+**Which published cores this touches.** The newest x86_64 package of each of
+the 83 official cores was read on 2026-12-15. Only these give a machine
+another value than the first declaration's default:
+
+- mamehome: `bios` (Vectrex, Channel F, Channel F II, TI-83, BBC Micro
+  Model A, BBC Micro Model B, BBC Master 128) and `config.Monitor` (all five
+  BBC machines);
+- mesen: `ramPowerOnState` ("random" where the first declaration says
+  "zeros") on the Super NES, Super Game Boy, Game Boy, Game Boy Color, PC
+  Engine, SuperGrafx, PC Engine CD, Master System, Game Gear and SG-1000.
+  The Game Boy Advance and the ColecoVision keep "zeros"; the WonderSwans
+  and the PC-V2 are not given the setting. `smsPort2` is declared twice with
+  the same default;
+- pcsx2: `bios` (NAMCO246, NAMCO256, NAMCOSUPER256) and `arcade_ram`
+  (NAMCO256, NAMCOSUPER256), from the arcade boards' own defaults;
+- puae: `port2` (CD32: "cd32pad" where the first declaration says
+  "joystick").
+
+Only a project on one of those machines that leaves such a setting out
+starts differently, and only its kept states are made again. A project made
+in the New Project window records every setting that applies to its
+machine, and one made with `chimera-run --new-project` records every setting
+it shows, so neither leaves these out. A project made through the MCP server
+or by hand may.
+
+For mamehome such a project did not start before: by a reading of the
+core's code (checkout of 2026-11-28, `waterbox/wbx-entry.cpp`), a machine
+given a BIOS or monitor name it does not have stops its load with a "bad
+setting" error, and the first declaration's names are another machine's.
+Such projects now start. This was read, not run.
+
+**Tested.** New engine tests: `test_firmware` gives a package of three
+machines, two declarations of one name and a machine's own defaults to
+`ce_package_settings`, and checks each machine's settings hold the name once
+at that machine's value, with and without the project's own; also machines
+with only an `id`, a machine setting with no machines (every declaration
+applies, as before), and a package of one machine. `test_project` checks
+that the machine id gains its line for an arcade project that leaves its
+Boot ROM out and for a board that leaves out a setting its machine gives
+another default, and keeps it for every project that records those settings,
+for the home machine, and for a package of one machine. Each was seen to
+fail with the rule taken out: with every declaration applying to every
+machine, and with the machine id's new line left out. The view-model test of
+the renderer a project asks for now uses a package whose three machines are
+all listed, as published packages list them. All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.
+
+Added after review: a view-model test, `machineDefaults`, makes the test
+core a package of two boards, the second starting its RAM filled with 171
+unless told otherwise, with a firmware file for each fill. A project of the
+second board that leaves the fill out opens with only the second board's
+file on hand, starts with its RAM filled with 171, and the note of a branch
+it keeps names the machine id the engine gives with the package's config. It
+was seen to fail three ways: with the session's old rule for the settings,
+with the window's old rule for the firmware, and with the window not passing
+the config to the machine id. A check of `neededFirmware` alone gives a
+machine with its own default the firmware entry that default names. All 134
+meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
+the engine compiles for Windows, and the package tests pass on all 83
+published packages.
