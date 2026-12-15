@@ -2503,7 +2503,7 @@ void NewProjectViewModel::evaluate()
 	{
 		/* a large file in the firmware folder is read away from the window: it is looked at again when it is known */
 		DeferLargeHashes defer;
-		found = neededFirmware(firmwareDecl, settingsDecl, map, recorded, none, firmwareIndex_);
+		found = neededFirmware(firmwareDecl, settingsDecl, map, recorded, none, firmwareIndex_, &cfg_);
 		for (const std::string &path : defer.paths())
 		{
 			std::string known;

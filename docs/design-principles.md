@@ -24933,18 +24933,31 @@ recommended answer.
   declaration's default it had before, the machine id gains a line with the
   new values, so the window makes its kept states again instead of loading
   them. A setting that no longer reaches the core because it does not apply
-  to the machine is not counted, since that machine does not read it. Every
-  other project keeps its id and its caches.
+  to the machine is not counted: that machine does not read it, or reads it
+  with a fallback equal to the declared default. This was checked by reading
+  the cores' own code for every such setting, in the November checkouts of
+  ares, dsda, duckstation, flycast, gearboy, geargrafx, gearsystem,
+  mamehome, mednafen, mesen, rawgl and supermodel; nothing was run, and the
+  published builds may be newer than those checkouts. Every other project
+  keeps its id and its caches.
+- The window works out the firmware a project needs with the same rule
+  (`neededFirmware` asks `ce_package_settings`), so a machine that starts
+  with its own default for a setting is also given the firmware file that
+  default names.
 
 **Which published cores this touches.** The newest x86_64 package of each of
 the 83 official cores was read on 2026-12-15. Only these give a machine
 another value than the first declaration's default:
 
-- mamehome: `bios` (Vectrex, Channel F, TI-83, BBC machines) and
-  `config.Monitor` (BBC machines);
-- mesen: `ramPowerOnState` (every machine but the NES: "random" where the
-  first declaration says "zeros"); `smsPort2` is declared twice with the
-  same default;
+- mamehome: `bios` (Vectrex, Channel F, Channel F II, TI-83, BBC Micro
+  Model A, BBC Micro Model B, BBC Master 128) and `config.Monitor` (all five
+  BBC machines);
+- mesen: `ramPowerOnState` ("random" where the first declaration says
+  "zeros") on the Super NES, Super Game Boy, Game Boy, Game Boy Color, PC
+  Engine, SuperGrafx, PC Engine CD, Master System, Game Gear and SG-1000.
+  The Game Boy Advance and the ColecoVision keep "zeros"; the WonderSwans
+  and the PC-V2 are not given the setting. `smsPort2` is declared twice with
+  the same default;
 - pcsx2: `bios` (NAMCO246, NAMCO256, NAMCOSUPER256) and `arcade_ram`
   (NAMCO256, NAMCOSUPER256), from the arcade boards' own defaults;
 - puae: `port2` (CD32: "cd32pad" where the first declaration says
@@ -24957,23 +24970,39 @@ machine, and one made with `chimera-run --new-project` records every setting
 it shows, so neither leaves these out. A project made through the MCP server
 or by hand may.
 
-A package that names a machine setting but lists no machines is taken to be
-the machine its value names, so a setting's `when` keeps working there as
-the window already read it. No published package is made that way.
+For mamehome such a project did not start before: by a reading of the
+core's code (checkout of 2026-11-28, `waterbox/wbx-entry.cpp`), a machine
+given a BIOS or monitor name it does not have stops its load with a "bad
+setting" error, and the first declaration's names are another machine's.
+Such projects now start. This was read, not run.
 
 **Tested.** New engine tests: `test_firmware` gives a package of three
 machines, two declarations of one name and a machine's own defaults to
 `ce_package_settings`, and checks each machine's settings hold the name once
 at that machine's value, with and without the project's own; also machines
-with only an `id`, a machine setting with no machines, and a package of one
-machine. `test_project` checks that the machine id gains its line for an
-arcade project that leaves its Boot ROM out and for a board that leaves out
-a setting its machine gives another default, and keeps it for every project
-that records those settings, for the home machine, and for a package of one
-machine. Each was seen to fail with the rule taken out: with every
-declaration applying to every machine, and with the machine id's new line
-left out. The view-model test of the renderer a project asks for now uses a
-package whose three machines are all listed, as published packages list
-them. All 134 meson tests and the end-to-end test (133 passed, 0 failed, 1
-known) pass, the engine compiles for Windows, and the package tests pass on
-all 83 published packages.
+with only an `id`, a machine setting with no machines (every declaration
+applies, as before), and a package of one machine. `test_project` checks
+that the machine id gains its line for an arcade project that leaves its
+Boot ROM out and for a board that leaves out a setting its machine gives
+another default, and keeps it for every project that records those settings,
+for the home machine, and for a package of one machine. Each was seen to
+fail with the rule taken out: with every declaration applying to every
+machine, and with the machine id's new line left out. The view-model test of
+the renderer a project asks for now uses a package whose three machines are
+all listed, as published packages list them. All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.
+
+Added after review: a view-model test, `machineDefaults`, makes the test
+core a package of two boards, the second starting its RAM filled with 171
+unless told otherwise, with a firmware file for each fill. A project of the
+second board that leaves the fill out opens with only the second board's
+file on hand, starts with its RAM filled with 171, and the note of a branch
+it keeps names the machine id the engine gives with the package's config. It
+was seen to fail three ways: with the session's old rule for the settings,
+with the window's old rule for the firmware, and with the window not passing
+the config to the machine id. A check of `neededFirmware` alone gives a
+machine with its own default the firmware entry that default names. All 134
+meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
+the engine compiles for Windows, and the package tests pass on all 83
+published packages.

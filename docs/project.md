@@ -257,10 +257,10 @@ whose `when` holds the value, or for a machine with no `when` the one whose
 `id` is the value, and the first machine when none does. Every setting that
 applies to that machine is then given to the core once: one with no `when`,
 or one whose `when` names the machine (one of its `when` values, or its `id`
-when it has none). A package that names a machine setting but lists no
-machines is the machine its value names. A setting the project leaves out starts at the machine's
-default: its `settingOverrides` default when it gives one, else the
-declaration's. If a package still leaves a machine with two declarations of
+when it has none). A package that lists no machines is one machine, and
+every setting applies to it. A setting the project leaves out starts at the
+machine's default: its `settingOverrides` default when it gives one, else
+the declaration's. If a package still leaves a machine with two declarations of
 one name, the first one counts. The project's own values go over these
 defaults, and a value for a setting the package no longer declares is
 passed on as it is.

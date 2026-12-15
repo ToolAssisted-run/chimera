@@ -20,10 +20,9 @@
 const cJSON *ceChooseMachine(const cJSON *config, const cJSON *settings);
 
 /* The names the chosen machine answers to: its "when" values, or its id
- * when it has no "when" list. A package that names a machine setting but
- * lists no machines answers to the setting's value. Empty for a package of
- * one machine: every declaration applies to it. */
-std::vector<std::string> ceMachineNames(const cJSON *config, const cJSON *machine, const cJSON *settings);
+ * when it has no "when" list. Empty for a package of one machine (no
+ * machines listed): every declaration applies to it. */
+std::vector<std::string> ceMachineNames(const cJSON *machine);
 
 /* Whether a setting's declaration applies to the machine of these names: it
  * has no "when" list, the names are empty, or its "when" holds one of them. */

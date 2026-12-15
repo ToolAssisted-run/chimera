@@ -6163,7 +6163,7 @@ bool SessionViewModel::firmwareOnMachine(const std::string &package, const std::
 	if (firmwareFoldersM_)
 		for (std::string &f : firmwareFoldersM_()) places.push_back(std::move(f));
 	const std::vector<FirmwareFile> index = indexFirmware(places, true, 10000);
-	std::vector<FirmwareNeed> needs = neededFirmware(decl, settingsDecl, slots, settingsJson, pinsJson, index);
+	std::vector<FirmwareNeed> needs = neededFirmware(decl, settingsDecl, slots, settingsJson, pinsJson, index, &cfg);
 	/* given for an entry the project pins no hash for: taken as it is, as Chimera's */
 	for (FirmwareNeed &n : needs)
 	{

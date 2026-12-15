@@ -68,34 +68,20 @@ const cJSON *ceChooseMachine(const cJSON *config, const cJSON *settings)
 	return machines->child;
 }
 
-std::vector<std::string> ceMachineNames(const cJSON *config, const cJSON *machine, const cJSON *settings)
+std::vector<std::string> ceMachineNames(const cJSON *machine)
 {
+	/* a package with no machines is one machine: no name, every declaration */
 	std::vector<std::string> names;
-	if (machine != nullptr)
+	if (machine == nullptr) return names;
+	const cJSON *when = cJSON_GetObjectItemCaseSensitive(machine, "when");
+	if (cJSON_IsArray(when))
 	{
-		const cJSON *when = cJSON_GetObjectItemCaseSensitive(machine, "when");
-		if (cJSON_IsArray(when))
-		{
-			const cJSON *w = nullptr;
-			cJSON_ArrayForEach(w, when)
-				if (cJSON_IsString(w)) names.emplace_back(w->valuestring);
-		}
-		else if (const char *id = textOf(machine, "id"))
-			names.emplace_back(id);
-		return names;
+		const cJSON *w = nullptr;
+		cJSON_ArrayForEach(w, when)
+			if (cJSON_IsString(w)) names.emplace_back(w->valuestring);
 	}
-	/* a machine setting with no machines listed: its value is the machine */
-	const char *settingName = textOf(config, "machineSetting");
-	if (settingName == nullptr) return names;
-	const cJSON *value = cJSON_GetObjectItemCaseSensitive(settings, settingName);
-	const cJSON *decl = nullptr;
-	cJSON_ArrayForEach(decl, cJSON_GetObjectItemCaseSensitive(config, "settings"))
-	{
-		if (value != nullptr) break;
-		const char *name = textOf(decl, "name");
-		if (name != nullptr && std::strcmp(name, settingName) == 0) value = cJSON_GetObjectItemCaseSensitive(decl, "default");
-	}
-	if (cJSON_IsString(value)) names.emplace_back(value->valuestring);
+	else if (const char *id = textOf(machine, "id"))
+		names.emplace_back(id);
 	return names;
 }
 
@@ -115,7 +101,7 @@ cJSON *ceMachineDefaults(const cJSON *config, const cJSON *settings)
 {
 	cJSON *out = cJSON_CreateObject();
 	const cJSON *machine = ceChooseMachine(config, settings);
-	const std::vector<std::string> names = ceMachineNames(config, machine, settings);
+	const std::vector<std::string> names = ceMachineNames(machine);
 	const cJSON *overrides = cJSON_GetObjectItemCaseSensitive(machine, "settingOverrides");
 	const cJSON *decl = nullptr;
 	cJSON_ArrayForEach(decl, cJSON_GetObjectItemCaseSensitive(config, "settings"))

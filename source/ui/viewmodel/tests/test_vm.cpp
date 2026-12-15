@@ -785,6 +785,19 @@ void firmware()
 		const auto older = neededFirmware(versions, buildDecl, "{}", old, noPins, index);
 		CHECK(standard.size() == 1 && standard[0].declIndex == 0 && standard[0].display == "Player 32");
 		CHECK(older.size() == 1 && older[0].declIndex == 1 && older[0].display == "Player 24");
+		/* nothing chosen on a machine with a default of its own: the entry
+		 * that default calls for, as the engine starts the machine with it
+		 * (2026-12-15) */
+		json::Json cfg, arcade;
+		json::parse(R"({"machineSetting": "board", "machines": [{"id": "HOME", "when": ["home"]},
+			{"id": "ARCADE", "when": ["arcade"], "settingOverrides": {"build": {"default": "24"}}}],
+			"settings": [{"name": "board", "type": "enum", "options": ["home", "arcade"], "default": "home"},
+			{"name": "build", "type": "enum", "options": ["32", "24"], "default": "32"}]})", cfg, how);
+		json::parse(R"({"board":"arcade"})", arcade, how);
+		const auto own = neededFirmware(versions, buildDecl, "{}", arcade, noPins, index, &cfg);
+		CHECK(own.size() == 1 && own[0].declIndex == 1 && own[0].display == "Player 24");
+		const auto home = neededFirmware(versions, buildDecl, "{}", none, noPins, index, &cfg);
+		CHECK(home.size() == 1 && home[0].declIndex == 0);
 	}
 	/* one the package says the core starts without, not found: listed, and
 	 * not required, so an open does not refuse for it (as Chimera's) */
@@ -7929,6 +7942,133 @@ void settingsByMachine()
 	form.setValues(pc98);
 	form.evaluate();
 	CHECK(!form.named("sound") && form.named("fm") && form.named("fm")->value == "true");
+}
+
+/* A setting a project leaves out starts at its machine's own default
+ * (2026-12-15): a package of two boards, the second starting the RAM filled
+ * with 171 unless told otherwise, and a firmware file for each fill. A
+ * project of the second board that leaves the fill out is given the file
+ * for 171 (the window's firmware, by the engine's rule), starts filled with
+ * 171 (the session's own settings), and the states it keeps carry the
+ * machine id the engine gives with the package's config, not the one of the
+ * old rule (the window passes the config) */
+bool machineDefaults(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-machine-defaults-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Firmware");
+	fs::copy_file(rom, dir / "gridWalker.testrom");
+	/* only the second board's file is on hand: the first's would not do */
+	std::ofstream(dir / "Firmware" / "full.bin", std::ios::binary) << "the full logo";
+	const fs::path boards = dir / "boards.chimeraCore";
+	{
+		mz_zip_archive in{}, out{};
+		CHECK(mz_zip_reader_init_file(&in, package, 0));
+		CHECK(mz_zip_writer_init_file(&out, boards.string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&in); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&in, i, name, sizeof name);
+			size_t size = 0;
+			void *data = mz_zip_reader_extract_to_heap(&in, i, &size, 0);
+			std::string body(static_cast<const char *>(data), size);
+			mz_free(data);
+			if (std::string(name) == "waterbox.config")
+			{
+				const size_t at = body.find("\"settings\""), open = body.find('[', at);
+				CHECK(at != std::string::npos && open != std::string::npos);
+				if (open != std::string::npos)
+					body.insert(open + 1, R"({"name": "board", "type": "enum", "options": ["a", "b"], "default": "a", "sync": true},)");
+				body.insert(body.find('{') + 1, R"("machineSetting": "board", "machines": [{"id": "Synth", "when": ["a"]},
+					{"id": "SynthB", "when": ["b"], "settingOverrides": {"initFillByte": {"default": 171}}}],
+					"firmware": [{"id": "logo", "display": "Empty logo", "name": "empty.bin", "requiredWhen": {"setting": "initFillByte", "is": 0}},
+					{"id": "logo", "display": "Full logo", "name": "full.bin", "requiredWhen": {"setting": "initFillByte", "is": 171}}],)");
+			}
+			CHECK(mz_zip_writer_add_mem(&out, name, body.data(), body.size(), MZ_DEFAULT_COMPRESSION));
+		}
+		mz_zip_writer_finalize_archive(&out);
+		mz_zip_writer_end(&out);
+		mz_zip_reader_end(&in);
+	}
+	std::string sha, config;
+	if (ce_package *pk = ce_package_open(boards.string().c_str(), nullptr))
+	{
+		sha = ce_package_sha1(pk) != nullptr ? ce_package_sha1(pk) : "";
+		uint64_t len = 0;
+		if (const uint8_t *c = ce_package_entry(pk, "waterbox.config", &len)) config.assign(reinterpret_cast<const char *>(c), static_cast<size_t>(len));
+		ce_package_free(pk);
+	}
+	CHECK(!sha.empty() && !config.empty());
+	/* the second board, the fill left out, and a few frames of nothing pressed */
+	std::string log = "[Input]\nLogKey:#P1 Up|P1 Down|P1 Left|P1 Right|P1 A|P1 B|P1 Select|P1 Start|\n";
+	for (int i = 0; i < 30; i++) log += "|........|\n";
+	log += "[/Input]\n";
+	const fs::path file = dir / "boardb.chimeraProject";
+	char idNow[41] = {}, idBefore[41] = {};
+	{
+		ce_project *made = ce_project_new();
+		const char *err = nullptr;
+		ce_project_set_core(made, "Synth", "", sha.c_str());
+		CHECK(ce_project_file_add(made, "gridWalker.testrom", "rom", (dir / "gridWalker.testrom").string().c_str(), &err) == 0);
+		CHECK(ce_project_set_settings_text(made, R"({"board": "b"})", &err) == 0);
+		ce_project_set_log_text(made, log.data(), log.size());
+		CHECK(ce_project_save(made, file.string().c_str(), &err) == 0);
+		ce_project_machine_id(made, sha.c_str(), config.data(), config.size(), idNow);
+		ce_project_machine_id(made, sha.c_str(), nullptr, 0, idBefore);
+		ce_project_free(made);
+	}
+	CHECK(std::string(idNow) != std::string(idBefore));
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	session.setFinders([&](const std::string &, const std::string &, std::string &) { return boards.string(); },
+		[&] { return std::vector<std::string>{(dir / "Firmware").string()}; });
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	const fs::path cache = dir / "cache";
+	session.cacheFolder.set(cache.string());
+	session.run("openProject", {file.string(), boards.string()}, error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == file.string(); }, 60));
+	const std::vector<uint8_t> ram = session.readDomain("RAM");
+	CHECK(std::count(ram.begin(), ram.end(), uint8_t{0xAB}) > 1000);
+	/* a branch's state, and the machine its note names */
+	session.run("seek", {int64_t{30}}, error);
+	CHECK(d.until([&] { return session.frame.get() == 30; }, 30));
+	CHECK(branches.run("create", {std::string("b")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == 1; }, 30));
+	std::string machineLine;
+	for (const auto &e : fs::recursive_directory_iterator(cache, ec))
+		if (e.path().extension() == ".note")
+		{
+			std::ifstream in(e.path(), std::ios::binary);
+			for (std::string l; std::getline(in, l);)
+				if (l.rfind("machine ", 0) == 0) machineLine = l.substr(8);
+		}
+	/* the id of the project as the session holds it (with the firmware it
+	 * pinned), with the package's config and without */
+	const fs::path saved = dir / "saved.chimeraProject";
+	CHECK(session.run("saveProject", {saved.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == saved.string() && fs::exists(saved); }, 20));
+	{
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(saved.string().c_str(), &err);
+		CHECK(p != nullptr);
+		if (p != nullptr)
+		{
+			ce_project_machine_id(p, sha.c_str(), config.data(), config.size(), idNow);
+			ce_project_machine_id(p, sha.c_str(), nullptr, 0, idBefore);
+			ce_project_free(p);
+		}
+	}
+	if (machineLine != idNow) std::printf("  the branch's note names %s; with the config %s, without %s\n", machineLine.c_str(), idNow, idBefore);
+	CHECK(machineLine == idNow && std::string(idNow) != std::string(idBefore));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	fs::remove_all(dir, ec);
+	return true;
 }
 
 /* Settings: the synthetic core declares one, the byte its RAM starts filled
@@ -20144,6 +20284,7 @@ int main(int argc, char **argv)
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
+		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
@@ -20246,6 +20387,7 @@ int main(int argc, char **argv)
 			ranMachine = machine(argv[1], argv[2]);
 			ranMachine = ramSearch(argv[1], argv[2]) && ranMachine;
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
+			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
 			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;
 			ranMachine = wheelSeek(argv[1], argv[2]) && ranMachine;

@@ -157,12 +157,12 @@ int main(void)
 		"machines": [{"id": "GB"}, {"id": "SGB"}]})";
 	assert(startsWith(ids, "{}") == R"({"model":"GB"})");
 	assert(startsWith(ids, R"({"model":"SGB"})") == R"({"model":"SGB","border":true})");
-	// a machine setting with no machines listed: its value is the machine
+	// a machine setting with no machines listed: one machine, every declaration, as before
 	const std::string bare = R"({"machineSetting": "machine",
 		"settings": [{"name": "machine", "default": "pc"}, {"name": "sound", "default": "sb", "when": ["pc"]},
 		             {"name": "fm", "default": true, "when": ["pc98"]}]})";
-	assert(startsWith(bare, "{}") == R"({"machine":"pc","sound":"sb"})");
-	assert(startsWith(bare, R"({"machine":"pc98"})") == R"({"machine":"pc98","fm":true})");
+	assert(startsWith(bare, "{}") == R"({"machine":"pc","sound":"sb","fm":true})");
+	assert(startsWith(bare, R"({"machine":"pc98"})") == R"({"machine":"pc98","sound":"sb","fm":true})");
 	// a package of one machine: every declaration, the first of a name
 	assert(startsWith(R"({"settings": [{"name": "a", "default": 1}, {"name": "a", "default": 2}]})", "") == R"({"a":1})");
 	// not JSON objects: nothing

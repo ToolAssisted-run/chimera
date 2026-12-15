@@ -216,13 +216,29 @@ std::vector<const FirmwareFile *> hintCandidates(const Json &decl, const std::ve
 }
 
 std::vector<FirmwareNeed> neededFirmware(const Json &firmwareDecl, const Json &settingsDecl, const std::string &slotsJson,
-	const Json &settings, const Json &pins, const std::vector<FirmwareFile> &index)
+	const Json &settings, const Json &pins, const std::vector<FirmwareFile> &index, const Json *config)
 {
-	/* the effective settings: the package's defaults, what was chosen over them */
+	/* the effective settings: the ones the machine starts with, as the engine
+	 * gives them to the core (the machine's own defaults, what was chosen
+	 * over them: ce_package_settings), then the defaults of what it does not
+	 * know of (a game's own settings) */
 	Json effective;
 	effective.kind = Json::Kind::Object;
+	if (config != nullptr && config->kind == Json::Kind::Object)
+	{
+		const std::string configText = json::write(*config), settingsText = json::write(settings);
+		uint64_t len = 0;
+		const char *started = ce_package_settings(configText.data(), configText.size(), settingsText.data(), settingsText.size(), &len);
+		std::string error;
+		if (started == nullptr || !json::parse(std::string_view(started, static_cast<size_t>(len)), effective, error) ||
+			effective.kind != Json::Kind::Object)
+		{
+			effective = Json();
+			effective.kind = Json::Kind::Object;
+		}
+	}
 	for (const Json &d : settingsDecl.items)
-		if (const Json *def = d.find("default"); def != nullptr && !text(d, "name").empty())
+		if (const Json *def = d.find("default"); def != nullptr && !text(d, "name").empty() && effective.find(text(d, "name")) == nullptr)
 			effective.members.emplace_back(text(d, "name"), *def);
 	for (const auto &[k, v] : settings.members)
 	{
