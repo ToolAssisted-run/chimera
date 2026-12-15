@@ -37,6 +37,19 @@ server passes on as it is; a Lua error, which the Lua Console shows a person
 too; and the refusals of `create_project` that the New Project window's
 code words (the `agent.*` keys).
 
+The errors and messages of Chimera's Lua functions are translated like
+every other text (user-decided, 2026-12-15): the functions written in Lua
+(`lua_libraries.cpp`) say them through `tr`, a function only the libraries
+hold, and a script does not see. Five stay English because they are
+BizHawk's own words and a script written for BizHawk may match on them:
+`emu.setrenderplanes`'s "SetRenderPlanes is not supported by this build",
+`client.setwindowsize`'s "Invalid window size", `client.show_future`'s
+"Invalid number of future frames for timeout", `gui.use_surface`'s "Surface
+name cannot be nil" and `movie.save`'s "File ... already exists, will not
+overwrite". Each of their lines ends with the comment
+`-- BizHawk's words`, and `tools/check-texts.py` fails on any other English
+text that the libraries hand to `error`, `print` or `console.log`.
+
 Proper nouns are never translated (owner, 2026-10-31): Chimera is always
 Chimera, and the names of other programs and services (TAStudio, GitHub,
 Lua, Windows, OpenGL, ffmpeg) are written as they are. A language whose

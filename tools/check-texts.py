@@ -8,6 +8,8 @@ are none of what the rules leave English:
   the output of the command line (chimera-run, the window's --measure);
 - the descriptions of Lua functions, MCP tools and view-model properties;
 - what the MCP server sends an agent, its answers and refusals;
+- what the Lua libraries say in BizHawk's own words, for scripts that match
+  on them: a line marked "-- BizHawk's words";
 - identifiers that are English words: hotkey names, the on-screen
   elements, key names, config names (tools/check-texts-identifiers.txt);
 - tests.
@@ -32,7 +34,7 @@ NOT_WORDS = re.compile(
     r"|^[A-Za-z]:\\\\"                        # a Windows path
     r"|^[{\[]\\?\""                           # JSON being written
     r"|^(bold |italic )?\d+px "             # a font: "12px monospace"
-    r"|^[a-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$"
+    r"|^[a-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+(: )?$"     # a name, or a name before what is said of it: "game.get: "
 )
 
 # calls whose every literal is left English: what a developer reads
@@ -73,6 +75,55 @@ def is_text(s, known):
     s = CONVERSION.sub("", s)
     return bool(WORDS.search(s)) or bool(CAPITALISED.fullmatch(s)) or bool(PIECE.search(s))
 
+# the Lua libraries' calls that say something to a person: their texts are
+# looked for in the Lua code of a raw string R"LUA(...)LUA"
+LUA_SAYS = re.compile(r"(?<![\w.:])(error|print|console\.log)\s*\(")
+LUA_LEFT = "-- BizHawk's words"
+
+def lua_texts(code, first_line):
+    """(line, value, calls) for each Lua string literal in what error, print
+    and console.log are given, except inside a tr(...) and on a line marked
+    as BizHawk's words"""
+    out = []
+    for m in LUA_SAYS.finditer(code):
+        start = code.rfind("\n", 0, m.start()) + 1
+        end = code.find("\n", m.start())
+        if LUA_LEFT in code[start:end if end >= 0 else len(code)] or "--" in code[start:m.start()]:
+            continue
+        i, names, word = m.end(), ["say"], ""
+        while i < len(code) and names:
+            c = code[i]
+            if code.startswith("--", i):
+                j = code.find("\n", i)
+                i = len(code) if j < 0 else j
+                continue
+            if c in "\"'":
+                j, buf = i + 1, []
+                while j < len(code) and code[j] != c:
+                    if code[j] == "\\" and j + 1 < len(code):
+                        buf.append(code[j:j + 2])
+                        j += 2
+                        continue
+                    buf.append(code[j])
+                    j += 1
+                if "tr" not in names:
+                    out.append((first_line + code.count("\n", 0, i), "".join(buf), [("lua", 0)]))
+                i, word = j + 1, ""
+                continue
+            if c.isalpha() or c == "_":
+                w = re.match(r"[A-Za-z_][A-Za-z0-9_]*", code[i:]).group(0)
+                word = w
+                i += len(w)
+                continue
+            if c == "(":
+                names.append(word)
+            elif c == ")":
+                names.pop()
+            if not c.isspace():
+                word = ""
+            i += 1
+    return out
+
 def literals(text):
     """(line, value, calls) for each string literal: calls is the chain of
     enclosing calls, innermost last, as (name, argument index)"""
@@ -106,6 +157,8 @@ def literals(text):
             m = re.match(r'R"([^(]*)\(', text[i:])
             if m:
                 end = text.find(")" + m.group(1) + '"', i)
+                if end > 0 and m.group(1) == "LUA":
+                    out += lua_texts(text[i + m.end():end], line)
                 if end > 0:
                     line += text.count("\n", i, end)
                     i = end + len(m.group(1)) + 2

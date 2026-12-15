@@ -27200,3 +27200,52 @@ Tested: a new check in the view models' MCP test (`mcpLetGo`) connects the
 real `chimera-mcp`, puts the window in German and calls `lua_functions` where
 no Lua Console is given: the window's state line reads "Gestartet. ..." and
 the refusal comes back in English.
+
+## The Lua functions' own errors are translated (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The rule of 2026-10-28 makes every text a person reads a key of the language
+tables, a window's messages and errors among them. The Lua functions that
+Chimera writes in Lua (`lua_libraries.cpp`) broke it: about thirty errors
+and messages there were English in the code, whatever the language, while
+the functions written in C++ beside them were translated. The check of texts
+in the code did not see them, as it skipped every raw string.
+
+The question put to the owner: some of those lines copy BizHawk's exact
+words, and a script written for BizHawk may match on them. Should those stay
+English, a new exception to the rule, or be translated with the rest?
+
+Decided: translate Chimera's own words, keep BizHawk's five in English, and
+list them as the exception. What changed:
+
+- The libraries get a function `__chimera_tr(key, ...)` from the bridge,
+  take it into a local `tr` at their top and remove the global, so no
+  script sees a new function. `tr` gives a key's text in the language in
+  use, its %1 to %9 the values after the key.
+- 25 places say a key now: errors about a function that is needed, waits
+  in callbacks, addresses outside a domain, `core.*` and `client.getconfig`
+  being read-only, surfaces, picture boxes, branch ids, `game.set`'s arrays,
+  userdata's types, a registered function's failure, and a core that cannot
+  call back at its reads of the controls or at memory. 32 keys, in all 26
+  tables. A sentence that named a kind of access is a whole key per kind,
+  so each language words it as its grammar needs.
+- The five in BizHawk's words stay English, each line marked
+  `-- BizHawk's words`: `emu.setrenderplanes`, `movie.save`'s "File ...
+  already exists", `client.setwindowsize`'s "Invalid window size",
+  `client.show_future`'s timeout and `gui.use_surface`'s "Surface name
+  cannot be nil". `docs/translations.md` lists them.
+- `tools/check-texts.py` reads the Lua inside `R"LUA(...)LUA"`: a text
+  given to `error`, `print` or `console.log` outside a `tr(...)` fails it,
+  except on a marked line. A name before a colon ("game.get: ") is not a
+  text.
+
+English is unchanged word for word, so a script that matches on an English
+error still does with the window in English. With the window in another
+language, a script that matched on one of the translated errors no longer
+does.
+
+Tested: with the window in German, `gui.drawPixel` on a surface that does not
+exist fails in the German of the key `lua.no_surface`, while
+`gui.use_surface()` still prints "Surface name cannot be nil"; back in
+English the error is English again (the view models' `luaParity` test).
+The check of texts was broken once on purpose: one error put back as English
+text was reported at its line.

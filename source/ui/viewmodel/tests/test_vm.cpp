@@ -14870,6 +14870,17 @@ bool luaParity(const char *package, const char *rom)
 		console.takeOutputForAgent();
 		CHECK(lua1("gui.use_surface()") == "[]" && console.takeOutputForAgent().find("Surface name cannot be nil") != std::string::npos);
 		CHECK(lua1("gui.clearGraphics() gui.clearGraphics('client')") == "[]" && overlay.shapes.get() == "[]");
+		/* the libraries' own errors are in the language in use, while what
+		 * they say in BizHawk's words stays English for scripts that match
+		 * on it (user-decided, 2026-12-15) */
+		CHECK(ce_language_use("de") != 0);
+		const std::string german = lua1("gui.drawPixel(1, 1, nil, 'screen')");
+		std::printf("a library error in German: %s\n", german.c_str());
+		CHECK(german.find("screen ist nicht der Name einer Anzeige") != std::string::npos);
+		console.takeOutputForAgent();
+		CHECK(lua1("gui.use_surface()") == "[]" && console.takeOutputForAgent().find("Surface name cannot be nil") != std::string::npos);
+		ce_language_use("en");
+		CHECK(lua1("gui.drawPixel(1, 1, nil, 'screen')").find("screen is not the name of a display surface") != std::string::npos);
 	}
 	/* gui.createcanvas: a form of its own, "LuaCanvas", with one picture box the size asked for */
 	CHECK(lua1("canvas = gui.createcanvas(120, 60) canvas.Clear(0xFF102030) canvas.DrawText(5, 6, 'hi', nil, nil, 10, 'Arial', 'bold', 'center', 'bottom') "

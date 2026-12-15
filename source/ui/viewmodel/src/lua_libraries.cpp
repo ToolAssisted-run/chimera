@@ -11,6 +11,10 @@ const char *LuaBridge::luaLibraries()
 {
 	return R"LUA(
 local C = chimera
+-- a text of the language tables, its %1 to %9 the values after the key: the
+-- libraries' own, kept from scripts as a local
+local tr = __chimera_tr
+__chimera_tr = nil
 
 local function lines(text)
 	local out = {}
@@ -30,7 +34,7 @@ local function newGuid()
 end
 local function registeredChanged() __chimera_registered_version = __chimera_registered_version + 1 end
 local function registerNamed(fn, event, name)
-	if type(fn) ~= "function" then error("a function is needed, not " .. type(fn), 3) end
+	if type(fn) ~= "function" then error(tr("lua.function_needed", type(fn)), 3) end
 	local f = {fn = fn, event = event, name = name ~= nil and tostring(name) or "Anonymous", guid = newGuid(), script = __chimera_script}
 	registered[#registered + 1] = f
 	registeredChanged()
@@ -55,7 +59,7 @@ local function callNamed(f, ...)
 	local results = table.pack(pcall(f.fn, ...))
 	__chimera_enter(was)
 	if not results[1] then
-		print("error running function attached by the event " .. f.event .. "\nError message: " .. tostring(results[2]))
+		print(tr("lua.event_function_failed", f.event, tostring(results[2])))
 		return nil
 	end
 	return table.unpack(results, 2, results.n)
@@ -78,7 +82,7 @@ function __chimera_console_closed() callEvent("OnConsoleClose") end
 local insideFrame = false
 local function notInsideFrame(what)
 	if insideFrame then
-		error(what .. " is not allowed in a function called part way through a frame (event.oninputpoll, event.on_bus_*)", 3)
+		error(tr("lua.not_inside_frame", what), 3)
 	end
 end
 -- a read of the controls the core reported, inside its frame: the functions
@@ -237,11 +241,11 @@ end
 -- as Chimera's refuses it
 -- (an event callback cannot wait either: it was skipped there, and Chimera says so)
 function emu.frameadvance()
-	if __chimera_no_waits or not coroutine.isyieldable() then error("emu.frameadvance() is not allowed during any callbacks", 2) end
+	if __chimera_no_waits or not coroutine.isyieldable() then error(tr("lua.not_in_callbacks", "emu.frameadvance()"), 2) end
 	coroutine.yield("frame")
 end
 function emu.yield()
-	if __chimera_no_waits or not coroutine.isyieldable() then error("emu.yield() is not allowed during any callbacks", 2) end
+	if __chimera_no_waits or not coroutine.isyieldable() then error(tr("lua.not_in_callbacks", "emu.yield()"), 2) end
 	coroutine.yield()
 end
 -- the machine's own count, now: the frame property follows it a moment later
@@ -274,8 +278,8 @@ function emu.setregister(name, value) C.registers.setRegisterNamed(name, value) 
 function emu.totalexecutedcycles() C.registers.refresh() return C.registers.cycles end
 function emu.limitframerate(on) C.session.unthrottled = not on end
 function emu.displayvsync() end
-function emu.setrenderplanes() print("SetRenderPlanes is not supported by this build (no core-specific handling available)") end
-function emu.disassemble() error("emu.disassemble: the cores here offer no disassembly") end
+function emu.setrenderplanes() print("SetRenderPlanes is not supported by this build (no core-specific handling available)") end -- BizHawk's words
+function emu.disassemble() error(tr("lua.no_disassembly")) end
 
 -- memory and mainmemory ----------------------------------------------------
 local function domainList()
@@ -320,8 +324,8 @@ local function makeMemory(domainOf)
 	function m.hash_region(addr, count, domain)
 		local d = domain or domainOf()
 		local size = memory.getmemorydomainsize(d)
-		if addr < 0 or addr >= size then error("Address " .. addr .. " is outside the bounds of domain " .. d, 2) end
-		if addr + count > size then error("Address " .. addr .. " + count " .. count .. " is outside the bounds of domain " .. d, 2) end
+		if addr < 0 or addr >= size then error(tr("lua.address_outside", addr, d), 2) end
+		if addr + count > size then error(tr("lua.range_outside", addr, count, d), 2) end
 		return C.session.sha256(count == 0 and "" or rd(addr, count, d))
 	end
 	function m.writebyterange(t, domain)
@@ -404,7 +408,7 @@ userdata = {}
 local bag = {}
 function userdata.set(name, value)
 	local t = type(value)
-	if t ~= "nil" and t ~= "boolean" and t ~= "number" and t ~= "string" then error("Invalid type for userdata", 2) end
+	if t ~= "nil" and t ~= "boolean" and t ~= "number" and t ~= "string" then error(tr("lua.userdata_type"), 2) end
 	bag[tostring(name)] = value
 end
 function userdata.get(key) return bag[tostring(key)] end
@@ -549,7 +553,7 @@ function game.set(name, value)
 	local first, count = arrayOf(name)
 	if first ~= nil and C.game.kind(name) ~= "bytes" then
 		if type(value) ~= "table" then
-			console.log("game.set: \"" .. name .. "\" is an array of " .. count .. ", so it takes a table of them")
+			console.log(tr("lua.game_array", name, count))
 			return false
 		end
 		local all = true
@@ -618,7 +622,7 @@ do
 			if type(k) == "string" and declared()[k] then return caller(k) end
 			return nil
 		end,
-		__newindex = function(_, k) error("core." .. tostring(k) .. ": the core's functions are its own, and a script cannot set them", 2) end,
+		__newindex = function(_, k) error(tr("lua.core_functions_own", tostring(k)), 2) end,
 		-- every one, by name (the functions list goes through them so)
 		__pairs = function()
 			local list = {}
@@ -742,7 +746,7 @@ end
 function tastudio.get_branch_index_by_id(id)
 	if not engaged() then return nil end
 	for i, b in ipairs(branchList()) do if b.Id == tostring(id) then return i - 1 end end
-	console.log("not a branch's id: " .. tostring(id))
+	console.log(tr("lua.not_branch_id", tostring(id)))
 	return nil
 end
 function tastudio.getbranchinput(id, frame)
@@ -896,7 +900,7 @@ function movie.save(path)
 	local there = io.open(path, "rb")
 	if there then
 		there:close()
-		console.log("File " .. path .. " already exists, will not overwrite")
+		console.log("File " .. path .. " already exists, will not overwrite") -- BizHawk's words
 		return
 	end
 	C.session.saveProject(path)
@@ -1032,7 +1036,7 @@ function client.bufferheight() local _, h = videoSize() return h end
 function client.getwindowsize() return C.display.scaleFor(C.session.coreId) end
 function client.setwindowsize(size)
 	local n = math.tointeger(tonumber(size))
-	if n == nil or n < 1 or n > 10 then print("Invalid window size") return end
+	if n == nil or n < 1 or n > 10 then print("Invalid window size") return end -- BizHawk's words
 	C.display.setScaleFor(C.session.coreId, n)
 	C.toolWindows.resizeWindow()
 	C.gui.addMessage("Window size set to " .. n .. "x")
@@ -1049,7 +1053,7 @@ end
 function client.show_future(fn, maxFrames, name)
 	local most = math.tointeger(tonumber(maxFrames))
 	if most == nil or most < 1 or most > 32767 then
-		print("Invalid number of future frames for timeout (" .. tostring(maxFrames) .. "); number must be in 1..=32767.")
+		print("Invalid number of future frames for timeout (" .. tostring(maxFrames) .. "); number must be in 1..=32767.") -- BizHawk's words
 		return "00000000-0000-0000-0000-000000000000"
 	end
 	futureFn = registerNamed(fn, "BeforeFutureFrame", name)
@@ -1144,7 +1148,7 @@ local function setting(key)
 	if model == nil then return nil end
 	return model[name]
 end
-local readOnly = function(_, key) error("client.getconfig: " .. tostring(key) .. " can be read here, not changed", 2) end
+local readOnly = function(_, key) error(tr("lua.config_read_only", tostring(key)), 2) end
 -- read when indexed; pairs walks every name the Qt window has
 local function settingsTable(names)
 	return setmetatable({}, {
@@ -1279,7 +1283,7 @@ local function surfaceOf(name)
 	local n = string.lower(tostring(name))
 	if n == "client" or n == "native" then return "client" end
 	if n == "emu" or n == "emucore" then return "emucore" end
-	error(tostring(name) .. " is not the name of a display surface", 3)
+	error(tr("lua.no_surface", tostring(name)), 3)
 end
 local function add(t, surface)
 	if surfaceOf(surface) == "client" then t.surface = "client" end
@@ -1371,7 +1375,7 @@ function gui.defaultTextBackground(c) textBackground = colour(c, "") end
 function gui.defaultPixelFont() end
 function gui.use_surface(name)
 	if name == nil then
-		print("Surface name cannot be nil. Pass \"emucore\" to `gui.use_surface` to restore the default.")
+		print("Surface name cannot be nil. Pass \"emucore\" to `gui.use_surface` to restore the default.") -- BizHawk's words
 		return
 	end
 	usedSurface = surfaceOf(name)
@@ -1553,7 +1557,7 @@ function forms.pictureBox(form, x, y, width, height)
 end
 local function boxOf(handle)
 	local b = boxes[handle]
-	if b == nil then error("no picture box " .. tostring(handle)) end
+	if b == nil then error(tr("lua.no_picture_box", tostring(handle))) end
 	return b
 end
 local function put(handle, shape) local b = boxOf(handle) b.shapes[#b.shapes + 1] = shape end
@@ -1773,16 +1777,14 @@ end
 -- the events part way through a frame, which only a core that stops there can
 -- call: any other refuses them with Chimera's words, so that a script can
 -- guard them with pcall
-local function coreName() return C.session.coreName ~= "" and C.session.coreName or "This core" end
+local function coreName() return C.session.coreName ~= "" and C.session.coreName or tr("lua.this_core") end
 -- each read of the controls, for a core that reports its reads (issue 344), as
 -- Chimera's: the core is asked first, and a function is kept only when it will
 -- be called; any other core refuses it, with Chimera's words
 local inputPollsAsked = false
 function event.oninputpoll(fn, name)
 	if not C.session.inputPollsReported() then
-		error(coreName() .. " does not report its reads of the controls, so it cannot call a Lua function when it reads them. "
-			.. "A core runs in a sandbox that Chimera calls once a frame, and only a core that reports its reads stops part way through a frame to call back. "
-			.. "Remove the registration, or guard it with pcall.", 2)
+		error(tr("lua.no_input_polls", coreName()), 2)
 	end
 	local guid = registerNamed(fn, "OnInputPoll", name).guid
 	inputPollsAsked = true
@@ -1803,37 +1805,39 @@ end
 -- wants it; a core that cannot is refused with Chimera's words.
 local function memoryScopes() return lines(C.session.memoryScopes()) end
 local watchedMemory = {}
-local kindNames = {[0] = "instructions run", [1] = "reads", [2] = "writes"}
+-- the texts' keys by kind of access (0 instructions run, 1 reads, 2 writes):
+-- at every address, then at one; and for a number a core cannot use
+local noCallsKeys = {[0] = {"lua.no_calls_every_instruction", "lua.no_calls_an_instruction"},
+	[1] = {"lua.no_calls_every_access", "lua.no_calls_an_access"}, [2] = {"lua.no_calls_every_access", "lua.no_calls_an_access"}}
+local watchKeys = {[0] = {"lua.watch_instructions_every", "lua.watch_instructions_at"},
+	[1] = {"lua.watch_reads_every", "lua.watch_reads_at"}, [2] = {"lua.watch_writes_every", "lua.watch_writes_at"}}
+local unchangedKeys = {[1] = "lua.value_not_replaceable_reads", [2] = "lua.value_not_replaceable_writes"}
 local function memoryEvent(kind, anyAddress, eventName)
 	return function(fn, ...)
-		if type(fn) ~= "function" then error("a function is needed, not " .. type(fn), 2) end
+		if type(fn) ~= "function" then error(tr("lua.function_needed", type(fn)), 2) end
 		-- every instruction run takes no address
 		local address, name, scope
 		if anyAddress then name, scope = ... else address, name, scope = ... end
 		local every = anyAddress or address == nil
 		local scopes = memoryScopes()
 		if #scopes == 0 then
-			error(coreName() .. " cannot call a Lua function at " .. (every and "every " or "a ") .. "memory "
-				.. (kind == 0 and "instruction" or "access") .. ": a core runs in a sandbox that Chimera calls once a frame, "
-				.. "and only a core that watches memory stops part way through a frame to call back. "
-				.. "Remove the registration, or guard it with pcall.", 2)
+			error(tr(noCallsKeys[kind][every and 1 or 2], coreName()), 2)
 		end
 		local s = 0
 		if scope ~= nil then
 			s = nil
 			for i, n in ipairs(scopes) do if n == tostring(scope) then s = i - 1 end end
-			if s == nil then error(coreName() .. " has no memory scope " .. tostring(scope) .. "; its scopes are " .. table.concat(scopes, ", ") .. ".", 2) end
+			if s == nil then error(tr("lua.no_memory_scope", coreName(), tostring(scope), table.concat(scopes, ", ")), 2) end
 		end
 		local at = -1
 		if not every then
 			at = math.tointeger(address)
-			if at == nil or at < 0 then error("the address must be a whole number of 0 or more, not " .. tostring(address), 2) end
+			if at == nil or at < 0 then error(tr("lua.address_whole", tostring(address)), 2) end
 		end
 		local key = kind .. " " .. s .. " " .. at
 		if watchedMemory[key] == nil then
 			if not C.session.watchMemory(kind, s, at, true) then
-				error(coreName() .. " cannot watch the " .. kindNames[kind] .. " of " .. (every and "every address" or string.format("address 0x%X", at))
-					.. " in its scope " .. scopes[s + 1] .. ". Remove the registration, or guard it with pcall.", 2)
+				error(tr(watchKeys[kind][every and 1 or 2], coreName(), scopes[s + 1], string.format("0x%X", at)), 2)
 			end
 			watchedMemory[key] = {kind = kind, scope = s, address = at}
 		end
@@ -1866,7 +1870,7 @@ function event.availableScopes() return zeroBased(memoryScopes()) end
 -- by giving back a number (issue 534); an instruction ("exec") never
 function event.can_replace_value(kind)
 	local bit = ({read = 1 << 1, write = 1 << 2, exec = 0})[kind]
-	if bit == nil then error("the kind is \"read\", \"write\" or \"exec\", not " .. tostring(kind), 2) end
+	if bit == nil then error(tr("lua.access_kind", tostring(kind)), 2) end
 	return bit ~= 0 and #memoryScopes() > 0 and (C.session.memoryReplaceable() & bit) ~= 0
 end
 function event.can_use_callback_params(subset) return subset == "memory" end
@@ -1900,14 +1904,12 @@ function __chimera_memory_events(kind, scope, address, value, size, replaceable)
 		if type(given) == "number" and kind ~= 0 then
 			local n = math.tointeger(given)
 			if n == nil then
-				print("error running function attached by the event " .. f.event .. "\nError message: it gave back "
-					.. tostring(given) .. ", not a whole number: the value is left as it is")
+				print(tr("lua.event_function_failed", f.event, tr("lua.not_whole_given", tostring(given))))
 			elseif replaceable then
 				now = n
 			elseif not unchangeableSaid[kind] then
 				unchangeableSaid[kind] = true
-				print(coreName() .. " does not let a function change the value of its " .. kindNames[kind]
-					.. ": the number a function gives back is not used")
+				print(tr(unchangedKeys[kind], coreName()))
 			end
 		end
 	end

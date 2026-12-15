@@ -2,6 +2,7 @@
 #include "chimera/vm/tr.hpp"
 #include "chimera/vm/config_names.hpp"
 #include "chimera/vm/json.hpp"
+#include "chimera/engine.h"
 
 #include <algorithm>
 #include <chrono>
@@ -37,6 +38,23 @@ int configNames(lua_State *L)
 {
 	const std::string text = configNamesText();
 	lua_pushlstring(L, text.data(), text.size());
+	return 1;
+}
+
+/* __chimera_tr(key, ...): the key's text in the language in use, its %1 to
+ * %9 the values after it, for the libraries' own errors and messages. It
+ * holds no C++ object, and nothing in it raises a Lua error */
+int trText(lua_State *L)
+{
+	const char *key = lua_tostring(L, 1);
+	const char *args[9] = {};
+	int32_t n = 0;
+	for (int i = 2; i <= lua_gettop(L) && n < 9; i++)
+	{
+		const char *a = lua_tostring(L, i);
+		args[n++] = a != nullptr ? a : "nil";
+	}
+	lua_pushstring(L, ce_text(key != nullptr ? key : "", -1, args, n));
 	return 1;
 }
 
@@ -187,6 +205,9 @@ LuaBridge::LuaBridge() : L_(luaL_newstate())
 	lua_setglobal(L_, "__chimera_file_stamp");
 	lua_pushcfunction(L_, &configNames);
 	lua_setglobal(L_, "__chimera_config_names");
+	/* taken by the libraries into a local of theirs, and gone from the globals */
+	lua_pushcfunction(L_, &trText);
+	lua_setglobal(L_, "__chimera_tr");
 	lua_pushinteger(L_, 0);
 	lua_setglobal(L_, "__chimera_script");
 	/* Chimera's libraries, a layer of Lua over the view models */
