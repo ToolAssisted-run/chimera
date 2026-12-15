@@ -347,18 +347,22 @@ LuaConsoleViewModel::LuaConsoleViewModel(Dispatcher &dispatcher, LuaBridge &lua,
 				entries_[static_cast<size_t>(r)].selected = true;
 				anchor_ = r;
 			}
-			refresh();
+			/* what was last seen of the scripts: a click waits for nothing, so a
+			 * script whose code never waits can still be picked and stopped */
+			refresh(seen_);
 			if (n > 0) scripts_.changed.emit(0, n - 1);
 			return {};
 		});
 	command("selectAll", "every row selected, or none when every one already is (Chimera's Select All)", {}, [this](const Args &, std::string &) -> Value {
 		const bool all = std::all_of(entries_.begin(), entries_.end(), [](const Entry &e) { return e.selected; });
 		for (Entry &e : entries_) e.selected = !all;
-		refresh();
+		refresh(seen_);
 		if (!entries_.empty()) scripts_.changed.emit(0, static_cast<int64_t>(entries_.size()) - 1);
 		return {};
 	});
-	command("stopAll", "every script in the list stopped", {}, [this](const Args &, std::string &) -> Value {
+	command("stopAll", "every script in the list stopped; Lua code running after its first wait (or a registered "
+		"function) stopped first", {}, [this](const Args &, std::string &) -> Value {
+		lua_.interrupt();
 		for (size_t i = 0; i < entries_.size(); i++)
 			if (entries_[i].script != 0) lua_.stop(entries_[i].script);
 		refresh();

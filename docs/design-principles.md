@@ -27068,3 +27068,95 @@ Left to the owner: Flycast runs eight discs and every MIL-CD disc on its
 high-level BIOS, where Flycast itself asks for the console's BIOS. The core
 cannot leave that to Flycast without a way for a package to ask for firmware
 by a disc's product id, which would be a new declaration.
+
+## Stop ends a running script whose code never waits, at no cost while nothing waits (owner, 2026-12-15)
+
+A script whose code ran on and never waited for a frame (for example a loop
+that forgot `emu.frameadvance()`) held the scripts' thread, so Stop, Toggle
+and Stop All waited for ever and Chimera froze until killed. Checking a
+stop flag all the time via a Lua count hook on every 10,000 instructions
+stopped such loops, including inside `pcall`, at the price of slowing Lua
+execution whenever any count hook was installed: Lua 5.4 runs hook
+bookkeeping on every instruction once any count hook is set.
+
+Measured on the synthetic core with `--measure 15` (five rounds each,
+middle value, before at commit afa1be3c vs always-on hook vs on-demand):
+
+- A bot script reading 256 bytes of RAM, scanning 64 by 64, formatting and
+  setting controls: 1435 frames/s before (1332 to 1482), 1183 frames/s
+  always-on (-18%, 1168 to 1192), 1490 frames/s on-demand.
+- A script running a 200,000-step arithmetic loop each frame: 597 frames/s
+  before (595 to 597), 268 frames/s always-on (-55%, 266 to 269), 597
+  frames/s on-demand.
+
+The owner chose the on-demand design on 2026-12-15 so normal scripts keep
+their full speed, accepting the small cross-thread race in Lua's hook arming.
+
+What changed (`lua_bridge.hpp`, `lua_bridge.cpp`, `lua_console_vm.cpp`,
+key `lua.stopped_while_running` in all 26 language files):
+
+- No hook is installed while no stop waits (`run_lua` keeps its own
+  `agentClock` hook, which checks every 10,000 instructions).
+- Stop, Toggle and Stop All record the request in `stopIds_` /
+  `stopEverything_` (`Asked`, then `Taken` once the scripts' thread takes it,
+  held through nested window calls via `Running`), acquire `armM_` briefly
+  before `armCv_.notify_all()` so no wake-up is lost, and let `select` /
+  `selectAll` read `seen_` without waiting for the scripts' thread so a
+  hanging script can be selected and stopped.
+- If any stop is still not taken after `kArmAfter` (0.15 s), the bridge's
+  arming thread (`armWhileAsked`) locks `statesM_` and sets `stopCheck`
+  (count 1) via `lua_sethook` on every known Lua thread (`L_` and each
+  script's coroutine, registered after `agentClock` so `run_lua`'s clock is
+  not overwritten), re-arming every `kArmAgain` (0.1 s) until cleared.
+- `stopCheck` interrupts the asked script (or all scripts on Stop All /
+  `interrupt`) by copying `stopMessage_` into a `thread_local std::string`
+  under `stopM_` and raising `lua_error` outside both the lock and `@chimera-
+  libraries` frames. Once `Running` unwinds and all `Taken` stops drop,
+  `disarm` clears `stopCheck` and any torn null-hook-with-mask state on the
+  scripts' thread; coroutines created while armed clear `stopCheck` at their
+  next instruction.
+
+Lua internals and risk accepted with cross-thread `lua_sethook`:
+`lua_sethook` sets `trap`, `hookcount` and `hookmask` and walks the running
+state's call records to set `ci->trap` (`settraps` in `ldebug.c`). While a
+script runs, `luaE_shrinkCI` can run from `luaD_shrinkstack` both during the
+garbage collector's atomic step and on every error caught by `pcall`
+(`luaD_pcall` / `finishpcallk`), keeping the first spare call record and
+freeing the rest (so a call record can be freed after returning two or more
+levels below it). `trap` is `volatile l_signalT` (`sig_atomic_t`, 4 bytes),
+and `settraps` reads `ci->previous` from that record; `volatile` gives no
+cross-thread memory ordering (e.g. against `luaE_extendCI` on aarch64). In
+C++ terms this is a data race (undefined behaviour): if a freed call record's
+heap memory is reused while `settraps` walks it, the worst outcome is a
+crash or a silent 4-byte write into unrelated heap memory. Lua's own
+`lua.c` uses `lua_sethook` on Ctrl+C from a `SIGINT` signal handler (which
+runs on the interrupted thread on Linux/macOS, and on a separate C-runtime
+thread on Windows). Suspending or signalling the scripts' thread around the
+hook write remains an alternative without modifying Lua if needed later.
+
+Limits kept and stated plainly:
+
+- A script's initial run before its first wait (`emu.frameadvance()`) and a
+  console command line that never ends still freeze the window, because the
+  window thread waits for that call to return before handling clicks.
+- Stop or Toggle on a different row than the hanging script, and Pause,
+  still wait for the scripts' thread and freeze the window; press Stop All
+  first when unsure which script hangs.
+- A Stop waiting past 0.15 s during a slow job where scripts run cuts a
+  busy healthy script short with `lua.stopped_while_running` (leaving that
+  frame's inputs half-done and recorded as such), slows scripts while armed,
+  and overwrites/clears any `debug.sethook` hook set by a script.
+- A coroutine created by a script itself is not known to the bridge, so it
+  runs until it yields/returns control to the script.
+- Not interrupted: `event.onexit` functions on a stopped script (so a loop
+  there still blocks), `__gc` finalizers (hooks off in `GCTM`), code inside
+  a script's own hook function, and long C calls such as `client.sleep`.
+
+Tested: view-model test `stopEndsCodeThatNeverWaits` (loops after wait,
+loops inside `pcall`, loops inside a window-calling script, loops in a
+registered callback, returns from a script-created coroutine timed via
+`os.clock()`, interrupts a Lua line from a test thread, stops a healthy
+waiting script with no error, and checks `hooksLeft() == 0` right after
+Stop before any frame advances); verified to fail when `armWhileAsked` skips
+`lua_sethook` and when `disarm()` does nothing. Full meson and witness
+suite and Windows cross-compile pass on Linux.

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -134,12 +135,19 @@ auto LuaBridge::onScripts(F &&fn) const -> decltype(fn())
 
 bool LuaBridge::atWindow(const std::function<void()> &fn) const
 {
+	/* while it runs, a stop asked is the script's own (askStop) */
+	const int64_t script = current_;
+	const auto call = [&] {
+		const int64_t was = windowCallOf_.exchange(script);
+		fn();
+		windowCallOf_.store(was);
+	};
 	if (!toWindow)
 	{
-		fn();
+		call();
 		return true;
 	}
-	return toWindow(fn);
+	return toWindow(call);
 }
 
 LuaBridge::LuaBridge() : L_(luaL_newstate())
@@ -147,6 +155,9 @@ LuaBridge::LuaBridge() : L_(luaL_newstate())
 	luaL_openlibs(L_);
 	lua_pushlightuserdata(L_, this);
 	lua_setfield(L_, LUA_REGISTRYINDEX, kBridge);
+	/* no check while no stop waits: the main thread (the console's line,
+	 * the functions scripts register) is one the check can be put on */
+	knowState(L_, true);
 
 	/* a view model in Lua: a userdata holding its pointer, read and written by name */
 	luaL_newmetatable(L_, kModel);
@@ -186,9 +197,19 @@ LuaBridge::LuaBridge() : L_(luaL_newstate())
 		std::fprintf(stderr, "lua: the libraries did not load: %s\n", lua_tostring(L_, -1) != nullptr ? lua_tostring(L_, -1) : "?");
 		lua_pop(L_, 1);
 	}
+	armer_ = std::thread([this] { armWhileAsked(); });
 }
 
-LuaBridge::~LuaBridge() { lua_close(L_); }
+LuaBridge::~LuaBridge()
+{
+	{
+		std::lock_guard<std::mutex> lock(armM_);
+		armQuit_ = true;
+	}
+	armCv_.notify_all();
+	armer_.join();
+	lua_close(L_);
+}
 
 void LuaBridge::add(ViewModel &vm)
 {
@@ -442,6 +463,126 @@ int64_t LuaBridge::startCode(const std::string &code, const std::string &chunkNa
 	return onScripts([&] { return startCodeHere(code, chunkName, directory, error); });
 }
 
+/* A stop asked from another thread lives until the scripts' thread has
+ * taken the job that asked it and no Lua code runs there any more: that job
+ * may be done inside a window call of the very code to stop, which must
+ * still stop at its next check once the call returns. */
+void LuaBridge::askStop(int64_t script, bool everything)
+{
+	/* asked by a script's own call (it is waiting for the window): nothing
+	 * else runs, and its code stops where it waits next, as before */
+	if (windowCallOf_.load() != kNoScript) return;
+	{
+		std::lock_guard<std::mutex> lock(stopM_);
+		stopMessage_ = tr("lua.stopped_while_running");
+		if (everything) stopEverything_ = Stop::Asked;
+		else stopIds_[script] = Stop::Asked;
+		stopsAsked_.store(true);
+	}
+	/* the bridge's own thread puts the check on if the stop waits: take armM_
+	 * briefly so a wake-up cannot land between armWhileAsked's check and wait */
+	{
+		std::lock_guard<std::mutex> lock(armM_);
+	}
+	armCv_.notify_all();
+}
+
+void LuaBridge::stopTaken(int64_t script, bool everything)
+{
+	{
+		std::lock_guard<std::mutex> lock(stopM_);
+		if (everything && stopEverything_ == Stop::Asked) stopEverything_ = Stop::Taken;
+		if (const auto at = stopIds_.find(script); !everything && at != stopIds_.end()) at->second = Stop::Taken;
+	}
+	if (luaDepth_ == 0) dropTakenStops();
+}
+
+void LuaBridge::dropTakenStops()
+{
+	std::lock_guard<std::mutex> lock(stopM_);
+	if (stopEverything_ == Stop::Taken) stopEverything_ = Stop::None;
+	std::erase_if(stopIds_, [](const auto &at) { return at.second == Stop::Taken; });
+	stopsAsked_.store(stopEverything_ != Stop::None || !stopIds_.empty());
+	/* every stop over: the check comes off, and its cost with it */
+	if (!stopsAsked_.load()) disarm();
+}
+
+void LuaBridge::knowState(lua_State *L, bool known)
+{
+	if (L == nullptr) return;
+	std::lock_guard<std::mutex> lock(statesM_);
+	if (known) states_.insert(L);
+	else states_.erase(L);
+}
+
+void LuaBridge::disarm()
+{
+	std::lock_guard<std::mutex> lock(statesM_);
+	for (lua_State *L : states_)
+	{
+		const lua_Hook hook = lua_gethook(L);
+		if (hook == &LuaBridge::stopCheck || (hook == nullptr && lua_gethookmask(L) != 0))
+			lua_sethook(L, nullptr, 0, 0);
+	}
+}
+
+LuaBridge::Running::Running(LuaBridge &b) : b_(b) { b_.luaDepth_++; }
+
+LuaBridge::Running::~Running()
+{
+	if (--b_.luaDepth_ == 0 && b_.stopsAsked_.load()) b_.dropTakenStops();
+}
+
+void LuaBridge::interrupt()
+{
+	askStop(0, true);
+	/* the scripts' thread takes this job only once the code that ran has stopped */
+	onScripts([&] { stopTaken(0, true); });
+}
+
+void LuaBridge::stopCheck(lua_State *L, lua_Debug *ar)
+{
+	LuaBridge *b = bridgeOf(L);
+	if (b == nullptr) return;
+	bool asked = false;
+	if (b->stopsAsked_.load())
+	{
+		std::lock_guard<std::mutex> lock(b->stopM_);
+		asked = b->stopEverything_ != Stop::None || b->stopIds_.count(b->current_) != 0;
+	}
+	/* a script being stopped runs its OnExit functions to their end */
+	if (asked)
+		if (const Script *s = b->find(b->current_); s != nullptr && s->state == State::Stopped) asked = false;
+	if (!asked)
+	{
+		/* put on for a stop: off once every stop is over (a thread made
+		 * while it was on took it too), kept while one still waits */
+		if (lua_gethook(L) == &LuaBridge::stopCheck)
+		{
+			if (!b->stopsAsked_.load()) lua_sethook(L, nullptr, 0, 0);
+			return;
+		}
+		/* run_lua's clock: back to a look every kStopCheckEvery instructions */
+		if (lua_gethookcount(L) != kStopCheckEvery) lua_sethook(L, lua_gethook(L), LUA_MASKCOUNT, kStopCheckEvery);
+		return;
+	}
+	/* from now on the check runs at every instruction, so code that catches
+	 * the error (pcall) is stopped again at its next instruction */
+	if (lua_gethookcount(L) != 1) lua_sethook(L, lua_gethook(L), LUA_MASKCOUNT, 1);
+	/* the libraries' own code (callNamed, between one function and the
+	 * next) goes on to where the script's code runs again, or to its end */
+	if (lua_getinfo(L, "S", ar) != 0 && ar->source != nullptr && std::strcmp(ar->source, "@chimera-libraries") == 0) return;
+	/* copied out before pushing so neither stopM_ nor a stack C++ object is
+	 * live across lua_pushstring's GC or lua_error's longjmp */
+	thread_local std::string tStopMessage;
+	{
+		std::lock_guard<std::mutex> lock(b->stopM_);
+		tStopMessage = b->stopMessage_;
+	}
+	lua_pushlstring(L, tStopMessage.data(), tStopMessage.size());
+	lua_error(L);
+}
+
 namespace
 {
 /* run_lua's clock, on the scripts' thread: when its code must have ended */
@@ -449,13 +590,58 @@ thread_local std::chrono::steady_clock::time_point tAgentDeadline;
 /* what it says when it stops the code, made beforehand: luaL_error does not return */
 thread_local std::string tAgentOutOfTime;
 
-/* every 10,000 instructions of run_lua's code: past its time, it is stopped */
-void agentClock(lua_State *L, lua_Debug *)
+/* every 10,000 instructions of run_lua's code: a stop asked, as in every
+ * script; past its time, it is stopped */
+void agentClock(lua_State *L, lua_Debug *ar)
 {
+	LuaBridge::stopCheck(L, ar);
 	if (std::chrono::steady_clock::now() < tAgentDeadline) return;
 	luaL_error(L, "%s", tAgentOutOfTime.c_str());
 }
 } // namespace
+
+/* The check put on from this thread, while a stop waits that the scripts'
+ * thread has not taken: kArmAfter after it is asked (a script that waits
+ * for frames takes it before then, and nothing is put on), then again every
+ * kArmAgain, as one write from another thread can be missed, until every
+ * stop is over. This is lua_sethook from a thread that does not run the
+ * code, as Lua's own Windows interpreter does on Ctrl+C: see the design log,
+ * "Stop ends a running script whose code never waits, at no cost while
+ * nothing waits", for what can go wrong. */
+void LuaBridge::armWhileAsked()
+{
+	std::unique_lock<std::mutex> lock(armM_);
+	for (;;)
+	{
+		armCv_.wait(lock, [this] { return armQuit_ || stopsAsked_.load(); });
+		if (armQuit_) return;
+		if (armCv_.wait_for(lock, kArmAfter, [this] { return armQuit_ || !stopsAsked_.load(); }))
+			continue;
+		while (!armQuit_ && stopsAsked_.load())
+		{
+			{
+				std::lock_guard<std::mutex> states(statesM_);
+				/* looked at again with the states held: a stop over now was disarmed, or is disarmed after this */
+				if (stopsAsked_.load())
+					for (lua_State *L : states_)
+						if (lua_gethook(L) != &agentClock) lua_sethook(L, &LuaBridge::stopCheck, LUA_MASKCOUNT, 1);
+			}
+			armCv_.wait_for(lock, kArmAgain, [this] { return armQuit_ || !stopsAsked_.load(); });
+		}
+	}
+}
+
+int LuaBridge::hooksLeft() const
+{
+	return onScripts([this] {
+		auto *self = const_cast<LuaBridge *>(this);
+		std::lock_guard<std::mutex> lock(self->statesM_);
+		int n = 0;
+		for (lua_State *L : self->states_)
+			if (lua_gethookmask(L) != 0 && lua_gethook(L) != &agentClock) n++;
+		return n;
+	});
+}
 
 int64_t LuaBridge::startCodeHere(const std::string &code, const std::string &chunkName, const std::string &directory, std::string &error)
 {
@@ -475,12 +661,15 @@ int64_t LuaBridge::startCodeHere(const std::string &code, const std::string &chu
 		std::snprintf(seconds, sizeof seconds, "%g", agentSeconds_);
 		tAgentOutOfTime = tr("lua.agent_out_of_time", {seconds});
 		tAgentDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int64_t>(agentSeconds_ * 1000));
-		lua_sethook(co, agentClock, LUA_MASKCOUNT, 10000);
+		lua_sethook(co, agentClock, LUA_MASKCOUNT, kStopCheckEvery);
 	}
+	/* registered after any agent clock is set so armWhileAsked sees agentClock */
+	knowState(co, true);
 	Script s;
 	s.id = nextId_++;
 	s.directory = directory;
 	s.thread = luaL_ref(L_, LUA_REGISTRYINDEX);
+	s.co = co;
 	scripts_.push_back(s);
 	const int64_t id = s.id;
 	const bool ok = resume(id, error);
@@ -505,7 +694,12 @@ bool LuaBridge::resume(int64_t id, std::string &error)
 	const int64_t outer = resuming_;
 	resuming_ = id;
 	int results = 0;
-	const int status = co != nullptr ? lua_resume(co, L_, 0, &results) : LUA_ERRRUN;
+	int status = LUA_ERRRUN;
+	if (co != nullptr)
+	{
+		const Running running(*this);
+		status = lua_resume(co, L_, 0, &results);
+	}
 	resuming_ = outer;
 	enterScript(was);
 	bool ok = true;
@@ -525,6 +719,9 @@ bool LuaBridge::resume(int64_t id, std::string &error)
 	if (s != nullptr) s->frameWait = frameWait;
 	if (s != nullptr && status != LUA_YIELD)
 	{
+		/* forgotten before it can be collected */
+		knowState(s->co, false);
+		s->co = nullptr;
 		luaL_unref(L_, LUA_REGISTRYINDEX, s->thread);
 		s->thread = LUA_NOREF;
 	}
@@ -541,7 +738,12 @@ void LuaBridge::published()
 
 void LuaBridge::stop(int64_t id)
 {
-	onScripts([&] { stopHere(id); });
+	/* asked before waiting: its code that runs and never waits stops at its next check */
+	askStop(id);
+	onScripts([&] {
+		stopTaken(id);
+		stopHere(id);
+	});
 }
 
 void LuaBridge::stopHere(int64_t id)
@@ -561,6 +763,7 @@ void LuaBridge::stopHere(int64_t id)
 	askHere("__chimera_script_stopped", {Value(id)});
 	s = find(id);
 	if (s == nullptr) return;
+	knowState(s->co, false);
 	if (s->thread != LUA_NOREF) luaL_unref(L_, LUA_REGISTRYINDEX, s->thread);
 	scripts_.erase(scripts_.begin() + (s - scripts_.data()));
 	/* the last one: what the scripts left with the libraries goes too */
@@ -586,7 +789,11 @@ LuaBridge::State LuaBridge::state(int64_t id) const
 
 void LuaBridge::stopAll()
 {
-	onScripts([&] { stopAllHere(); });
+	askStop(0, true);
+	onScripts([&] {
+		stopTaken(0, true);
+		stopAllHere();
+	});
 }
 
 void LuaBridge::stopAllHere()
@@ -617,7 +824,9 @@ LuaBridge::Seen LuaBridge::seen()
 
 void LuaBridge::consoleClosed()
 {
+	askStop(0, true);
 	onScripts([&] {
+		stopTaken(0, true);
 		callHook("__chimera_console_closed");
 		stopAllHere();
 	});
@@ -650,6 +859,7 @@ void LuaBridge::executeHere(const std::string &command)
 		}
 	}
 	const uint64_t before = written_;
+	const Running running(*this);
 	if (lua_pcall(L_, 0, LUA_MULTRET, 0) != LUA_OK)
 		log(lua_tostring(L_, -1) != nullptr ? lua_tostring(L_, -1) : "unknown error");
 	else
@@ -889,6 +1099,7 @@ void LuaBridge::callHook(const char *name)
 	lua_getglobal(L_, name);
 	if (lua_isfunction(L_, -1))
 	{
+		const Running running(*this);
 		if (lua_pcall(L_, 0, 0, 0) != LUA_OK)
 		{
 			log(std::string(name) + ": " + (lua_tostring(L_, -1) ? lua_tostring(L_, -1) : "?"));
@@ -928,6 +1139,7 @@ std::string LuaBridge::askHere(const char *name, const std::vector<Value> &args)
 		return {};
 	}
 	for (const Value &v : args) push(L_, v);
+	const Running running(*this);
 	if (lua_pcall(L_, static_cast<int>(args.size()), 1, 0) != LUA_OK)
 	{
 		log(std::string(name) + ": " + (lua_tostring(L_, -1) ? lua_tostring(L_, -1) : "?"));

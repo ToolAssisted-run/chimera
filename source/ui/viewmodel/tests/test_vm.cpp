@@ -12341,6 +12341,157 @@ end)
 	return true;
 }
 
+/* A script whose code runs on and never waits (a bot's loop that forgot
+ * emu.frameadvance) holds the machine's thread. The Lua Console's Toggle and
+ * Stop All, which wait for that thread, end such code first, even inside a
+ * pcall, and the machine plays on. */
+bool stopEndsCodeThatNeverWaits(const char *package, const char *rom)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	LuaBridge lua;
+	lua.add(session);
+	lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
+	lua.toWindow = [&session](const std::function<void()> &job) { return session.onWindowWait(job); };
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	LuaConsoleViewModel console(d, lua);
+	lua.add(console);
+	RowModel &out = *console.rowLists()[0].model;
+	RowModel &list = *console.rowLists()[1].model;
+	auto cell = [](RowModel &m, int64_t r, int32_t c) {
+		std::string t;
+		fromValue(m.cell(r, c), t);
+		return t;
+	};
+	auto said = [&](const std::string &text) {
+		for (int64_t r = 0; r < out.rowCount(); r++)
+			if (cell(out, r, 0).find(text) != std::string::npos) return true;
+		return false;
+	};
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	if (!session.isOpen.get()) return false;
+	/* a stop that never comes back ends the test, said, rather than hang it */
+	std::atomic<bool> over{false};
+	std::thread watchdog([&over] {
+		for (int i = 0; i < 1200 && !over.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		if (over.load()) return;
+		std::fflush(stdout);
+		std::fprintf(stderr, "FAIL %s:%d: a stop did not end code that never waits (no answer in 120 s)\n", __FILE__, __LINE__);
+		std::fflush(stderr);
+		std::_Exit(1);
+	});
+	/* the machine plays no frame for half a second: its thread is held */
+	auto held = [&] {
+		int64_t at = session.frame.get();
+		for (int i = 0; i < 20; i++)
+		{
+			d.until([] { return false; }, 0.5);
+			if (session.frame.get() == at) return true;
+			at = session.frame.get();
+		}
+		return false;
+	};
+	auto playsOn = [&] {
+		const int64_t at = session.frame.get();
+		return d.until([&] { return session.frame.get() > at + 5; }, 20);
+	};
+	const std::string message = "it was asked to stop while its code was still running";
+	/* no check is on while no stop waits */
+	CHECK(lua.hooksLeft() == 0);
+	struct Case { const char *name, *code, *command; double atLeast; bool inWindowCall; };
+	const Case cases[] = {
+		/* in its own loop, after a frame */
+		{"loops", "emu.frameadvance()\nwhile true do end", "toggle", 0, false},
+		/* in a loop that catches every error */
+		{"catches", "emu.frameadvance()\nwhile true do pcall(function() while true do end end) end", "stopAll", 0, false},
+		/* in a loop that calls the window, exercising Asked/Taken/Running across windowWait */
+		{"calls window", "emu.frameadvance()\nwhile true do console.clear() end", "toggle", 0, true},
+		/* in a function it registered, which runs on the scripts' main thread */
+		{"registers", "event.onframeend(function() while true do end end)", "toggle", 0, false},
+		/* inside a coroutine the script made itself, which the check does not
+		 * reach: CPU time of about two seconds runs to its end, and the loop
+		 * after it, in the script's own code, is stopped */
+		{"waits in its own coroutine",
+			"emu.frameadvance()\ncoroutine.resume(coroutine.create(function() local t = os.clock() while os.clock() - t < 2 do end end))\n"
+			"while true do end",
+			"toggle", 0.5, false},
+	};
+	for (const Case &c : cases)
+	{
+		console.run("closed", {}, error);
+		console.run("openScript", {scriptFile(c.code, std::string("never-waits-") + c.name)}, error);
+		CHECK(list.rowCount() == 1 && cell(list, 0, 2) == "running");
+		console.run("select", {int64_t{0}, std::string("only")}, error);
+		session.run("play", {}, error);
+		CHECK(held());
+		const auto asked = std::chrono::steady_clock::now();
+		console.run(c.command, {}, error);
+		if (c.inWindowCall)
+		{
+			/* stopHere returns with stopAfter=true inside onWindowWait while resuming_==id;
+			 * the script stops once the window call returns and Stop::Taken arms stopCheck */
+			CHECK(d.until([&] { return cell(list, 0, 2) == "stopped" && !console.anyEnabled.get() && said(message); }, 4));
+		}
+		const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
+		std::printf("Stop's %s of a script that %s stopped in %.3f s\n", c.command, c.name, took);
+		CHECK(took >= c.atLeast && took < 4);
+		CHECK(cell(list, 0, 2) == "stopped" && !console.anyEnabled.get());
+		CHECK(said(message));
+		/* the check must already be off every Lua thread before any frame runs (proves disarm) */
+		CHECK(lua.hooksLeft() == 0);
+		CHECK(playsOn());
+		CHECK(lua.hooksLeft() == 0);
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+	}
+	/* a healthy script that waits every frame stops cleanly at its next wait,
+	 * with nothing armed and no stopped_while_running error */
+	{
+		console.run("closed", {}, error);
+		console.run("openScript", {scriptFile("while true do emu.frameadvance() end", "healthy-frameadvance")}, error);
+		CHECK(list.rowCount() == 1 && cell(list, 0, 2) == "running");
+		console.run("select", {int64_t{0}, std::string("only")}, error);
+		session.run("play", {}, error);
+		CHECK(playsOn());
+		console.run("toggle", {}, error);
+		CHECK(cell(list, 0, 2) == "stopped" && !console.anyEnabled.get());
+		CHECK(!said(message));
+		CHECK(lua.hooksLeft() == 0);
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+	}
+	/* the console's line, here run from a thread of its own as the window
+	 * cannot click while its own line runs: stopped too, and the next line runs */
+	{
+		console.run("closed", {}, error);
+		std::atomic<bool> typed{false};
+		std::thread typing([&lua, &typed] {
+			lua.execute("while true do pcall(function() while true do end end) end");
+			typed = true;
+		});
+		d.until([] { return false; }, 0.5);
+		lua.interrupt();
+		/* the window goes on serving what the line's end asks of it (its
+		 * error, said in the console), as the window's own loop does */
+		CHECK(d.until([&] { return typed.load(); }, 10));
+		typing.join();
+		/* disarm() must have cleared every hook before any Lua runs on L_ */
+		CHECK(lua.hooksLeft() == 0);
+		CHECK(d.until([&] { return said(message); }, 5));
+		lua.execute("print('after', 40 + 2)");
+		CHECK(d.until([&] { return said("after\t42"); }, 5));
+		CHECK(lua.hooksLeft() == 0);
+	}
+	over = true;
+	watchdog.join();
+	session.setScriptTurns({}, {});
+	return true;
+}
+
 bool freezes(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -21694,6 +21845,7 @@ int main(int argc, char **argv)
 		else if (name == "coreFunctions") ran = coreFunctions(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
+		else if (name == "stopEndsCodeThatNeverWaits") ran = stopEndsCodeThatNeverWaits(argv[1], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "movieReadsAndWrites") ran = movieReadsAndWrites(argv[1], argv[2]);
@@ -21780,6 +21932,7 @@ int main(int argc, char **argv)
 			ranMachine = recordingMode(argv[1], argv[2]) && ranMachine;
 			ranMachine = freezes(argv[1], argv[2]) && ranMachine;
 			ranMachine = scriptsOnMachine(argv[1], argv[2]) && ranMachine;
+			ranMachine = stopEndsCodeThatNeverWaits(argv[1], argv[2]) && ranMachine;
 			ranMachine = turnsReplacedWhileOneRuns(argv[1], argv[2]) && ranMachine;
 			ranMachine = ramWatch(argv[1], argv[2]) && ranMachine;
 			ranMachine = coreFunctions(argv[1], argv[2]) && ranMachine;
