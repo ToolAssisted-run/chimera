@@ -87,18 +87,20 @@ say nothing. Compare `rev-parse --show-toplevel` with the path you meant.
 
 - **Thread-local variables need an image that declares them.** A linked image
   with thread-local variables has a TLS segment, and miniBox gives each guest
-  thread its own. `check-wbx.sh` fails an image that uses `%fs` without one,
-  and it is right to: a write there does not fault, it lands wherever `%fs`
-  happens to point. An Intel Mac needs two more things, as macOS gives a
-  program no way to set `%fs`. Compile with the guest toolchain's flags, which
-  carry `-mno-tls-direct-seg-refs`, so the code always loads the thread pointer
-  first. After the link, run
+  thread its own. `check-wbx.sh` fails an image that uses `%fs` without a
+  non-empty TLS segment, and it is right to: a write there does not fault, it
+  lands wherever `%fs` happens to point. An Intel Mac needs two more things, as
+  macOS gives a program no way to set `%fs`. Compile with the guest
+  toolchain's flags, which carry `-mno-tls-direct-seg-refs`, so the code always
+  loads the thread pointer first. After the link, run
   `python3 <miniBox>/source/guest/wbx-tp-rewrite.py core.wbx`: it lists in the
   image where the code loads the thread pointer, and an Intel Mac rewrites
   those loads as the core loads. An Intel Mac refuses an image with
   thread-local variables and no list, or with any other use of `%fs`, such as
   hand-written assembly (Mesa's x86-64 GL dispatch: turn Mesa's x86-64
-  assembly off).
+  assembly off). For an x86-64 image, `check-wbx.sh` enforces both rules at build
+  and package time unless `waterbox.config` excludes `macos-x86_64` from
+  `runsOn`.
 - **An aarch64 package.** A core is built for aarch64 on an aarch64 machine
   (CI: ubuntu-24.04-arm), never cross-built, with miniBox's flags for that
   CPU (miniBox's meson.build, `waterbox_cpu_flags`: among them

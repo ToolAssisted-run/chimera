@@ -28026,3 +28026,29 @@ that may differ.
 the clock while it starts may replay differently: the core now sees the
 start at once, as the 2026-10-24 decision promised. Movies with the
 sandbox's own start are not affected.
+
+## check-wbx.sh refuses x86-64 thread-local images that Intel Macs would refuse (2026-12-15)
+
+An x86-64 guest image that declares a non-empty `PT_TLS` segment needs two
+things to run on an Intel Mac: the `.wbx_fs_sites` load table added by
+`wbx-tp-rewrite.py`, and zero non-patchable `%fs` references (from
+`-mtls-direct-seg-refs` or hand-written assembly). Before, `check-wbx.sh`
+skipped every check of `%fs` whenever any `TLS` program header appeared, so
+missing `wbx-tp-rewrite.py` on x86-64 or compiling part of a core without
+`-mno-tls-direct-seg-refs` passed packaging and only failed at load time on
+an Intel Mac. Stale comments in miniBox's `source/guest/meson.build` and
+`waterbox-guest.ini.in` also claimed `wbx-tp-rewrite.py` did nothing on
+x86-64.
+
+**What was decided.** Enforce both Intel Mac requirements directly in
+`check-wbx.sh` on x86-64 executables with non-empty `PT_TLS`, unless the
+package's `waterbox.config` lists `runsOn` without `macos-x86_64`, and
+treat a zero-size `PT_TLS` segment the same as having no TLS segment.
+
+**Measured across the 83 built core packages (x86-64):** 31 declare
+non-empty `PT_TLS` (0 declare zero-size `PT_TLS`). 27 already pass
+(`.wbx_fs_sites` present, `other_fs = 0`). Two (`ikemen`, `uzdoom`) exclude
+`macos-x86_64` in `runsOn` and are intentionally allowed. Two list
+`macos-x86_64` in `runsOn` while failing (`fheroes2` has no
+`.wbx_fs_sites`; `opengmk` has 1 non-patchable `%fs` reference) and are to
+be fixed in their own core repositories.
