@@ -17084,6 +17084,9 @@ whether or not a hotkey is bound to Down, the hotkey does not run while
 the roll has the keyboard, and does run when something else in the window
 has it.
 
+Added on 2026-12-15: while an analog cell is picked, Up and Down change its
+value; see "Up and Down change a picked analog cell" at the end of this log.
+
 ## The controller window lists the machine's controls (user-decided, 2026-11-29, issue 677)
 
 The controller window listed every control the core's package declares.
@@ -24943,3 +24946,39 @@ parses. The release itself runs only on GitHub: a pull request's trial of it
 never runs this step (it builds the pull request's own commit), so only the
 first scheduled nightly after the merge shows the choice working, and the
 first daily run of `macos.yml` shows the schedule.
+
+## Up and Down change a picked analog cell (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+This adds to "The roll's keys work when the arrows are bound (user-decided,
+2026-11-29, issue 672)", which is left as it was written.
+
+TAStudio has six analog keys, hotkeys that change the value of the analog
+cell picked in the roll. Four of them came with Up, Down, Shift+Up and
+Shift+Down as their default keys. The issue 672 decision gave Up, Down, Page
+Up, Page Down, Home and End to the roll while it has the keyboard, and a
+click on an analog cell, which is how a cell is picked, gives the roll the
+keyboard. So once a cell was picked, Up and Down moved the picked frame and
+the four analog keys never ran. Nothing had decided which of the two should
+win.
+
+The question put to the owner: while an analog cell is picked, should Up and
+Down change its value; should the analog keys get other default keys; or
+should both stay as they are and this be written down? Decided: Up and Down,
+with or without Shift, change the picked cell's value, by one or by ten.
+Page Up, Page Down, Home and End still move the picked frame.
+
+How it is done: the roll's own key handling (`PianoRollItem::navigate`)
+asks for the change itself, through the view model's `nudgeAxis`, the
+command the analog keys run. The roll keeps the key, as issue 672 has it
+keep all six. Letting the key go on to the hotkeys instead would also have
+pressed the game's button wherever the arrows are bound to the D-pad,
+because by default a key bound to a button and to a hotkey does both. With
+no analog cell picked, Up and Down move the picked frame as before. The
+analog keys' own default keys do not change, and they still work from
+anywhere else in the window.
+
+Tested: the `roll scroll` test picks an analog cell on the roll, presses Up,
+Down, Shift+Up and Shift+Down and checks that each asks for its change and
+that none moves the picked frame; Page Down, Home and End still move it, and
+with nothing picked Up moves it. With the new check taken out of `navigate`,
+the test fails.

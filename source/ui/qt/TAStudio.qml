@@ -519,6 +519,8 @@ ApplicationWindow {
                         // the analog cell being edited: its column is after the buttons
                         pickedRow: tas.pianoRoll.pickedFrame
                         pickedColumn: tas.pianoRoll.pickedColumn
+                        // Up and Down while that cell is picked: its value, as the analog keys move it
+                        onAxisNudgeRequested: (how) => tas.pianoRoll.run("nudgeAxis", [how])
                         onSelectionRequested: (first, last) => { oneRoll.use(); tas.pianoRoll.run("select", [first, last]) }
                     }
                 }
