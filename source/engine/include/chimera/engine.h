@@ -660,9 +660,12 @@ CE_API int32_t ce_project_set_settings_text(ce_project *p, const char *json, con
 /* The firmware pins, as a JSON array carried verbatim (the firmware
  * channel's record: id + SHA1 entries). Borrowed as above; the setter
  * rejects anything that does not parse as a JSON array. */
-/* What the core compiled for this game: a JSON array of {name, sha1}, one per
- * cached object (docs/compile-cache.md). Regenerable from the same rom and
- * package, recorded so a later open can check it is the same compiled code. */
+/* What the core compiled for this game when the project was made: a JSON
+ * array of {name, sha1}, one per cached object (docs/compile-cache.md). It is
+ * kept for information only: nothing compares it with the cache when a
+ * project opens (user-decided, 2026-12-15). Each session already removes code
+ * that another build of the core compiled. Older projects have the field, so
+ * it is still read and written back. */
 CE_API const char *ce_project_core_cache_text(ce_project *p, uint64_t *len_out);
 CE_API int32_t ce_project_set_core_cache_text(ce_project *p, const char *json, const char **error_out);
 /* TAStudio's layout of the piano roll (columns, order, widths, orientation, lag

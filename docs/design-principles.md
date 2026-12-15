@@ -24923,3 +24923,27 @@ exists.
 Measured on 2026-12-15: of the 83 published official cores, one declares an
 optional file, xemu's `eeprom`. Its behaviour in New Project and at open does
 not change; the Firmware window now shows that row as optional.
+
+## A project's list of compiled code is for information only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When New Project makes a project for a core that compiles a game's code
+before it runs (RPCS3), the project records what was compiled under
+`coreCache`: a name and a SHA1 for each compiled object. `engine.h`, a comment
+in `project.cpp` and `docs/compile-cache.md` said that a later open could
+check this list against the compiled code in the cache. Nothing ever did, in
+this window or in the earlier C# one. Since "Compiled code belongs to the core
+build that made it" (2026-10-27), each session already removes code that
+another build of the core compiled before the core sees the folder, so such a
+check would add little.
+
+The question put to the owner: should opening a project compare the list with
+the cache and say when they differ, or is the list kept for information only?
+Decided: for information only.
+
+- The words in `engine.h` (`ce_project_core_cache_text`), `project.cpp` and
+  `docs/compile-cache.md` now say that the list records what was compiled when
+  the project was made, and that nothing compares it.
+- The field is still read and written back, because projects made before have
+  it and the project reader refuses keys it does not know. A test in
+  `test_project.cpp` now opens a saved project and reads the list back.
+- No engine function was added, changed or removed.
