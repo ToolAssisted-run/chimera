@@ -857,6 +857,46 @@ static void aFolderWithoutEmptyFoldersPacksAsBefore()
 	assert(img == "9D3CC10FB4D85B230DD3E9A9D7D81A6B9BB3169F");
 }
 
+/* The records of an ISO folder go folders first, then files, each by its name
+ * on the disk, byte by byte (so "B.TXT" before "a.txt"). ECMA-119 9.3 asks
+ * for the order of the names written in the image, files and folders
+ * together; this order is kept on purpose (user-decided, 2026-12-15), because
+ * changing it would change the SHA1 of almost every image made so far, and no
+ * reader in use is known to need the other. docs/media-maker.md says so. */
+static void isoRecordsGoFoldersFirstThenByName()
+{
+	const fs::path t = workRoot() / "order";
+	fs::remove_all(t);
+	put(t / "B.TXT", "b");
+	put(t / "a.txt", "a");
+	put(t / "ZDIR" / "inside.txt", "z");
+	put(t / "ADIR" / "inside.txt", "a");
+	const fs::path out = workRoot() / "order.iso";
+	std::string sha, err;
+	assert(chimera::mediaMake(t.string(), out.string(), chimera::MediaFormat::Iso9660, nullptr, sha, err));
+	const std::vector<uint8_t> iso = slurp(out);
+	/* the identifiers of the root's records, in the order they are written,
+	 * in the primary tree (sector 16) and the Joliet tree (sector 17) */
+	auto rootNames = [&](uint32_t descriptor, bool joliet) {
+		const uint8_t *rootRec = &iso[descriptor * 2048 + 156];
+		const uint8_t *dir = iso.data() + size_t(rd32le(rootRec + 2)) * 2048;
+		const uint32_t len = rd32le(rootRec + 10);
+		std::vector<std::string> names;
+		for (uint32_t at = 0; at < len && dir[at] != 0; at += dir[at])
+		{
+			const uint8_t *r = dir + at;
+			const uint32_t idLen = r[32];
+			if (idLen == 1 && (r[33] == 0 || r[33] == 1)) continue;
+			std::string name;
+			for (uint32_t i = joliet ? 1 : 0; i < idLen; i += joliet ? 2 : 1) name.push_back(static_cast<char>(r[33 + i]));
+			names.push_back(name);
+		}
+		return names;
+	};
+	assert((rootNames(16, false) == std::vector<std::string>{ "ADIR", "ZDIR", "B.TXT;1", "A.TXT;1" }));
+	assert((rootNames(17, true) == std::vector<std::string>{ "ADIR", "ZDIR", "B.TXT", "a.txt" }));
+}
+
 int main()
 {
 	fs::remove_all(workRoot());
@@ -875,6 +915,7 @@ int main()
 	aCancelledPackLeavesNothing();
 	aFailedPackKeepsTheImageThatWasThere();
 	anEmptyFolderIsRefused();
+	isoRecordsGoFoldersFirstThenByName();
 	anEmptyFolderIsPacked();
 	aFolderWithoutEmptyFoldersPacksAsBefore();
 	namesThatShortenAlikeStayApart();

@@ -25052,3 +25052,24 @@ that holds one, naming it? Decided: pack them, as they are on the dump.
   from a folder with an empty folder keeps working with the projects that pin
   it; packing that folder again now gives another SHA1, which those projects
   do not take.
+
+## The order of records inside an ISO folder stays as it is (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Inside each folder of an ISO image, the Media Maker writes the records folders
+first, then files, each in the byte order of its name on the disk (so `B.TXT`
+comes before `a.txt`), in the primary tree and the Joliet tree alike. The disc
+standard, ECMA-119 section 9.3, asks for another order: by the name written in
+the image, with files and folders together. The path tables were brought to the
+standard's order on 2026-10-15; the records inside folders were not, and no
+section said why.
+
+The question put to the owner: change the records to the standard's order, or
+keep today's and write it down as a choice? Decided: keep it.
+
+- Why: changing the order changes the bytes, and so the SHA1, of almost every
+  image made so far, every PlayStation 3 image among them, and projects pin
+  those hashes. No reader in use is known to need the standard's order, and
+  no problem with the order has been reported.
+- To be looked at again if a reader that depends on the order turns up.
+- `docs/media-maker.md` says so under the ISO shape, and a test in
+  `test_media.cpp` holds the order of a folder's records in both trees.

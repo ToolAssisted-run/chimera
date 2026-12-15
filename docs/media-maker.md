@@ -74,6 +74,16 @@ by level, then by their parent's number, then by name, as ECMA-119 says; each
 table numbers its folders by its own names (since 2026-10-15; before, a level
 was in name order only, which mixed the folders of different parents).
 
+The records inside each folder are written folders first, then files, each in
+the byte order of its name on the disk (so `B.TXT` comes before `a.txt`), in
+both trees. ECMA-119 (section 9.3) asks for another order: by the name written
+in the image, with files and folders together. The order is kept as it is on
+purpose (user-decided, 2026-12-15). Changing it would change the bytes, and so
+the SHA1, of almost every image made so far, every PlayStation 3 image among
+them, and no reader in use is known to need the standard's order. This is to
+be looked at again if a reader that depends on the order turns up.
+`test_media.cpp` holds the order.
+
 A single file of 4 GiB or more is REFUSED by name, with the sentence saying
 which file: an ISO 9660 directory record cannot describe one, and an image that
 silently dropped or truncated it would be a worse outcome than not being built.
