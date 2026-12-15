@@ -109,15 +109,19 @@ const char *ce_firmware_evaluate(
 		{
 			const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "id");
 			if (!cJSON_IsString(id)) continue;
-			/* every applying entry is REQUIRED: the decisions nail each
-			 * requirement to one exact file or to nothing - variants are
-			 * separate entries (same id, disjoint conditions) selected by a
-			 * sync setting, and optional firmware does not exist */
+			/* an entry applies when it has no condition or its condition
+			 * holds; variants of one file are separate entries (same id,
+			 * disjoint conditions) that a setting picks between */
 			const cJSON *when = cJSON_GetObjectItemCaseSensitive(entry, "requiredWhen");
 			if (when != nullptr && !ceEvalCondition(when, slots, settings)) continue;
+			/* an entry that says "required": false is optional: the core
+			 * starts without it. Only the value false says so; anything
+			 * else, or no value, means required */
+			const bool required = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(entry, "required"));
 			cJSON *item = cJSON_CreateObject();
 			cJSON_AddStringToObject(item, "id", id->valuestring);
 			cJSON_AddNumberToObject(item, "index", index);
+			cJSON_AddBoolToObject(item, "required", required);
 			cJSON_AddItemToArray(out, item);
 		}
 	}

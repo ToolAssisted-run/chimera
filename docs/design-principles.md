@@ -25355,3 +25355,43 @@ natural letter? Decided: yes.
   each language. Items that only some machines show, and an Emulator menu's
   items a core names, are counted as always there or left out: a core's own
   texts are its own.
+
+## A firmware entry that says "required": false is optional (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A core's package lists the firmware files it uses in `waterbox.config`, and an
+entry may say `"required": false`. New Project and a project's open already
+treated such an entry as optional: the core starts without the file, and
+nothing asks for it (see "Missing firmware is asked for when a project opens",
+2026-10-28). But the engine's comment, `docs/project.md` and
+`docs/porting-a-core.md` said that optional firmware does not exist, and the
+Firmware window (Config > Firmware) ignored the flag and counted the file as
+missing. The flag was also read in two ways: the code that lists what a
+project needs made an entry optional only for the JSON value `false`, while
+New Project's own list made it optional for any value but `true`, so
+`"required": "no"` made the file optional on New Project's firmware page and
+required everywhere else.
+
+The question put to the owner: is an entry with `"required": false`
+optional, or is there no optional firmware? Decided: optional firmware
+exists.
+
+- The engine says it. `ce_firmware_evaluate`, which says which firmware
+  entries apply, now also says of each whether it is required:
+  `[{"id":..,"index":n,"required":b}]`. Only the JSON value `false` makes an
+  entry optional; any other value, or none, leaves it required. This changes
+  what that engine function returns; no function was added or removed.
+- New Project and a project's open take the answer from the engine instead
+  of reading the entry themselves.
+- The Firmware window asks the engine too (each entry with its condition left
+  out, because the window lists every entry whatever applies). A row for an
+  optional file that is not found says "optional - core default used", as New
+  Project says it, and is not counted among the missing files.
+- The sentences that said optional firmware does not exist are gone from
+  `engine.h`, the engine's code and test, `docs/project.md` and
+  `docs/porting-a-core.md`. `docs/project.md` also no longer says that the
+  engine stops a load for a missing file; a project's open asks for it in
+  Locate Project Files.
+
+Measured on 2026-12-15: of the 83 published official cores, one declares an
+optional file, xemu's `eeprom`. Its behaviour in New Project and at open does
+not change; the Firmware window now shows that row as optional.

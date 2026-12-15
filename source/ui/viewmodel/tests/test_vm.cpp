@@ -761,6 +761,9 @@ void firmware()
 		CHECK(row.statusText() == "3 candidates - choose one with Set...");
 		row.candidates = 1;
 		CHECK(row.statusText() == "not found");
+		/* one the core starts without is said to be optional, as New Project says it */
+		row.required = false;
+		CHECK(row.statusText() == "optional - core default used");
 	}
 	/* the engine says what is needed: here only with Load BIOS on */
 	const json::Json fwDecl = decl(R"([{"id":"b","display":"The BIOS","name":"bios.bin","requiredWhen":{"setting":"loadBios","is":true}}])");
@@ -791,6 +794,10 @@ void firmware()
 	{
 		const auto optional = neededFirmware(decl(R"([{"id":"eeprom","name":"eeprom.bin","size":256,"required":false}])"), setDecl, "{}", none, noPins, index);
 		CHECK(optional.size() == 1 && optional[0].path.empty() && !optional[0].required);
+		/* only the value false makes an entry optional, whatever its condition */
+		const auto flags = firmwareRequired(decl(R"([{"id":"a","required":false},{"id":"b","required":"no"},{"id":"c"},
+			{"id":"d","required":false,"requiredWhen":{"setting":"never","is":true}}])"));
+		CHECK(flags.size() == 4 && !flags[0] && flags[1] && flags[2] && !flags[3]);
 	}
 	removeTree(dir);
 }
@@ -15090,6 +15097,107 @@ bool elsewherePackages(const char *package)
 	return failures == before;
 }
 
+/* A firmware entry that says "required": false is optional (user-decided,
+ * 2026-12-15): the Firmware window shows it as optional and leaves it out of
+ * its count of missing files, and New Project does not ask for it. Only the
+ * value false says so: an entry that says "required": "no" is still asked for,
+ * in both windows */
+bool optionalFirmware(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-optional-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	const fs::path optional = dir / "Cores" / "synth-optional.chimeraCore";
+	/* the synthetic core under another name, with an optional file and one that is not */
+	{
+		mz_zip_archive in{}, out{};
+		CHECK(mz_zip_reader_init_file(&in, package, 0));
+		CHECK(mz_zip_writer_init_file(&out, optional.string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&in); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&in, i, name, sizeof name);
+			size_t size = 0;
+			void *data = mz_zip_reader_extract_to_heap(&in, i, &size, 0);
+			std::string body(static_cast<const char *>(data), size);
+			mz_free(data);
+			if (std::string(name) == "waterbox.config")
+			{
+				json::Json cfg, firmware;
+				std::string err;
+				CHECK(json::parse(body, cfg, err));
+				CHECK(json::parse(R"([{"id":"eeprom","display":"The EEPROM","name":"eeprom.bin","size":4,"required":false},
+					{"id":"boot","display":"The boot file","name":"boot.bin","size":4,"required":"no"}])", firmware, err));
+				for (auto &[k, v] : cfg.members)
+					if (k == "coreName") v.text = "Synth Optional";
+				cfg.members.emplace_back("firmware", firmware);
+				body = json::write(cfg);
+			}
+			CHECK(mz_zip_writer_add_mem(&out, name, body.data(), body.size(), MZ_DEFAULT_COMPRESSION));
+		}
+		mz_zip_writer_finalize_archive(&out);
+		mz_zip_writer_end(&out);
+		mz_zip_reader_end(&in);
+	}
+	const std::string game = (dir / "walker.testrom").string();
+	fs::copy_file(rom, game);
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	/* the Firmware window: the optional row said so and not counted missing */
+	{
+		FirmwareViewModel survey(d, installed);
+		CHECK(survey.run("refresh", {}, error).has_value());
+		const FirmwareViewModel::Row *eeprom = nullptr, *boot = nullptr;
+		for (const auto &r : survey.items())
+			if (r.core == "Synth Optional") (r.id == "eeprom" ? eeprom : boot) = &r;
+		CHECK(eeprom != nullptr && boot != nullptr);
+		if (eeprom != nullptr && boot != nullptr)
+		{
+			CHECK(!eeprom->required && eeprom->state == FirmwareViewModel::Missing && eeprom->statusText() == "optional - core default used");
+			CHECK(boot->required && boot->state == FirmwareViewModel::Missing && boot->statusText() == "not found");
+		}
+		CHECK(survey.missing.get() == 1);
+	}
+	/* New Project: the boot file asked for, the EEPROM listed as optional */
+	{
+		NewProjectViewModel wizard(d, session, installed);
+		auto text = [&](int64_t row, int32_t column) {
+			Value v;
+			for (const auto &r : wizard.rowLists())
+				if (r.name == std::string("firmware")) v = r.model->cell(row, column);
+			return v;
+		};
+		CHECK(wizard.run("chooseCore", {std::string("Synth Optional")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(wizard.firmwareMissing.get() == "The boot file" && !wizard.ready.get());
+		std::string said;
+		bool present = false;
+		fromValue(text(0, 8), said);
+		fromValue(text(0, 9), present);
+		CHECK(said == "optional - core default used" && present);
+		fromValue(text(1, 9), present);
+		CHECK(!present);
+	}
+	/* the boot file put in the firmware folder: nothing more is asked for */
+	std::ofstream(dir / "Firmware" / "boot.bin", std::ios::binary) << "boot";
+	{
+		NewProjectViewModel wizard(d, session, installed);
+		CHECK(wizard.run("chooseCore", {std::string("Synth Optional")}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(wizard.firmwareMissing.get().empty() && wizard.ready.get());
+	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 bool coreManager(const char *package, const char *slotsPackage, const char *gamePackage)
 {
 	namespace fs = std::filesystem;
@@ -20338,6 +20446,7 @@ int main(int argc, char **argv)
 			ranMachine = coreWindows(argv[1], argv[2]) && ranMachine;
 			if (argc >= 9) ranMachine = coreManager(argv[1], argv[6], argv[8]) && ranMachine;
 			ranMachine = elsewherePackages(argv[1]) && ranMachine;
+			ranMachine = optionalFirmware(argv[1], argv[2]) && ranMachine;
 		}
 		else
 			std::printf("SKIP the machine tests: %s or %s is missing\n", argv[1], argv[2]);

@@ -28,7 +28,7 @@ public:
 	FirmwareViewModel(Dispatcher &dispatcher, CoresViewModel &cores);
 
 	Property<std::string> status;
-	/* declarations with nothing on hand */
+	/* required declarations with nothing on hand (an optional one is not counted) */
 	Property<int64_t> missing{0};
 	/* which cores' files are listed: 0 all, 1 the emulators', 2 the game cores' (remembered) */
 	Property<int64_t> shows{0};
@@ -77,6 +77,9 @@ public:
 		 * ("acceptAny"), and the name of the known dump on hand, if it names it */
 		bool acceptAny = false;
 		std::string known;
+		/* false: the declaration says "required": false, so the core starts
+		 * without it; such a row is shown as optional and not counted missing */
+		bool required = true;
 		bool onHand() const { return state == Good || state == Unrecognised || state == Custom; }
 		std::string statusText() const;
 		std::string whereText() const;
