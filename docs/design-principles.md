@@ -379,6 +379,10 @@ identical runs diverge.
 config file and movie headers, so movies and configs written before this still
 load.
 
+2026-12-15: the `sync` flag and the live hand-over through `PutSettings` above
+no longer hold. Every change of a core's settings starts the machine again; see
+"A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end of this log.
+
 ## A second core for a system (2026-08-13)
 
 QuickerNesHawk - a C++ transliteration of BizHawk's NesHawk - joined quickerNES
@@ -18770,6 +18774,10 @@ and those the check can see failed `machine changes` too:
   after a change given one (1); a history left with no state giving the
   machine none (1).
 
+2026-12-15: the contributor's bullet on settings applied without a restart no
+longer holds. No setting is applied without a restart now; see "A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)" at the end
+of this log.
+
 ## Tools > TAStudio brings TAStudio back, however it was lost (user-decided, 2026-12-02, issue 704)
 
 During a long session where an AI agent drove Chimera through its MCP
@@ -24883,3 +24891,89 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## A change of a core's settings always starts the machine again, after a question (user-decided, 2026-12-15)
+
+A core's settings can be changed in two ways. File > Project Settings always
+started the machine again with them. A script's `settings.apply` (Lua's
+`chimera.settings`, which the MCP server reaches through `run_lua`) handed the
+new settings to the running machine when the core exported
+`GetSettingsCapacity`, `GetSettingsBuffer` and `PutSettings`, and started it
+again only when the core did not. A project's movie plays from power-on with
+the settings the project keeps, so a machine whose settings changed part way
+through is not the machine the movie makes: the states made before the change
+were kept, the status said "Applied to the running machine", and a replay of
+the movie with the new settings could no longer reach them. The section of
+2026-08-13 said a setting's `sync` flag decided which way; nothing has read
+that flag since 2026-08-26.
+
+**Measured first.** A survey of the newest x86_64 package of all 83 official
+cores on 2026-12-15 found the three exports in two only, quickernes and
+quickerneshawk (their settings are the controller ports and the sprite
+limit). On the other 81 a settings change already started the machine again.
+On the code before this change, with the synthetic core given the three
+exports, a script's `settings.apply` on a project at frame 20 did not restart
+the machine: it stayed on frame 20 with its state history up to frame 20,
+and said "Applied to the running machine".
+
+The question put to the owner: should every settings change start the machine
+again, should a `"live": true` flag bring back the hand-over for settings
+marked so, or should the hand-over stay for every setting, with the core
+responsible? Decided by the owner, in his words: "always restart, but ask for
+approval in a dialog to warn the current project will be lost".
+
+**What changed.**
+
+- Every change of a core's settings starts the machine again with them, on
+  every core. The three exports are no longer called, and the packages that
+  have them load and work as before. The engine function that called them,
+  `ce_session_apply_settings`, is removed (the `engine.h` decision of
+  2026-12-15), with the texts only it and its caller used
+  (`session.settings_applied`, `session.core_refused_settings`,
+  `engine.settings_too_big`).
+- The question. Project Settings' Restart with these already asked
+  "Restart the machine with the new settings?" before it restarted (issue
+  370), and then, with changes not saved, "Save Chimera Project?". That is
+  the question the owner asked for; it is the only way in the window to
+  change a core's settings. Its words now say all that a restart loses.
+- A test package's `sync` key is gone from the tests; a package that still
+  has one is not refused, and the key means nothing.
+- miniBox's guest kit (`waterbox_settings.h`) says that the exports are no
+  longer called. Nothing is removed from the kit, and what a core may export
+  is unchanged.
+
+**What a restart with new settings loses**, read in `changeSettings`,
+`changeProjectSettings` and `restartWithSettingsOnMachine` and checked by the
+new test: the state history (the greenzone), and the frame the machine was on,
+as it starts at frame 0. The states kept for branches were made with the old
+settings, and a state is used only by the machine that made it (the settings
+are part of what names the machine), so a branch is played from its inputs
+when it is next loaded. Nothing else is lost: the project stays open, its
+inputs, markers and branches stay, the count of rerecords goes on, and
+changes not saved are still marked so and asked about at a close. The file
+on disk changes only when the project is saved. The owner's words said the
+current project would be lost; it is not, so the question says what is lost
+instead. That wording was chosen while carrying this out, not by the owner,
+and is put to him in the pull request.
+
+**A script and the MCP server** are not asked: there may be nobody to answer.
+They start the machine again as they did on the 81 cores without the exports,
+as the section of 2026-12-02 on restarts with changes not saved has it ("A
+script's reboot and a script's settings are not asked about"). They lose
+nothing that cannot be made again: what a restart loses is the list above.
+
+**Tested.** `settingsAlwaysRestart` is new in the view models' tests: on a
+project with 20 frames recorded, a marker and a branch, none of it saved, a
+script's `settings.apply` must start the machine again at frame 0 with no
+state past frame 0, the 20 frames, the marker and the branch kept, the project
+still not saved, and the RAM filled with the new byte. On the code before this
+change it failed three of its checks, as measured above. `restart-question`
+checks that Restart with these opens the question and that only its Yes
+restarts. With the fix, the new test printed: restarted, at frame 0, newest
+state 0, 20 frames, 1 marker, 1 branch, still not saved, "The machine started
+again with them, at frame 0". Of the 134 meson tests, 133 passed; the one
+that failed, `view models, long seek stop here`, waits at most 30 seconds for
+a question during a long seek, took 109 seconds with eight test rounds on the
+machine at once, and passed alone in 19 seconds; it does not change settings.
+The end-to-end test: 133 passed, 0 failed, 1 known. Not tried: quickernes and
+quickerneshawk themselves, a real game, and the window on a screen.

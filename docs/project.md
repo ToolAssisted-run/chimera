@@ -590,6 +590,18 @@ said. A core's settings applied by a script, which restart the machine, go
 the same way. Before, the project closed, while Project Settings said it
 kept the settings it had.
 
+Every change of a core's settings starts the machine again with them, on
+every core (user-decided, 2026-12-15). A core that exports
+`GetSettingsCapacity`, `GetSettingsBuffer` and `PutSettings` once took a
+script's change while it ran; those exports are no longer called, because a
+machine whose settings changed part way through is not the one the movie
+makes from power-on. What the restart loses is said in the question before
+it: the greenzone, the frame the machine was on, and the use of the states
+kept for branches, which were made with the old settings, so a branch is
+played from its inputs when it is next loaded. The project stays open with
+its inputs, markers and branches, and changes not saved stay to be saved.
+A script and the MCP server are not asked, as below.
+
 ## Opening
 
 Opening a project resolves its files in three steps, and only asks for

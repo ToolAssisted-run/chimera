@@ -8002,6 +8002,80 @@ bool settings(const char *package, const char *rom)
 	return true;
 }
 
+/* Every change of a core's settings starts the machine again with them, on a
+ * core that exports the functions to take settings while it runs too (the
+ * synthetic core does, and fills its RAM at once if they are called): they
+ * are not called (user-decided, 2026-12-15). What the restart loses is what
+ * Project Settings' question says: the state history and the frame the
+ * machine was on. The movie, its markers and branches and the changes not
+ * saved stay. */
+bool settingsAlwaysRestart(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-settings-restart-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	session.cacheFolder.set((dir / "cache").string());
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	SettingsViewModel settings(d, session);
+	std::string error;
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && settings.shown.get() == 1; }, 60));
+	/* 20 frames recorded, a marker on frame 5 and a branch: none of it saved */
+	session.recordingMode.set(true);
+	while (session.frame.get() < 20)
+	{
+		const int64_t was = session.frame.get();
+		session.run("frameAdvance", {}, error);
+		if (!d.until([&] { return session.frame.get() > was; }, 20)) break;
+	}
+	CHECK(d.until([&] { return roll.frameCount.get() == 20 && session.unsaved.get(); }, 20));
+	CHECK(roll.run("addMarker", {int64_t{5}, std::string("five")}, error).has_value());
+	const int64_t made = branches.made.get();
+	CHECK(branches.run("create", {std::string("")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == made + 1 && branches.count.get() == 1; }, 20));
+	const int64_t markers = roll.markerCount.get();
+	CHECK(markers == 1);
+	auto newestState = [&] {
+		int64_t newest = -1;
+		session.onMachineWait([&](ce_session *s) {
+			if (s != nullptr) newest = ce_session_greenzone_nearest(s, INT64_MAX);
+		});
+		return newest;
+	};
+	auto filled = [&](uint8_t b) {
+		const std::vector<uint8_t> ram = session.readDomain("RAM");
+		return std::count(ram.begin(), ram.end(), b);
+	};
+	CHECK(newestState() >= 10);
+	const auto fillBefore = filled(0xAB);
+	/* a script's settings.apply */
+	const int64_t opens = session.opens.get();
+	CHECK(settings.run("set", {std::string("initFillByte"), int64_t{171}}, error).has_value());
+	CHECK(settings.run("apply", {}, error).has_value());
+	const bool restarted = d.until([&] { return session.opens.get() > opens && session.isOpen.get() && !settings.pending.get(); }, 60);
+	CHECK(restarted);
+	d.until([] { return false; }, 0.5);
+	std::printf("settings applied: restarted %d, at frame %lld, newest state %lld, %lld frames, %lld markers, %lld branches, unsaved %d; \"%s\"\n",
+		restarted, (long long)session.frame.get(), (long long)newestState(), (long long)roll.frameCount.get(), (long long)roll.markerCount.get(),
+		(long long)branches.count.get(), session.unsaved.get(), settings.status.get().c_str());
+	/* lost: the states and the frame it was on */
+	CHECK(session.frame.get() == 0 && newestState() <= 0);
+	/* kept: the movie, its marker and its branch, still not saved */
+	CHECK(roll.frameCount.get() == 20 && roll.markerCount.get() == markers && branches.count.get() == 1 && session.unsaved.get());
+	/* started with the new byte */
+	CHECK(filled(0xAB) > fillBefore && settings.status.get().find("started again") != std::string::npos);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return true;
+}
+
 std::string readFile(const std::filesystem::path &p)
 {
 	std::ifstream in(p, std::ios::binary);
@@ -20156,6 +20230,7 @@ int main(int argc, char **argv)
 		else if (name == "crashCopy") ran = crashCopy(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
+		else if (name == "settingsAlwaysRestart") ran = settingsAlwaysRestart(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
 		else if (name == "branchOfOneMoment") ran = branchOfOneMoment(argv[1], argv[2]);
 		else if (name == "branchStateByInput") ran = branchStateByInput(argv[1], argv[2]);
@@ -20245,6 +20320,7 @@ int main(int argc, char **argv)
 			ranMachine = machine(argv[1], argv[2]);
 			ranMachine = ramSearch(argv[1], argv[2]) && ranMachine;
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
+			ranMachine = settingsAlwaysRestart(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
 			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;
 			ranMachine = wheelSeek(argv[1], argv[2]) && ranMachine;

@@ -41,16 +41,16 @@ with zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
             cfg["coreName"] = "Synth Slots"
             cfg["machineSetting"] = "board"
             cfg["settings"].append({"name": "board", "display": "Board", "type": "enum",
-                                    "options": ["a", "b"], "default": "a", "sync": True,
+                                    "options": ["a", "b"], "default": "a",
                                     "description": "Which board the project is."})
             cfg["settings"].append({"name": "diskSpeed", "display": "Disk Speed", "type": "int",
-                                    "min": 1, "max": 4, "default": 1, "sync": True, "when": ["b"],
+                                    "min": 1, "max": 4, "default": 1, "when": ["b"],
                                     "description": "Board B's alone."})
             cfg["settings"].append({"name": "renderer", "display": "Renderer", "type": "enum",
-                                    "options": ["software", "opengl-hw"], "default": "software", "sync": True,
+                                    "options": ["software", "opengl-hw"], "default": "software",
                                     "description": "Where the picture is drawn."})
             cfg["settings"].append({"name": "port", "display": "Port", "type": "enum",
-                                    "options": ["pad", "mouse", "none"], "default": "pad", "sync": True,
+                                    "options": ["pad", "mouse", "none"], "default": "pad",
                                     "description": "What is plugged in; each board narrows it."})
             # each board claims kinds of file of its own: the disk slot takes
             # board A's .dsk on board A and board B's .cue and .img on board B

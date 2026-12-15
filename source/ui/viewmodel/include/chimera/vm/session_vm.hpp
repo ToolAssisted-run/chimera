@@ -1005,10 +1005,10 @@ public:
 	/* Settings, for the settings view model. On the machine's thread: what
 	 * the machine was opened with (a JSON object; the project's own when
 	 * a project is open), and the slot map the settings' conditions read.
-	 * Changing them is tried live; a core that cannot take them live is
-	 * opened again with them, at frame 0, its inputs kept. The answer
-	 * comes back on the view's thread: true when applied, with what
-	 * happened. */
+	 * Changing them opens the machine again with them, at frame 0, its
+	 * inputs kept, on every core (user-decided, 2026-12-15). The answer
+	 * comes back on the view's thread: true when it started with them, with
+	 * what happened. */
 	std::string settingsOnMachine() const;
 	std::string packageOnMachine() const { return package_; }
 	std::string slotsOnMachine() const;

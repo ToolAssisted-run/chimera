@@ -3033,29 +3033,18 @@ void SessionViewModel::changeSettings(std::string json, std::function<void(bool,
 			answer(false, tr("session.no_machine"));
 			return;
 		}
-		const int32_t live = ce_session_apply_settings(s_, json.c_str());
-		if (live == 2)
+		/* no project to start again with them */
+		if (projectM_ == nullptr)
 		{
-			answer(false, tr("session.core_refused_settings", {ce_session_last_error(s_)}));
+			answer(false, tr("session.settings_not_restarted"));
 			return;
 		}
-		if (live == 0 || projectM_ == nullptr)
-		{
-			/* kept in the project for the next open */
-			if (projectM_ != nullptr)
-			{
-				const char *error = nullptr;
-				if (ce_project_set_settings_text(projectM_, json.c_str(), &error) != 0)
-				{
-					answer(false, tr("session.project_refused_settings", {error != nullptr ? error : tr("common.no_reason")}));
-					return;
-				}
-			}
-			answer(live == 0, live == 0 ? tr("session.settings_applied") : tr("session.settings_not_restarted"));
-			return;
-		}
-		/* the core takes them only at start: open it again with them, and
-		 * with the ones it had when it does not start with these */
+		/* Every change of a core's settings starts the machine again with
+		 * them (user-decided, 2026-12-15). The movie plays from power-on with
+		 * the settings the project keeps, so a machine whose settings changed
+		 * part way through would not be the movie's: a core's exports to take
+		 * settings while it runs are not called. Opened again with them, and
+		 * with the ones it had when it does not start with these. */
 		restartWithSettingsOnMachine(json, std::nullopt, [this, answer](SettingsOutcome o, const std::string &why) {
 			switch (o)
 			{

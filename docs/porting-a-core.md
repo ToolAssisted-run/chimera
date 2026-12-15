@@ -631,6 +631,11 @@ true` for Windows (see Savestates above).
     taken for text.
 - Settings that shape the machine are part of the reproduction contract. There
   is no such thing as a cosmetic setting here.
+- A change of a setting starts the machine again with the new settings, which
+  the core reads in `Init` (user-decided, 2026-12-15). Chimera no longer calls
+  `GetSettingsCapacity`, `GetSettingsBuffer` or `PutSettings`, which once
+  handed a change to a running core: a core that exports them keeps working,
+  and a new core leaves them out. A setting's `sync` key means nothing.
 - Two places to keep in step: the vsync rate in `waterbox.config` and whatever
   the guest returns from `GetVsyncNumerator`/`Denominator`.
 

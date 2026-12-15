@@ -90,7 +90,7 @@ SettingsViewModel::SettingsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 		evaluate();
 		return {};
 	}, &pending);
-	command("apply", "gives the edits to the machine: live when the core can take them, else it starts again with them",
+	command("apply", "gives the edits to the machine: it starts again with them at frame 0, the inputs kept, as every settings change does",
 		{}, [this](const Args &, std::string &) -> Value {
 			const Json values = form_.values();
 			status.set(tr("settings.applying"));

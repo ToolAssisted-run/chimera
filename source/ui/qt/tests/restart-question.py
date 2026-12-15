@@ -146,6 +146,14 @@ check(log is not None and log.group(1).strip() == "coreLog.rebootAsked()" and as
 check(re.search(r"askFirst: \(then\) => root\.restartAsking\(then, projectSettingsWindow", main) is not None
       and re.search(r"onAccepted: win\.askFirst\(\(\) => \{ win\.vm\.run\(\"restartWith\"\)", settings) is not None,
       "Project Settings' Restart with these asks first, over its own window")
+# and before that, a question to approve the restart, saying what it loses
+# (user-decided, 2026-12-15): its Yes is the only way to the restart
+question = re.search(r"MessageBox \{\s*id: restartQuestion(.*?)\n    \}", settings, re.S)
+check(re.search(r"onClicked: restartQuestion\.open\(\)", settings) is not None and question is not None
+      and 'text: qsTrId("project_settings.restart_the_machine_with_the_new")' in question.group(1)
+      and "Dialog.Yes" in question.group(1) and "onAccepted: win.askFirst(" in question.group(1)
+      and settings.count('run("restartWith")') == 1,
+      "Project Settings' Restart with these asks to approve the restart first, and only its Yes restarts")
 
 print("%s: %d failed" % ("FAIL" if failures else "PASS", failures))
 sys.exit(1 if failures else 0)
