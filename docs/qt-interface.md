@@ -514,7 +514,10 @@ frames picked while the roll has the keyboard, even when a button or a
 hotkey is bound to them: the frame above or below, a page away, the first
 or the last, Shift reaching there from where picking began, the frame kept
 in view (owner, 2026-11-07, issue 542; bound keys too, owner, 2026-11-29,
-issue 672). With the keyboard anywhere else they are the game's and the
+issue 672). While an analog cell is picked, Up and Down change its value
+instead, by one or by ten with Shift held, as the analog keys do, and the
+other four keys still move the picked frame (user-decided, 2026-12-15).
+With the keyboard anywhere else they are the game's and the
 hotkeys'. In the analog value box under the roll, Enter (the keypad's
 too) sets the value as Set does (issue 676). The wheel and a trackpad keep what they turned short
 of a notch or a row for the next step, so a trackpad's small steps scroll
