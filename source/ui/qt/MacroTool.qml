@@ -69,22 +69,31 @@ ApplicationWindow {
     property bool leaving: false
     property var toSave: []
     onClosing: (close) => {
-        if (win.vm.unsavedCount > 0 && !win.leaving && !win.quitting) { win.afterLeave = null; close.accepted = false; unsavedDialog.open() }
+        if (win.asksOnQuit && !win.leaving && !win.quitting) { win.afterLeave = null; win.answered = false; close.accepted = false; unsavedDialog.open() }
         win.leaving = false
     }
     // the program quitting asks the same question first (QuitQuestions.qml),
     // and goes on to `afterLeave` where closing the window would close it;
     // once every question is answered, the window closes with the program
-    // without asking again
+    // without asking again. Closing the window asks when asksOnQuit is true too
     property bool quitting: false
     property var afterLeave: null
+    // the question's Yes or No was clicked, and its saves are under way: only
+    // then does the end of them close the window or go on with the quit. A
+    // question closed with no button (Escape) leaves it false, so a save by
+    // hand later never goes on with a quit the person left
+    property bool answered: false
     readonly property bool asksOnQuit: win.vm.unsavedCount > 0
     readonly property string quitQuestion: unsavedDialog.text
-    function askOnQuit(then) { win.afterLeave = then; unsavedDialog.open() }
+    function askOnQuit(then) { win.afterLeave = then; win.answered = false; unsavedDialog.open() }
+    // the question's saves stopped (cancelled, or one failed): nothing more
+    // is saved, and the window and the program stay
+    function stop() { win.toSave = []; win.afterLeave = null; win.answered = false }
     // every macro answered for: the window closes, or the quit goes on
     function done() {
-        const then = win.afterLeave
+        const then = win.answered ? win.afterLeave : null
         win.afterLeave = null
+        win.answered = false
         if (then) { then(); return }
         win.leaving = true
         win.close()
@@ -98,11 +107,13 @@ ApplicationWindow {
     }
     MessageDialog {
         id: unsavedDialog
+        objectName: "macroUnsavedDialog"
         title: qsTrId("macro_tool.save")
         text: qsTrId("macro_tool.you_have_unsaved_macro_s_do")
         buttons: MessageDialog.Yes | MessageDialog.No | MessageDialog.Cancel
         onButtonClicked: (button) => {
-            if (button === MessageDialog.Cancel) { win.afterLeave = null; return }
+            if (button === MessageDialog.Cancel) { win.stop(); return }
+            win.answered = true
             if (button === MessageDialog.No) { win.done(); return }
             const list = []
             for (let i = 0; i < zones.count; i++) if (!zones.itemAtIndex(i) || zones.itemAtIndex(i).saved === false) list.push(i)
@@ -114,6 +125,7 @@ ApplicationWindow {
 
     FileDialog {
         id: saveDialog
+        objectName: "macroSaveDialog"
         title: qsTrId("macro_tool.save_selected_as")
         property int zone: -1
         fileMode: FileDialog.SaveFile
@@ -122,12 +134,14 @@ ApplicationWindow {
         nameFilters: [qsTrId("macro_tool.movie_macros_chimeramacro")]
         onAccepted: {
             win.vm.run("saveAs", [saveDialog.zone, selectedFile])
+            // a save of the question's that failed stops there, its failure
+            // left on the status line, and so the quit stops too
+            if (win.answered && win.vm.error !== "") { win.stop(); return }
             if (win.toSave.length > 0 || win.vm.unsavedCount === 0) win.saveNext()
-            // a save that failed on the way out of the program stops the quit
-            else win.afterLeave = null
+            else win.stop()
         }
         // and so does a save cancelled
-        onRejected: win.afterLeave = null
+        onRejected: win.stop()
     }
     // a macro's name as its file's first answer, in the Macros folder
     function saveZone(zone) {

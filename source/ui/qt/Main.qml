@@ -275,9 +275,7 @@ ApplicationWindow {
     function quitProgram() { quitQuestions.ask() }
     QuitQuestions {
         id: quitQuestions
-        window: root
         askProject: (then) => root.leaveProject(then)
-        projectAsks: root.session.unsaved && !root.customize.neverAskSave
         tools: [ramWatchWindow, luaConsoleWindow, macroToolWindow]
         skip: root.customize.neverAskSave
         bring: (w) => root.bring(w)
@@ -349,16 +347,10 @@ ApplicationWindow {
             Qt.exit(code)
         }
     }
-    onClosing: (close) => {
-        if (!root.leaving && quitQuestions.anything()) {
-            close.accepted = false
-            root.quitProgram()
-            return
-        }
-        // the program quits with this window, and TAStudio is closed on the way
-        // without closing the project first
-        root.leaving = true
-    }
+    // closed by the person: every question first, then the program quits with
+    // every window. TAStudio is closed on the way without closing the project
+    // first
+    onClosing: (close) => quitQuestions.mainClosing(close)
     // frames copied or cut, by a menu, a script or a tool, go on the system's clipboard
     Connections {
         target: root.pianoRoll
@@ -1068,12 +1060,14 @@ ApplicationWindow {
         title: qsTrId("main.start_chimera_again")
         buttons: MessageDialog.Ok | MessageDialog.Cancel
         onButtonClicked: (button, role) => {
-            if (button === MessageDialog.Ok && root.session.run("restartKeepingMemory")) root.quitProgram()
-            else if (button !== MessageDialog.Ok) root.session.run("declineRestart")
-            else {
+            if (button !== MessageDialog.Ok) { root.session.run("declineRestart"); return }
+            // every question before the new Chimera starts, so that Cancel
+            // leaves one running; it starts, then this one quits
+            quitQuestions.ask(() => {
+                if (root.session.run("restartKeepingMemory")) { quitQuestions.now(); return }
                 openFailedDialog.text = root.session.status
                 openFailedDialog.open()
-            }
+            })
         }
     }
     Connections {

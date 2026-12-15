@@ -25333,8 +25333,9 @@ same. So the list was never thrown away without a question, but the quit
 left a program running with no window.
 
 The question put to the owner: should quitting ask the same questions first,
-and should Customize's "When Chimera is closing, skip unsaved prompts" box,
-which until now skipped only the project's question, skip them too? Decided:
+and should Customize's box, When Chimera is closing, skip "unsaved changes"
+prompts and discard all, which until now skipped only the project's
+question, skip them too? Decided:
 yes to both, the recommended answer, accepted with the others. This changes
 what the Customize box covers: it now skips these questions on quitting, as
 its label says. Closing one of these windows by itself still asks, whatever
@@ -25347,12 +25348,25 @@ What was done:
   then RAM Watch's, the Lua Console's and Macro Input's, in that order. A
   window is shown and brought to the front for its question, and only a
   window with something to ask asks. Cancel at any question stops the quit,
-  and nothing after it is asked. The questions are kept in one small file,
+  and nothing after it is asked. So does a question closed with no button
+  (Escape), and a save made by hand afterwards does not go on with the quit
+  the person left. The questions are kept in one small file,
   `source/ui/qt/QuitQuestions.qml`, which `Main.qml` uses.
-- Once every question is answered, the program quits and the three windows
-  close with it without asking again. Before, a window that still had
-  changes refused Qt's close and asked again, which called the quit off
-  after the main window had already gone.
+- Once every question is answered, the program quits and every window closes
+  with it; the three windows close without asking again. Before, a window
+  that still had changes refused Qt's close and asked again, which called
+  the quit off after the main window had already gone.
+- The main window's close button no longer closes only the main window when
+  there is nothing to ask: it asks (when there is something), then quits the
+  program through the same way as File > Exit. Before, it closed the main
+  window and left the program to Qt, which keeps a program running while any
+  window not owned by the main window is open: with a tool window set to
+  Settings > Float From Main Window, Chimera ran on with no main window.
+- The restart that keeps a core's memory asks every question before it
+  starts the new Chimera, and this one quits only once the new one started.
+  Before, the new one was started first, so Cancel at a question would have
+  left two running. If the new one cannot be started, this one goes on and
+  says why.
 - When the core stopped, "Save the project's inputs" and "Close Chimera
   without saving" ask the tool windows' questions before the program quits
   (the project was dealt with there). Cancel leaves the program running.
@@ -25367,18 +25381,27 @@ What was done:
   project on 2026-12-02 ("a save that fails restarts nothing"); applying it
   to the tool windows was the maintainer's choice. Macro Input stops the same
   way when a save fails or its save dialog is cancelled.
-- If Qt calls a quit off while the main window is still shown, the main
-  window's next close asks again. Before, a flag set for the quit stayed
-  set, so the next close would have skipped the project's question. In the
-  runs above Qt always closed the main window first, so this is a safeguard
-  for a platform that closes windows in another order. Two windows can still
-  refuse a quit after the main window has gone, as before: Reproducible
-  Media Maker while it makes a file, and New Project while it makes a
-  project. They were not part of this decision.
+- The flag that tells the windows the program is quitting (so that they
+  close without asking again) is set only for Qt's own round of closing
+  every window, and is cleared after that round whenever the program is
+  still running, whether the main window is still shown or not. Two windows
+  can refuse a quit after the main window has gone: Reproducible Media Maker
+  while it makes a file, and New Project while it makes a project. The
+  program then goes on, and RAM Watch, the Lua Console and Macro Input ask
+  again when they are closed. The flag is cleared by a call queued from
+  inside another queued call (`Qt.callLater` twice): QML runs the calls
+  queued with `Qt.callLater` together, so a single one could join calls
+  queued before the quit and run before Qt's round, and the main window
+  would then have asked its questions a second time. That the main window
+  stays gone when a window refused the quit after it is older, and was not
+  part of this decision.
 
 Tests: `quit questions` (`source/ui/qt/tests/test_quit_questions.cpp`) loads
-RAM Watch and the Lua Console over the program's view models with
-`QuitQuestions.qml`, and clicks the answers; `quit questions headless`
+RAM Watch, the Lua Console and Macro Input over the program's view models
+(Macro Input's macros over a movie of the synthetic core) with
+`QuitQuestions.qml` and a window that refuses to close while busy, clicks
+the answers and presses Escape, and quits through Qt's own quit under the
+application's event loop, as the program does; `quit questions headless`
 (`source/ui/qt/tests/quit-questions.py`) runs the program with the synthetic
 core, makes each kind of change from a script, presses File > Exit's hotkey
 and reads which question ended the run, and reads `Main.qml` for the ways

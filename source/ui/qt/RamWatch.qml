@@ -42,7 +42,7 @@ ApplicationWindow {
     }
     // the program quitting asks the same question first (QuitQuestions.qml);
     // once every question is answered, the window closes with the program
-    // without asking again
+    // without asking again. Closing the window asks when this is true too
     property bool quitting: false
     readonly property bool asksOnQuit: win.vm.changed
     readonly property string quitQuestion: askSave.text
@@ -70,7 +70,7 @@ ApplicationWindow {
     onClosing: (close) => {
         if (win.quitting) return
         if (win.closingAsked) { win.closingAsked = false; return }
-        if (win.vm.changed) {
+        if (win.asksOnQuit) {
             close.accepted = false
             win.leaveList(() => {
                 // No: the changes go with the window, so it opens again on the

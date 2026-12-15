@@ -55,7 +55,7 @@ ApplicationWindow {
     }
     // the program quitting asks the same question first (QuitQuestions.qml);
     // once every question is answered, the window closes with the program
-    // without asking again
+    // without asking again. Closing the window asks when this is true too
     property bool quitting: false
     readonly property bool asksOnQuit: win.vm.changes && win.vm.sessionPath !== ""
     readonly property string quitQuestion: askSave.text
@@ -82,7 +82,7 @@ ApplicationWindow {
     // closing it stops every script, as Chimera's
     onClosing: (close) => {
         if (win.closingAsked) { win.closingAsked = false; return }
-        if (win.vm.changes && win.vm.sessionPath !== "" && !win.quitting) {
+        if (win.asksOnQuit && !win.quitting) {
             close.accepted = false
             win.leaveSession(() => { win.vm.run("closed"); win.closingAsked = true; win.close() })
             return
