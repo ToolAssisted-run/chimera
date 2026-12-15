@@ -2925,6 +2925,9 @@ other core; the declaration stays in the engine, default true, for a core that
 genuinely needs it. Verified: rebuild active, five rewinds, 12.34% near-black
 and 44,375 colours against a straight-run control of 12.34% / 44,384.
 
+(2026-12-15: the declaration is for OpenGL renderers only; see
+"`video.rebuildOnStateLoad` is for OpenGL renderers only" below.)
+
 ## RAM Search has no size it refuses (user-decided, 2026-09-17)
 
 Issue #89: DOSBox-X's 1997 machine exposes 95 MiB of extended memory and 96 MiB
@@ -24922,3 +24925,34 @@ the person has installed it, and that neither Mesa nor a Vulkan loader comes
 with the app. Nothing was run on a Mac: all of it is written from the code
 (`create_context`, `load_mesa`, `create_mesa_context` and `replace_context`
 in gl_bridge.cpp), and Mesa's OpenGL on a Mac has never been tried.
+
+## `video.rebuildOnStateLoad` is for OpenGL renderers only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A package can declare `video.rebuildOnStateLoad` false so that a load in the
+same session keeps its renderer's objects and its context ("A restore is a
+new context, unless the core says it is not", 2026-09-17). That was decided
+for OpenGL, before the Vulkan bridge existed. The Vulkan bridge never read
+it: after every load `ce_session::vulkanStateLoaded` has the bridge make a
+new device, and the core makes its objects again. Making Vulkan obey it
+would mean keeping the bridge's table of handles across a load, which cuts
+across the rule that two loads of one state give the core the same handles
+(owner, 2026-12-11). No core declares it today: RPCS3, the core it was made
+for, stopped declaring it the same day once its teardown was fixed.
+
+The question put to the owner: should the declaration apply to Vulkan
+renderers too? The choices were no, written down; no, with the package
+contract tests also refusing it in a package whose renderers are all Vulkan;
+or yes, with the session skipping the Vulkan bridge's renewal when a core
+declares false. Decided: no. It is for OpenGL renderers only, and the
+documents say so.
+
+**What changed** (documents and a comment only; nothing behaves
+differently): docs/porting-a-core.md lists the declaration beside
+`video.glProfile`, as OpenGL's only, and its paragraph on the context id says
+the exception is a core's OpenGL objects. docs/gpu-bridge.md says it in "...
+unless the core says otherwise", in the part on the context id after a load,
+and in the Vulkan bridge's "A load is always a new context". The comment on
+the setting in session.cpp says it too. No test was added: what the session
+does with Vulkan is unchanged, and a test of it would need a synthetic core
+with the Vulkan guest kit.
+

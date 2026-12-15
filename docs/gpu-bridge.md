@@ -749,6 +749,13 @@ other core; the declaration stays in the engine, default true, for a core that
 genuinely needs it. Verified: rebuild active, five rewinds, 12.34% near-black
 and 44,375 colours against a straight-run control of 12.34% / 44,384.
 
+The declaration is for OpenGL renderers only (user-decided, 2026-12-15). It
+was made before the Vulkan bridge existed, and the Vulkan bridge does not
+read it: after every load it makes a new device and the core makes its
+objects again, whatever the package says, so that two loads of one state give
+the core the same handles ("Two loads of one state give the core the same
+names", below). No core declares it today.
+
 Running every core's rebuild after every rewind turned up a bug in the bridge's
 buffer pool (see `bufferPool()` in gl_bridge.cpp). Dolphin crashed on its first
 pass: its JIT vertex loader wrote a batch of vertices to address 0. The same run
@@ -1154,9 +1161,10 @@ The owner decided (2026-12-11):
   from before the load, which is never the new one, so the core still makes
   its objects again; in a fresh process it holds 0 or the id the process
   started with, and the core's `StateLoaded()` flag (the frame-0 anchor,
-  above) makes it rebuild. A core that declares `video.rebuildOnStateLoad`
-  false is the exception: its id moves only per session, and the id a state
-  brings back is what tells it the state came from another process.
+  above) makes it rebuild. A core whose OpenGL renderer declares
+  `video.rebuildOnStateLoad` false is the exception: its id moves only per
+  session, and the id a state brings back is what tells it the state came
+  from another process.
 - The Vulkan bridge, which had the same problem, does the same. Its handles
   carry the number of the context they were made in, and a load numbered
   the new context by how many this process had made, so every handle the
@@ -1290,6 +1298,9 @@ What is different from the OpenGL bridge, and why:
   ("Per load, too", above); the Vulkan one starts there. So the question a
   core must answer is not whether its objects survived but how it makes them
   again, and `gpuStatesSurviveTheContext` is the core's promise that it does.
+  A package's `video.rebuildOnStateLoad` does not change this: it is for
+  OpenGL renderers only (user-decided, 2026-12-15), and after every load the
+  Vulkan bridge makes a new device whatever the package says.
 - **Mapped memory is a buffer of the guest's own**, copied when the guest
   says the bytes matter (a flush, an invalidate) and at no other time; every
   memory type is reported as not coherent, so a correct renderer says so.
