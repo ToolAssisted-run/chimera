@@ -25819,3 +25819,92 @@ the setting in session.cpp says it too. No test was added: what the session
 does with Vulkan is unchanged, and a test of it would need a synthetic core
 with the Vulkan guest kit.
 
+## Integer scale counts the screen's own pixels; Window Size stays in Qt's units (user-decided, 2026-12-15: the recommended answer, accepted with the others; the picture's placing chosen by the maintainer, 2026-12-15)
+
+Windows and most Linux desktops let a screen be scaled to 125% or 150%. Qt
+then works in scaled units: one unit is 1.25 or 1.5 of the screen's real
+pixels. Chimera worked out where the picture goes in those units, so Config >
+Display's "integer scale", which grows the picture by whole steps of its size
+so that every game pixel is as large as every other, grew it by whole steps
+of units, not of pixels. At 125%, a picture grown 6 times had game pixels 7.5
+screen pixels wide, drawn 7 and 8 pixels wide in turn. Auto Prescale, which
+grows a smoothed picture by whole steps before it is smoothed, also chose its
+steps for an area smaller than the real one.
+
+The question put to the owner: on such a screen, should View > Window Size's
+1x to 10x count the screen's real pixels too? Then 2x of a 256-pixel-wide
+game would be 512 real pixels, and the window would look smaller than it does
+now.
+
+Decided by the owner: no. Window Size's 1x to 10x stay in Qt's scaled units,
+as before, so a window keeps the size it had. Only the picture's placing
+inside the window counts the screen's pixels, which makes integer scale do
+what it says; that part is the maintainer's choice.
+
+What changed (`PictureItem::updatePaintNode`, `source/ui/qt/picture_item.cpp`):
+the area the picture is fitted into is measured in the screen's pixels (the
+item's size times the window's device pixel ratio), the fit is worked out
+there, and the picture's edges are put on whole screen pixels, counted from
+where the item lies on the screen, before the rectangle is turned back into
+Qt's units. The client padding of Config > Display is in Qt's units and is
+grown by the same ratio. Auto Prescale chooses its steps for the area in the
+screen's pixels. The fitting itself (`DisplayFit` in the view models) is
+unchanged and knows nothing of the screen. The Capture OSD of Encode Video,
+which paints the picture into a video of the picture area's size in Qt's
+units, is unchanged: its whole steps were already whole pixels of the video.
+
+What a person will notice: at 125% or 150% with integer scale on, every game
+pixel is now the same number of screen pixels, and the picture is the
+largest whole number of screen pixels per game pixel that fits. Because the
+window's sizes stay in Qt's units, that may leave a border inside a window of
+a size chosen in View > Window Size: at 125%, Window Size 2x of a 256-pixel
+picture is 640 screen pixels wide, and the picture in it is 512 (2 screen
+pixels a game pixel), where before it filled the 640 unevenly. With integer
+scale off, the picture is placed as before, its edges now on whole screen
+pixels, which moves an edge by less than a pixel.
+
+The same holds at every other scale. On a screen at 200% (a Mac's Retina
+screen, a 4K monitor set to 200%), integer scale now grows the picture by
+whole screen pixels, so a game pixel can be 3 or 5 screen pixels, one and a
+half or two and a half times its size in Qt's units, where before it grew by
+twos. For example, in an area 400 units wide (800 screen pixels) a picture
+256 pixels wide was 256 units wide and is now 384 (3 screen pixels a game
+pixel). A window of View > Window Size's Nx, whose picture area is N times
+the game's size in Qt's units, is filled exactly by an integer-scaled picture
+when N times the scale is a whole number: at 125% only 4x and 8x, at 150%
+every even step, at 200% every step; the other steps leave a border.
+
+A window moved to a screen of another scale keeps its size in Qt's units, so
+the picture item is not marked as changed, and while the machine is paused
+no frame comes. The picture kept the place worked out for the other screen
+until the next frame or resize: moved from 125% to 100%, a picture of 409.6
+units was drawn 409.6 pixels wide, 1.6 pixels a game pixel. The item now
+asks to be drawn again when Qt tells it the scale changed (the item change
+`ItemDevicePixelRatioHasChanged`, which Qt's window sends to every item that
+draws when its device pixel ratio changes). A move of the picture inside the
+window without a change of its size or a new frame (a bar above it changing
+height while paused) still waits for the next frame or resize: Qt tells an
+item when it moves within its parent, but not when an item above it moves.
+
+Tested by a new window test run three times, `picture scale`, `picture scale
+125` and `picture scale 150` (`source/ui/qt/tests/test_picture_scale.cpp`,
+with `QT_SCALE_FACTOR` unset, 1.25 and 1.5): a 16 by 8 checkerboard is drawn
+sharp with integer scale on, below a strip 7.4 units tall so that the item
+starts between two screen pixels, and the window is shot. Each square of the
+board, along a row and down a column, must be the same whole number of screen
+pixels, the largest that fits, and the picture must start on a whole screen
+pixel. On the code before this change all three runs failed: at 125% the
+squares were 8 and 7 screen pixels in turn (7.5 on average, where 8 fit) and
+the picture started at 4.375, 29.25; at 150% and at 100% the squares were
+even (9 and 6) but the picture started between two screen pixels (5.25,
+35.1 and 3.5, 23.4), as a centred picture can.
+
+The same test then leaves the window idle, tells the item the scale changed,
+and waits for the item to be drawn again. Without the item's answer to that
+notice it was not drawn again in two seconds. This proves the item's answer
+to the notice, not that a real change of screen sends it: Qt's offscreen
+screen cannot change its scale while the program runs.
+
+All of this was seen only through Qt's software renderer, with the screen's
+scale imitated by `QT_SCALE_FACTOR`. It was not tried on a real scaled
+screen, on a graphics card, on Windows or on macOS.
