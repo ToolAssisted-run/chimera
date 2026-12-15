@@ -4431,6 +4431,13 @@ first; a roster row may name another, as quickerNES's does), not by hand, and
 it says the day it was written: a core moves its pin without telling Chimera,
 and the core's repository is what is true today. Nothing in Chimera reads it.
 
+Changed on 2026-12-15: the table was taken out of the README the same day it
+was added, 2026-10-08, at the owner's request (commit a3745f4b). Its generator
+`tools/core-versions.py`, which could then only fail, and the two fields of
+`official-cores.json` that only it read (`emulator` in one row, and `tested`,
+empty in every row) were removed on 2026-12-15 (user-decided, 2026-12-15: the
+recommended answer, accepted with the others).
+
 ## The pictures of frames already drawn are kept, and shown after a load (user-decided, 2026-10-08; chimera#190)
 
 A renderer on the far side of the GPU bridge cannot be rewound with the
