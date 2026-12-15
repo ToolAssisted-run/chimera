@@ -207,9 +207,24 @@ A write to a protected page raises `SIGBUS` on macOS, where Linux raises
 
 ## The GPU bridge
 
-OpenGL is Apple's, through CGL, a context with no window. It stops at OpenGL
-4.1, so the entry points of 4.2 to 4.6 are refused, as the bridge refuses any
-entry point a driver does not have. Mesa and Vulkan are not part of this port.
+The bridge uses Mesa's OpenGL when Mesa is installed (Homebrew's, for one),
+and Apple's otherwise ([gpu-bridge.md](gpu-bridge.md), "On a Mac"; kept as
+it is, user-decided, 2026-12-15):
+
+- **Mesa's** is zink on KosmicKrisp, Mesa's Vulkan on Metal, reached through
+  Mesa's EGL with a context of no window. Before Mesa starts, the bridge sets
+  `MESA_GL_VERSION_OVERRIDE=4.6` and `MESA_GLSL_VERSION_OVERRIDE=460` in
+  Chimera's environment, unless they are set already, so that zink, which
+  has no geometry shaders or transform feedback there and calls itself 2.1,
+  says 4.6. Every program Chimera starts after that has the two variables
+  too.
+- **Apple's** is a CGL context with no window. It stops at OpenGL 4.1 (2.1
+  for the compatibility profile), so the entry points of 4.2 to 4.6 are
+  refused, as the bridge refuses any entry point a driver does not have.
+  `CHIMERA_GL_APPLE=1` keeps to it.
+
+Neither Mesa nor a Vulkan loader comes with the app: the bridges use what
+the person has installed.
 
 ## What has been tested
 
@@ -235,8 +250,9 @@ On an Apple M1, macOS 27, the x86-64 build under Rosetta 2:
   (offscreen).
 
 Not tried: a real Intel Mac, the window on the screen (Cocoa) and with a GPU
-renderer, a core that uses threads heavily or a GPU, the Mesa path, and the
-published apps on a person's Mac (the release only starts each one).
+renderer, a core that uses threads heavily or a GPU, Mesa's OpenGL (the
+bridge's first choice when Mesa is installed, above), and the published apps
+on a person's Mac (the release only starts each one).
 
 ## What a core needs on each Mac
 

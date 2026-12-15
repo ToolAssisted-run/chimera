@@ -97,8 +97,9 @@ Two things have to be true, and either may not be:
    GPU (2026-11-02).
 2. **This build has a bridge, and a driver gives it a context.** `-Dgl_bridge`
    is on by default and needs EGL on Linux (`libegl-dev`) and `opengl32` on
-   Windows. On a Mac it is Apple's OpenGL, through CGL, which stops at 4.1
-   ([macos.md](macos.md)).
+   Windows. On a Mac it is Mesa's OpenGL when Mesa is installed, and Apple's
+   otherwise, which stops at 4.1 ("On a Mac", below, and
+   [macos.md](macos.md)).
 
 The context is the same kind on Linux and Windows: the newest OpenGL the driver
 has, 3.3 at the least, with the core profile, which leaves out the old
@@ -123,6 +124,40 @@ There is a line on standard error either way:
     chimera gl: no context (...); drawing in software         <- no context
 
 `chimera-run --gpu` makes the same ask from the command line.
+
+### On a Mac (user-decided, 2026-12-15)
+
+A Mac has two OpenGLs, and the bridge takes the first that makes a context
+(`create_context` in gl_bridge.cpp):
+
+1. **Mesa's, when it is installed.** Mesa's OpenGL there is zink, which
+   draws through Vulkan, on KosmicKrisp, Mesa's Vulkan on Metal. The bridge
+   loads Mesa's `libEGL.1.dylib` only when a core asks for a GPU, looking for
+   it by name (so `DYLD_LIBRARY_PATH` decides first), beside libchimera, in
+   the app's `Frameworks` folder, and where Homebrew keeps it
+   (`/opt/homebrew/lib`, `/usr/local/lib`). It makes a context with no
+   window, as on Linux, and asks once for OpenGL 3.3, core or compatibility
+   profile, with no list of versions to walk.
+2. **Apple's own** otherwise: a CGL context with no window, OpenGL 4.1 for
+   the core profile and 2.1 for the compatibility profile. When Mesa is there
+   but makes no context, the reason is printed (`chimera gl: <reason>; using
+   Apple's OpenGL`) and Apple's is used.
+
+`CHIMERA_GL_APPLE=1` keeps to Apple's OpenGL and does not load Mesa.
+
+Before Mesa starts, the bridge sets two variables in Chimera's own
+environment, `MESA_GL_VERSION_OVERRIDE=4.6` and
+`MESA_GLSL_VERSION_OVERRIDE=460`, unless the person has set them already.
+KosmicKrisp has no geometry shaders and no transform feedback, so zink calls
+itself OpenGL 2.1 there; with the two variables it says 4.6, and a renderer
+that uses one of the two missing stages is refused when it compiles the
+shader. The variables stay set for the rest of the run, so every program
+Chimera starts after that (a compile session, for one) has them too.
+
+Neither Mesa nor a Vulkan loader comes with the app: the bridge uses them
+when the person has installed them. This came in with the macOS port
+(2026-11-03) with no recorded decision, and the owner decided on 2026-12-15
+to keep it as it is. None of it has been tried on a Mac with Mesa installed.
 
 ## The strings are the guest's own
 
@@ -1441,8 +1476,9 @@ NV_fragment_program. `"core"`, or nothing, is the core profile as before. Any
 core may ask; the first that does is the Sega Lindbergh's, whose games are
 OpenGL 2.x programs with NVIDIA's Cg (chimera#650).
 
-- **The context.** Linux and Mesa on a Mac: EGL with the compatibility
-  profile's bit, from 4.6 down to 2.1. Windows: WGL_ARB_create_context with
+- **The context.** Linux: EGL with the compatibility profile's bit, from
+  4.6 down to 2.1. Mesa on a Mac: EGL with the compatibility profile's bit,
+  asked once for 3.3 ("On a Mac", above). Windows: WGL_ARB_create_context with
   the compatibility bit, from 4.6 down to 2.1, or the old kind of context
   when the driver has no WGL_ARB_create_context (which is a compatibility
   one). Apple's own OpenGL: its legacy profile, which is 2.1. A fresh context

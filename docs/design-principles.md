@@ -20951,6 +20951,10 @@ its range. The engine's, the window's and miniBox's test suites and the
 witness pass; the Windows build compiles. Nothing has been drawn on a real
 card or on Windows yet.
 
+(2026-12-15: Mesa's EGL on a Mac asks once for OpenGL 3.3, for either
+profile, with no list of versions to walk; see "On a Mac, the GPU bridge
+uses Mesa's OpenGL first, then Apple's" below.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -24883,3 +24887,38 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## On a Mac, the GPU bridge uses Mesa's OpenGL first, then Apple's (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since the macOS port (commit 55307a92, 2026-11-03) the OpenGL bridge on a
+Mac first tries Mesa's OpenGL, through Mesa's EGL: zink, which draws through
+Vulkan, on KosmicKrisp, Mesa's Vulkan on Metal. Only when Mesa is not
+installed, or makes no context, does it use Apple's OpenGL, through CGL,
+which stops at 4.1. Before Mesa starts it sets
+`MESA_GL_VERSION_OVERRIDE=4.6` and `MESA_GLSL_VERSION_OVERRIDE=460` in
+Chimera's whole environment (not over a value the person set), so every
+program Chimera starts inherits them. `CHIMERA_GL_APPLE=1` keeps to Apple's.
+No section of this log recorded that choice, and the documents said the
+bridge on a Mac was Apple's OpenGL alone.
+
+The question put to the owner: keep it as it is; keep Mesa first but limit
+the two variables to Mesa's start (which needs a Mac with Mesa to test); or
+use Apple's first and Mesa only when asked for. Decided: keep Mesa first and
+keep the two variables, and write it down as the code has it. What was
+chosen on 2026-11-03 is not marked as the owner's: only the decision to keep
+it is.
+
+**Why the two variables.** KosmicKrisp has no geometry shaders and no
+transform feedback, so zink calls itself OpenGL 2.1 there although it has
+the rest of 4.6. With the variables it says 4.6, and a renderer that uses one
+of the two missing stages is refused when it compiles the shader.
+
+**What changed** (documents only): docs/gpu-bridge.md has a part "On a Mac"
+under "Turning it on", and its compatibility-profile part says that Mesa's
+EGL on a Mac asks once for OpenGL 3.3, with no list of versions to walk
+(Linux walks from 4.6 down). docs/macos.md ("The GPU bridge", "What has been
+tested") and docs/platforms.md say that the bridge uses Mesa's OpenGL when
+the person has installed it, and that neither Mesa nor a Vulkan loader comes
+with the app. Nothing was run on a Mac: all of it is written from the code
+(`create_context`, `load_mesa`, `create_mesa_context` and `replace_context`
+in gl_bridge.cpp), and Mesa's OpenGL on a Mac has never been tried.

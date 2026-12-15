@@ -77,8 +77,10 @@ out, as Ikemen GO leaves out the Intel Mac.
   single 4 KiB pages (RPCS3, Xenia) is refused, with the reason, on a machine
   whose memory pages are larger: every Apple silicon Mac (16 KiB), and Linux
   on one (Asahi Linux).
-- **Graphics on a Mac** are Apple's OpenGL, which stops at 4.1. Mesa and
-  Vulkan are not part of the Mac builds.
+- **Graphics on a Mac** are Mesa's OpenGL when the person has installed
+  Mesa, and Apple's OpenGL, which stops at 4.1, otherwise
+  ([macos.md](macos.md)). Neither Mesa nor a Vulkan loader comes with the
+  Mac builds.
 
 ## How each is built
 
