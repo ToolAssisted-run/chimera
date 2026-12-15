@@ -23,16 +23,20 @@ PickerBase {
     // Qt's dialog is drawn inside its window (#389)
     readonly property int popupType: qtDialog.popupType
 
+    // Qt's answer counts only while this dialog shows Qt's: close() puts
+    // this one away first, so the rejected() that Qt's own close() sends is
+    // not taken for a Cancel
     system: QtDialogs.FileDialog {
         id: qtDialog
         popupType: Popup.Item
         onAccepted: {
+            if (!dialog.shown) return
             dialog.selectedFile = selectedFile
             dialog.selectedFiles = selectedFiles
             dialog.currentFolder = currentFolder
             dialog.finishSystem(true)
         }
-        onRejected: dialog.finishSystem(false)
+        onRejected: if (dialog.shown) dialog.finishSystem(false)
     }
 
     function folderOf(url) {
@@ -69,9 +73,10 @@ PickerBase {
         if (asked.folder === "" && fromFile !== "file://") asked.folder = fromFile
         begin(asked)
     }
+    // hidden with no answer, on every system
     function close() {
-        if (usesSystem) qtDialog.close()
         end()
+        if (usesSystem) qtDialog.close()
     }
     function finishSystem(chosen) {
         shown = false

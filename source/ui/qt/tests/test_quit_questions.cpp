@@ -155,19 +155,26 @@ bool click(QQuickWindow *window, const QString &text)
 	return true;
 }
 
-/* a save dialog, once open, answered with `file` as the desktop's chooser
- * answers it (Chimera's own chooser, shown meanwhile, put away first) */
+/* a save dialog, once open, closed with no answer and then finished with `file`,
+ * working the same whether Chimera's own chooser or the system's dialog is shown */
 bool answerSave(QObject *dialog, const fs::path &file)
 {
-	QObject *chooser = nullptr;
-	if (!QTest::qWaitFor([&] {
-		chooser = dialog->property("builtin").value<QObject *>();
-		return dialog->property("shown").toBool() && chooser != nullptr && chooser->property("opened").toBool();
-	}, 3000))
-		return false;
-	chooser->setProperty("answered", true);
-	QMetaObject::invokeMethod(chooser, "close");
-	if (!QTest::qWaitFor([&] { return !chooser->property("visible").toBool(); }, 3000)) return false;
+	if (!QTest::qWaitFor([&] { return dialog->property("shown").toBool(); }, 3000)) return false;
+	if (!dialog->property("usesSystem").toBool())
+	{
+		QObject *chooser = nullptr;
+		if (!QTest::qWaitFor([&] {
+			chooser = dialog->property("builtin").value<QObject *>();
+			return chooser != nullptr && chooser->property("opened").toBool();
+		}, 3000))
+			return false;
+	}
+	QMetaObject::invokeMethod(dialog, "close");
+	if (!QTest::qWaitFor([&] { return !dialog->property("shown").toBool(); }, 3000)) return false;
+	if (QObject *chooser = dialog->property("builtin").value<QObject *>(); chooser != nullptr)
+	{
+		if (!QTest::qWaitFor([&] { return !chooser->property("visible").toBool(); }, 3000)) return false;
+	}
 	const QVariantList urls{QUrl::fromLocalFile(QString::fromStdString(file.string()))};
 	QMetaObject::invokeMethod(dialog, "finish", Q_ARG(QVariant, QVariant(urls)));
 	return true;
