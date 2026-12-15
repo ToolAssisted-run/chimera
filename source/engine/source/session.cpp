@@ -2243,11 +2243,20 @@ static ce_session *openSession(
 	if (error_out != nullptr) *error_out = nullptr;
 	bool noneOpen = false;
 	if (!g_machineOpen.compare_exchange_strong(noneOpen, true)) return fail(tr("engine.one_machine"));
-	/* given back on every way out but the one that hands the session over */
+	/* Given back on every way out but the two that hand the session over.
+	 * Thrown out of with the session half made (it is not given back, see
+	 * openMachine), the GPU bridge it took is ended here, or every later
+	 * machine of the process would be refused it. */
 	struct Taken
 	{
 		bool kept = true;
-		~Taken() { if (kept) g_machineOpen.store(false); }
+		ce_session *made = nullptr;   /* neither freed nor handed over yet */
+		~Taken()
+		{
+			if (!kept) return;
+			if (made != nullptr && made->glBridge) { ce_gl_guest_check(nullptr, nullptr); ce_gl_session_end(); }
+			g_machineOpen.store(false);
+		}
 	} taken;
 
 	const char *hostError = nullptr;
@@ -2268,13 +2277,23 @@ static ce_session *openSession(
 	}
 
 	auto *s = new ce_session();
+	taken.made = s;
 	static std::atomic<uint64_t> serials{ 0 };
 	s->serial = ++serials;
 	s->host = host;
+	/* the session handed over: it holds the process's machine until ce_session_free */
+	auto handOver = [&]() -> ce_session *
+	{
+		s->holdsTheMachine = true;
+		taken.made = nullptr;
+		taken.kept = false;
+		return s;
+	};
 	auto abort = [&](std::string message) -> ce_session *
 	{
 		if (pkg != nullptr) ce_package_free(pkg);
 		pkg = nullptr;
+		taken.made = nullptr;
 		ce_session_free(s);
 		return fail(std::move(message));
 	};
@@ -2532,7 +2551,7 @@ static ce_session *openSession(
 		auto ask = reinterpret_cast<uintptr_t (*)()>(s->proc(s_answerExport, 0, false, ignored));
 		const char *text = ask != nullptr ? reinterpret_cast<const char *>(ask()) : nullptr;
 		s->suggestion = text != nullptr ? s->texts.texts(text) : "";
-		return s;
+		return handOver();
 	}
 
 	/* The GPU bridge, before Init because Init is where a core picks its
@@ -2969,9 +2988,7 @@ static ce_session *openSession(
 			fprintf(stderr, "[%s] game properties: %s\n", s->cfg.coreName.c_str(), problem.c_str());
 		}
 	}
-	s->holdsTheMachine = true;
-	taken.kept = false;
-	return s;
+	return handOver();
 }
 
 /* Opens a machine from the files given. Not the engine's to offer: every

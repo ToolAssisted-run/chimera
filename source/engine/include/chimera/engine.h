@@ -1091,8 +1091,8 @@ CE_API void ce_gl_rebuild_on_state_load(int32_t on);
  * later, which has the old OpenGL (immediate mode, the matrix stacks, display
  * lists, assembly shader programs) for a core whose program draws with it.
  * Set from the core's video.glProfile when a session opens, before the
- * context is made (user-decided, 2026-12-08). A session that asks for the
- * other profile while another holds the context is refused a GPU.
+ * context is made (user-decided, 2026-12-08). A process runs one machine,
+ * so no second session asks while one holds the context (2026-12-15).
  * ce_gl_compatibility says whether the context there is now is of the
  * compatibility profile (1) or not (0, or no context). */
 CE_API void ce_gl_profile(int32_t compatibility_profile);

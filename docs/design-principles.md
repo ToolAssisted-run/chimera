@@ -8795,6 +8795,10 @@ the engine before this change:
 Not tested: an AMD or Intel card, where the cores may map buffers in
 other ways.
 
+(2026-12-15: there is no second session holding the context any more. A
+process runs one machine: see "One emulated machine in a process" at the
+end of this log.)
+
 ## Issue 317: every core's default bindings, checked (2026-10-19)
 
 Issue 314 found a Nintendo 64 stick that did nothing because its default
@@ -20959,6 +20963,10 @@ its range. The engine's, the window's and miniBox's test suites and the
 witness pass; the Windows build compiles. Nothing has been drawn on a real
 card or on Windows yet.
 
+(2026-12-15: a second session is now refused the bridge whichever kind
+of context it asks for, since a process runs one machine: see "One emulated
+machine in a process" at the end of this log.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -24935,17 +24943,30 @@ The highest count each program reached:
   the first before it made the second; making and loading branches made
   none.
 
-No program held two machines at any moment, so nothing goes back to the
-owner. The window closes its machine before it opens the next, the MCP
-server too (`docs/mcp-server.md`, "One machine at a time"), and the New
-Project wizard and the core tools ask the core in a chimera-run process of
-their own.
+No program held two machines at any moment the counter saw, so nothing
+goes back to the owner. The window closes its machine before it opens the
+next, the MCP server too (`docs/mcp-server.md`, "One machine at a time"),
+and the New Project wizard and the core tools ask the core in a chimera-run
+process of their own.
+
+A review of the code afterwards found one case no test walks, where the
+window did hold two machines: a Lua script's `client.openproject` or
+`client.reboot_core` while a core holds its own frame (issue 610, a core
+stopped in its own debugger, for example). Close, Open Project and Restart
+end such a hold first; the two script calls did not, so the new machine was
+opened inside the held frame, beside the held one, which was then left
+running and never freed. With the refusal alone the script's open would
+have failed there. Now the two script calls end the hold first as the other
+three do: the held frame goes on to its end, the old machine goes, and the
+new one opens.
 
 **What changed.**
 
 - The engine takes the process's one place for a machine before it starts
   anything, in the one function every open goes through, and gives it back
-  when the session is freed or the open fails. While a machine is open,
+  when the session is freed or the open fails. A session that only asks the
+  core something (its suggested settings, or a tool run) holds the place
+  until it is freed, as any other. While a machine is open,
   `ce_session_open_project`, `ce_project_suggest_settings` and
   `ce_package_run_tool` are refused with "another machine is already open:
   Chimera runs one machine at a time, so close it first", a new text
@@ -24959,16 +24980,32 @@ their own.
   again in one process still rebuilds (issue 43), and a load still gives the
   session a fresh context.
 - `engine.h`, `docs/gpu-bridge.md` and the two older sections of this log
-  that described two sessions say so. miniBox is not changed: with one
-  machine in a process, the state it keeps for the whole process is no
-  longer a defect.
+  that described two sessions, and the two about the bridge's profile and
+  mapped buffers, say so. miniBox is not changed: with one machine in a
+  process, the state it keeps for the whole process is no longer shared by
+  two machines at once.
+- A machine whose open is ended by something thrown part way (in practice,
+  no memory left) is not given back, as before. The OpenGL bridge it took is
+  now ended on that way out, so later machines can have it. The Vulkan
+  bridge is not: a later machine of that process may then find no Vulkan,
+  and the machine left behind stays in memory.
 
 **Tested.** A new view-model test, `oneMachineAtATime`, opens a project in
 the window's session and, from another thread, opens the same project and
-asks the core for its suggested settings: both are refused with the new
-text, and the window's machine still advances a frame. After the window
-closes its machine, a machine opens and is freed twice, an open of a package
-that does not exist fails, and the next open works. The OpenGL session
+asks the core for its suggested settings and runs one of its tools: all
+three are refused with the new text, and the window's machine still
+advances a frame. After the window closes its machine, a machine opens and
+is freed twice; an open of a package that does not exist fails, and so does
+one whose game the core refuses in Init, and the next open works after each.
+The test of a core's own windows now also holds a frame and sends a
+script's open and then a script's reboot through it: each ends the hold,
+and the machine opens again on frame 0 with no failed open counted. That a
+session started only to ask the core holds the place until it is freed is
+not shown by a test: no test can reach into the moment between the core's
+answer and the machine being freed. A test of two threads, one running the
+core's tool and one opening a machine, did not fail in two seconds with the
+fix taken out, so it was not kept. The fix is that this way out now goes
+through the same two lines as an ordinary open's. The OpenGL session
 test's two parts that held two sessions now check that a second session is
 refused while one holds the bridge, that the one holding it still makes and
 binds a buffer, and that its loads still give it a fresh context; the
