@@ -1074,11 +1074,9 @@ CE_API const char *ce_session_axis_name(const ce_session *s, int64_t index);
  * never written into a movie; a button with none is headed by its mnemonic.
  *
  * ce_session_button_mnemonics: one character a button, in declaration order.
- * ce_session_mnemonic_of / ce_session_button_header_of /
- * ce_session_axis_header_of: ANY name, looked up the way the session's own
- * are - a movie can carry a control the running machine does not have.
- * ce_control_mnemonic / ce_control_button_header / ce_control_axis_header:
- * the rule alone, for when there is no machine to ask.
+ * ce_session_button_header_of / ce_session_axis_header_of: ANY name, looked
+ * up the way the session's own are - a movie can carry a control the running
+ * machine does not have.
  *
  * None of it is what a movie means: an entry is read by position, and any
  * character but '.' is a pressed button.
@@ -1086,19 +1084,15 @@ CE_API const char *ce_session_axis_name(const ce_session *s, int64_t index);
  * The strings returned by the *_header* calls belong to the calling thread
  * until its next such call. */
 CE_API const char *ce_session_button_mnemonics(const ce_session *s);
-CE_API int32_t ce_session_mnemonic_of(const ce_session *s, const char *name);
 CE_API const char *ce_session_button_header_of(const ce_session *s, const char *name);
 CE_API const char *ce_session_axis_header_of(const ce_session *s, const char *name);
-CE_API int32_t ce_control_mnemonic(const char *name);
-CE_API const char *ce_control_button_header(const char *name);
-CE_API const char *ce_control_axis_header(const char *name);
 
 /* Whose a control is: its player (1, 2...) or the console's (0), as the
  * package declares it ("players" in its input declaration: a list of each
  * player's controls), or for a package that declares none, the "P<n> " in
  * front of its name. A movie entry's '|' groups are these, the console's
  * first, and the roll's thick lines part them. ANY name, as
- * ce_session_mnemonic_of takes. */
+ * ce_session_button_header_of takes. */
 CE_API int32_t ce_session_player_of(const ce_session *s, const char *name);
 
 /* What to call the session's system in front of a person: the package's own

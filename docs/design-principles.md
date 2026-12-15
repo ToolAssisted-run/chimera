@@ -24979,3 +24979,8 @@ none was found. `CE_ABI_VERSION` is not raised.
   to have a caller: `docs/state-manager.md` said TAStudio asks whether writing
   the history to disk failed and says so once. Nothing ever asked, so nothing
   says it now either; the document says so.
+- What a control is called when there is no machine to ask:
+  `ce_control_mnemonic`, `ce_control_button_header` and
+  `ce_control_axis_header`, and `ce_session_mnemonic_of`. The session's own
+  names (`ce_session_button_mnemonics`, `ce_session_button_header_of`,
+  `ce_session_axis_header_of`) stay.

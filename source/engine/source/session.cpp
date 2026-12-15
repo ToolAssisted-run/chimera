@@ -3397,11 +3397,6 @@ const char *ce_session_button_mnemonics(const ce_session *s)
 	return s->cfg.mnemonics.c_str();
 }
 
-int32_t ce_session_mnemonic_of(const ce_session *s, const char *name)
-{
-	return name != nullptr ? s->cfg.names.mnemonicOf(name) : '?';
-}
-
 const char *ce_session_button_header_of(const ce_session *s, const char *name)
 {
 	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
@@ -3424,25 +3419,6 @@ int32_t ce_session_player_of(const ce_session *s, const char *name)
 const char *ce_session_system_name(const ce_session *s)
 {
 	return s->cfg.systemName.c_str();
-}
-
-int32_t ce_control_mnemonic(const char *name)
-{
-	return name != nullptr ? chimera::genericMnemonic(name) : '?';
-}
-
-const char *ce_control_button_header(const char *name)
-{
-	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
-	*held = name != nullptr ? std::string(1, chimera::genericMnemonic(name)) : std::string();
-	return held->c_str();
-}
-
-const char *ce_control_axis_header(const char *name)
-{
-	static thread_local chimera::ThreadString held;   /* never destroyed: see thread_string.hpp */
-	*held = name != nullptr ? chimera::genericAxisHeader(name) : std::string();
-	return held->c_str();
 }
 
 const char *ce_session_axis_name(const ce_session *s, int64_t index)
