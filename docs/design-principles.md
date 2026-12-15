@@ -27280,3 +27280,20 @@ Tested: the window's `headless` test runs a script that records 20 frames
 and then calls `client.closerom`, and another that calls `client.openproject`
 on a second project: in each the line comes on standard error before the
 script's next line, and the first project's file is unchanged.
+
+## What a script reaches of the view models, said as it is (user-decided, 2026-12-15)
+
+`view_model.hpp` and `source/ui/README.md` said that whatever a window can
+do a script can do, because the registry is the only way in. That was not
+so: a Lua script reaches the view models' properties and commands
+(`chimera.<view model>.<name>`), but not their lists of rows (the tables a
+window shows), their pictures or the `<command>Enabled` flags the window
+binds to.
+
+The question put to the owner: give scripts those, or narrow the sentence?
+The owner was shown that the recommendation was to give scripts the lists,
+and that his rule of 2026-11-21 asks a feature to name the game whose TAS
+needs it. He chose to correct the sentence only. The two texts now say what
+a script reaches today and what it does not, and that those are given to
+scripts when a TAS needs them. Scripts get nothing new. Nothing was run:
+the change is to a comment and a document.
