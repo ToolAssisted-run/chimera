@@ -25006,3 +25006,30 @@ machine with its own default the firmware entry that default names. All 134
 meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
 the engine compiles for Windows, and the package tests pass on all 83
 published packages.
+
+## A machine needs no `when` list (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**The question.** Should the package tests require every machine of a
+package of several to carry a `when` list?
+
+**What was decided.** No. Since the engine has one rule for choosing a
+machine and for which settings apply to it (see "A setting a project leaves
+out starts at its machine's own default"), a machine with only an `id`
+works: the machine setting chooses it when its value is the `id`, and a
+setting's `when` names it by its `id`.
+
+**What changed.** The package tests now read a machine the same way. Before,
+they took a machine with no `when` list to have every declaration, so a
+package whose machines have only an `id` and that gives a setting one
+declaration a machine was refused as declaring it twice. `docs/project.md`
+says that a machine needs no `when` list. Every published package lists
+`when` on all its machines, so none is affected.
+
+**Tested.** A new check among the package tests' own rules gives them a
+package of two machines with only an `id` and a setting declared once for
+each by `id`: it passes, and the window gives each machine its own
+declaration and its own default. It was seen to fail with the package tests'
+old reading of such a machine. The engine's side is checked by
+`test_firmware` (machines with only an `id`). All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.

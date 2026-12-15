@@ -250,6 +250,12 @@ board's: each must name its machines in `when`, so that every machine is left
 with exactly one declaration. The package tests refuse a package that
 leaves a machine with two declarations of one setting.
 
+A machine needs no `when` list of its own (2026-12-15). One without it is
+named by its `id`: the machine setting's value chooses it when the value is
+its `id`, and a setting's `when` names it by its `id`. The package tests
+read such a machine the same way, so a package whose machines have only an
+`id` passes them.
+
 The settings a core starts with are worked out by the engine
 (`ce_package_settings`), the same for every project however it was made
 (2026-12-15). The machine setting's value chooses the machine: the machine
