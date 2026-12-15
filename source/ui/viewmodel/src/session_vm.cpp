@@ -4738,12 +4738,22 @@ void SessionViewModel::offerBranchStatesOnMachine()
 	ce_movie_log_free(now);
 }
 
+/* a project's own folder in root (the cache folder or the recovery folder),
+ * named by its id; none ("") for no project, no root, or an id that is not
+ * plain hex digits. The engine takes no other id from a file, so this is a
+ * second guard: an id of ".." or a path would name a folder outside root,
+ * which is written to and removed whole (2026-12-14) */
+static std::filesystem::path idFolder(const std::string &root, ce_project *p)
+{
+	if (p == nullptr || root.empty()) return {};
+	const char *id = ce_project_id(p);
+	if (ce_project_id_is_plain(id) == 0) return {};
+	return std::filesystem::path(root) / id;
+}
+
 std::filesystem::path SessionViewModel::projectCacheOnMachine() const
 {
-	if (projectM_ == nullptr || cacheFolderM_.empty()) return {};
-	const char *id = ce_project_id(projectM_);
-	if (id == nullptr || *id == '\0') return {};
-	return std::filesystem::path(cacheFolderM_) / id;
+	return idFolder(cacheFolderM_, projectM_);
 }
 
 std::filesystem::path SessionViewModel::branchDirOnMachine() const
@@ -4928,10 +4938,7 @@ std::filesystem::path SessionViewModel::recoveryDirOf(ce_project *p) const
 {
 	/* its own folder per project, beside the caches and never in one: removing
 	 * a project's cache must not take its unsaved work with it */
-	if (p == nullptr || recoveryFolderM_.empty()) return {};
-	const char *id = ce_project_id(p);
-	if (id == nullptr || *id == '\0') return {};
-	return std::filesystem::path(recoveryFolderM_) / id;
+	return idFolder(recoveryFolderM_, p);
 }
 
 namespace {
@@ -5481,10 +5488,7 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 
 std::filesystem::path SessionViewModel::cacheDirOf(ce_project *p) const
 {
-	if (p == nullptr || cacheFolderM_.empty()) return {};
-	const char *id = ce_project_id(p);
-	if (id == nullptr || *id == '\0') return {};
-	return std::filesystem::path(cacheFolderM_) / id;
+	return idFolder(cacheFolderM_, p);
 }
 
 void SessionViewModel::applyLocalPathsOnMachine(ce_project *p)

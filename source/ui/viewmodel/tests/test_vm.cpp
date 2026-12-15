@@ -4595,6 +4595,123 @@ bool crashCopy(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* A project's id names its folders in the cache folder and the recovery
+ * folder, and those are written to and removed whole. A project file whose id
+ * is ".." or a path (one somebody sent) named a folder outside them, which
+ * the open removed (2026-12-14). Now it opens with an id of hex digits, and
+ * nothing outside those two folders is written or removed. All of it happens
+ * in a folder of its own inside this test's folder: ".." from the recovery
+ * folder is that folder, and the path is a folder in it, so a guard broken
+ * on purpose removes nothing else. */
+bool projectIdNamesNoFolder(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-project-id-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path sandbox = dir / "sandbox", victim = sandbox / "victim";
+	fs::create_directories(sandbox / "recovery");
+	fs::create_directories(sandbox / "projects");
+	fs::create_directories(victim);
+	std::ofstream(sandbox / "keep.txt") << "kept\n";
+	std::ofstream(victim / "keep.txt") << "kept\n";
+	auto listing = [](const fs::path &folder) {
+		std::set<std::string> names;
+		std::error_code ec;
+		for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) names.insert(it->path().filename().string());
+		return names;
+	};
+	const std::set<std::string> sandboxWas = listing(sandbox), victimWas = listing(victim);
+	CHECK(sandboxWas.size() == 4 && victimWas.size() == 1);
+	/* the project file with its id replaced by the one given */
+	auto withId = [](const fs::path &project, const std::string &id) {
+		std::vector<std::pair<std::string, std::string>> parts;
+		{
+			mz_zip_archive z{};
+			if (!mz_zip_reader_init_file(&z, project.string().c_str(), 0)) return false;
+			for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&z); i++)
+			{
+				char name[256] = {};
+				mz_zip_reader_get_filename(&z, i, name, sizeof name);
+				size_t size = 0;
+				void *data = mz_zip_reader_extract_to_heap(&z, i, &size, 0);
+				parts.emplace_back(name, data != nullptr ? std::string(static_cast<const char *>(data), size) : std::string());
+				mz_free(data);
+			}
+			mz_zip_reader_end(&z);
+		}
+		bool replaced = false;
+		for (auto &[name, bytes] : parts)
+		{
+			if (name != "project.json") continue;
+			json::Json j;
+			std::string err;
+			if (!json::parse(bytes, j, err)) return false;
+			for (auto &[key, value] : j.members)
+				if (key == "id") value = json::Json::string(id), replaced = true;
+			bytes = json::write(j);
+		}
+		mz_zip_archive z{};
+		bool ok = replaced && mz_zip_writer_init_file(&z, project.string().c_str(), 0);
+		for (const auto &[name, bytes] : parts) ok = ok && mz_zip_writer_add_mem(&z, name.c_str(), bytes.data(), bytes.size(), MZ_DEFAULT_COMPRESSION);
+		ok = ok && mz_zip_writer_finalize_archive(&z);
+		mz_zip_writer_end(&z);
+		return ok;
+	};
+	auto plainHex = [](const std::string &id) { return id.size() == 16 && id.find_first_not_of("0123456789abcdef") == std::string::npos; };
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.backupFolder.set((dir / "backup").string());
+		session.recoveryFolder.set((sandbox / "recovery").string());
+		session.cacheFolder.set((sandbox / "projects").string());
+		session.crashCopySeconds.set(1);
+		int n = 0;
+		for (const std::string &id : {std::string(".."), victim.string()})
+		{
+			const fs::path project = gameProject(package, rom, dir / ("project-" + std::to_string(++n)) / "walker.chimeraProject");
+			CHECK(withId(project, id));
+			session.run("openProject", {project.string(), std::string(package)}, error);
+			CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == project.string(); }, 60));
+			CHECK(plainHex(session.projectId.get()));
+			/* work not saved, so a copy is kept against a crash, and let go at the close */
+			session.recordingMode.set(true);
+			session.key("Down", true);
+			for (int i = 0; i < 3; i++)
+			{
+				const int64_t was = session.frame.get();
+				session.run("frameAdvance", {}, error);
+				d.until([&] { return session.frame.get() > was; }, 20);
+			}
+			session.key("Down", false);
+			CHECK(session.frame.get() == 3 && session.unsaved.get());
+			const fs::path kept = sandbox / "recovery" / session.projectId.get();
+			CHECK(d.until([&] { return fs::exists(kept / "work.journal"); }, 10));
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+			d.until([] { return false; }, 0.5);
+			CHECK(fs::exists(sandbox / "keep.txt") && fs::exists(victim / "keep.txt"));
+			CHECK(listing(sandbox) == sandboxWas);
+			CHECK(listing(victim) == victimWas);
+		}
+	}
+	/* and after the window's session has gone */
+	CHECK(fs::exists(sandbox / "keep.txt") && fs::exists(victim / "keep.txt"));
+	CHECK(listing(sandbox) == sandboxWas);
+	CHECK(listing(victim) == victimWas);
+	if (failures != before)
+	{
+		std::fprintf(stderr, "project id folders: %s holds", sandbox.string().c_str());
+		for (const std::string &name : listing(sandbox)) std::fprintf(stderr, " %s", name.c_str());
+		std::fprintf(stderr, "; %s holds", victim.string().c_str());
+		for (const std::string &name : listing(victim)) std::fprintf(stderr, " %s", name.c_str());
+		std::fprintf(stderr, "\n");
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
 /* The copy kept against a crash is written on a thread of its own (issue
  * 696), and what could undo it or be undone by it waits for it. Each wait by
  * itself, with a write held open: the project closed (its folder is let go),
@@ -20035,6 +20152,7 @@ int main(int argc, char **argv)
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
+		else if (name == "projectIdNamesNoFolder") ran = projectIdNamesNoFolder(argv[1], argv[2]);
 		else if (name == "crashCopy") ran = crashCopy(argv[1], argv[2]);
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
@@ -20146,6 +20264,7 @@ int main(int argc, char **argv)
 			ranMachine = pianoRollColumns(argv[1], argv[2]) && ranMachine;
 			ranMachine = backupAndHistory(argv[1], argv[2]) && ranMachine;
 			ranMachine = crashRecovery(argv[1], argv[2]) && ranMachine;
+			ranMachine = projectIdNamesNoFolder(argv[1], argv[2]) && ranMachine;
 			ranMachine = recoveryWaits(argv[1], argv[2]) && ranMachine;
 			ranMachine = rebootKeepsUnsaved(argv[1], argv[2]) && ranMachine;
 			ranMachine = customizeOptions(argv[1], argv[2]) && ranMachine;

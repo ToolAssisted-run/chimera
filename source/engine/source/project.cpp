@@ -655,9 +655,20 @@ static ce_project *parseProject(const Parts &parts, const char *pathForId, const
 	if ((j = cJSON_GetObjectItemCaseSensitive(root, "id")) != nullptr)
 	{
 		if (!cJSON_IsString(j)) return rejectP(tr("project.must_be_string", {"id"}));
-		p->id = j->valuestring;
+		/* The frontend names a folder by the id, and removes that folder
+		 * when it holds nothing to recover. An id that is not plain hex
+		 * digits (".." or a path, in a project somebody sent) would name
+		 * another folder, so it is taken as no id at all: the project opens
+		 * with the id made from its path, below, and a save writes that one
+		 * (2026-12-14; the rule of fbff1a44, lost with the C# window). */
+		if (ce_project_id_is_plain(j->valuestring) != 0)
+		{
+			p->id = j->valuestring;
+			for (char &c : p->id) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		}
 	}
-	/* A project written before ids, or by hand, has none. It gets one made
+	/* A project written before ids, or by hand, has none (nor does one whose
+	 * id was not plain hex, above). It gets one made
 	 * from where the file is, the same at every open until a save writes it
 	 * in: a random one each time hid the work of a session that crashed
 	 * before its first save, which is looked for by id (engine analysis,
