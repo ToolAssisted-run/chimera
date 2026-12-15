@@ -13,6 +13,7 @@
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -21,6 +22,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QThread>
 
 #include <algorithm>
 #include <cstdio>
@@ -161,7 +163,6 @@ int main(int argc, char **argv)
 		CHECK(dialog != nullptr);
 		if (auto *w = qobject_cast<QQuickWindow *>(window.get())) w->requestActivate();
 		if (dialog) QMetaObject::invokeMethod(dialog, "open");
-		for (int i = 0; i < 20; i++) QCoreApplication::processEvents();
 		QList<QColor> places;
 		std::function<void(QQuickItem *, bool)> walk = [&](QQuickItem *item, bool side) {
 			for (QQuickItem *c : item->childItems())
@@ -178,7 +179,16 @@ int main(int argc, char **argv)
 				walk(c, in);
 			}
 		};
-		if (auto *w = qobject_cast<QQuickWindow *>(window.get())) walk(w->contentItem(), false);
+		QElapsedTimer waited;
+		waited.start();
+		for (int i = 0; i < 200; i++)
+		{
+			QCoreApplication::processEvents();
+			places.clear();
+			if (auto *w = qobject_cast<QQuickWindow *>(window.get())) walk(w->contentItem(), false);
+			if (!places.isEmpty() || waited.elapsed() >= 2000) break;
+			QThread::msleep(10);
+		}
 		CHECK(!places.isEmpty());
 		CHECK(std::all_of(places.begin(), places.end(), [](const QColor &c) { return c == QColor(0xE0, 0xE0, 0xE0); }));
 		if (dialog) QMetaObject::invokeMethod(dialog, "close");

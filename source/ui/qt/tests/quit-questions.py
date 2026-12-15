@@ -89,6 +89,8 @@ def quit_without_asking(r):
 RECORD = """
 tastudio.setrecording(true)
 for i = 1, 5 do joypad.set({["P1 A"] = true}); emu.frameadvance() end
+local w = os.time()
+while (chimera.pianoRoll.frameCount < 5 or not chimera.session.unsaved) and os.time() < w + 20 do emu.yield() end
 """
 SAVED = """
 client.pause()
