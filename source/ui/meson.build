@@ -1356,18 +1356,22 @@ endif
     test('ram watch window', test_ram_watch_window,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # the questions asked before the program quits: the project's, then RAM
-    # Watch's and the Lua Console's, answered; a save that fails stops the
-    # quit and keeps the window and its changes (user-decided, 2026-12-15)
+    # Watch's, the Lua Console's and Macro Input's, answered, cancelled or
+    # closed with Escape; a save that fails stops the quit and keeps the
+    # window and its changes; the main window's close button; a window that
+    # refuses Qt's own quit (user-decided, 2026-12-15)
     test_quit_questions = executable(
       'test-quit-questions',
-      ['qt/tests/test_quit_questions.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      ['qt/tests/test_quit_questions.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
       dependencies: [qt_test_dep, vm_dep, dl_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
-    test('quit questions', test_quit_questions, args: [meson.current_build_dir() / 'quit-questions-test'],
-      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    test('quit questions', test_quit_questions,
+      args: [meson.current_build_dir() / 'quit-questions-test', repo_root / 'build/Cores/synth-box.chimeraCore', window_game[0]],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 120)
     # the Sound Configuration window: a change heard at once, kept by OK and
     # put back by Cancel or by closing the window (issue 813)
     test_sound_window = executable(

@@ -1,7 +1,8 @@
 // Help > Export Core Log...'s questions, as the main window asks them: what
 // the core log is, before where it goes (issue 498); where it goes, which
-// starts in the open core's own folder of Output, made as the dialog opens,
-// as a core's other files do (issues 655, 717, 722), and in the Output
+// starts in the open core's own folder of Output, made as the dialog opens
+// and removed again if nothing is saved there (2026-12-15), as a core's
+// other files do (issues 655, 717, 722), and in the Output
 // folder itself while no core is open; then a restart offered, so the log
 // covers the core from its start. While the log is kept, whether to stop
 // it. Layout and bindings only, over the session's and Paths' view models.
@@ -32,11 +33,13 @@ Item {
         title: qsTrId("main.export_core_log")
         standardButtons: Dialog.Ok | Dialog.Cancel
         text: qsTrId("main.the_core_log_is_a_text_file")
-        // offered in the open core's folder of Output, made for it (issue 722);
-        // with no core open, the Output folder itself
+        // offered in the open core's folder of Output, made for it (issue 722)
+        // and gone again if the log is not kept there; with no core open, the
+        // Output folder itself
         onAccepted: {
             const core = coreLog.session.isOpen ? coreLog.session.coreId : ""
             const folder = coreLog.paths.run("outputFor", [core, true]) || ""
+            fileDialog.folder = folder
             fileDialog.currentFolder = localFiles.folderUrl(folder)
             const name = coreLog.session.run("coreLogName")
             fileDialog.selectedFile = folder !== "" ? localFiles.folderUrl(folder + "/" + name) : "file:///" + name
@@ -50,8 +53,14 @@ Item {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "txt"
         nameFilters: [qsTrId("main.text_files_txt")]
+        // the folder it opened in; one made for it goes again if the log is
+        // not kept there (user-decided, 2026-12-15)
+        property string folder
+        onRejected: if (folder !== "") coreLog.paths.run("dialogClosed", [folder, ""])
         onAccepted: {
-            if (coreLog.session.run("startCoreLog", [selectedFile]) === undefined) return
+            const started = coreLog.session.run("startCoreLog", [selectedFile]) !== undefined
+            if (folder !== "") coreLog.paths.run("dialogClosed", [folder, started ? localFiles.localPath(selectedFile) : ""])
+            if (!started) return
             if (coreLog.session.isOpen) rebootDialog.open()
             else infoDialog.open()
         }

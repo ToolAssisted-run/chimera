@@ -275,9 +275,7 @@ ApplicationWindow {
     function quitProgram() { quitQuestions.ask() }
     QuitQuestions {
         id: quitQuestions
-        window: root
         askProject: (then) => root.leaveProject(then)
-        projectAsks: root.session.unsaved && !root.customize.neverAskSave
         tools: [ramWatchWindow, luaConsoleWindow, macroToolWindow]
         skip: root.customize.neverAskSave
         bring: (w) => root.bring(w)
@@ -349,16 +347,10 @@ ApplicationWindow {
             Qt.exit(code)
         }
     }
-    onClosing: (close) => {
-        if (!root.leaving && quitQuestions.anything()) {
-            close.accepted = false
-            root.quitProgram()
-            return
-        }
-        // the program quits with this window, and TAStudio is closed on the way
-        // without closing the project first
-        root.leaving = true
-    }
+    // closed by the person: every question first, then the program quits with
+    // every window. TAStudio is closed on the way without closing the project
+    // first
+    onClosing: (close) => quitQuestions.mainClosing(close)
     // frames copied or cut, by a menu, a script or a tool, go on the system's clipboard
     Connections {
         target: root.pianoRoll
@@ -1023,8 +1015,18 @@ ApplicationWindow {
         property string windowId
         property string purpose
         property string mode
-        onAccepted: root.coreWindows.fileChosen(windowId, purpose, mode, localFiles.localPath(selectedFile))
-        onRejected: root.coreWindows.fileCancelled(windowId, purpose)
+        // the core's folder of Output the dialog opened in; a folder made for
+        // it goes again if nothing is saved there (user-decided, 2026-12-15)
+        property string folder
+        onAccepted: {
+            const chosen = localFiles.localPath(selectedFile)
+            root.coreWindows.fileChosen(windowId, purpose, mode, chosen)
+            if (folder !== "") root.paths.run("dialogClosed", [folder, chosen])
+        }
+        onRejected: {
+            root.coreWindows.fileCancelled(windowId, purpose)
+            if (folder !== "") root.paths.run("dialogClosed", [folder, ""])
+        }
     }
     Connections {
         target: root.coreWindows
@@ -1036,6 +1038,7 @@ ApplicationWindow {
             coreFileDialog.nameFilters = nameFilters.length > 0 ? nameFilters : [qsTrId("common.all_files")]
             coreFileDialog.fileMode = mode === "read" ? FileDialog.OpenFile : FileDialog.SaveFile
             const folder = mode !== "read" ? root.paths.run("outputFor", [root.session.coreId, true]) || "" : ""
+            coreFileDialog.folder = folder
             if (folder !== "") coreFileDialog.currentFolder = localFiles.folderUrl(folder)
             // the name the core suggests, its {game} and {date} filled in (issue 716)
             const named = mode === "read" || name === "" ? "" : root.session.run("coreFileName", [name]) || name
@@ -1068,12 +1071,14 @@ ApplicationWindow {
         title: qsTrId("main.start_chimera_again")
         buttons: MessageDialog.Ok | MessageDialog.Cancel
         onButtonClicked: (button, role) => {
-            if (button === MessageDialog.Ok && root.session.run("restartKeepingMemory")) root.quitProgram()
-            else if (button !== MessageDialog.Ok) root.session.run("declineRestart")
-            else {
+            if (button !== MessageDialog.Ok) { root.session.run("declineRestart"); return }
+            // every question before the new Chimera starts, so that Cancel
+            // leaves one running; it starts, then this one quits
+            quitQuestions.ask(() => {
+                if (root.session.run("restartKeepingMemory")) { quitQuestions.now(); return }
                 openFailedDialog.text = root.session.status
                 openFailedDialog.open()
-            }
+            })
         }
     }
     Connections {

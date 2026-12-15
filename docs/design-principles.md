@@ -18337,6 +18337,10 @@ with it, it passes; with the folder's making taken out again, it fails.
 Not tested: the dialog itself in the window, whose lines were checked by
 reading; Export Save Data in a real core.
 
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
+
 ## Capture Mouse: the movement goes on past the picture's edges (2026-12-02, issue 703)
 
 With the pointer captured (Capture Mouse, the middle button by default), a
@@ -19445,6 +19449,10 @@ passed (300 s). The witness passed (130 passed, 0 failed, 1 known: no
 decimal-comma locale here), and the Windows build compiles. Not tested:
 Windows and macOS themselves, where the dialog is the system's; a real
 core's log.
+
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
 
 ## New Project's firmware headings end where the table does (user-decided, 2026-12-03, issue 723)
 
@@ -26394,8 +26402,9 @@ same. So the list was never thrown away without a question, but the quit
 left a program running with no window.
 
 The question put to the owner: should quitting ask the same questions first,
-and should Customize's "When Chimera is closing, skip unsaved prompts" box,
-which until now skipped only the project's question, skip them too? Decided:
+and should Customize's box, When Chimera is closing, skip "unsaved changes"
+prompts and discard all, which until now skipped only the project's
+question, skip them too? Decided:
 yes to both, the recommended answer, accepted with the others. This changes
 what the Customize box covers: it now skips these questions on quitting, as
 its label says. Closing one of these windows by itself still asks, whatever
@@ -26408,12 +26417,25 @@ What was done:
   then RAM Watch's, the Lua Console's and Macro Input's, in that order. A
   window is shown and brought to the front for its question, and only a
   window with something to ask asks. Cancel at any question stops the quit,
-  and nothing after it is asked. The questions are kept in one small file,
+  and nothing after it is asked. So does a question closed with no button
+  (Escape), and a save made by hand afterwards does not go on with the quit
+  the person left. The questions are kept in one small file,
   `source/ui/qt/QuitQuestions.qml`, which `Main.qml` uses.
-- Once every question is answered, the program quits and the three windows
-  close with it without asking again. Before, a window that still had
-  changes refused Qt's close and asked again, which called the quit off
-  after the main window had already gone.
+- Once every question is answered, the program quits and every window closes
+  with it; the three windows close without asking again. Before, a window
+  that still had changes refused Qt's close and asked again, which called
+  the quit off after the main window had already gone.
+- The main window's close button no longer closes only the main window when
+  there is nothing to ask: it asks (when there is something), then quits the
+  program through the same way as File > Exit. Before, it closed the main
+  window and left the program to Qt, which keeps a program running while any
+  window not owned by the main window is open: with a tool window set to
+  Settings > Float From Main Window, Chimera ran on with no main window.
+- The restart that keeps a core's memory asks every question before it
+  starts the new Chimera, and this one quits only once the new one started.
+  Before, the new one was started first, so Cancel at a question would have
+  left two running. If the new one cannot be started, this one goes on and
+  says why.
 - When the core stopped, "Save the project's inputs" and "Close Chimera
   without saving" ask the tool windows' questions before the program quits
   (the project was dealt with there). Cancel leaves the program running.
@@ -26428,18 +26450,27 @@ What was done:
   project on 2026-12-02 ("a save that fails restarts nothing"); applying it
   to the tool windows was the maintainer's choice. Macro Input stops the same
   way when a save fails or its save dialog is cancelled.
-- If Qt calls a quit off while the main window is still shown, the main
-  window's next close asks again. Before, a flag set for the quit stayed
-  set, so the next close would have skipped the project's question. In the
-  runs above Qt always closed the main window first, so this is a safeguard
-  for a platform that closes windows in another order. Two windows can still
-  refuse a quit after the main window has gone, as before: Reproducible
-  Media Maker while it makes a file, and New Project while it makes a
-  project. They were not part of this decision.
+- The flag that tells the windows the program is quitting (so that they
+  close without asking again) is set only for Qt's own round of closing
+  every window, and is cleared after that round whenever the program is
+  still running, whether the main window is still shown or not. Two windows
+  can refuse a quit after the main window has gone: Reproducible Media Maker
+  while it makes a file, and New Project while it makes a project. The
+  program then goes on, and RAM Watch, the Lua Console and Macro Input ask
+  again when they are closed. The flag is cleared by a call queued from
+  inside another queued call (`Qt.callLater` twice): QML runs the calls
+  queued with `Qt.callLater` together, so a single one could join calls
+  queued before the quit and run before Qt's round, and the main window
+  would then have asked its questions a second time. That the main window
+  stays gone when a window refused the quit after it is older, and was not
+  part of this decision.
 
 Tests: `quit questions` (`source/ui/qt/tests/test_quit_questions.cpp`) loads
-RAM Watch and the Lua Console over the program's view models with
-`QuitQuestions.qml`, and clicks the answers; `quit questions headless`
+RAM Watch, the Lua Console and Macro Input over the program's view models
+(Macro Input's macros over a movie of the synthetic core) with
+`QuitQuestions.qml` and a window that refuses to close while busy, clicks
+the answers and presses Escape, and quits through Qt's own quit under the
+application's event loop, as the program does; `quit questions headless`
 (`source/ui/qt/tests/quit-questions.py`) runs the program with the synthetic
 core, makes each kind of change from a script, presses File > Exit's hotkey
 and reads which question ended the run, and reads `Main.qml` for the ways
@@ -26451,3 +26482,52 @@ closed it and the quit was called off (5); without the reset, the flag stayed
 set after a quit Qt called off (1); with File > Exit quitting straight after
 the project's question, and with `Main.qml` as it was before, the headless
 test found no question for RAM Watch, the Lua Console or Macro Input.
+
+## A folder made for a save dialog in Output goes again when nothing is saved there (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-11-26 (issue 655) that the Output folder is not
+shipped but "created on first use". Since issues 717 and 722, a core
+window's Save (Export Save Data, for one) and Help > Export Core Log open
+their dialog in `output/<core id>`, and that folder, with Output itself, was
+made as the dialog opened, so a dialog cancelled left empty folders behind.
+Making them at the dialog's opening was chosen while building those
+changes, not by the owner.
+
+The question put to the owner: keep the rule, so that a folder made for the
+dialog is removed again when nothing is saved in it, or accept that the
+folder is made when the dialog opens. Decided: keep the rule, the
+recommended answer, accepted with the others. The dialog still opens in
+`output/<core id>` (the decisions of 2026-12-02 and 2026-12-03).
+
+What was done:
+
+- Paths remembers which folders it made for a dialog (the core's folder,
+  and Output when that was not there either). A new command of the Paths
+  view model, `dialogClosed`, is told the folder when the dialog closes,
+  with the file chosen or nothing. Each folder made for that dialog is then
+  removed, the deepest first, while it is empty and does not hold the file
+  chosen, and then forgotten. A folder that holds anything is never removed
+  (the removal refuses one that is not empty), and neither is a folder that
+  was there before the dialog opened, because only the folders it made are
+  remembered.
+- The file chosen keeps its folder and every folder above it even before the
+  file is written, since a core may write it a moment later on its own
+  thread. A file saved somewhere else lets the empty folder made for the
+  dialog go.
+- The main window's dialog for a core window's file and Export Core Log's
+  dialog (`CoreLog.qml`, which now also notices Cancel) call it when they
+  close. A file picked to open is not affected: that dialog makes nothing.
+
+Tests: the view models test of Paths checks that a cancelled dialog's
+folders are removed, both of them, and that nothing is removed when the
+folder holds a file, when the file chosen goes in it, when it was there
+before, or when it was already forgotten; a file chosen elsewhere lets the
+made folder go and keeps Output, which holds files. The window test `core
+log` cancels Export Core Log's dialog with no core open and finds the Output
+folder gone again, and cancels it again with the core's empty folder there
+from before and finds it kept. Each part was taken out once and its test
+failed: with nothing removed, 3 checks of the view models test and 1 of
+`core log` failed; with the folder of the file chosen not kept, 2 of the view
+models test; with a folder that was there before remembered as made, 1 of
+each, as `core log` found the core's own folder removed. Not tried on Windows
+or macOS, where the system's own dialog is shown and closes the same way.

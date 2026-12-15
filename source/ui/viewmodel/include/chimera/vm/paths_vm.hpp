@@ -51,6 +51,16 @@ public:
 	std::string pathOf(const std::string &name) const;
 	/* a path made absolute */
 	std::string absolute(const std::string &path) const;
+	/* a save dialog about to open in a core's folder of Output: the folder,
+	 * made if it is not there, and every folder made for it remembered */
+	std::string outputForDialog(const std::string &core);
+	/* that dialog closed, with the file chosen ("" when nothing was): each
+	 * folder made for it is removed again, the deepest first, while it is
+	 * empty and does not hold the file chosen; the Output folder is made
+	 * only on first use (owner, 2026-11-26), and a folder that holds anything,
+	 * or that was there before, is never removed (user-decided, 2026-12-15).
+	 * Says how many were removed */
+	int64_t dialogClosed(const std::string &folder, const std::string &chosen);
 	/* any of them changed or moved */
 	Signal<> moved;
 
@@ -69,6 +79,8 @@ private:
 	};
 	std::string globalBase() const;
 	Rows rows_{*this};
+	/* the folders outputForDialog made, each one's own path, the deepest first */
+	std::vector<std::string> madeForDialog_;
 	Connection baseWatch_, programWatch_, changedWatch_;
 };
 

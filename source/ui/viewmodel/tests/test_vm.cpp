@@ -1898,6 +1898,38 @@ void pathsConfig()
 		got == (dir / "program" / "output" / "mesen").string() && !fs::exists(dir / "program" / "output"));
 	CHECK(fromValue(paths.run("outputFor", {std::string("mesen"), true}, error).value_or(Value()), got) &&
 		got == (dir / "program" / "output" / "mesen").string() && fs::is_directory(dir / "program" / "output" / "mesen"));
+	/* Output is made on first use (owner, 2026-11-26): the dialog closed with nothing saved, the folders made for it
+	 * go again, the core's and Output itself; never one that holds anything or that was there before (2026-12-15) */
+	{
+		const fs::path out = dir / "program" / "output", mesen = out / "mesen";
+		int64_t removed = -1;
+		CHECK(fromValue(paths.run("dialogClosed", {mesen.string(), std::string()}, error).value_or(Value()), removed) && removed == 2);
+		std::printf("a dialog cancelled: %lld folders made for it removed, Output %s\n", static_cast<long long>(removed),
+			fs::exists(out) ? "still there" : "gone");
+		CHECK(!fs::exists(mesen) && !fs::exists(out));
+		/* a file saved in it meanwhile: nothing is removed */
+		CHECK(fromValue(paths.run("outputFor", {std::string("mesen"), true}, error).value_or(Value()), got) && fs::is_directory(mesen));
+		std::ofstream(mesen / "save.srm") << "kept";
+		CHECK(fromValue(paths.run("dialogClosed", {mesen.string(), std::string()}, error).value_or(Value()), removed) && removed == 0);
+		CHECK(fs::is_regular_file(mesen / "save.srm"));
+		/* the file chosen in the folder, not written yet: the folder and those above it stay */
+		CHECK(fromValue(paths.run("outputFor", {std::string("nes"), true}, error).value_or(Value()), got) && fs::is_directory(out / "nes"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "nes").string(), (out / "nes" / "game.sav").string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "nes"));
+		/* and forgotten once the dialog closed: a later close removes nothing */
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "nes").string(), std::string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "nes"));
+		/* a file saved elsewhere: the empty folder made for the dialog goes, Output (which holds files) stays */
+		fs::create_directories(dir / "elsewhere");
+		CHECK(fromValue(paths.run("outputFor", {std::string("snes"), true}, error).value_or(Value()), got) && fs::is_directory(out / "snes"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "snes").string(), (dir / "elsewhere" / "game.sav").string()}, error).value_or(Value()), removed) &&
+			removed == 1 && !fs::exists(out / "snes") && fs::is_directory(out));
+		/* an empty folder that was there before the dialog: never removed */
+		fs::create_directories(out / "gba");
+		CHECK(fromValue(paths.run("outputFor", {std::string("gba"), true}, error).value_or(Value()), got) && fs::is_directory(out / "gba"));
+		CHECK(fromValue(paths.run("dialogClosed", {(out / "gba").string(), std::string()}, error).value_or(Value()), removed) &&
+			removed == 0 && fs::is_directory(out / "gba"));
+	}
 	removeTree(dir / "program" / "output");
 	CHECK(paths.rowLists()[0].model->columnCount() == 4 && paths.properties().size() == 5);
 	/* the person can change it, as any folder; the base is where a relative one starts */
