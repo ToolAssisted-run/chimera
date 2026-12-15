@@ -70,12 +70,14 @@ int main(void)
 		"{\"id\":\"boot\",\"required\":true},"
 		"{\"id\":\"word\",\"required\":\"no\"},"
 		"{\"id\":\"zero\",\"required\":0},"
-		"{\"id\":\"disk\",\"required\":false,\"requiredWhen\":{\"slot\":\"disk\"}}]";
+		"{\"id\":\"disk\",\"required\":false,\"requiredWhen\":{\"slot\":\"disk\"}},"
+		"{\"id\":\"null\",\"required\":null}]";
 	assert(eval(optional, "{}", "{}")
 		== "[{\"id\":\"eeprom\",\"index\":0,\"required\":false},"
 		   "{\"id\":\"boot\",\"index\":1,\"required\":true},"
 		   "{\"id\":\"word\",\"index\":2,\"required\":true},"
-		   "{\"id\":\"zero\",\"index\":3,\"required\":true}]");
+		   "{\"id\":\"zero\",\"index\":3,\"required\":true},"
+		   "{\"id\":\"null\",\"index\":5,\"required\":true}]");
 	assert(eval(optional, "{\"disk\":[\"a.dsk\"]}", "{}").find("{\"id\":\"disk\",\"index\":4,\"required\":false}") != std::string::npos);
 
 	// extension and membership conditions

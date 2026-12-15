@@ -25002,3 +25002,23 @@ runs on every machine Chimera is built for. A store writes 16 bytes more
 and computes the same checksum; its cost was not measured against the old
 store. A game's cache of a few hundred megabytes costs a fraction of a
 second more at its fetches, where a SHA1 of the same bytes took seconds.
+
+## A firmware row is optional only when every declaration it stands for is (2026-12-15)
+
+A follow-up to "A firmware entry that says "required": false is optional"
+above, found when that change was reviewed. Config > Firmware shows the
+declarations of one id and one dump as a single row, and the first of them
+decided whether the row was optional. A core that declares a file optional in
+one case and required in another (two entries of one id with different
+`requiredWhen` conditions) got an optional row, left out of the count of
+missing files, while New Project asked for the file in the second case: the
+two windows disagreed, which that decision set out to end. Now a row is
+optional only when every declaration it stands for is, in one package and
+across two installed versions of a core. No published core declares such a
+pair (xemu's `eeprom`, the only optional file, is declared once).
+
+The same change corrects two sentences of `docs/project.md` and
+`docs/porting-a-core.md`: a project's open does not show an optional entry, it
+only does not ask for it, and only the window asks for missing firmware when a
+project opens (`chimera-run` and the MCP server without a window ask for
+none).

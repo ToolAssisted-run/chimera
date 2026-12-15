@@ -15138,7 +15138,11 @@ bool optionalFirmware(const char *package, const char *rom)
 				std::string err;
 				CHECK(json::parse(body, cfg, err));
 				CHECK(json::parse(R"([{"id":"eeprom","display":"The EEPROM","name":"eeprom.bin","size":4,"required":false},
-					{"id":"boot","display":"The boot file","name":"boot.bin","size":4,"required":"no"}])", firmware, err));
+					{"id":"boot","display":"The boot file","name":"boot.bin","size":4,"required":"no"},
+					{"id":"card","name":"card.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
+					{"id":"card","name":"card.bin","size":4,"requiredWhen":{"slot":"tape"}},
+					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
+					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"tape"}}])", firmware, err));
 				for (auto &[k, v] : cfg.members)
 					if (k == "coreName") v.text = "Synth Optional";
 				cfg.members.emplace_back("firmware", firmware);
@@ -15159,20 +15163,25 @@ bool optionalFirmware(const char *package, const char *rom)
 	std::string error;
 	installed.set("coresFolder", (dir / "Cores").string(), error);
 	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
-	/* the Firmware window: the optional row said so and not counted missing */
+	/* the Firmware window: the optional row said so and not counted missing;
+	 * declarations of one id are one row, optional only when all of them are
+	 * (New Project asks for "card" when a tape is given) */
 	{
 		FirmwareViewModel survey(d, installed);
 		CHECK(survey.run("refresh", {}, error).has_value());
-		const FirmwareViewModel::Row *eeprom = nullptr, *boot = nullptr;
+		std::map<std::string, const FirmwareViewModel::Row *> row;
+		int rows = 0;
 		for (const auto &r : survey.items())
-			if (r.core == "Synth Optional") (r.id == "eeprom" ? eeprom : boot) = &r;
-		CHECK(eeprom != nullptr && boot != nullptr);
-		if (eeprom != nullptr && boot != nullptr)
+			if (r.core == "Synth Optional") row[r.id] = &r, rows++;
+		CHECK(rows == 4 && row.size() == 4);
+		if (row.size() == 4)
 		{
-			CHECK(!eeprom->required && eeprom->state == FirmwareViewModel::Missing && eeprom->statusText() == "optional - core default used");
-			CHECK(boot->required && boot->state == FirmwareViewModel::Missing && boot->statusText() == "not found");
+			CHECK(!row["eeprom"]->required && row["eeprom"]->state == FirmwareViewModel::Missing && row["eeprom"]->statusText() == "optional - core default used");
+			CHECK(row["boot"]->required && row["boot"]->state == FirmwareViewModel::Missing && row["boot"]->statusText() == "not found");
+			CHECK(row["card"]->required && row["card"]->statusText() == "not found");
+			CHECK(!row["clock"]->required && row["clock"]->statusText() == "optional - core default used");
 		}
-		CHECK(survey.missing.get() == 1);
+		CHECK(survey.missing.get() == 2);
 	}
 	/* New Project: the boot file asked for, the EEPROM listed as optional */
 	{
@@ -20260,6 +20269,7 @@ int main(int argc, char **argv)
 		else if (name == "formsClosedRowByRow") ran = formsClosedRowByRow();
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
+		else if (name == "optionalFirmware") ran = optionalFirmware(argv[1], argv[2]);
 		else if (name == "historyCheckDomains") ran = historyCheckDomains(argv[1], argv[2]);
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);

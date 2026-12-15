@@ -338,14 +338,15 @@ settings:
 - An entry that applies is required, unless it says `"required": false`:
   then it is optional, and the core starts without it (user-decided,
   2026-12-15). Only the JSON value `false` makes an entry optional; any
-  other value, or none, leaves it required. New Project, the Firmware
-  window and a project's open show such an entry as optional and do not
-  ask for it.
+  other value, or none, leaves it required. New Project and the Firmware
+  window show such an entry as optional, and neither they nor a project's
+  open ask for it.
 
 The engine evaluates (ce_firmware_evaluate, which says of each entry it
 returns whether it is required) wherever the question is asked: New
-Project's firmware page, the Firmware window, and a project's open, which
-asks in Locate Project Files for a required file it does not find.
+Project's firmware page, the Firmware window, and a project's open in the
+window, which asks in Locate Project Files for a required file it does not
+find. `chimera-run` and the MCP server without a window ask for no firmware.
 
 The decisions nail each requirement to ONE exact file, or to nothing.
 There is nothing to choose between: variants of one file are separate

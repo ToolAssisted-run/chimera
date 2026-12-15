@@ -375,7 +375,14 @@ void FirmwareViewModel::survey()
 						if (const json::Json *when = decl.find("requiredWhen")) r.condition = conditionText(*when);
 						r.declJson = json::write(decl);
 						r.acceptAny = acceptsAnyFile(decl);
-						if (std::find(seen.begin(), seen.end(), r.id + "#" + lower(r.sha1)) != seen.end()) continue;
+						/* declarations of one id and dump are one row, optional only
+						 * when every one of them is: New Project asks for the file
+						 * when any one that applies is required */
+						if (const auto dup = std::find(seen.begin(), seen.end(), r.id + "#" + lower(r.sha1)); dup != seen.end())
+						{
+							if (r.required) rows_[g.rows[static_cast<size_t>(dup - seen.begin())]].required = true;
+							continue;
+						}
 						seen.push_back(r.id + "#" + lower(r.sha1));
 						/* the dump chosen for this declaration, else for its id; one gone is looked for in the folder */
 						std::string path = r.sha1.empty() ? std::string() : cores_.chosenFirmwareFor(g.core, keyOf(r));
