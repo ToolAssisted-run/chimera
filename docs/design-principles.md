@@ -7775,6 +7775,10 @@ started"); with both removed, Chimera aborts, as the analysis found. Running out
 of memory part way is not tested. Engine tests (30), witness (96),
 interface tests and the Windows build pass.
 
+2026-12-15: the lump ceiling went with the container it guarded, which nothing
+used any more: see "Two file formats nothing uses are removed from the engine"
+below.
+
 ## The MCP server: an edit far past the end is refused, and a core's printing stays out of the agent's stream (user-decided, 2026-10-18)
 
 **What was found.** The engine analysis of 2026-10-18 found two ways the MCP
@@ -25241,3 +25245,66 @@ code (`tools/check-texts-identifiers.txt`).
 Tested: the hotkey test of 2026-10-26 is turned round. Keys saved under the
 old names leave the new hotkeys on their defaults, and keys saved under the
 new names are read. With the alias put back, the test failed.
+
+## Two file formats nothing uses are removed from the engine (user-decided, 2026-12-15)
+
+The engine still held the code of two file formats that nothing in Chimera
+reads or writes any more, each with an engine test of its own and nothing
+else calling it.
+
+- The `.chimeraMultiFile` descriptor: a JSON list of the files a game of
+  several files is made of. A project replaced it in 2026-08, and since "A
+  game runs only in a project (user-decided, 2026-10-26)" nothing loads one.
+  Its 15 functions (`ce_multifile_*`), `multifile.cpp` (375 lines) and
+  `test_multifile.cpp` were kept only for that test.
+- The zip-of-lumps container (`ChimeraState 1.0`): a zip of named parts,
+  some packed with zstd, which savestates and movies were once written as.
+  Its last users went with the old C# window (commit c1ac3562); states have
+  been the engine's own files since. Its 10 functions
+  (`ce_state_writer_*`, `ce_state_reader_*`), `state_container.cpp` (495
+  lines) and `test_state_container.cpp` were kept only for that test, and it
+  still read three older layouts of its own, which "No code for old formats
+  (user-decided, 2026-10-28)" asks to drop.
+
+Removing them follows from the owner's decision of 2026-12-15 that
+`engine.h` is the engine's own interface ("`engine.h` is the engine's own
+interface, not a stable one for other programs", above): an engine function
+nothing calls may go, named here, and `CE_ABI_VERSION` stays as it is.
+
+Removed with the descriptor:
+
+- the engine functions `ce_multifile_open`, `ce_multifile_free`,
+  `ce_multifile_count`, `ce_multifile_name`, `ce_multifile_role`,
+  `ce_multifile_sha1`, `ce_multifile_actual_sha1`, `ce_multifile_status`,
+  `ce_multifile_ok`, `ce_multifile_data`, `ce_multifile_image_count`,
+  `ce_multifile_image_index`, `ce_multifile_savedata_index`,
+  `ce_multifile_record_line` and `ce_multifile_save`;
+- two helpers only it used, `manifest::hashInto` and `manifest::encodeName`
+  (the name encoding of the descriptor's movie line, which no movie writes);
+- its 11 texts (`multifile.*`) in every language table;
+- `docs/multi-file.md`. What it said that is still true (bare names, cue
+  closure, the order of files in a slot is the order they are swapped in)
+  is in `docs/project.md`, and `AGENTS.md` and `docs/new-core.md` now send
+  a core's author there.
+
+Removed with the container:
+
+- the engine functions `ce_state_writer_new`, `ce_state_writer_free`,
+  `ce_state_writer_put_lump`, `ce_state_writer_finish`,
+  `ce_state_writer_last_error`, `ce_state_reader_open`,
+  `ce_state_reader_free`, `ce_state_reader_version`, `ce_state_reader_lump`
+  and `ce_state_reader_last_error`;
+- its ceiling on a packed part's size (`CHIMERA_LUMP_LIMIT`), which guarded
+  only this container ("Somebody else's file cannot end Chimera", 2026-10-18);
+- 14 of its 16 texts (`container.*`) in every language table. The two that
+  a package's reading uses too, `container.no_memory_for` and
+  `container.not_extracted`, stay.
+
+Kept: `ce_state_writer_id`, a different function despite its name (the
+build that writes a state file), and miniz, which packages, projects, Media
+Maker and the MCP server's pictures use. chimera-run still refuses a
+`.chimeraMultiFile` by name, and the end-to-end test still checks it, as "No
+code for old formats (user-decided, 2026-10-28)" asks. The one part of
+`test_multifile.cpp` that tested live code, how a cue sheet's file lines are
+read (after a byte-order mark, in any case), moved to `test_project.cpp`
+through `ce_cue_references`.
