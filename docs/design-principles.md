@@ -24984,3 +24984,20 @@ none was found. `CE_ABI_VERSION` is not raised.
   `ce_control_axis_header`, and `ce_session_mnemonic_of`. The session's own
   names (`ce_session_button_mnemonics`, `ce_session_button_header_of`,
   `ce_session_axis_header_of`) stay.
+- Six more: `ce_host_build_info` (its comment said the window shows it and
+  movies record it; neither does), `ce_session_frozen`,
+  `ce_session_property_at`, `ce_session_stops_reported`, the 32-bit
+  `ce_ramsearch_would_remove` (the 64-bit `ce_ramsearch_would_remove64`, which
+  RAM Search uses, stays) and `ce_kept_at_start`.
+
+Kept, though nothing outside the engine calls them:
+
+- `ce_session_channels`, `ce_session_samples_per_frame` and
+  `ce_session_audio_rate`: work on testing the sound may give them a caller.
+- `ce_firmware_record_line`: the firmware functions are being changed by
+  other work of the same day.
+- `ce_project_core_cache_text`: the list of compiled code a project keeps is
+  other work of the same day.
+- `ce_gl_available` and `ce_keep_address_range`: their own files call them.
+- The functions only tests call, for example `ce_compile_session_begins`,
+  `ce_movie_log_insert` or `ce_project_file_remove`: a test is a caller.

@@ -41,7 +41,6 @@ namespace {
 /* why the last open on this thread failed, when it was a core's fixed memory */
 thread_local bool t_taken = false;
 thread_local uint64_t t_takenStart = 0, t_takenSize = 0;
-int g_keptAtStart = 0;
 int g_askedByArgument = 0;   /* --keep-range given: a run started again to keep a core's memory is one */
 
 std::string hex(uint64_t v)
@@ -70,10 +69,7 @@ void keepOne(const char *text)
 	}
 	char why[1024];
 	if (ce_keep_address_range(start, end - start, why, sizeof why))
-	{
-		g_keptAtStart++;
 		std::fprintf(stderr, "chimera: 0x%" PRIx64 "-0x%" PRIx64 " kept for a core's memory\n", start, end);
-	}
 	else
 		std::fprintf(stderr, "chimera: 0x%" PRIx64 "-0x%" PRIx64 " not kept: %s\n", start, end, why[0] ? why : "the sandbox cannot keep a range");
 }
@@ -166,7 +162,6 @@ extern "C" void ce_process_start(int *argc, char **argv)
 	if (const char *hold = std::getenv("CHIMERA_HOLD_RANGE_FOR_TEST"); hold != nullptr && *hold != '\0') holdForTest(hold);
 }
 
-extern "C" int32_t ce_kept_at_start(void) { return g_keptAtStart; }
 extern "C" int32_t ce_started_keeping_memory(void) { return g_askedByArgument; }
 
 extern "C" int32_t ce_open_failed_for_memory(uint64_t *start, uint64_t *size)

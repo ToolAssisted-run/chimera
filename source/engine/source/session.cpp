@@ -4205,13 +4205,6 @@ const char *ce_session_guest_death(ce_session *s)
 	return s->guestDied() ? s->death.c_str() : nullptr;
 }
 
-const char *ce_host_build_info(void)
-{
-	const char *error = nullptr;
-	const chimera::HostApi *host = chimera::hostApi(&error);
-	return host != nullptr ? host->wbx_build_info() : nullptr;
-}
-
 const char *ce_session_property_table(const ce_session *s) { return s->properties.describe().c_str(); }
 
 /* A dynamic table's property is where the core says it is NOW: asked by name
@@ -4275,14 +4268,6 @@ int32_t ce_session_property_find(ce_session *s, const char *name, uint32_t *elem
 		if (index >= 0 && !s->properties.all()[static_cast<size_t>(index)].present) index = -1;
 		if (element_out != nullptr) *element_out = 0;
 	}
-	return index;
-}
-
-int32_t ce_session_property_at(const ce_session *s, const char *domain, int64_t address, uint32_t *element_out, int32_t *starts_out)
-{
-	bool starts = false;
-	const int32_t index = domain != nullptr ? s->properties.at(domain, address, element_out, &starts) : -1;
-	if (starts_out != nullptr) *starts_out = starts ? 1 : 0;
 	return index;
 }
 
@@ -6641,11 +6626,6 @@ int32_t ce_session_call_function(ce_session *s, const char *name, const ce_prope
 	return 0;
 }
 
-int32_t ce_session_stops_reported(const ce_session *s)
-{
-	return s != nullptr && s->stopsReported ? 1 : 0;
-}
-
 void ce_session_set_stop_callback(ce_session *s, ce_stop_fn fn, void *ctx)
 {
 	if (s == nullptr) return;
@@ -6852,17 +6832,6 @@ int32_t ce_session_freeze_enabled(const ce_session *s, int32_t index)
 {
 	if (index < 0 || static_cast<size_t>(index) >= s->freezes.size()) return -1;
 	return s->freezes[static_cast<size_t>(index)].enabled ? 1 : 0;
-}
-
-int32_t ce_session_frozen(const ce_session *s, int32_t domain, int64_t address)
-{
-	for (size_t i = 0; i < s->freezes.size(); i++)
-	{
-		const ce_session::Freeze &f = s->freezes[i];
-		if (f.enabled && f.property < 0 && f.domain == domain && address >= f.address && address < f.address + f.size)
-			return static_cast<int32_t>(i);
-	}
-	return -1;
 }
 
 int32_t ce_session_freeze_info(const ce_session *s, int32_t index, int32_t *domain, int64_t *address, int32_t *size,

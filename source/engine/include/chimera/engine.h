@@ -61,10 +61,10 @@ CE_API const char *ce_build_info(void);
  * commas), and says on standard error what it kept. A range kept is given to
  * a core whose memory falls in it, and to nothing else. (For the tests:
  * CHIMERA_HOLD_RANGE_FOR_TEST=<start>-<end> then holds a range as something
- * else in the process would.) ce_kept_at_start: how many it kept;
- * ce_started_keeping_memory: how many --keep-range it was given (a program
- * started again to keep a core's memory was given one, kept or not, and is
- * not started again for it: nothing loops).
+ * else in the process would.) ce_started_keeping_memory: how many
+ * --keep-range it was given (a program started again to keep a core's memory
+ * was given one, kept or not, and is not started again for it: nothing
+ * loops).
  *
  * ce_keep_address_range: keep one range now. 1 kept; 0 not, with the
  * sandbox's reason (and what holds the range) in why.
@@ -81,7 +81,6 @@ CE_API const char *ce_build_info(void);
  * ce_can_restart_keeping_memory: 0 where that cannot help (macOS keeps the
  * first 4 GiB of every program for itself). */
 CE_API void ce_process_start(int *argc, char **argv);
-CE_API int32_t ce_kept_at_start(void);
 CE_API int32_t ce_started_keeping_memory(void);
 CE_API int ce_keep_address_range(uint64_t start, uint64_t size, char *why, uint32_t whyLen);
 CE_API int32_t ce_open_failed_for_memory(uint64_t *start, uint64_t *size);
@@ -1350,10 +1349,8 @@ CE_API int32_t ce_session_call_function(ce_session *s, const char *name, const s
  * 1 is returned the core's waits in that frame return 1 at once, the
  * caller's function not called. The frame watchdog does not count the
  * waiting. While held, a state is neither saved nor loaded and no frame is
- * run (refused). ce_session_stops_reported is 1 for a core with the export;
- * ce_session_held is 1 while a core waits in its frame. */
+ * run (refused). ce_session_held is 1 while a core waits in its frame. */
 typedef int32_t (*ce_stop_fn)(void *ctx);
-CE_API int32_t ce_session_stops_reported(const ce_session *s);
 CE_API void ce_session_set_stop_callback(ce_session *s, ce_stop_fn fn, void *ctx);
 CE_API int32_t ce_session_held(const ce_session *s);
 
@@ -1628,7 +1625,6 @@ typedef struct ce_property_value
 } ce_property_value;
 CE_API const char *ce_session_property_table(const ce_session *s);
 CE_API int32_t ce_session_property_find(ce_session *s, const char *name, uint32_t *element_out);
-CE_API int32_t ce_session_property_at(const ce_session *s, const char *domain, int64_t address, uint32_t *element_out, int32_t *starts_out);
 CE_API int32_t ce_session_property_get(ce_session *s, int32_t index, uint32_t element, ce_property_value *out);
 CE_API int32_t ce_session_property_set(ce_session *s, int32_t index, uint32_t element, const ce_property_value *in);
 CE_API int32_t ce_session_property_text(ce_session *s, int32_t index, uint32_t element, int32_t named, char *buf, int32_t cap);
@@ -1671,11 +1667,6 @@ CE_API const char *ce_session_last_error(ce_session *s);
  * on a dead machine fails and runs nothing. Loading a state - a greenzone
  * restore, a branch - brings it back. Borrowed until the next call. */
 CE_API const char *ce_session_guest_death(ce_session *s);
-
-/* What built the waterbox host this engine loads (its wbx_build_info JSON):
- * the frontend shows it and movies record it. NULL when the host is not
- * loadable. Static string, never invalidated. */
-CE_API const char *ce_host_build_info(void);
 
 /* The raw guest pointer behind a memory domain, for pointer-backed peek/poke.
  * Stable for the session's lifetime - the guest is non-PIE - and 0 when the
@@ -2201,8 +2192,7 @@ CE_API void ce_session_rerecord_counting(ce_session *s, int32_t on);
  * engine's rules before every frame; one already on that element is replaced.
  * _unfreeze: by index (the later ones move down). _freeze_enable: a freeze
  * switched off stays in the list and writes nothing; _freeze_enabled is 1 on,
- * 0 off, -1 no such freeze. _frozen: the index of a freeze that is on and
- * writes `address` of `domain`, else -1. The machine's thread. */
+ * 0 off, -1 no such freeze. The machine's thread. */
 CE_API int32_t ce_session_freeze(ce_session *s, int32_t domain, int64_t address, int32_t size, int32_t big_endian, uint64_t value,
 	int32_t compare_kind, uint64_t compare);
 CE_API int32_t ce_session_freeze_property(ce_session *s, int32_t index, uint32_t element, const char *text);
@@ -2211,7 +2201,6 @@ CE_API void ce_session_unfreeze(ce_session *s, int32_t index);
 CE_API void ce_session_unfreeze_all(ce_session *s);
 CE_API void ce_session_freeze_enable(ce_session *s, int32_t index, int32_t on);
 CE_API int32_t ce_session_freeze_enabled(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_frozen(const ce_session *s, int32_t domain, int64_t address);
 /* What freeze `index` holds, for a list of them (the MCP server's
  * list_freezes, issue 571): a memory freeze's domain (-1 for a property's),
  * address, size, byte order, value and condition, or a property freeze's
@@ -2331,7 +2320,6 @@ CE_API int64_t ce_ramsearch_search64(ce_ramsearch *rs, int32_t compare, int32_t 
 CE_API int64_t ce_ramsearch_search(ce_ramsearch *rs, int32_t compare, int32_t op, int32_t display, uint32_t value, uint32_t different_by, int32_t previous_type);
 /* Whether that search would remove this row (the preview colouring). */
 CE_API int32_t ce_ramsearch_would_remove64(const ce_ramsearch *rs, int64_t index, int32_t compare, int32_t op, int32_t display, uint64_t value, uint64_t different_by);
-CE_API int32_t ce_ramsearch_would_remove(const ce_ramsearch *rs, int64_t index, int32_t compare, int32_t op, int32_t display, uint32_t value, uint32_t different_by);
 CE_API int32_t ce_ramsearch_update(ce_ramsearch *rs, int32_t previous_type);
 /* _update, only when the memory is not what the last update saw - a write, or
  * a state loaded between frames - so that a detailed search's values are the
