@@ -436,6 +436,13 @@ int main(int argc, char **argv)
 		assert(std::string(refs, len) == "[\"track01.bin\",\"track02.bin\"]");
 		refs = ce_cue_references("not a cue at all", 16, &len);
 		assert(std::string(refs, len) == "[]");
+		// a cue's FILE lines: after a byte-order mark, in any case, and only the
+		// keyword itself
+		const std::string marked = "\xEF\xBB\xBF" "FILE \"Game (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n"
+			"file \"Game (Track 2).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n"
+			"FILENAME \"not a file line\"\r\n\tFile Track3.bin BINARY\r\n";
+		refs = ce_cue_references(marked.data(), marked.size(), &len);
+		assert(std::string(refs, len) == "[\"Game (Track 1).bin\",\"Game (Track 2).bin\",\"Track3.bin\"]");
 	}
 
 	// A file no 32-bit length could count.

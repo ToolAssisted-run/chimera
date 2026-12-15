@@ -2,7 +2,7 @@
 # config files, project files, bindings or scripts, never shown as they are.
 # Where a person sees one, the window shows its label from the language tables.
 
-# hotkey names and their tabs (hotkeys_vm.cpp: Chimera's order), and the old names a config may give
+# hotkey names and their tabs (hotkeys_vm.cpp: Chimera's order)
 Accept Background Input
 Add Branch
 Analog Decr. by 10
@@ -107,9 +107,6 @@ Movie
 RAM Search
 TAStudio
 Tools
-Open ROM
-Close ROM
-Load Last ROM
 
 # key names as Chimera writes them (key_names.cpp), and the bindings a key cannot give
 Escape

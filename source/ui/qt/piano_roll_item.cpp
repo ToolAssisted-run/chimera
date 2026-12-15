@@ -1033,6 +1033,15 @@ void PianoRollItem::mouseReleaseEvent(QMouseEvent *e)
 
 bool PianoRollItem::navigate(int key, bool extend)
 {
+	/* an analog cell picked: Up and Down change its value, as Chimera's analog
+	 * keys do, and Page Up, Page Down, Home and End still move the picked frame
+	 * (user-decided, 2026-12-15). The roll keeps the key, so the game does not
+	 * get it too where the arrows are bound to the D-pad */
+	if ((key == Qt::Key_Up || key == Qt::Key_Down) && pickedRow_ >= 0 && pickedColumn_ >= 0)
+	{
+		Q_EMIT axisNudgeRequested(QString::fromLatin1(key == Qt::Key_Up ? "up" : "down") + (extend ? QStringLiteral("10") : QString()));
+		return true;
+	}
 	const qint64 count = rowCount();
 	if (count <= 0) return false;
 	/* from the end of the frames picked that moved last, or the top of the view */

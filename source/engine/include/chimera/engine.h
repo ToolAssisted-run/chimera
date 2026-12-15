@@ -235,75 +235,11 @@ CE_API void ce_movie_log_journal_note(ce_movie_log *log, const char *record);
 CE_API int64_t ce_movie_log_journal_note_count(const ce_movie_log *log);
 CE_API const char *ce_movie_log_journal_note_at(const ce_movie_log *log, int64_t index);
 
-/* ---- the savestate/movie container ----
- *
- * Savestates and movies share one file shape: a zip of named lumps, each
- * optionally zstd-compressed (marked by a ".zst" suffix and stored, not
- * deflated), with a "ChimeraState 1.0" version lump. The engine owns the FORMAT;
- * file I/O stays with the caller - a writer produces the finished archive as
- * one buffer, a reader takes one.
- *
- * Lumps are addressed by base name, meaning the entry's
- * path up to its first '.' ("Input Log.txt" is "Input Log" - and the version
- * lump "ChimeraState 1.0" is "ChimeraState 1"). zstd needs libzstd beside this
- * library; it is loaded on first use and its absence is a put/get error.
- */
-
-typedef struct ce_state_writer ce_state_writer;
-
-/* compression_level is the config's 0-9: 0 stores, otherwise deflate for
- * plain lumps and zstd level 2n+1 for zstd lumps. emu_version fills the ChimeraVersion lump; both version lumps are written
- * here. */
-CE_API ce_state_writer *ce_state_writer_new(int32_t compression_level, const char *emu_version);
-CE_API void ce_state_writer_free(ce_state_writer *w);
-
-/* ext may be NULL for extensionless lumps ("GreenZone"). Returns 0 on
- * success; on failure see _last_error, and the writer is poisoned - finish
- * will fail too, matching the old writer's collect-errors-until-close. */
-CE_API int32_t ce_state_writer_put_lump(
-	ce_state_writer *w, const char *name, const char *ext, int32_t zstd,
-	const uint8_t *data, uint64_t len);
-
-/* The finished archive. NULL on failure (see _last_error).
- * Valid until the writer is freed. */
-CE_API const uint8_t *ce_state_writer_finish(ce_state_writer *w, uint64_t *len_out);
-
-/* "" when no error. Invalidated by the next call on the same writer. */
-CE_API const char *ce_state_writer_last_error(ce_state_writer *w);
-
-typedef struct ce_state_reader ce_state_reader;
-
-/* Returns NULL when data is not a readable container. That is two different
- * stories, told through error_out: NULL for the quiet cases the old loader
- * returned null for (not a zip; a non-movie with no version lump), a message
- * for real corruption (duplicate lump names). error_out may be NULL if the
- * caller does not care; the message is a static buffer, valid until the next
- * failed open. is_movie relaxes the missing-version-lump case to version
- * 1.0.0, as movie loading always has. */
-CE_API ce_state_reader *ce_state_reader_open(
-	const uint8_t *data, uint64_t len, int32_t is_movie, const char **error_out);
-CE_API void ce_state_reader_free(ce_state_reader *r);
-
-/* The sub version from the "ChimeraState 1.0" lump (1.0.N). */
-CE_API int32_t ce_state_reader_version(const ce_state_reader *r);
-
-/* The lump's bytes, zstd-decompressed when it was stored compressed - length
- * is the DECOMPRESSED length. NULL when absent or undecompressable (see
- * _last_error to tell which; absent is ""). ext participates only in the
- * version-1.0.2 quirk, where compression was inferred from the extension
- * instead of marked. Invalidated by the next lump read on the same reader. */
-CE_API const uint8_t *ce_state_reader_lump(
-	ce_state_reader *r, const char *name, const char *ext, uint64_t *len_out);
-
-/* "" when the last lump miss was a plain absence. Invalidated by the next
- * call on the same reader. */
-CE_API const char *ce_state_reader_last_error(ce_state_reader *r);
-
 /* ---- progress ----
  *
  * How far along a slow call is, for a frontend that shows a bar. The engine
- * reports as it works: hashing a file (bytes of its length), compressing or
- * reading a state lump (bytes), a boot's stages (no total), the compiled
+ * reports as it works: hashing a file (bytes of its length), saving or
+ * loading a state file (bytes), a boot's stages (no total), the compiled
  * objects a boot fetches (a count, no total). The callback runs on the thread
  * doing the work - the caller's own - so a frontend may pump its message loop
  * from it; it must not call back into the engine. Pass a null fn to stop. */
@@ -493,67 +429,6 @@ CE_API const char *ce_slots_evaluate(
 CE_API const char *ce_cue_references(
 	const char *cue_bytes, uint64_t cue_len,
 	uint64_t *len_out);
-
-/* ---- multi-file games ----
- *
- * A .chimeraMultiFile descriptor names the files a game is made of: bare
- * names (every file lives in the descriptor's own folder), each with the
- * SHA1 recorded at creation, in an order that matters (images load as rom,
- * rom2..romN - which IS the disc/floppy swap order). Roles: "image" (an
- * ordered, mountable, swappable item), "support" (present and hashed, but
- * only referenced by another file - a cue's bin), "savedata" (at most one:
- * a previously exported save, mounted under the fixed name "savedata" for
- * the core to consume). The engine owns the format: parsing, the rules,
- * hashing, the canonical movie line.
- *
- * ce_multifile_open enforces the STRUCTURAL rules (valid JSON, bare unique
- * names, known roles, at least one image, at most one savedata, and cue
- * closure: every file a listed cue references must itself be listed) and
- * loads + hashes the files. A missing or hash-mismatched file does NOT fail
- * the open: per-file status lets the caller refuse or knowingly proceed -
- * the movie line always records what was ACTUALLY loaded. */
-typedef struct ce_multifile ce_multifile;
-
-/* NULL with *error_out (static per-thread) on structural failure. */
-CE_API ce_multifile *ce_multifile_open(const char *descriptor_path, const char **error_out);
-CE_API void ce_multifile_free(ce_multifile *m);
-
-CE_API int32_t ce_multifile_count(const ce_multifile *m);
-CE_API const char *ce_multifile_name(const ce_multifile *m, int32_t index);
-CE_API const char *ce_multifile_role(const ce_multifile *m, int32_t index);
-/* the descriptor's recorded hash (40 uppercase hex) */
-CE_API const char *ce_multifile_sha1(const ce_multifile *m, int32_t index);
-/* the hash of the bytes actually on disk; "" while the file is missing */
-CE_API const char *ce_multifile_actual_sha1(const ce_multifile *m, int32_t index);
-/* 0 = ok, 1 = missing, 2 = hash mismatch */
-CE_API int32_t ce_multifile_status(const ce_multifile *m, int32_t index);
-/* 1 when every file is present with a matching hash */
-CE_API int32_t ce_multifile_ok(const ce_multifile *m);
-/* the loaded bytes (NULL while missing); borrowed, live as long as m */
-CE_API const uint8_t *ce_multifile_data(const ce_multifile *m, int32_t index, uint64_t *len_out);
-
-CE_API int32_t ce_multifile_image_count(const ce_multifile *m);
-/* entry index of the nth image (0-based), -1 out of range */
-CE_API int32_t ce_multifile_image_index(const ce_multifile *m, int32_t nth);
-/* entry index of the savedata file, -1 when the descriptor has none */
-CE_API int32_t ce_multifile_savedata_index(const ce_multifile *m);
-
-/* The canonical movie line ("GameFiles" in a movie header): the entries in
- * descriptor order as name=SHA1 (images) or name=SHA1:role (the rest),
- * space-joined, with '%', '=', ':' and bytes outside 0x21..0x7E percent-
- * encoded in names. The hashes are the ACTUAL ones - a movie records what
- * was loaded, not what the descriptor claimed. NULL while any file is
- * missing. Borrowed; invalidated by ce_multifile_free. */
-CE_API const char *ce_multifile_record_line(const ce_multifile *m, uint64_t *len_out);
-
-/* Creation: names (bare, in order) + parallel roles; the files must already
- * sit in the descriptor's folder. Hashes them, enforces every structural
- * rule (including cue closure), writes the descriptor JSON. 0 on success,
- * nonzero with *error_out (static per-thread) otherwise. */
-CE_API int32_t ce_multifile_save(
-	const char *descriptor_path,
-	const char *const *names, const char *const *roles, int32_t count,
-	const char **error_out);
 
 /* ---- the project ----
  *

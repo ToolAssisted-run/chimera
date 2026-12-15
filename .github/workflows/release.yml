@@ -24,13 +24,17 @@ name: Release
 # therefore NEVER deleted. They are the archive. There is no rolling
 # development build, which could not be cited (user-decided, 2026-11-05).
 #
-# Nothing is published that did not pass CI: a scheduled run, or one started by
-# hand, releases the newest commit of main that CI passed. A commit pushed just
-# before the run, still in CI, waits for the next night instead of stopping it.
+# Nothing is published that did not pass its tests: a scheduled run, or one
+# started by hand, releases the newest commit of main that passed both the CI
+# workflow (ci.yml) and the macOS workflow (macos.yml) (user-decided,
+# 2026-12-15). A commit pushed just before the run, still being tested, waits
+# for the next night instead of stopping it. When a Mac job failed for a reason
+# outside Chimera, the nightly is of an older commit, or there is none, until
+# the failed job is run again.
 
 on:
   schedule:
-    # 05:00 UTC, an hour after CI's own nightly, so it releases a gated commit
+    # 05:00 UTC, an hour after the daily runs of CI and of the macOS tests
     - cron: '0 5 * * *'
   workflow_dispatch:
   # A pull request that changes how the bundles are made builds them all, as a
@@ -59,8 +63,8 @@ jobs:
     # What is released, and whether anything is. The bundles are built by the
     # jobs below, on the CPU each is for, only when this says so.
     #
-    # A scheduled or manual run releases the newest commit of main that CI
-    # passed, chosen below.
+    # A scheduled or manual run releases the newest commit of main that passed
+    # both the CI workflow and the macOS workflow, chosen below.
     name: what is released
     # Ubuntu 24.04, not ubuntu-latest: on GitHub's 26.04 image GCC builds for
     # x86-64-v3 (AVX2, FMA) by default, and the build would not start on an
@@ -91,11 +95,16 @@ jobs:
             kind=trial
           else
             # a nightly, scheduled or started by hand, is of the newest commit
-            # of main that CI has passed - not necessarily main's head. A commit
-            # pushed shortly before this run has not finished CI yet; releasing
-            # only the head would publish nothing that day.
+            # of main that passed both the CI workflow and the macOS workflow -
+            # not necessarily main's head. A commit pushed shortly before this
+            # run has not finished its tests yet; releasing only the head would
+            # publish nothing that day. A run counts once it passed, so a failed
+            # job that is run again and passes makes its commit eligible.
             kind=nightly
             passed=$(gh run list --workflow CI --branch main --status success \
+              --limit 200 --json headSha --jq '.[].headSha')
+            # by its file: the name "macOS" is easy to change by accident
+            passed_mac=$(gh run list --workflow macos.yml --branch main --status success \
               --limit 200 --json headSha --jq '.[].headSha')
             sha=""
             # Only a commit whose workflows are main's own: GitHub refuses this
@@ -103,15 +112,23 @@ jobs:
             # main's (HTTP 403, "Resource not accessible by integration"), so the
             # walk stops at a commit that changed them.
             for c in $(git rev-list --first-parent -n 200 HEAD); do
-              if echo "$passed" | grep -qx "$c"; then sha=$c; break; fi
+              if echo "$passed" | grep -qx "$c" && echo "$passed_mac" | grep -qx "$c"; then sha=$c; break; fi
               if ! git diff --quiet "$c^" "$c" -- .github/workflows; then break; fi
             done
+            head=$(git rev-parse HEAD)
+            if [ "$sha" != "$head" ]; then
+              # say which of the two main's head has not passed
+              missing=""
+              echo "$passed" | grep -qx "$head" || missing="the CI workflow"
+              echo "$passed_mac" | grep -qx "$head" || missing="${missing:+$missing and }the macOS workflow"
+              echo "main's head $(git rev-parse --short=8 HEAD) has not passed $missing (yet)"
+            fi
             if [ -z "$sha" ]; then
-              echo "::error::no commit of main since its workflows last changed has passed CI; nothing to release"
+              echo "::error::no commit of main since its workflows last changed has passed both the CI workflow and the macOS workflow; nothing to release"
               exit 1
             fi
-            if [ "$sha" != "$(git rev-parse HEAD)" ]; then
-              echo "main's head $(git rev-parse --short=8 HEAD) has not passed CI (yet); releasing $(git rev-parse --short=8 "$sha"), the newest commit of main that has"
+            if [ "$sha" != "$head" ]; then
+              echo "releasing $(git rev-parse --short=8 "$sha"), the newest commit of main that passed both"
             fi
             git checkout -q "$sha"
           fi
@@ -130,12 +147,12 @@ jobs:
           # but only a nightly that HOLDS its bundles counts: a publish that died
           # between create and upload leaves a tag at this very commit, and
           # counting it would make every later run skip the repair. HEAD is the
-          # commit chosen above: the newest that passed CI.
+          # commit chosen above: the newest that passed CI and the macOS tests.
           last=$(git tag -l 'nightly-*' --sort=-creatordate | head -1)
           if [ -n "$last" ] && [ "$(git rev-list -n1 "$last")" = "$(git rev-parse HEAD)" ] \
              && gh release view "$last" --json assets --jq '.assets[].name' 2>/dev/null | grep -q '^chimera-.*\.zip$'; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "nothing newer than $last has passed CI; nothing to release"
+            echo "nothing newer than $last has passed CI and the macOS tests; nothing to release"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi

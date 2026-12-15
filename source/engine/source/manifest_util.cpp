@@ -1,7 +1,5 @@
 #include "manifest_util.hpp"
 
-#include "chimera/engine.h"
-
 namespace chimera {
 namespace manifest {
 
@@ -101,30 +99,6 @@ bool hasCueSuffix(const std::string &name)
 		if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
 	}
 	return tail == ".cue";
-}
-
-std::string encodeName(const std::string &name)
-{
-	static const char hex[] = "0123456789ABCDEF";
-	std::string out;
-	for (unsigned char c : name)
-	{
-		if (c < 0x21 || c > 0x7E || c == '%' || c == '=' || c == ':')
-		{
-			out += '%';
-			out += hex[c >> 4];
-			out += hex[c & 0xF];
-		}
-		else out += static_cast<char>(c);
-	}
-	return out;
-}
-
-void hashInto(const std::vector<uint8_t> &bytes, std::string &out)
-{
-	char hex[41];
-	ce_sha1_hex(bytes.data(), bytes.size(), hex);
-	out = hex;
 }
 
 } // namespace manifest

@@ -1496,13 +1496,17 @@ void modifierRewrite()
 	const Value merging = customize.run("modifierKeys", {Value(true)}, error).value_or(Value());
 	hotkeys.run("replaceKeys", {merging}, error);
 	CHECK(error.empty() && hotkeys.saved.get() == "{}" && hotkeys.boundTo("Shift+F1"));
-	/* the ROM hotkeys became the project's (owner, 2026-10-26): a binding
-	 * saved under an old name is the new hotkey's */
+	/* the ROM hotkeys became the project's (owner, 2026-10-26), and a
+	 * binding saved under an old name is no longer read as the new
+	 * hotkey's (user-decided, 2026-12-15): the new names keep their
+	 * defaults, and a binding saved under a new name is read */
 	{
 		HotkeysViewModel renamed(d);
 		renamed.add("General", "Open Project", "Ctrl+O", [](bool) {});
 		renamed.add("General", "Load Last Project", "", [](bool) {});
 		renamed.saved.set(R"({"Open ROM": "Ctrl+P", "Load Last ROM": "F11"})");
+		CHECK(renamed.boundTo("Ctrl+O") && !renamed.boundTo("Ctrl+P") && !renamed.boundTo("F11"));
+		renamed.saved.set(R"({"Open Project": "Ctrl+P", "Load Last Project": "F11"})");
 		CHECK(renamed.boundTo("Ctrl+P") && !renamed.boundTo("Ctrl+O") && renamed.boundTo("F11"));
 	}
 	/* the window's copy opened, a key pressed, the copy let go: the rows

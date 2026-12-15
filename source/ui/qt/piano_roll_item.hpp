@@ -99,7 +99,9 @@ public:
 	 * (issue 542): Up and Down pick the frame above or below, Page Up and Page
 	 * Down a page away, Home and End the first and the last; with Shift the
 	 * frames picked reach there from where picking began. The frame is
-	 * scrolled into view. False for any other key */
+	 * scrolled into view. While an analog cell is picked, Up and Down change
+	 * its value instead (axisNudgeRequested), by ten with Shift held. False for
+	 * any other key */
 	Q_INVOKABLE bool navigate(int key, bool extend);
 	/* a column's width as drawn, in the roll's own pixels */
 	int columnWidthOf(int column) const { return columnW(column); }
@@ -189,6 +191,9 @@ Q_SIGNALS:
 	void selectionRequested(qint64 first, qint64 last);
 	void selectionChanged();
 	void pickedChanged();
+	/* Up or Down pressed while an analog cell is picked: how its value moves,
+	 * "up", "down", "up10" or "down10", as the view model's nudgeAxis takes it */
+	void axisNudgeRequested(const QString &how);
 	/* the wheel asks for another first row; whoever owns topRow decides */
 	void topRowRequested(qint64 row);
 

@@ -319,14 +319,12 @@ engine_src = files(
   'source/engine/source/fixed_memory.cpp',
   'source/engine/source/cache_bridge.cpp',
   'source/engine/source/movie_log.cpp',
-  'source/engine/source/state_container.cpp',
   'source/engine/source/state_format.cpp',
   'source/engine/source/zstd_dyn.cpp',
   'source/engine/source/sha1.cpp',
   'source/engine/source/progress.cpp',
   'source/engine/source/firmware.cpp',
   'source/engine/source/conditions.cpp',
-  'source/engine/source/multifile.cpp',
   'source/engine/source/manifest_util.cpp',
   'source/engine/source/project.cpp',
   'source/engine/source/file_io.cpp',
@@ -357,7 +355,7 @@ engine_src = files(
   'source/engine/source/mcp_pixels.cpp',
   'source/engine/source/language.cpp',
   'source/engine/source/core_functions.cpp',
-  'extern/miniz/miniz.c',  # vendored (MIT): the zip half of the state container
+  'extern/miniz/miniz.c',  # vendored (MIT): zip files (packages, projects, Media Maker) and the MCP server's PNG pictures
   'extern/cjson/cJSON.c',  # vendored (MIT): bundle JSON
 )
 # Provenance: this repo's commit, since the engine lives in-tree. Inputs only.
@@ -569,7 +567,7 @@ endif
 # them where it is made: tools/export-tests.py lists them with their files,
 # and tools/run-tests.py runs that list on a machine of that system (the
 # Windows CI jobs, x64 and arm64).
-foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_container', 'state_format', 'package', 'multifile', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'performance_cores', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
+foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_format', 'package', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'performance_cores', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
   engine_test_exe = executable(
     'test_' + engine_test,
     ['source/engine/tests/test_' + engine_test + '.cpp'],
@@ -581,7 +579,7 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
   test(
     'engine_' + engine_test,
     engine_test_exe,
-    # (the state container test finds libzstd the way the shipped library
+    # (a test that packs states finds libzstd the way the shipped library
     # does: beside its own binary, which in the build dir it is)
     # RAM search takes 9 s here and 28 to 30 s on a CI runner; the state
     # history, which writes and removes many spill files, 5 s here and 13 s
