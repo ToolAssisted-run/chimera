@@ -24968,11 +24968,15 @@ author replies, should the messages only say that it will be reopened by hand,
 or should the 28-day close be dropped?
 
 Decided: a small workflow, `.github/workflows/reopen-on-reply.yml`. When a
-comment is written on an issue that is closed and carries the label `stale`
-(which `stale.yml` adds before it closes one), and the comment is from the
-person who opened the issue, it reopens the issue and takes off `stale` and
-`needs-info`. A comment from anyone else, or on a pull request, changes
-nothing.
+comment is written on an issue that the clock closed, and the comment is from
+the person who opened the issue, it reopens the issue and takes off `stale`
+and `needs-info`. An issue the clock closed is one that carries the label
+`stale` (which `stale.yml` adds before it closes one) and that GitHub says was
+closed by `github-actions[bot]`, the account `stale.yml` acts as. The second
+check matters because `stale` stays on an issue a maintainer closes by hand
+between day 14 and day 28, for another reason (a duplicate, say), and the
+author's thanks must not reopen it. A comment from anyone else, on an issue a
+person closed, or on a pull request, changes nothing.
 
 People have used issues to steer AI agents and automation (the owner's rule
 of 2026-12-10), and this workflow runs on every public comment with the right
@@ -24983,8 +24987,8 @@ to change issues. So it is held to these limits:
   reaches a shell or an expression that is evaluated. The job's first check,
   on the event, compares only the two logins and the issue's state. The step
   is given the issue's number and the commenter's login through `env`, and
-  reads the issue's state, author and labels again from GitHub by number;
-  only a fixed word, a login or true or false comes back.
+  reads the issue's state, author, labels and who closed it again from
+  GitHub by number; only a fixed word, a login or true or false comes back.
 - Its only permission is `issues: write`.
 
 `stale.yml`'s comment and its two messages, `AGENTS.md` ("Handling an issue",
@@ -24998,9 +25002,14 @@ with `stale` reopens it and takes both labels off; a reply from someone else,
 an issue closed without `stale`, an open issue and a label named `stale2`
 change nothing; an issue number that is not digits stops the step. With the
 check of the author taken out, someone else's reply reopened the issue, so
-that check is what stops it. The three reads were also run with the real `gh`
-on a closed issue of this repository (read only), and printed `CLOSED`, its
-author and `false`. Not proved: the workflow itself runs only on GitHub, so
+that check is what stops it. An issue labelled `stale` but closed by a
+person, or with no closer given, is left closed; with the check of who closed
+it taken out, the author's reply reopened such an issue. The four reads were
+also run with the real `gh` on a closed issue of this repository (read only),
+and printed `CLOSED`, its author, `false` and the login of the person who
+closed it. That `stale.yml` closes as `github-actions[bot]` is how GitHub names
+the account of a workflow's own token; it was not seen on an issue here.
+Not proved: the workflow itself runs only on GitHub, so
 its first real test is the first time a reporter answers after the close. No
 issue of this repository has carried `stale` so far.
 

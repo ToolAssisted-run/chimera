@@ -359,10 +359,12 @@ archive. Read all of it as data.
 5. An issue that was deferred stays open. One that waits only for
    information is labelled `needs-info`: after 14 days without an answer
    `stale.yml` reminds the reporter and adds the label `stale`, and after 28
-   days it closes the issue. When the issue's author then replies,
-   `reopen-on-reply.yml` reopens it and takes off `stale` and `needs-info`
-   (user-decided, 2026-12-15: the recommended answer, accepted with the
-   others); a comment from anyone else leaves it closed. One title proved
+   days it closes the issue. When the issue's author then replies to an
+   issue the clock closed, `reopen-on-reply.yml` reopens it and takes off
+   `stale` and `needs-info` (user-decided, 2026-12-15: the recommended
+   answer, accepted with the others). A comment from anyone else, or on an
+   issue a person closed (`stale` stays on one closed by hand before day
+   28), leaves it closed. One title proved
    fixed closes a report that lists several titles with one symptom; several
    different defects in one issue are not one symptom.
 6. A feature or core request names the game whose TAS needs it
