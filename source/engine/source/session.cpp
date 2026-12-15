@@ -27,6 +27,7 @@
 #include "mcp.hpp"
 #include "language.hpp"
 #include "core_functions.hpp"
+#include "machine_settings.hpp"
 
 #include "cJSON.h"
 
@@ -145,7 +146,7 @@ struct SessionConfig
 	 * kind of OpenGL context the GPU bridge makes for this core (user-decided,
 	 * 2026-12-08) */
 	bool glCompatibility = false;
-	std::string defaultsJson; // JSON object: every declared setting at its default
+	std::string defaultsJson; // JSON object: every setting that applies to the machine, at its default
 	std::string settingsJson; // the effective settings, serialized for the guest
 };
 
@@ -181,51 +182,6 @@ int32_t intOf(const cJSON *obj, const char *key, int32_t fallback = 0)
 {
 	const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, key);
 	return cJSON_IsNumber(item) ? item->valueint : fallback;
-}
-
-/* WHICH MACHINE this session is, for a package that is several (one core.wbx
- * that is a Mega Drive, a Master System, a Game Gear and an SG-1000). The
- * choice is a setting like any other, so it is already in the overrides or in
- * the package's own defaults; what it selects is the machine's system id,
- * controller and picture. A package that is one machine has no machines array
- * and this answers nullptr. */
-const cJSON *chooseMachine(const cJSON *root, const char *overrides)
-{
-	const cJSON *machines = cJSON_GetObjectItemCaseSensitive(root, "machines");
-	if (!cJSON_IsArray(machines) || machines->child == nullptr) return nullptr;
-
-	const char *settingName = strOf(root, "machineSetting", nullptr);
-	std::string chosen;
-	if (settingName != nullptr)
-	{
-		/* the package's default first, then whatever the caller pinned */
-		const cJSON *decls = cJSON_GetObjectItemCaseSensitive(root, "settings");
-		const cJSON *decl = nullptr;
-		cJSON_ArrayForEach(decl, decls)
-		{
-			if (std::string(strOf(decl, "name")) != settingName) continue;
-			chosen = strOf(decl, "default");
-			break;
-		}
-		cJSON *over = overrides != nullptr && overrides[0] != '\0' ? cJSON_Parse(overrides) : nullptr;
-		const cJSON *pinned = cJSON_GetObjectItemCaseSensitive(over, settingName);
-		if (cJSON_IsString(pinned)) chosen = pinned->valuestring;
-		cJSON_Delete(over);
-	}
-
-	const cJSON *machine = nullptr;
-	cJSON_ArrayForEach(machine, machines)
-	{
-		const cJSON *when = cJSON_GetObjectItemCaseSensitive(machine, "when");
-		const cJSON *value = nullptr;
-		cJSON_ArrayForEach(value, when)
-		{
-			if (cJSON_IsString(value) && chosen == value->valuestring) return machine;
-		}
-		if (!cJSON_IsArray(when) && std::string(strOf(machine, "id")) == chosen) return machine;
-	}
-	/* a value naming no machine is the first one: a session always has a machine */
-	return machines->child;
 }
 
 const char *const kConfigNotJson = "engine.config_not_json";
@@ -270,7 +226,14 @@ bool parseConfig(const char *json, uint64_t len, const char *overrides, SessionC
 		error = tr(kConfigNotJson);
 		return false;
 	}
-	const cJSON *machine = chooseMachine(root, overrides);
+	/* WHICH MACHINE this session is, for a package that is several (one
+	 * core.wbx that is a Mega Drive, a Master System, a Game Gear and an
+	 * SG-1000): the machine setting's value, pinned or at its default, chooses
+	 * it (machine_settings.hpp), and it selects the system id, the controller
+	 * and the picture */
+	const std::unique_ptr<cJSON, void (*)(cJSON *)> over(
+		overrides != nullptr && overrides[0] != '\0' ? cJSON_Parse(overrides) : nullptr, cJSON_Delete);
+	const cJSON *machine = ceChooseMachine(root, over.get());
 	cfg.coreName = strOf(root, "coreName", "Waterbox");
 	cfg.coreId = coreIdOf(cfg.coreName);
 	cfg.systemId = machine != nullptr ? strOf(machine, "id") : strOf(root, "systemId");
@@ -471,22 +434,10 @@ bool parseConfig(const char *json, uint64_t len, const char *overrides, SessionC
 	const cJSON *lag = cJSON_GetObjectItemCaseSensitive(root, "lag");
 	if (cJSON_IsObject(lag)) cfg.inputWasRead = strOf(lag, "inputWasRead");
 
-	/* every declared setting at its default, kept for open AND for live
-	 * re-applies */
-	cJSON *defaults = cJSON_CreateObject();
-	const cJSON *decls = cJSON_GetObjectItemCaseSensitive(root, "settings");
-	if (cJSON_IsArray(decls))
-	{
-		cJSON_ArrayForEach(item, decls)
-		{
-			const char *name = strOf(item, "name", nullptr);
-			const cJSON *fallback = cJSON_GetObjectItemCaseSensitive(item, "default");
-			if (name != nullptr && fallback != nullptr)
-			{
-				cJSON_AddItemToObject(defaults, name, cJSON_Duplicate(fallback, 1));
-			}
-		}
-	}
+	/* every setting that applies to this machine, once, at the machine's own
+	 * default (a declaration's "when", the machine's "settingOverrides"),
+	 * kept for open AND for live re-applies (design log, 2026-12-15) */
+	cJSON *defaults = ceMachineDefaults(root, over.get());
 	char *printed = cJSON_PrintUnformatted(defaults);
 	cfg.defaultsJson = printed != nullptr ? printed : "{}";
 	if (printed != nullptr) cJSON_free(printed);

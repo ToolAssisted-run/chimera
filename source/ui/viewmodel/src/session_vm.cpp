@@ -237,45 +237,19 @@ std::string stoppedReasonText(const std::string &death)
 
 std::string projectRenderer(const json::Json &config, const json::Json &settings)
 {
-	const auto text = [](const json::Json *v) { return v != nullptr && v->kind == json::Json::Kind::String ? v->text : std::string(); };
-	if (const json::Json *own = settings.find("renderer")) return text(own);
-	const json::Json *list = config.find("settings");
-	if (list == nullptr) return {};
-	/* the project's machine: its machine setting, given or at its default */
-	const std::string machineSetting = text(config.find("machineSetting"));
-	std::string machine;
-	if (!machineSetting.empty())
-	{
-		machine = text(settings.find(machineSetting));
-		if (machine.empty())
-			for (const json::Json &item : list->items)
-				if (text(item.find("name")) == machineSetting) machine = text(item.find("default"));
-	}
-	for (const json::Json &item : list->items)
-	{
-		if (text(item.find("name")) != "renderer") continue;
-		/* a renderer for some machines only: none for the others */
-		if (const json::Json *when = item.find("when"); when != nullptr && when->kind == json::Json::Kind::Array && !machine.empty())
-		{
-			bool applies = false;
-			for (const json::Json &m : when->items) applies = applies || m.text == machine;
-			if (!applies) continue;
-		}
-		/* the machine's own default before the setting's */
-		if (const json::Json *machines = config.find("machines"); machines != nullptr && !machine.empty())
-			for (const json::Json &m : machines->items)
-			{
-				const json::Json *when = m.find("when");
-				bool mine = false;
-				if (when != nullptr)
-					for (const json::Json &w : when->items) mine = mine || w.text == machine;
-				const json::Json *overrides = mine ? m.find("settingOverrides") : nullptr;
-				const json::Json *over = overrides != nullptr ? overrides->find("renderer") : nullptr;
-				if (over != nullptr && over->find("default") != nullptr) return text(over->find("default"));
-			}
-		return text(item.find("default"));
-	}
-	return {};
+	/* the project's own, else the engine's answer: the settings the core
+	 * starts with, the project's over its machine's defaults (a renderer for
+	 * some machines only is none for the others) */
+	if (const json::Json *own = settings.find("renderer"))
+		return own->kind == json::Json::Kind::String ? own->text : std::string();
+	const std::string configText = json::write(config), settingsText = json::write(settings);
+	uint64_t len = 0;
+	const char *out = ce_package_settings(configText.data(), configText.size(), settingsText.data(), settingsText.size(), &len);
+	json::Json effective;
+	std::string error;
+	if (out == nullptr || !json::parse(std::string_view(out, static_cast<size_t>(len)), effective, error)) return {};
+	const json::Json *renderer = effective.find("renderer");
+	return renderer != nullptr && renderer->kind == json::Json::Kind::String ? renderer->text : std::string();
 }
 
 SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
@@ -4777,6 +4751,9 @@ std::string SessionViewModel::machineIdOnMachine()
 		if (ce_package *pk = ce_package_open(package_.c_str(), &perr))
 		{
 			if (const char *sha = ce_package_sha1(pk)) packageSha1M_ = sha;
+			uint64_t len = 0;
+			if (const uint8_t *cfg = ce_package_entry(pk, "waterbox.config", &len))
+				packageConfigM_.assign(reinterpret_cast<const char *>(cfg), static_cast<size_t>(len));
 			ce_package_free(pk);
 		}
 	}
@@ -4785,7 +4762,8 @@ std::string SessionViewModel::machineIdOnMachine()
 	if (projectM_ != nullptr)
 	{
 		char id[41];
-		ce_project_machine_id(projectM_, packageSha1M_.c_str(), id);
+		ce_project_machine_id(projectM_, packageSha1M_.c_str(), packageConfigM_.empty() ? nullptr : packageConfigM_.data(),
+			packageConfigM_.size(), id);
 		return id;
 	}
 	return branch_state::fingerprint(packageSha1M_ + "\n" + settingsOnMachine() + "\n" + slotsOnMachine());
@@ -8049,12 +8027,16 @@ void SessionViewModel::adoptOnMachine(ce_session *s, const std::string &package,
 	 * does not change what a save names (issue 614) */
 	packageSha1M_.clear();
 	packageVersionM_.clear();
+	packageConfigM_.clear();
 	{
 		const char *perr = nullptr;
 		if (ce_package *pk = ce_package_open(package.c_str(), &perr))
 		{
 			if (const char *sha = ce_package_sha1(pk)) packageSha1M_ = sha;
 			packageVersionM_ = ce_package_core_version(pk);
+			uint64_t len = 0;
+			if (const uint8_t *cfg = ce_package_entry(pk, "waterbox.config", &len))
+				packageConfigM_.assign(reinterpret_cast<const char *>(cfg), static_cast<size_t>(len));
 			ce_package_free(pk);
 		}
 	}

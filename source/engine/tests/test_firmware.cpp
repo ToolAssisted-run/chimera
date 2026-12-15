@@ -126,6 +126,48 @@ int main(void)
 	assert(evalSettings(variants, "{\"cart\":[\"x.md\"]}", "{}")
 		== "[{\"name\":\"soundChip\",\"index\":1}]");
 
+	// ---- the settings a core starts with (design log, 2026-12-15): each
+	// setting that applies to the chosen machine, once, at that machine's
+	// default; the project's values over them ----
+	auto startsWith = [](const std::string &config, const char *settings) {
+		uint64_t len = 0;
+		const char *out = ce_package_settings(config.data(), config.size(), settings, std::strlen(settings), &len);
+		return out != nullptr ? std::string(out, len) : std::string("NULL");
+	};
+	const std::string boards = R"({"machineSetting": "machine",
+		"settings": [{"name": "machine", "default": "home"},
+		             {"name": "bios", "default": "h1", "when": ["home"]},
+		             {"name": "bios", "default": "a1", "when": ["arcade", "board"]},
+		             {"name": "ram", "default": 64},
+		             {"name": "pad", "default": "x", "when": ["home"]}],
+		"machines": [{"id": "HOME", "when": ["home"]},
+		             {"id": "ARCADE", "when": ["arcade"]},
+		             {"id": "BOARD", "when": ["board"], "settingOverrides": {"ram": {"default": 32}, "bios": {"default": "b1"}}}]})";
+	assert(startsWith(boards, "{}") == R"({"machine":"home","bios":"h1","ram":64,"pad":"x"})");
+	assert(startsWith(boards, R"({"machine":"arcade"})") == R"({"machine":"arcade","bios":"a1","ram":64})");
+	assert(startsWith(boards, R"({"machine":"board"})") == R"({"machine":"board","bios":"b1","ram":32})");
+	// the project's own value, once, and a name the package no longer declares kept
+	assert(startsWith(boards, R"({"machine":"arcade","bios":"a2","gone":1})")
+		== R"({"machine":"arcade","bios":"a2","ram":64,"gone":1})");
+	// a value that names no machine is the first machine
+	assert(startsWith(boards, R"({"machine":"other"})") == R"({"machine":"other","bios":"h1","ram":64,"pad":"x"})");
+	// machines with only an id: the value names the id
+	const std::string ids = R"({"machineSetting": "model",
+		"settings": [{"name": "model", "default": "GB"}, {"name": "border", "default": true, "when": ["SGB"]}],
+		"machines": [{"id": "GB"}, {"id": "SGB"}]})";
+	assert(startsWith(ids, "{}") == R"({"model":"GB"})");
+	assert(startsWith(ids, R"({"model":"SGB"})") == R"({"model":"SGB","border":true})");
+	// a machine setting with no machines listed: its value is the machine
+	const std::string bare = R"({"machineSetting": "machine",
+		"settings": [{"name": "machine", "default": "pc"}, {"name": "sound", "default": "sb", "when": ["pc"]},
+		             {"name": "fm", "default": true, "when": ["pc98"]}]})";
+	assert(startsWith(bare, "{}") == R"({"machine":"pc","sound":"sb"})");
+	assert(startsWith(bare, R"({"machine":"pc98"})") == R"({"machine":"pc98","fm":true})");
+	// a package of one machine: every declaration, the first of a name
+	assert(startsWith(R"({"settings": [{"name": "a", "default": 1}, {"name": "a", "default": 2}]})", "") == R"({"a":1})");
+	// not JSON objects: nothing
+	assert(startsWith("[]", "{}") == "NULL" && startsWith("{}", "[1]") == "NULL");
+
 	// ---- and the SLOTS themselves: filling one can rule out another ----
 
 	auto evalSlots = [](const char *decl, const char *slots)

@@ -813,7 +813,8 @@ void projectRendererChoice()
 	const json::Json config = parsed(R"({"machineSetting": "machine",
 		"settings": [{"name": "machine", "type": "enum", "options": ["gb", "n64", "n64dd"], "default": "gb"},
 		             {"name": "renderer", "type": "enum", "options": ["vulkan-hw"], "default": "vulkan-hw", "when": ["n64", "n64dd"]}],
-		"machines": [{"id": "N64DD", "when": ["n64dd"], "settingOverrides": {"renderer": {"default": "other-hw"}}}]})");
+		"machines": [{"id": "GB", "when": ["gb"]}, {"id": "N64", "when": ["n64"]},
+		             {"id": "N64DD", "when": ["n64dd"], "settingOverrides": {"renderer": {"default": "other-hw"}}}]})");
 	CHECK(projectRenderer(config, parsed(R"({"machine": "n64"})")) == "vulkan-hw");
 	CHECK(projectRenderer(config, parsed(R"({"machine": "gb"})")).empty());
 	CHECK(projectRenderer(config, parsed("{}")).empty());

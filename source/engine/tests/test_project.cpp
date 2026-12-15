@@ -643,7 +643,7 @@ int main(int argc, char **argv)
 	{
 		auto idOf = [](ce_project *p, const char *running) {
 			char id[41];
-			ce_project_machine_id(p, running, id);
+			ce_project_machine_id(p, running, nullptr, 0, id);
 			return std::string(id);
 		};
 		auto make = [&](const char *settings, const char *file) {
@@ -678,6 +678,53 @@ int main(int argc, char **argv)
 		ce_project_free(b);
 		ce_project_free(c);
 		ce_project_free(d);
+	}
+
+	// ---- a setting a project leaves out starts at its machine's default (design
+	// log, 2026-12-15): the machine id gains a line only where that value is not
+	// the one the old rule gave (the first declaration's default of the name) ----
+	{
+		const std::string config = R"({"machineSetting": "machine",
+			"settings": [{"name": "machine", "type": "enum", "options": ["home", "arcade", "board"], "default": "home"},
+			             {"name": "bios", "type": "enum", "options": ["h1", "a1"], "default": "h1", "when": ["home"]},
+			             {"name": "bios", "type": "enum", "options": ["h1", "a1"], "default": "a1", "when": ["arcade", "board"]},
+			             {"name": "ram", "type": "int", "default": 64},
+			             {"name": "pad", "type": "enum", "options": ["x"], "default": "x", "when": ["home"]}],
+			"machines": [{"id": "HOME", "when": ["home"]},
+			             {"id": "ARCADE", "when": ["arcade"]},
+			             {"id": "BOARD", "when": ["board"], "settingOverrides": {"ram": {"default": 32}}}]})";
+		auto idOf = [&](const char *settings, bool withConfig) {
+			ce_project *p = ce_project_new();
+			ce_project_set_core(p, "two-boards", "1", sha1Of("a package").c_str());
+			assert(ce_project_set_settings_text(p, settings, &err) == 0);
+			char id[41];
+			ce_project_machine_id(p, nullptr, withConfig ? config.data() : nullptr, withConfig ? config.size() : 0, id);
+			ce_project_free(p);
+			return std::string(id);
+		};
+		/* the home machine: every value left out is what it was, and the pad,
+		 * which an arcade does not have, does not count on the arcade */
+		assert(idOf(R"({"machine": "home"})", true) == idOf(R"({"machine": "home"})", false));
+		/* the arcade left its Boot ROM out: it was the home's, it is now its own */
+		assert(idOf(R"({"machine": "arcade"})", true) != idOf(R"({"machine": "arcade"})", false));
+		/* ...and with the Boot ROM recorded, nothing it leaves out changed */
+		assert(idOf(R"({"machine": "arcade", "bios": "a1"})", true) == idOf(R"({"machine": "arcade", "bios": "a1"})", false));
+		/* the board's own default for the memory, left out, is a change too */
+		assert(idOf(R"({"machine": "board", "bios": "a1"})", true) != idOf(R"({"machine": "board", "bios": "a1"})", false));
+		assert(idOf(R"({"machine": "board", "bios": "a1", "ram": 64})", true)
+			== idOf(R"({"machine": "board", "bios": "a1", "ram": 64})", false));
+		/* the line is the new values: two projects that differ only there differ */
+		assert(idOf(R"({"machine": "board", "bios": "a1"})", true) != idOf(R"({"machine": "board", "bios": "a1", "ram": 64})", true));
+		/* a package of one machine with no "when" changes no id */
+		const std::string single = R"({"settings": [{"name": "ram", "type": "int", "default": 64}]})";
+		ce_project *p = ce_project_new();
+		ce_project_set_core(p, "one", "1", sha1Of("a package").c_str());
+		assert(ce_project_set_settings_text(p, "{}", &err) == 0);
+		char with[41], without[41];
+		ce_project_machine_id(p, nullptr, single.data(), single.size(), with);
+		ce_project_machine_id(p, nullptr, nullptr, 0, without);
+		assert(std::string(with) == without);
+		ce_project_free(p);
 	}
 
 	// ---- the clock's start (issue 366): kept, written only when it is not the
