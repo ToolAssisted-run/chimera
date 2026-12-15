@@ -1220,6 +1220,10 @@ void NewProjectViewModel::completeForAgent(const AgentRequest &request, std::fun
 	/* the machine the agent named: its id, its label, or a value of its setting */
 	Json values = request.settings.kind == Json::Kind::Object ? request.settings : Json();
 	values.kind = Json::Kind::Object;
+	/* the machine is the system argument's to choose, as the window asks it
+	 * on its first page, apart from the settings */
+	if (!form_.machineSetting().empty() && values.find(form_.machineSetting()) != nullptr)
+		return refused(tr("agent.machine_in_system", {form_.machineSetting()}));
 	int64_t machineAt = -1;
 	if (!request.system.empty())
 	{
@@ -1351,6 +1355,24 @@ void NewProjectViewModel::finishForAgent(const AgentRequest &request, const std:
 				return n != nullptr && n->text == name;
 			});
 			if (!declared) return refused(tr("agent.no_setting", {coreName, name}));
+			/* the renderer is asked apart, as on the window's first page: its
+			 * value went in with the others and stays when this machine has it */
+			if (name == "renderer")
+			{
+				const Json *decl = form_.applies(name) ? form_.declaration(name) : nullptr;
+				const Json *options = decl != nullptr ? decl->find("options") : nullptr;
+				std::string list;
+				bool known = false;
+				if (options != nullptr)
+					for (const Json &o : options->items)
+					{
+						list += (list.empty() ? "" : ", ") + o.text;
+						known = known || (value.kind == Json::Kind::String && o.text == value.text);
+					}
+				if (list.empty()) return refused(tr("agent.no_renderer", {coreName}));
+				if (!known) return refused(tr("agent.not_a_renderer", {value.kind == Json::Kind::String ? value.text : json::write(value), coreName, list}));
+				continue;
+			}
 			if (!form_.set(name, valueOfJson(value), error)) return refused(error);
 		}
 	evaluate();

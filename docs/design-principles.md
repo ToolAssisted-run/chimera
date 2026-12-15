@@ -25069,3 +25069,35 @@ is at the machine's default and the line says so. Both were seen to fail
 without the change. All 134 meson tests and the end-to-end test (133 passed,
 0 failed, 1 known) pass, the engine compiles for Windows, and the package
 tests pass on all 83 published packages.
+
+## An agent's `create_project` takes a renderer and refuses the machine setting (user-decided, 2026-12-15)
+
+Settled by the owner's decision of 2026-12-15 that `docs/mcp-server.md`
+changes in a pull request that names the change (see that section): the
+`create_project` row of that document now says what this tool does with
+these two settings, and this change is named in the pull request.
+
+**What was wrong.** The New Project window asks for the renderer on its
+first page, apart from the other settings, so the form behind it did not
+list `renderer` among the settings it takes. An agent that gave `renderer`
+in `create_project`'s settings was refused as if it had named a setting
+that does not exist. An agent that gave the setting that chooses the
+machine (for example `board` or `model`) in the settings, instead of the
+`system` argument, had it taken in silently with the others, after the
+machine and the slots had been chosen from `system`.
+
+**What changed.** `renderer` in the settings is checked against the
+renderers the chosen machine offers: one of them is used, as if chosen on
+the window's first page; another is refused, naming the ones there are. The
+setting that chooses the machine is refused in the settings, with a pointer
+to `system`. The tool's description of `settings` says both, and the
+`create_project` row of `docs/mcp-server.md` says both.
+
+**Tested.** The view-model test of `create_project` now also makes a project
+of the test core with two boards: giving the board in the settings is
+refused with the pointer, an unknown renderer is refused with the list, and
+the hardware renderer is taken and reaches the project (the engine is asked
+for the GPU bridge when it opens). Each check was seen to fail with the
+change taken out. All 134 meson tests and the end-to-end test (133 passed, 0
+failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.

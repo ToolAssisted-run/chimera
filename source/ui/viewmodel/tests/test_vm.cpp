@@ -11781,7 +11781,7 @@ void luaForAgent()
  * through the New Project form as Chimera's wizard takes them, the project
  * made and opened; what keeps it from being made said in Chimera's words,
  * firmware not found listed with the files that would do */
-bool createForAgent(const char *package, const char *rom, const char *hashedPackage)
+bool createForAgent(const char *package, const char *rom, const char *hashedPackage, const char *slotsPackage)
 {
 	namespace fs = std::filesystem;
 	std::error_code ec;
@@ -11796,6 +11796,8 @@ bool createForAgent(const char *package, const char *rom, const char *hashedPack
 	fs::create_directories(dir / "Elsewhere");
 	fs::copy_file(package, dir / "Cores" / "synth-box.chimeraCore");
 	fs::copy_file(hashedPackage, dir / "Cores" / "synth-hashed.chimeraCore");
+	const bool slots = fs::file_size(slotsPackage, ec) != 0 && !ec;
+	if (slots) fs::copy_file(slotsPackage, dir / "Cores" / "synth-slots.chimeraCore");
 	const std::string game = (dir / "walker.testrom").string();
 	fs::copy_file(rom, game);
 	/* the file the hashed package's firmware pins, under another name */
@@ -11863,6 +11865,36 @@ bool createForAgent(const char *package, const char *rom, const char *hashedPack
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && session.coreName.get() == "Synth"; }, 30));
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the renderer is one of the machine's, as on the window's first page,
+	 * and the setting that chooses the machine is the 'system' argument's */
+	if (slots)
+	{
+		r = {};
+		r.core = "Synth Slots";
+		r.games = {game};
+		auto said = [&](const std::string &want) {
+			const auto o = ask(r);
+			if (o.refusal != want) std::printf("  create_project said: %s\n", o.refusal.c_str());
+			return o.refusal == want;
+		};
+		json::parse("{\"board\": \"b\"}", r.settings, error);
+		CHECK(said("'board' chooses the machine. Name the machine with the 'system' argument instead."));
+		r.settings = json::Json();
+		json::parse("{\"renderer\": \"vulkan\"}", r.settings, error);
+		CHECK(said("'vulkan' is not a renderer of Synth Slots. Its renderers: software, opengl-hw."));
+		r.settings = json::Json();
+		json::parse("{\"renderer\": \"opengl-hw\"}", r.settings, error);
+		ce_gl_request(0);
+		CHECK(said(""));
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && session.coreName.get() == "Synth Slots"; }, 60));
+		/* the hardware renderer reached the project: the engine was asked for the GPU bridge */
+		CHECK(ce_gl_requested() == 1);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		ce_gl_request(0);
+	}
+	else
+		std::printf("SKIP create_project's renderer: no package with slots was made\n");
 	fs::remove_all(dir, ec);
 	return true;
 }
@@ -20321,6 +20353,7 @@ int main(int argc, char **argv)
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
+		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
@@ -20489,7 +20522,7 @@ int main(int argc, char **argv)
 			else std::printf("SKIP the Emulator menu: no packages with tools of their own and that are games given\n");
 			if (argc >= 12) ranMachine = firmwareWindow(argv[1], argv[6], argv[11], argv[8]) && ranMachine;
 			else std::printf("SKIP the Firmware window: no package with many releases of one firmware given\n");
-			if (argc >= 9) ranMachine = createForAgent(argv[1], argv[2], argv[7]) && ranMachine;
+			if (argc >= 9) ranMachine = createForAgent(argv[1], argv[2], argv[7], argv[6]) && ranMachine;
 			if (argc >= 13) ranMachine = compileStep(argv[12], argv[2]) && ranMachine;
 			else std::printf("SKIP the compile step: no compiling package given\n");
 			if (argc >= 13) ranMachine = largeFileStep(argv[12], argc >= 9 ? argv[7] : nullptr) && ranMachine;
