@@ -34,8 +34,9 @@ step, the gates, and the publishing checklist. It sends you to the rest:
   `extern/chimera-common-minibox/docs/MACHINE-SPEC.md` - the sandbox.
 - [docs/gpu-bridge.md](docs/gpu-bridge.md) - a renderer on a real GPU.
 - [docs/game-cores.md](docs/game-cores.md) - a core that is a game.
-- [docs/multi-file.md](docs/multi-file.md), [docs/save-data.md](docs/save-data.md),
-  [docs/core-manager.md](docs/core-manager.md), [docs/issue-intake.md](docs/issue-intake.md).
+- [docs/project.md](docs/project.md#the-slot-declaration-file_slotsjson) (a game of several files),
+  [docs/save-data.md](docs/save-data.md), [docs/core-manager.md](docs/core-manager.md),
+  [docs/issue-intake.md](docs/issue-intake.md).
 - The closest core's own `AGENTS.md`, `docs/BUILDING.md` and `docs/PLAN.md`.
 
 The requests are the issues labelled `core-request`:
