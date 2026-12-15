@@ -10407,6 +10407,9 @@ go and said ("[tastudio] closing unattended with unsaved changes; the
 project on disk is unchanged"); and client.invisibleemulation runs frames
 undrawn for that run only, where Display Nothing is the person's
 remembered setting.
+(2026-12-15: client.closerom and client.openproject now say the same line
+when they let changes go; see "A script that closes a project with unsaved
+changes says so".)
 
 The compile step RPCS3's test starts with Chimera's --precompile is the
 window's chimera-run already (chimera-run --precompile), so the window has
@@ -27710,3 +27713,249 @@ delete, insert, insert # of frames, clone, clone # of times), followed by
 markers, deselect / select between markers, clear greenzone / cancel seek,
 truncate movie, and branch. `source/ui/qt/tests/tastudio-menu-prompts.py`
 checks that order in the QML.
+
+## Stop ends a running script whose code never waits, at no cost while nothing waits (owner, 2026-12-15)
+
+A script whose code ran on and never waited for a frame (for example a loop
+that forgot `emu.frameadvance()`) held the scripts' thread, so Stop, Toggle
+and Stop All waited for ever and Chimera froze until killed. Checking a
+stop flag all the time via a Lua count hook on every 10,000 instructions
+stopped such loops, including inside `pcall`, at the price of slowing Lua
+execution whenever any count hook was installed: Lua 5.4 runs hook
+bookkeeping on every instruction once any count hook is set.
+
+Measured on the synthetic core with `--measure 15` (five rounds each,
+middle value, before at commit afa1be3c vs always-on hook vs on-demand):
+
+- A bot script reading 256 bytes of RAM, scanning 64 by 64, formatting and
+  setting controls: 1435 frames/s before (1332 to 1482), 1183 frames/s
+  always-on (-18%, 1168 to 1192), 1490 frames/s on-demand.
+- A script running a 200,000-step arithmetic loop each frame: 597 frames/s
+  before (595 to 597), 268 frames/s always-on (-55%, 266 to 269), 597
+  frames/s on-demand.
+
+The owner chose the on-demand design on 2026-12-15 so normal scripts keep
+their full speed, accepting the small cross-thread race in Lua's hook arming.
+
+What changed (`lua_bridge.hpp`, `lua_bridge.cpp`, `lua_console_vm.cpp`,
+key `lua.stopped_while_running` in all 26 language files):
+
+- No hook is installed while no stop waits (`run_lua` keeps its own
+  `agentClock` hook, which checks every 10,000 instructions).
+- Stop, Toggle and Stop All record the request in `stopIds_` /
+  `stopEverything_` (`Asked`, then `Taken` once the scripts' thread takes it,
+  held through nested window calls via `Running`), acquire `armM_` briefly
+  before `armCv_.notify_all()` so no wake-up is lost, and let `select` /
+  `selectAll` read `seen_` without waiting for the scripts' thread so a
+  hanging script can be selected and stopped.
+- If any stop is still not taken after `kArmAfter` (0.15 s), the bridge's
+  arming thread (`armWhileAsked`) locks `statesM_` and sets `stopCheck`
+  (count 1) via `lua_sethook` on every known Lua thread (`L_` and each
+  script's coroutine, registered after `agentClock` so `run_lua`'s clock is
+  not overwritten), re-arming every `kArmAgain` (0.1 s) until cleared.
+- `stopCheck` interrupts the asked script (or all scripts on Stop All /
+  `interrupt`) by copying `stopMessage_` into a `thread_local std::string`
+  under `stopM_` and raising `lua_error` outside both the lock and `@chimera-
+  libraries` frames. Once `Running` unwinds and all `Taken` stops drop,
+  `disarm` clears `stopCheck` and any torn null-hook-with-mask state on the
+  scripts' thread; coroutines created while armed clear `stopCheck` at their
+  next instruction.
+
+Lua internals and risk accepted with cross-thread `lua_sethook`:
+`lua_sethook` sets `trap`, `hookcount` and `hookmask` and walks the running
+state's call records to set `ci->trap` (`settraps` in `ldebug.c`). While a
+script runs, `luaE_shrinkCI` can run from `luaD_shrinkstack` both during the
+garbage collector's atomic step and on every error caught by `pcall`
+(`luaD_pcall` / `finishpcallk`), keeping the first spare call record and
+freeing the rest (so a call record can be freed after returning two or more
+levels below it). `trap` is `volatile l_signalT` (`sig_atomic_t`, 4 bytes),
+and `settraps` reads `ci->previous` from that record; `volatile` gives no
+cross-thread memory ordering (e.g. against `luaE_extendCI` on aarch64). In
+C++ terms this is a data race (undefined behaviour): if a freed call record's
+heap memory is reused while `settraps` walks it, the worst outcome is a
+crash or a silent 4-byte write into unrelated heap memory. Lua's own
+`lua.c` uses `lua_sethook` on Ctrl+C from a `SIGINT` signal handler (which
+runs on the interrupted thread on Linux/macOS, and on a separate C-runtime
+thread on Windows). Suspending or signalling the scripts' thread around the
+hook write remains an alternative without modifying Lua if needed later.
+
+Limits kept and stated plainly:
+
+- A script's initial run before its first wait (`emu.frameadvance()`) and a
+  console command line that never ends still freeze the window, because the
+  window thread waits for that call to return before handling clicks.
+- Stop or Toggle on a different row than the hanging script, and Pause,
+  still wait for the scripts' thread and freeze the window; press Stop All
+  first when unsure which script hangs.
+- A Stop waiting past 0.15 s during a slow job where scripts run cuts a
+  busy healthy script short with `lua.stopped_while_running` (leaving that
+  frame's inputs half-done and recorded as such), slows scripts while armed,
+  and overwrites/clears any `debug.sethook` hook set by a script.
+- A coroutine created by a script itself is not known to the bridge, so it
+  runs until it yields/returns control to the script.
+- Not interrupted: `event.onexit` functions on a stopped script (so a loop
+  there still blocks), `__gc` finalizers (hooks off in `GCTM`), code inside
+  a script's own hook function, and long C calls such as `client.sleep`.
+
+Tested: view-model test `stopEndsCodeThatNeverWaits` (loops after wait,
+loops inside `pcall`, loops inside a window-calling script, loops in a
+registered callback, returns from a script-created coroutine timed via
+`os.clock()`, interrupts a Lua line from a test thread, stops a healthy
+waiting script with no error, and checks `hooksLeft() == 0` right after
+Stop before any frame advances); verified to fail when `armWhileAsked` skips
+`lua_sethook` and when `disarm()` does nothing. Full meson and witness
+suite and Windows cross-compile pass on Linux.
+
+## What the MCP server sends an agent is English (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+An agent that drove Chimera through the MCP server got its answers in two
+languages at once. The answers and refusals the window wrote (`mcp_vm.cpp`,
+51 places; `session_vm.cpp`, 15; the window's `main.cpp`, 2) were keys of
+the language tables, so with the window in German an agent read
+"Lua kann in diesem Chimera nicht laufen", while the engine's refusals and
+those of the server without a window were English. The descriptions of the
+tools were English already.
+
+The question put to the owner: should everything the server sends an agent
+be English, as the tool descriptions are, or in the window's language? The
+choices were English; the window's language, with the engine's refusals
+translated too; or leaving the split and writing it down.
+
+Decided: English. What changed:
+
+- The answers and refusals that `mcp_vm.cpp`, `session_vm.cpp` and the
+  window's `main.cpp` send an agent are English text in the code, the same
+  words the English table had, so an agent or a program that reads them
+  sees no change in English. Among them: `advance_until` with nothing left
+  to play, a seek or a series of pictures interrupted, no project open, and
+  the screenshot of the window as it shows it, refused.
+- The 43 keys that only those answers used are gone from all 26 language
+  tables. Two keys they shared with the window stay
+  (`piano_roll.unknown_step`, `agent.no_file`).
+- The MCP Server window's own texts stay translated: its state line, the
+  count of tools allowed, the note under the log. So do the default text of
+  the branch kept before an agent's first change and the name of an agent's
+  step in the undo history, which a person reads in TAStudio.
+- `tools/check-texts.py` leaves English, file by file, what is handed to
+  the calls that answer an agent: in `mcp_vm.cpp` `refuse`, `answer` and
+  `Json::string`; in `session_vm.cpp` `mcpAnswer`, `mcpAnswerOnMachine`
+  and `forAgent` (a function that returns its text as it is, to mark an
+  answer made before it is handed over); in `main.cpp` `mcpAnswer`. It
+  still fails on a bare English text anywhere else in those files. A call's
+  name keeps what qualifies it, so `std::string("...")`, which the window's
+  own texts may use, is not taken for `Json::string`.
+- `docs/translations.md` says so, and names what still reaches an agent in
+  the window's language: an error a window's own command gave, passed on as
+  it is; a Lua error, which the Lua Console shows a person too; and the
+  refusals of `create_project` that New Project words (the `agent.*` keys).
+
+Tested: a new check in the view models' MCP test (`mcpLetGo`) connects the
+real `chimera-mcp`, puts the window in German and calls `lua_functions` where
+no Lua Console is given: the window's state line reads "Gestartet. ..." and
+the refusal comes back in English. It then opens a game and calls
+`advance_until` on its empty movie, still in German: the answer is the
+English "The playback position is at the movie's end, frame 0, so there is
+nothing left to play." The server without a window and the window are both
+English, but do not always use the same words for the same refusal.
+
+## The Lua functions' own errors are translated (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The rule of 2026-10-28 makes every text a person reads a key of the language
+tables, a window's messages and errors among them. The Lua functions that
+Chimera writes in Lua (`lua_libraries.cpp`) broke it: about thirty errors
+and messages there were English in the code, whatever the language, while
+the functions written in C++ beside them were translated. The check of texts
+in the code did not see them, as it skipped every raw string.
+
+The question put to the owner: some of those lines copy BizHawk's exact
+words, and a script written for BizHawk may match on them. Should those stay
+English, a new exception to the rule, or be translated with the rest?
+
+Decided: translate Chimera's own words, keep BizHawk's five in English, and
+list them as the exception. What changed:
+
+- The libraries get a function `__chimera_tr(key, ...)` from the bridge,
+  take it into a local `tr` at their top and remove the global, so no
+  script sees a new function. `tr` gives a key's text in the language in
+  use, its %1 to %9 the values after the key.
+- 25 places say a key now: errors about a function that is needed, waits
+  in callbacks, addresses outside a domain, `core.*` and `client.getconfig`
+  being read-only, surfaces, picture boxes, branch ids, `game.set`'s arrays,
+  userdata's types, a registered function's failure, and a core that cannot
+  call back at its reads of the controls or at memory. 32 keys, in all 26
+  tables. A sentence that named a kind of access is a whole key per kind,
+  so each language words it as its grammar needs.
+- The five in BizHawk's words stay English, each line marked
+  `-- BizHawk's words`: `emu.setrenderplanes`, `movie.save`'s "File ...
+  already exists", `client.setwindowsize`'s "Invalid window size",
+  `client.show_future`'s timeout and `gui.use_surface`'s "Surface name
+  cannot be nil". `docs/translations.md` lists them.
+- `tools/check-texts.py` reads the Lua inside `R"LUA(...)LUA"`: a text
+  given to `error`, `print` or `console.log` outside a `tr(...)` fails it,
+  except on a marked line. The check knows the five texts: a marked line
+  whose text is not one of them fails, and so does a sixth mark. A name
+  before a colon ("game.get: ") is not a text.
+
+English is unchanged word for word, so a script that matches on an English
+error still does with the window in English. With the window in another
+language, a script that matched on one of the translated errors no longer
+does.
+
+Tested: with the window in German, `gui.drawPixel` on a surface that does not
+exist fails in the German of the key `lua.no_surface`, while
+`gui.use_surface()` still prints "Surface name cannot be nil"; back in
+English the error is English again (the view models' `luaParity` test).
+The check of texts was broken once on purpose: one error put back as English
+text was reported at its line.
+
+## A script that closes a project with unsaved changes says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A script's `client.exit` leaves without asking anybody: the project's unsaved
+changes are let go, the project on disk stays as it was, and a line on
+standard error says so ("[tastudio] closing unattended with unsaved changes;
+the project on disk is unchanged"), for a run nobody watches. `client.closerom`
+and `client.openproject` let the changes go the same way, but said nothing,
+so a run that used them lost work without a word. The comment above
+`client.exit` in the Lua libraries still said that a project with changes
+asks first, which nothing does.
+
+The question put to the owner: should those two ask, as closing the window
+does, or let the changes go and say so, as `client.exit` does? Decided: let
+them go and say so. What changed:
+
+- `client.closerom` and `client.openproject` write the line `client.exit`
+  writes when the open project has unsaved changes and is closed, before
+  the script's next line. `closerom` writes it through the same command
+  (`toolWindows.tell`) just before the close, and only when a machine is
+  open, as the close then happens. For `openproject` the session's command
+  (`openProjectForScript`) writes it, as soon as the file has been read as
+  a project: from then on the open project is closed even if the new one
+  cannot be started (its core is not installed, its machine does not
+  start), and its changes are gone. A file that is not a project leaves
+  the open one, and its changes, as they were, and nothing is written.
+- Their help in the Lua function list says so.
+- The comment above `client.exit` says what it does.
+
+Tested: the window's `headless` test runs a script that records 20 frames
+and then calls `client.closerom`, another that calls `client.openproject`
+on a second project, and a third that calls `client.openproject` on a
+project whose core is not in the cores folder (the call answers false): in
+each the line comes on standard error before the script's next line, and
+the first project's file is unchanged.
+
+## What a script reaches of the view models, said as it is (user-decided, 2026-12-15)
+
+`view_model.hpp` and `source/ui/README.md` said that whatever a window can
+do a script can do, because the registry is the only way in. That was not
+so: a Lua script reaches the view models' properties and commands
+(`chimera.<view model>.<name>`), but not their lists of rows (the tables a
+window shows), their pictures or the `<command>Enabled` flags the window
+binds to.
+
+The question put to the owner: give scripts those, or narrow the sentence?
+The owner was shown that the recommendation was to give scripts the lists,
+and that his rule of 2026-11-21 asks a feature to name the game whose TAS
+needs it. He chose to correct the sentence only. The two texts now say what
+a script reaches today and what it does not, and that none of those is
+given to scripts until a TAS needs it. Scripts get nothing new. Nothing was run:
+the change is to a comment and a document.

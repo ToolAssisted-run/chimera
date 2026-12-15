@@ -1889,13 +1889,16 @@ int main(int argc, char **argv)
 	 * The grab comes when the window next draws, which a minimized or hidden
 	 * window never does: such a window is refused at once, and a grab that has
 	 * not come in 5 seconds is given up on. Before, the call waited for ever
-	 * and every later call of the agent waited behind it (issue 808). */
+	 * and every later call of the agent waited behind it (issue 808). What the
+	 * agent is told is English, as everything the MCP server sends an agent
+	 * (user-decided, 2026-12-15). */
 	if (!headless)
 		mcp.shownPicture = [window, &display, &session](uint64_t id) {
 			auto *area = window->findChild<QQuickItem *>(QStringLiteral("pictureArea"));
 			if (!window->isExposed() || window->visibility() == QWindow::Minimized)
 			{
-				session.mcpAnswer(id, vm::tr("mcp.picture_not_drawn"), true);
+				session.mcpAnswer(id, "Chimera's window did not draw its picture (it is minimized or hidden, or did not draw within 5 seconds), so the picture as the "
+					"window shows it was not taken. Show the window and call again, or call screenshot without 'layers' for the machine's picture.", true);
 				return;
 			}
 			const QSharedPointer<QQuickItemGrabResult> grab = area != nullptr && area->width() > 0 ? area->grabToImage() : nullptr;
@@ -1909,7 +1912,8 @@ int main(int argc, char **argv)
 			QTimer::singleShot(5000, grab.data(), [grab, id, answered, &session] {
 				if (*answered) return;
 				*answered = true;
-				session.mcpAnswer(id, vm::tr("mcp.picture_not_drawn"), true);
+				session.mcpAnswer(id, "Chimera's window did not draw its picture (it is minimized or hidden, or did not draw within 5 seconds), so the picture as the "
+					"window shows it was not taken. Show the window and call again, or call screenshot without 'layers' for the machine's picture.", true);
 				/* the connection below held the grab, and with it itself: let go */
 				QObject::disconnect(grab.data(), &QQuickItemGrabResult::ready, nullptr, nullptr);
 			});

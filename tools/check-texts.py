@@ -7,6 +7,9 @@ are none of what the rules leave English:
 - what a developer reads: logs (standard error, the core log, traces) and
   the output of the command line (chimera-run, the window's --measure);
 - the descriptions of Lua functions, MCP tools and view-model properties;
+- what the MCP server sends an agent, its answers and refusals;
+- what the Lua libraries say in BizHawk's own words, for scripts that match
+  on them: a line marked "-- BizHawk's words";
 - identifiers that are English words: hotkey names, the on-screen
   elements, key names, config names (tools/check-texts-identifiers.txt);
 - tests.
@@ -31,7 +34,7 @@ NOT_WORDS = re.compile(
     r"|^[A-Za-z]:\\\\"                        # a Windows path
     r"|^[{\[]\\?\""                           # JSON being written
     r"|^(bold |italic )?\d+px "             # a font: "12px monospace"
-    r"|^[a-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$"
+    r"|^[a-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+(: )?$"     # a name, or a name before what is said of it: "game.get: "
 )
 
 # calls whose every literal is left English: what a developer reads
@@ -72,11 +75,74 @@ def is_text(s, known):
     s = CONVERSION.sub("", s)
     return bool(WORDS.search(s)) or bool(CAPITALISED.fullmatch(s)) or bool(PIECE.search(s))
 
+# the Lua libraries' calls that say something to a person: their texts are
+# looked for in the Lua code of a raw string R"LUA(...)LUA"
+LUA_SAYS = re.compile(r"(?<![\w.:])(error|print|console\.log)\s*\(")
+LUA_LEFT = "-- BizHawk's words"
+# the five texts left in BizHawk's words (user-decided, 2026-12-15), by
+# words each holds: a marked line that holds none of them, or a sixth mark,
+# fails the check
+BIZHAWK_WORDS = ("SetRenderPlanes is not supported", "already exists, will not overwrite", "Invalid window size",
+                 "Invalid number of future frames for timeout", "Surface name cannot be nil")
+
+def lua_texts(code, first_line):
+    """(line, value, calls) for each Lua string literal in what error, print
+    and console.log are given, except inside a tr(...) and on a line marked
+    as BizHawk's words"""
+    out, marked = [], []
+    for m in LUA_SAYS.finditer(code):
+        start = code.rfind("\n", 0, m.start()) + 1
+        end = code.find("\n", m.start())
+        whole = code[start:end if end >= 0 else len(code)]
+        at = first_line + code.count("\n", 0, m.start())
+        if "--" in code[start:m.start()]:
+            continue
+        if LUA_LEFT in whole:
+            words = [w for w in BIZHAWK_WORDS if w in whole]
+            if len(words) != 1 or words[0] in marked:
+                out.append((at, "marked as BizHawk's words, but not one of the five texts left so", [("lua", 0)]))
+            marked += words
+            continue
+        i, names, word = m.end(), ["say"], ""
+        while i < len(code) and names:
+            c = code[i]
+            if code.startswith("--", i):
+                j = code.find("\n", i)
+                i = len(code) if j < 0 else j
+                continue
+            if c in "\"'":
+                j, buf = i + 1, []
+                while j < len(code) and code[j] != c:
+                    if code[j] == "\\" and j + 1 < len(code):
+                        buf.append(code[j:j + 2])
+                        j += 2
+                        continue
+                    buf.append(code[j])
+                    j += 1
+                if "tr" not in names:
+                    out.append((first_line + code.count("\n", 0, i), "".join(buf), [("lua", 0)]))
+                i, word = j + 1, ""
+                continue
+            if c.isalpha() or c == "_":
+                w = re.match(r"[A-Za-z_][A-Za-z0-9_]*", code[i:]).group(0)
+                word = w
+                i += len(w)
+                continue
+            if c == "(":
+                names.append(word)
+            elif c == ")":
+                names.pop()
+            if not c.isspace():
+                word = ""
+            i += 1
+    return out
+
 def literals(text):
     """(line, value, calls) for each string literal: calls is the chain of
-    enclosing calls, innermost last, as (name, argument index)"""
+    enclosing calls, innermost last, as (name, argument index); a name keeps
+    its qualifier (Json::string, std::string)"""
     out, stack, i, line, n = [], [], 0, 1, len(text)
-    last_word, word_before = "", ""
+    last_word, word_before, qualifier = "", "", ""
     while i < n:
         c = text[i]
         if c == "\n":
@@ -105,6 +171,8 @@ def literals(text):
             m = re.match(r'R"([^(]*)\(', text[i:])
             if m:
                 end = text.find(")" + m.group(1) + '"', i)
+                if end > 0 and m.group(1) == "LUA":
+                    out += lua_texts(text[i + m.end():end], line)
                 if end > 0:
                     line += text.count("\n", i, end)
                     i = end + len(m.group(1)) + 2
@@ -124,13 +192,19 @@ def literals(text):
             i = j + 1
             last_word = ""
             continue
+        if text.startswith("::", i):
+            qualifier, last_word = last_word, ""
+            i += 2
+            continue
         if c.isalpha() or c == "_":
             m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[i:])
-            word_before, last_word = last_word, m.group(0)
-            i += len(last_word)
+            word = m.group(0)
+            word_before, last_word = last_word, (qualifier + "::" + word if qualifier else word)
+            qualifier = ""
+            i += len(word)
             continue
         if c in "([{":
-            name = word_before if word_before in DECLARED else last_word
+            name = word_before if base(word_before) in DECLARED else last_word
             stack.append([name if c == "(" else "", 0, c])
         elif c in ")]}":
             if stack:
@@ -142,23 +216,43 @@ def literals(text):
         i += 1
     return out
 
-def left_english(calls):
-    for name, _ in calls:
-        if name in LOG_CALLS:
+# a file's calls whose every literal is left English: what the MCP server
+# sends an agent is English, as its tools' descriptions are (user-decided,
+# 2026-12-15), while the MCP Server window's own texts there are keys. A
+# name with a qualifier matches only so qualified (Json::string, not
+# std::string)
+AGENT_CALLS = {
+    "source/ui/viewmodel/src/mcp_vm.cpp": {"refuse", "answer", "Json::string"},
+    "source/ui/viewmodel/src/session_vm.cpp": {"mcpAnswer", "mcpAnswerOnMachine", "forAgent"},
+    "source/ui/qt/main.cpp": {"mcpAnswer"},
+}
+
+def base(name):
+    return name.rsplit("::", 1)[-1]
+
+def agent_call(name, agent_calls):
+    for a in agent_calls:
+        if ("::" in a and (name == a or name.endswith("::" + a))) or ("::" not in a and base(name) == a):
             return True
-    if calls and calls[-1][0] in DOC_CALLS and calls[-1][1] == 1:
+    return False
+
+def left_english(calls, agent_calls=frozenset()):
+    for name, _ in calls:
+        if base(name) in LOG_CALLS or agent_call(name, agent_calls):
+            return True
+    if calls and base(calls[-1][0]) in DOC_CALLS and calls[-1][1] == 1:
         return True
-    if calls and calls[-1][1] in IDENTIFIER_ARGS.get(calls[-1][0], ()):
+    if calls and calls[-1][1] in IDENTIFIER_ARGS.get(base(calls[-1][0]), ()):
         return True
     return False
 
-def scan(path, qml, known):
+def scan(path, qml, known, agent_calls=frozenset()):
     found = []
     text = open(path, encoding="utf-8", errors="replace").read()
     for line, s, calls in literals(text):
         if qml and calls and calls[-1][0] == "qsTrId":
             continue
-        if left_english(calls) or not is_text(s, known):
+        if left_english(calls, agent_calls) or not is_text(s, known):
             continue
         found.append((line, s))
     return found
@@ -193,7 +287,7 @@ def main():
     for rel, qml in files():
         if rel in WHOLE_FILES_LEFT:
             continue
-        for n, s in scan(os.path.join(root, rel), qml, known):
+        for n, s in scan(os.path.join(root, rel), qml, known, AGENT_CALLS.get(rel, frozenset())):
             print("%s:%d: %s" % (rel, n, s[:100]))
             total += 1
     print("%d texts in the code" % total, file=sys.stderr)
