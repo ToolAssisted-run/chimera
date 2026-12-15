@@ -1015,8 +1015,18 @@ ApplicationWindow {
         property string windowId
         property string purpose
         property string mode
-        onAccepted: root.coreWindows.fileChosen(windowId, purpose, mode, localFiles.localPath(selectedFile))
-        onRejected: root.coreWindows.fileCancelled(windowId, purpose)
+        // the core's folder of Output the dialog opened in; a folder made for
+        // it goes again if nothing is saved there (user-decided, 2026-12-15)
+        property string folder
+        onAccepted: {
+            const chosen = localFiles.localPath(selectedFile)
+            root.coreWindows.fileChosen(windowId, purpose, mode, chosen)
+            if (folder !== "") root.paths.run("dialogClosed", [folder, chosen])
+        }
+        onRejected: {
+            root.coreWindows.fileCancelled(windowId, purpose)
+            if (folder !== "") root.paths.run("dialogClosed", [folder, ""])
+        }
     }
     Connections {
         target: root.coreWindows
@@ -1028,6 +1038,7 @@ ApplicationWindow {
             coreFileDialog.nameFilters = nameFilters.length > 0 ? nameFilters : [qsTrId("common.all_files")]
             coreFileDialog.fileMode = mode === "read" ? FileDialog.OpenFile : FileDialog.SaveFile
             const folder = mode !== "read" ? root.paths.run("outputFor", [root.session.coreId, true]) || "" : ""
+            coreFileDialog.folder = folder
             if (folder !== "") coreFileDialog.currentFolder = localFiles.folderUrl(folder)
             // the name the core suggests, its {game} and {date} filled in (issue 716)
             const named = mode === "read" || name === "" ? "" : root.session.run("coreFileName", [name]) || name

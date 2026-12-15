@@ -18304,6 +18304,10 @@ with it, it passes; with the folder's making taken out again, it fails.
 Not tested: the dialog itself in the window, whose lines were checked by
 reading; Export Save Data in a real core.
 
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
+
 ## Capture Mouse: the movement goes on past the picture's edges (2026-12-02, issue 703)
 
 With the pointer captured (Capture Mouse, the middle button by default), a
@@ -19412,6 +19416,10 @@ passed (300 s). The witness passed (130 passed, 0 failed, 1 known: no
 decimal-comma locale here), and the Windows build compiles. Not tested:
 Windows and macOS themselves, where the dialog is the system's; a real
 core's log.
+
+(2026-12-15: a folder made for the dialog is removed again if it is still
+empty when the dialog closes; see "A folder made for a save dialog in Output
+goes again when nothing is saved there" below.)
 
 ## New Project's firmware headings end where the table does (user-decided, 2026-12-03, issue 723)
 
@@ -25413,3 +25421,52 @@ closed it and the quit was called off (5); without the reset, the flag stayed
 set after a quit Qt called off (1); with File > Exit quitting straight after
 the project's question, and with `Main.qml` as it was before, the headless
 test found no question for RAM Watch, the Lua Console or Macro Input.
+
+## A folder made for a save dialog in Output goes again when nothing is saved there (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-11-26 (issue 655) that the Output folder is not
+shipped but "created on first use". Since issues 717 and 722, a core
+window's Save (Export Save Data, for one) and Help > Export Core Log open
+their dialog in `output/<core id>`, and that folder, with Output itself, was
+made as the dialog opened, so a dialog cancelled left empty folders behind.
+Making them at the dialog's opening was chosen while building those
+changes, not by the owner.
+
+The question put to the owner: keep the rule, so that a folder made for the
+dialog is removed again when nothing is saved in it, or accept that the
+folder is made when the dialog opens. Decided: keep the rule, the
+recommended answer, accepted with the others. The dialog still opens in
+`output/<core id>` (the decisions of 2026-12-02 and 2026-12-03).
+
+What was done:
+
+- Paths remembers which folders it made for a dialog (the core's folder,
+  and Output when that was not there either). A new command of the Paths
+  view model, `dialogClosed`, is told the folder when the dialog closes,
+  with the file chosen or nothing. Each folder made for that dialog is then
+  removed, the deepest first, while it is empty and does not hold the file
+  chosen, and then forgotten. A folder that holds anything is never removed
+  (the removal refuses one that is not empty), and neither is a folder that
+  was there before the dialog opened, because only the folders it made are
+  remembered.
+- The file chosen keeps its folder and every folder above it even before the
+  file is written, since a core may write it a moment later on its own
+  thread. A file saved somewhere else lets the empty folder made for the
+  dialog go.
+- The main window's dialog for a core window's file and Export Core Log's
+  dialog (`CoreLog.qml`, which now also notices Cancel) call it when they
+  close. A file picked to open is not affected: that dialog makes nothing.
+
+Tests: the view models test of Paths checks that a cancelled dialog's
+folders are removed, both of them, and that nothing is removed when the
+folder holds a file, when the file chosen goes in it, when it was there
+before, or when it was already forgotten; a file chosen elsewhere lets the
+made folder go and keeps Output, which holds files. The window test `core
+log` cancels Export Core Log's dialog with no core open and finds the Output
+folder gone again, and cancels it again with the core's empty folder there
+from before and finds it kept. Each part was taken out once and its test
+failed: with nothing removed, 3 checks of the view models test and 1 of
+`core log` failed; with the folder of the file chosen not kept, 2 of the view
+models test; with a folder that was there before remembered as made, 1 of
+each, as `core log` found the core's own folder removed. Not tried on Windows
+or macOS, where the system's own dialog is shown and closes the same way.

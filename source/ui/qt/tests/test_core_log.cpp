@@ -2,7 +2,8 @@
  * its file is offered in the open core's own folder of Output, made as the
  * dialog opens, where a core's other files go (issue 722; before, it was
  * Config > Paths' Debug Logs folder); with no core open, in the Output folder
- * itself. Saved there, the log is kept in that file. The questions over the
+ * itself. Saved there, the log is kept in that file; cancelled, a folder made
+ * for the dialog goes again, and one there before stays (2026-12-15). The questions over the
  * view models the program uses; the folder and the name are read from the
  * file dialog the window gives them to, which is the system's on Windows and
  * macOS, and on Linux also from Chimera's own chooser, which shows them. The
@@ -99,6 +100,18 @@ QObject *askedWhere(QQuickWindow *window, QUrl &folder, QString &name)
 	return file;
 }
 
+/* the file dialog cancelled as a person cancels it: Chimera's chooser closed, or the system's dialog answered Cancel */
+void cancel(QObject *file)
+{
+	if (QObject *chooser = file->property("builtin").value<QObject *>(); chooser != nullptr && !file->property("usesSystem").toBool())
+		QMetaObject::invokeMethod(chooser, "close");
+	else
+	{
+		QMetaObject::invokeMethod(file, "close");
+		QMetaObject::invokeMethod(file, "finishSystem", Q_ARG(QVariant, false));
+	}
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -151,10 +164,14 @@ int main(int argc, char **argv)
 	CHECK(path(folder.toLocalFile().toStdString()) == path(output));
 	CHECK(fs::is_directory(output));
 	CHECK(name.startsWith(QStringLiteral("Chimera core log ")) && name.endsWith(QStringLiteral(".txt")));
-	/* closed with no answer: nothing is kept */
-	QMetaObject::invokeMethod(file, "close");
+	/* cancelled: nothing is kept, and the Output folder made for the dialog goes again, as
+	 * Output is made on first use (owner, 2026-11-26; user-decided, 2026-12-15) */
+	cancel(file);
 	CHECK(QTest::qWaitFor([&] { return !file->property("shown").toBool(); }, 3000));
 	CHECK(session.coreLogPath.get().empty());
+	QCoreApplication::processEvents();
+	std::printf("cancelled: the Output folder %s\n", fs::exists(output) ? "is left behind" : "is gone again");
+	CHECK(!fs::exists(output));
 
 	/* a core open (its id "synth"): its own folder of Output, made as the dialog opens */
 	const fs::path own = output / "synth";
@@ -187,6 +204,18 @@ int main(int argc, char **argv)
 	CHECK(fs::is_regular_file(kept));
 	std::string error;
 	session.run("stopCoreLog", {}, error);
+
+	/* the core's folder there before the dialog, empty: cancelled, it stays */
+	fs::remove(kept, ec);
+	CHECK(fs::is_directory(own) && fs::is_empty(own, ec));
+	file = askedWhere(window, folder, name);
+	CHECK(file != nullptr);
+	if (file == nullptr) return 1;
+	cancel(file);
+	CHECK(QTest::qWaitFor([&] { return !file->property("shown").toBool(); }, 3000));
+	QCoreApplication::processEvents();
+	std::printf("the core's folder there before, cancelled: %s\n", fs::is_directory(own) ? "kept" : "removed");
+	CHECK(fs::is_directory(own));
 	session.isOpen.set(false);
 	QCoreApplication::processEvents();
 
