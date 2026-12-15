@@ -25334,11 +25334,14 @@ broken core ends its machine, not Chimera, in seven more ways").
 covers holds as well. Accepted with the other recommended answers: it does.
 When the system refuses to hold a page, the machine stops with the reason,
 "the system refused a memory protection change that tracking the core's
-writes needed", which says what to do on Linux: raise the limit on memory
-maps (`sudo sysctl -w vm.max_map_count=1048576`) and open the project again.
-The other answer, carrying such a page in every delta, was not taken:
-Linux can apply part of a refused change and not the rest, so which pages
-are still writable is not known without reading the process's map.
+writes needed". In the Linux build the reason also says to raise the limit
+`vm.max_map_count` (`sudo sysctl -w vm.max_map_count=<larger>`) and open the
+project again; it names no number, because current Ubuntu, Fedora and Arch
+already set 1048576 and a user there who still reaches the limit needs more
+than that. In the Windows and macOS builds it says only to open the project
+again. The other answer, carrying such a page in every delta, was not
+taken: Linux can apply part of a refused change and not the rest, so which
+pages are still writable is not known without reading the process's map.
 
 **What changed.** In miniBox, the first refused change is kept on the
 memory block when it asked for a protection that is not writable and the
@@ -25347,23 +25350,48 @@ the core's own change of a page to read-only or no access, which the PS3
 core makes all the time. A page written this frame is writable in the
 system, so a refused read-only change of the core's would leave it
 writable, and its next write would raise no fault at all, not even for the
-core's own fault handler. From then on the seal, an epoch, a planned state,
-a delta, a savestate, a state load and a delta applied all fail (a load
+core's own fault handler. Where a host page holds several machine pages (16
+KiB on Apple silicon), what is judged is the protection each group of pages
+wants, not what the system was asked: on Apple silicon a group that wants
+read, write and execute is asked for read and execute, and a refusal of
+that loses no write. From then on the seal, an epoch, a planned state, a
+delta, a savestate, a state load and a delta applied all fail (a load
 before it touches memory, and a planned state asks for no room), and the
 host marks the machine dead with the reason, which `wbx_get_death` gives.
-A refusal at the seal refuses the machine as it opens; a refusal at any
-other time is caught by the next of those calls. A load whose own
-refreshes were refused (a load holds again the pages it makes clean) fails
-with that reason too. The machine stays dead for the rest of that process:
-no load brings it back, because which pages the system left writable is not
-known, and a page the core then wrote unseen would be taken for clean and
-keep the core's bytes where the state's baseline belongs. A refused change
-that makes a page writable is not kept: the page stays read-only, its
-write faults, and the fault handler ends the machine if that is refused
-too. The engine needed no change: it stores nothing after a failed epoch or
-planned state, it stops at the next frame with the core's death, as for
-any other, and a load that fails is reported. MACHINE-SPEC, "A broken guest
-ends the machine, not the host", says so.
+A refusal at the seal refuses the machine as it opens. A refusal in the
+core's own memory call (mmap, mremap, mprotect, munmap, madvise) ends the
+core in that call: with the state history off (capture period 0) Chimera
+begins no epoch and takes no state while the game plays, so nothing else
+would notice, and a movie recorded from there would not replay the same.
+A refusal anywhere else is a hold, made by one of those state calls, which
+then fails. A load whose own refreshes were refused (a load holds again the
+pages it makes clean) fails with that reason too. That machine stays dead:
+no load brings it back, because which pages the system left writable is
+not known, and a page the core then wrote unseen would be taken for clean
+and keep the core's bytes where the state's baseline belongs. A new
+machine starts clean, and opening the project again makes one; restarting
+Chimera is not needed. A refused change that makes a page writable is not
+kept: the page stays read-only, its write faults, and the fault handler
+ends the machine if that is refused too. MACHINE-SPEC, "A broken guest ends
+the machine, not the host", says so.
+
+**What Chimera does after the stop.** No engine or window code changed;
+Chimera treats this stop as any other death of the core, which does not
+fit it in three ways (left as they are; for the owner to judge):
+- The window "The core stopped" still offers "go back to the latest safe
+  point" and "run again from frame 0". Neither can work on this machine:
+  each goes through the state history's restore, every stored state is
+  refused, and the history then gives up the stretch of frames it was asked
+  for (`StateHistory::restoreFailed`).
+- The text then shown, `engine.greenzone_lost`, says to "load a state or
+  open the project again". Loading a state cannot work, and each further
+  try, or a seek in TAStudio, gives up another stretch.
+- When the project closes after the core stopped, its state history is not
+  saved and `history.bin` is deleted (`SessionViewModel`, when the project
+  closes), so the project opened again replays the movie from frame 0.
+What still works is saving the project: the movie, its markers and
+branches are kept, and no input is lost. So the thing to do is: save the
+project, raise the limit on Linux, and open the project again.
 
 **Tested.** miniBox's unit test `test_delta` uses the test switch that
 makes the system refuse the next protection change: a refused hold at an
@@ -25372,15 +25400,22 @@ it; a refused hold in a state load fails that load, and the next load and
 delta are refused without touching memory; the core's own refused change
 to read-only fails the next epoch; a refused change of a free page and one
 that makes a page writable are not kept; a refused hold at the seal fails
-the seal. The conformance runner (`run_guest`) checks through the host
-that the epoch's error and the machine's death name the refusal and say
-how to raise the limit, that a state is then refused, and that loading a
-state is refused and leaves the machine dead with the same reason. Each was
-seen to fail with its part of the change taken out; the numbers are in the
-commits. Not run: a PS2 or PS3 core on a Linux with the lower limit, and
-anything on Windows or macOS, where only CI runs these tests (it compiles
-for Windows). The paths for hosts with pages over 4 KiB and for Windows'
-large blocks have no test of their own here.
+the seal. The cases for one page are written for a whole host page, and
+`test_delta` also runs as `test_delta-grouped` with a host page of 16 KiB
+(miniBox's own build can pretend its pages are larger), so Linux CI holds
+the grouped path too; the first version of two cases failed there, because
+they assumed one machine page to a host page. The conformance runner
+(`run_guest`) checks through the host that the epoch's error and the
+machine's death name the refusal (and, in a Linux build, the limit), that a
+state is then refused, that loading a state is refused and leaves the
+machine dead with the same reason, and that a core whose own read-only
+change is refused dies in that call, with the reason, before any state
+call. Each was seen to fail with its part of the change taken out; the
+numbers are in the commits. Not run: a PS2 or PS3 core on a Linux with the
+lower limit, and anything on Windows or macOS, where only CI runs these
+tests (it compiles for Windows). Not reachable by any Linux test: the
+branch that asks Apple silicon for read and execute in place of read,
+write and execute. Windows' large blocks have no test of their own here.
 
 ## A read that only copies a core's memory keeps nothing back from the system (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 

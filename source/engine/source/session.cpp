@@ -1274,7 +1274,9 @@ struct ce_session
 	 * a fault, an exit). If so the session's error says why, and nothing more of
 	 * this frame is asked of the machine - its calls would only return 0, and a
 	 * null picture or audio buffer is not somewhere to copy from. A state load
-	 * (a greenzone restore, a branch) brings the machine back. */
+	 * (a greenzone restore, a branch) brings the machine back - except one
+	 * ended by a memory protection the system refused, which no load brings
+	 * back (miniBox's MACHINE-SPEC, "A broken guest ends the machine"). */
 	std::string death;
 	/* A greenzone restore that could put no machine back at all - not its
 	 * anchor, nor any earlier one (2026-10-18). Whatever the core holds now is
