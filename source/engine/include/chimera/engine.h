@@ -1,11 +1,13 @@
-/* chimera/engine.h - the engine's C ABI.
+/* chimera/engine.h - the engine's C interface.
  *
- * This header is a frozen spec in the same sense as the waterbox boundary:
- * Chimera's window, jaffarPlus, and anything else that links the engine
- * compiles against exactly this. Rules:
+ * This is the engine's own interface to Chimera's window, chimera-run and the
+ * tests, which are built together with it. It is not a stable interface for
+ * programs outside this repository (user-decided, 2026-12-15): a function is
+ * added, changed or removed when the work needs it, and each one is named in
+ * its pull request and in the design log. Rules:
  *
- *   - Additive changes only. Removing or reshaping anything here bumps
- *     CE_ABI_VERSION, and callers check ce_abi_version() at load.
+ *   - CE_ABI_VERSION is for information. Nothing has to check it, and a
+ *     function that is removed or reshaped does not raise it.
  *   - Bulk data crosses as buffers, never a call per byte.
  *   - A returned const char* is BORROWED unless the declaration says otherwise;
  *     each declaration names the call that invalidates it.
@@ -40,8 +42,8 @@ extern "C" {
 
 #define CE_ABI_VERSION 1u
 
-/* The ABI version this library was built as. A caller compiled against a
- * different major refuses to run rather than misbehave. */
+/* The version this library was built as, for information (see the top of
+ * this file): the window and the engine are built together. */
 CE_API uint32_t ce_abi_version(void);
 
 /* Build provenance as JSON, same convention as miniBox's mb_build_info():

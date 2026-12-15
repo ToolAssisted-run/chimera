@@ -24822,3 +24822,64 @@ container: "meson test", 134 tests, 134 passed, none skipped; the witness,
 133 passed, 0 failed, 1 known (the decimal-comma locale test did not run:
 no such locale could be built in the container); and the Windows build
 (x86_64, mingw-w64) compiles. Nothing was tried on Windows itself.
+
+## `engine.h` is the engine's own interface, not a stable one for other programs (user-decided, 2026-12-15)
+
+`engine.h` lists the functions of the engine (`libchimera`) that the window,
+chimera-run and the tests call. Its opening comment called it a frozen
+interface for the window, jaffarPlus and any other program that links the
+engine: only additions were allowed, removing or reshaping a function raised
+`CE_ABI_VERSION`, and a caller checked `ce_abi_version()` when it loaded the
+engine.
+
+That is not how the header has been kept. Measured on 2026-12-15:
+
+- Of the 326 functions the header declared on 2026-10-01 (commit 980eab8d),
+  26 are no longer declared today, and `CE_ABI_VERSION` is still 1. The
+  header declares 497 functions today.
+- Nothing checks the version when it loads the engine. One test,
+  `test_movie_log.cpp`, compares `ce_abi_version()` with the header's number,
+  and no other code reads either.
+- A search of the code on GitHub on 2026-12-14, over the owner's repositories
+  and this organization's, found no program outside this repository that
+  names an engine function. The search reads default branches only.
+
+The question put to the owner: is `engine.h` a stable interface for programs
+outside this repository? The choices were no; yes (removals raise the version
+to 2, the window checks it at start, CI checks the list of functions, and a
+new function needs the owner's word); or only a named part of it.
+
+Decided by the owner: no. `engine.h` is the engine's own interface to the
+window, chimera-run and the tests, which are built together with it.
+
+- A function is added, changed or removed when the work needs it. Each one is
+  named in its pull request and in this log.
+- `CE_ABI_VERSION` is for information. Nothing has to check it, and a
+  function that is removed or reshaped does not raise it.
+- In `AGENTS.md`, "a new export" among the things to ask the owner about now
+  means a function a core exports or something a package declares, not a
+  function of the engine. `AGENTS.md` says so.
+
+What changed with this section: the opening comment of `engine.h`, the
+comment on `ce_abi_version`, and `AGENTS.md`. No function was added or
+removed, so nothing behaves differently. The interface between Chimera and a
+core (what a package declares and a core exports) and miniBox's are not
+touched by this decision: they are still the owner's to change.
+
+## `docs/mcp-server.md` changes in a pull request that names the change (user-decided, 2026-12-15)
+
+`AGENTS.md` said that `docs/mcp-server.md`, the design of the tools Chimera
+gives AI agents, changes only on the owner's word. It did not say how a
+change is put to him, and most changes to that document only make it say
+what the code already does.
+
+The question put to the owner: how should a change to that document reach
+him? The choices were: shown in the pull request that makes it; approved by
+him before it is written; or free when it only makes the document match the
+code.
+
+Decided by the owner: shown in the pull request. A change to
+`docs/mcp-server.md` is made only in a pull request whose description names
+the change to the document, where the owner can object. It is never made in a
+commit pushed straight to `main`, which other changes to documents may be.
+`AGENTS.md` says so in both places.
