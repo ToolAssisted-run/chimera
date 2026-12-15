@@ -1136,8 +1136,8 @@ nearest earlier stretch's anchor that does is loaded instead, frame 0's at worst
 trusted: the session then treats it as dead, as after a crash, until a state
 loads or the project is opened again.
 
-Damage that still decodes is caught too (2026-10-18): packed bodies, archive
-lumps and branch state files carry zstd checksums, and after a load the rest
+Damage that still decodes is caught too (2026-10-18): packed bodies and
+branch state files carry zstd checksums, and after a load the rest
 of a frame is read so the checksum at its end is checked. A spilled stretch is
 one frame from its anchor to its last link, so its checksum is checked when a
 restore reads it to the end. A frame from a core that died while the state was
