@@ -27959,3 +27959,34 @@ needs it. He chose to correct the sentence only. The two texts now say what
 a script reaches today and what it does not, and that none of those is
 given to scripts until a TAS needs it. Scripts get nothing new. Nothing was run:
 the change is to a comment and a document.
+
+## The sandbox's specification says what a state holds of a game's files (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+miniBox's specification (`extern/chimera-common-minibox/docs/MACHINE-SPEC.md`)
+said three things about the files a core is given that the sandbox does
+not do: that a savestate is bound to the hashes of the read-only files,
+that a state can be neither saved nor loaded while a writable file is
+mounted, and that Chimera mounts every file read-only. Those are rules of
+BizHawk's waterbox, which miniBox was written from, and they were never
+carried over. A comment in the code that saves a state also still called
+part of it a placeholder.
+
+**What was decided.** Accepted with the other recommended answers: the
+specification is corrected to say what the sandbox does, and nothing it
+does is changed.
+
+**What changed.** The specification now says: a state holds no file's
+bytes and no file's hash, only which descriptors are open on which file
+(by name) and where, and the place in the stream of random numbers; a
+state may be saved and loaded while a writable file is mounted, and that
+file's bytes stay as they are; the set of read-only files is not checked
+when a state loads, and a state naming a file that is not mounted loads
+with a warning and the open files left as they were. So it is the
+frontend's part to mount the same files, with the same bytes and names,
+every time; Chimera's projects name each file with its SHA-1, and the
+states it keeps between sessions are filed under an identifier made from
+them. Chimera gives a core a writable file only for a core's tool and a
+core window's request. The stale comment is replaced.
+
+**Tested.** Documents and a comment only; each sentence was checked against
+the code that saves and loads the open files.
