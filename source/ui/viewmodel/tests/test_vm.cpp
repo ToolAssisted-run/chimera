@@ -11825,7 +11825,7 @@ void luaForAgent()
  * through the New Project form as Chimera's wizard takes them, the project
  * made and opened; what keeps it from being made said in Chimera's words,
  * firmware not found listed with the files that would do */
-bool createForAgent(const char *package, const char *rom, const char *hashedPackage)
+bool createForAgent(const char *package, const char *rom, const char *hashedPackage, const char *slotsPackage)
 {
 	namespace fs = std::filesystem;
 	std::error_code ec;
@@ -11840,6 +11840,8 @@ bool createForAgent(const char *package, const char *rom, const char *hashedPack
 	fs::create_directories(dir / "Elsewhere");
 	fs::copy_file(package, dir / "Cores" / "synth-box.chimeraCore");
 	fs::copy_file(hashedPackage, dir / "Cores" / "synth-hashed.chimeraCore");
+	const bool slots = fs::file_size(slotsPackage, ec) != 0 && !ec;
+	if (slots) fs::copy_file(slotsPackage, dir / "Cores" / "synth-slots.chimeraCore");
 	const std::string game = (dir / "walker.testrom").string();
 	fs::copy_file(rom, game);
 	/* the file the hashed package's firmware pins, under another name */
@@ -11907,6 +11909,36 @@ bool createForAgent(const char *package, const char *rom, const char *hashedPack
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && session.coreName.get() == "Synth"; }, 30));
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the renderer is one of the machine's, as on the window's first page,
+	 * and the setting that chooses the machine is the 'system' argument's */
+	if (slots)
+	{
+		r = {};
+		r.core = "Synth Slots";
+		r.games = {game};
+		auto said = [&](const std::string &want) {
+			const auto o = ask(r);
+			if (o.refusal != want) std::printf("  create_project said: %s\n", o.refusal.c_str());
+			return o.refusal == want;
+		};
+		json::parse("{\"board\": \"b\"}", r.settings, error);
+		CHECK(said("'board' chooses the machine. Name the machine with the 'system' argument instead."));
+		r.settings = json::Json();
+		json::parse("{\"renderer\": \"vulkan\"}", r.settings, error);
+		CHECK(said("'vulkan' is not a renderer of Synth Slots. Its renderers: software, opengl-hw."));
+		r.settings = json::Json();
+		json::parse("{\"renderer\": \"opengl-hw\"}", r.settings, error);
+		ce_gl_request(0);
+		CHECK(said(""));
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get() && session.coreName.get() == "Synth Slots"; }, 60));
+		/* the hardware renderer reached the project: the engine was asked for the GPU bridge */
+		CHECK(ce_gl_requested() == 1);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		ce_gl_request(0);
+	}
+	else
+		std::printf("SKIP create_project's renderer: no package with slots was made\n");
 	fs::remove_all(dir, ec);
 	return true;
 }
@@ -12463,7 +12495,11 @@ bool newProjectWizard(const char *package, const char *rom, const char *slotsPac
 	CHECK(portCell(3) == "mouse" && portCell(4) == "pad\nmouse\nnone");
 	/* the disk slot takes the kinds of disk this board claims */
 	CHECK(text("slots", 1, 4) == ".dsk" && text("slots", 1, 9) == "*.dsk");
+	/* the mouse chosen on board A, which board B does not offer: board B's
+	 * own default instead, and said */
+	CHECK(wizard.run("set", {std::string("port"), std::string("mouse")}, error).has_value());
 	CHECK(wizard.run("chooseMachine", {int64_t{1}}, error).has_value() && wizard.machine.get() == 1);
+	CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port: it is at the machine's default.");
 	CHECK(text("slots", 1, 4) == ".cue, .img");
 	std::ofstream(dir / "disk3.dsk") << "board A's kind of disk";
 	CHECK(!wizard.run("addFile", {std::string("disk"), (dir / "disk3.dsk").string()}, error) &&
@@ -12758,6 +12794,38 @@ bool newProjectWizard(const char *package, const char *rom, const char *slotsPac
 		CHECK(d.until([&] { return session.projectPath.get() == boardSet.string() && !session.unsaved.get(); }, 20));
 		CHECK(std::regex_search(projectText(boardSet), std::regex("\"initFillByte\"\\s*:\\s*3")));
 		CHECK(std::regex_search(projectText(boardSet), std::regex("\"clockStart\"\\s*:\\s*\"2001-02-03T04:05:06Z\"")));
+		/* board A the last project opened again, for what follows */
+		CHECK(session.run("openProject", {boardA.string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == boardA.string(); }, 60));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the last project holds a value its package does not offer (as when
+	 * the package changed): New Project opens on it with the machine's
+	 * default instead, and says so */
+	{
+		const fs::path joystick = dir / "joystick.chimeraProject";
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(boardA.string().c_str(), &err);
+		CHECK(p != nullptr);
+		if (p != nullptr)
+		{
+			uint64_t len = 0;
+			const char *was = ce_project_settings_text(p, &len);
+			const std::string settings = std::regex_replace(std::string(was, static_cast<size_t>(len)),
+				std::regex("\"port\"(\\s*:\\s*)\"[a-z]+\""), "\"port\"$1\"joystick\"");
+			CHECK(settings.find("\"joystick\"") != std::string::npos);
+			CHECK(ce_project_set_settings_text(p, settings.c_str(), &err) == 0);
+			CHECK(ce_project_save(p, joystick.string().c_str(), &err) == 0);
+			ce_project_free(p);
+		}
+		CHECK(session.run("openProject", {joystick.string()}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == joystick.string(); }, 60));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		CHECK(wizard.run("openOnLastProject", {}, error).has_value() && wizard.machine.get() == 0);
+		CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port: it is at the machine's default.");
+		CHECK(portCell(3) == "mouse");
 		/* board A the last project opened again, for what follows */
 		CHECK(session.run("openProject", {boardA.string()}, error).has_value());
 		CHECK(d.until([&] { return session.isOpen.get() && session.projectPath.get() == boardA.string(); }, 60));
@@ -20430,6 +20498,7 @@ int main(int argc, char **argv)
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
+		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
@@ -20598,7 +20667,7 @@ int main(int argc, char **argv)
 			else std::printf("SKIP the Emulator menu: no packages with tools of their own and that are games given\n");
 			if (argc >= 12) ranMachine = firmwareWindow(argv[1], argv[6], argv[11], argv[8]) && ranMachine;
 			else std::printf("SKIP the Firmware window: no package with many releases of one firmware given\n");
-			if (argc >= 9) ranMachine = createForAgent(argv[1], argv[2], argv[7]) && ranMachine;
+			if (argc >= 9) ranMachine = createForAgent(argv[1], argv[2], argv[7], argv[6]) && ranMachine;
 			if (argc >= 13) ranMachine = compileStep(argv[12], argv[2]) && ranMachine;
 			else std::printf("SKIP the compile step: no compiling package given\n");
 			if (argc >= 13) ranMachine = largeFileStep(argv[12], argc >= 9 ? argv[7] : nullptr) && ranMachine;

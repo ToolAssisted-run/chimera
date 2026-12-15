@@ -217,8 +217,9 @@ std::vector<std::string> axesOf(const Json &cfg)
 /* ---- the settings rules, as the window reads a package ---- */
 
 /* a package with no machines is one machine, and narrows nothing; a machine
- * takes the declarations with no "when" and those whose "when" names one of
- * its own */
+ * takes the declarations with no "when" and those whose "when" names it: one
+ * of its own "when" values, or its id when it has no "when" (the engine's
+ * rule, docs/project.md). A machine needs no "when" list */
 std::vector<const Json *> settingsFor(const Json &cfg, const Json *machine)
 {
 	std::vector<const Json *> out;
@@ -226,8 +227,12 @@ std::vector<const Json *> settingsFor(const Json &cfg, const Json *machine)
 	if (settings == nullptr) return out;
 	std::vector<std::string> scopes;
 	if (machine != nullptr)
-		if (const Json *when = machine->find("when"))
+	{
+		if (const Json *when = machine->find("when"); when != nullptr && when->kind == Json::Kind::Array)
 			for (const Json &w : when->items) scopes.push_back(w.text);
+		else if (const Json *id = machine->find("id"))
+			scopes.push_back(id->text);
+	}
 	for (const Json &d : settings->items)
 	{
 		const Json *when = d.find("when");
@@ -1095,6 +1100,33 @@ void selfChecks()
 		const Json *bios = recorded.find("bios");
 		expect(bios != nullptr && bios->text == "home-rom",
 			"the window gives a machine its own declaration's default (it gave " + chimera::vm::json::write(recorded) + ")");
+	}
+	{
+		/* machines with only an id, no "when" list: a setting's "when" names
+		 * them by id, and such a package passes as one with lists does */
+		const Json idOnly = parsed(R"({"machineSetting": "model",
+			"machines": [{"id": "GB"}, {"id": "SGB", "settingOverrides": {"palette": {"default": "sgb"}}}],
+			"settings": [{"name": "model", "type": "enum", "options": ["GB", "SGB"], "default": "GB"},
+			{"name": "palette", "type": "enum", "options": ["grey", "sgb"], "default": "grey"},
+			{"name": "bootRom", "type": "enum", "options": ["dmg-boot"], "default": "dmg-boot", "when": ["GB"]},
+			{"name": "bootRom", "type": "enum", "options": ["sgb-boot"], "default": "sgb-boot", "when": ["SGB"]}]})");
+		expect(settingsDeclaredTwice(idOnly).empty(), "machines with only an id, a declaration each by id, pass");
+		/* and the window gives each machine its own */
+		for (const char *model : {"GB", "SGB"})
+		{
+			SettingsForm form;
+			form.declare(idOnly.find("settings")->items, "model");
+			form.declareMachines(idOnly.find("machines")->items);
+			form.setSlots("{}");
+			form.setValues(parsed((std::string(R"({"model": ")") + model + "\"}").c_str()));
+			form.evaluate();
+			const Json recorded = form.recorded();
+			const Json *boot = recorded.find("bootRom");
+			const Json *palette = recorded.find("palette");
+			const bool sgb = std::string(model) == "SGB";
+			expect(boot != nullptr && boot->text == (sgb ? "sgb-boot" : "dmg-boot") && palette != nullptr && palette->text == (sgb ? "sgb" : "grey"),
+				std::string("the window gives the machine ") + model + " with only an id its own settings (it gave " + chimera::vm::json::write(recorded) + ")");
+		}
 	}
 	{
 		const Json cfg = parsed(R"({"settings": [{"name": "bios", "type": "enum", "options": ["a-rom", "b-rom"], "default": "a-rom",

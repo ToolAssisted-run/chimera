@@ -47,6 +47,11 @@ public:
 
 	/* a setting that applies, set to a value of its type and range */
 	bool set(const std::string &name, const Value &value, std::string &error);
+	/* each value held for a setting that applies which that setting, as the
+	 * chosen machine has it, does not offer (a choice it lacks, a number
+	 * outside its range) is let go, so the setting is at the machine's
+	 * default; returns their names as shown, in order */
+	std::vector<std::string> keepOffered();
 	/* the setting by name, when it applies */
 	const json::Json *declared(const std::string &name) const;
 	/* The package's presets: named bundles of values it suggests ("1981 IBM
@@ -82,6 +87,8 @@ public:
 	std::optional<Changed> named(const std::string &name) const;
 private:
 	Changed describe(const json::Json &decl) const;
+	/* a value of the declaration's type and range, as `set` takes it */
+	static bool check(const json::Json &decl, const std::string &name, const Value &value, json::Json &out, std::string &error);
 public:
 
 	/* a declaration's type: its own, or as Chimera infers one left out (options an

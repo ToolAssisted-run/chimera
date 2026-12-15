@@ -294,6 +294,9 @@ private:
 	 * game - for what the game has of its own, and its note - but what it
 	 * would set is not put over them (keptFor_: the game asked so). */
 	bool seeding_ = false;
+	/* what the last evaluate said of values this machine does not offer,
+	 * put back to its default ("" when none) */
+	std::string machineNote_;
 	std::string keptFor_;
 	/* The game (and package) the form was seeded with, while what the core
 	 * suggests for it may still sit in the settings: another game takes back

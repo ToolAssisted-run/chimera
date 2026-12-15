@@ -25908,3 +25908,98 @@ screen cannot change its scale while the program runs.
 All of this was seen only through Qt's software renderer, with the screen's
 scale imitated by `QT_SCALE_FACTOR`. It was not tried on a real scaled
 screen, on a graphics card, on Windows or on macOS.
+
+## A machine needs no `when` list (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**The question.** Should the package tests require every machine of a
+package of several to carry a `when` list?
+
+**What was decided.** No. Since the engine has one rule for choosing a
+machine and for which settings apply to it (see "A setting a project leaves
+out starts at its machine's own default"), a machine with only an `id`
+works: the machine setting chooses it when its value is the `id`, and a
+setting's `when` names it by its `id`.
+
+**What changed.** The package tests now read a machine the same way. Before,
+they took a machine with no `when` list to have every declaration, so a
+package whose machines have only an `id` and that gives a setting one
+declaration a machine was refused as declaring it twice. `docs/project.md`
+says that a machine needs no `when` list. Every published package lists
+`when` on all its machines, so none is affected.
+
+**Tested.** A new check among the package tests' own rules gives them a
+package of two machines with only an `id` and a setting declared once for
+each by `id`: it passes, and the window gives each machine its own
+declaration and its own default. It was seen to fail with the package tests'
+old reading of such a machine. The engine's side is checked by
+`test_firmware` (machines with only an `id`). All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.
+
+## New Project puts a value the new machine does not offer back to its default, and says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** In the New Project window, a setting kept the value
+chosen for it when the machine changed, even when the new machine does not
+offer that value: on a package whose boards narrow a port's choices, a mouse
+chosen on one board stayed chosen on a board that takes no mouse, and the
+project recorded it. The same happened when the window opened on the last
+project's answers and the package had changed since, so that a value the
+project holds is no longer one of the setting's choices.
+
+**What was decided.** When the machine changes, or a package has changed
+under the last project's answers, and a setting holds a value the new
+machine does not offer, New Project uses the new machine's default instead
+and says so on its status line. The machine's default is the one the engine
+starts the machine with (see "A setting a project leaves out starts at its
+machine's own default"): the machine's `settingOverrides` default, else the
+declaration's.
+
+**What changed.** The settings form behind the window lets go of every value
+a setting, as the chosen machine has it, does not take (a choice it does not
+offer, a number outside its range: the same check a value typed in gets), so
+that setting is at the machine's default, and New Project says "This machine
+does not offer the value chosen for Port: it is at the machine's default."
+naming the settings. Project Settings is not changed: a running machine's
+values are not moved by this. The renderer keeps its own rule (the first
+renderer the machine offers).
+
+**Tested.** The view-model test of the New Project window chooses the mouse
+on the first test board and then the second board, which takes no mouse: the
+port is at that board's default and the line says so. It then opens on a
+last project whose port holds a value the package does not offer: the port
+is at the machine's default and the line says so. Both were seen to fail
+without the change. All 134 meson tests and the end-to-end test (133 passed,
+0 failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.
+
+## An agent's `create_project` takes a renderer and refuses the machine setting (user-decided, 2026-12-15)
+
+Settled by the owner's decision of 2026-12-15 that `docs/mcp-server.md`
+changes in a pull request that names the change (see that section): the
+`create_project` row of that document now says what this tool does with
+these two settings, and this change is named in the pull request.
+
+**What was wrong.** The New Project window asks for the renderer on its
+first page, apart from the other settings, so the form behind it did not
+list `renderer` among the settings it takes. An agent that gave `renderer`
+in `create_project`'s settings was refused as if it had named a setting
+that does not exist. An agent that gave the setting that chooses the
+machine (for example `board` or `model`) in the settings, instead of the
+`system` argument, had it taken in silently with the others, after the
+machine and the slots had been chosen from `system`.
+
+**What changed.** `renderer` in the settings is checked against the
+renderers the chosen machine offers: one of them is used, as if chosen on
+the window's first page; another is refused, naming the ones there are. The
+setting that chooses the machine is refused in the settings, with a pointer
+to `system`. The tool's description of `settings` says both, and the
+`create_project` row of `docs/mcp-server.md` says both.
+
+**Tested.** The view-model test of `create_project` now also makes a project
+of the test core with two boards: giving the board in the settings is
+refused with the pointer, an unknown renderer is refused with the list, and
+the hardware renderer is taken and reaches the project (the engine is asked
+for the GPU bridge when it opens). Each check was seen to fail with the
+change taken out. All 134 meson tests and the end-to-end test (133 passed, 0
+failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.
