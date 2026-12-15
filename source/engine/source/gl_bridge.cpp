@@ -3453,10 +3453,69 @@ static void forgetContext()
  * holds the context: its objects are in it. CHIMERA_GL_SAME_CONTEXT_ON_LOAD
  * keeps the old behaviour (the same context, the id moved), for A/B. */
 static uint64_t g_renewed;
+
+/* A limit under the names a load takes again (user-decided, 2026-12-15). A
+ * core that makes its objects again after a load without first deleting the
+ * names its restored memory holds raises its marks by about its object count
+ * on every load-play-load cycle, and the states keep the growth: measured on
+ * the published cores, PCSX2's programs about 215 a load and Dolphin's queries
+ * 512. Every load takes every name up to the marks again (reserveNames), so
+ * the work, and the empty programs, grow without end. When a kind's mark is at
+ * or above the limit, the load keeps the old context instead, as
+ * CHIMERA_GL_SAME_CONTEXT_ON_LOAD does, and says so once: that load does not
+ * give the same names as another load of the state, and the objects the frames
+ * after the restored one made stay in the driver. It is a safety net; the fix
+ * is the core's (docs/porting-a-core.md, "a rebuild deletes the names it held
+ * first"). ce_gl_name_mark_limit sets it, for the tests; 0 only asks. */
+static uint32_t g_markLimit = 1u << 20;
+static uint64_t g_overLimit;
+
+extern "C" uint32_t ce_gl_name_mark_limit(uint32_t limit)
+{
+	const uint32_t was = g_markLimit;
+	if (limit != 0) g_markLimit = limit;
+	return was;
+}
+
+/* the first kind whose names a load would take again reach the limit, or -1 */
+static int markOverLimit(uint32_t *top)
+{
+	for (int k = 0; k < kNameKinds; k++)
+	{
+		const uint32_t t = keepsMark(k) ? nameMark(k) : glNames().highest(k);
+		if (t >= g_markLimit)
+		{
+			*top = t;
+			return k;
+		}
+	}
+	return -1;
+}
+
 static void renewContext()
 {
 	static const bool off = getenv("CHIMERA_GL_SAME_CONTEXT_ON_LOAD") != nullptr;
 	if (off || !g_ready || g_holders != 1) return;
+	uint32_t top = 0;
+	const int over = markOverLimit(&top);
+	if (over >= 0)
+	{
+		g_overLimit++;
+		static bool said;
+		if (!said)
+		{
+			said = true;
+			static const char *const kinds[] = { "texture", "buffer", "framebuffer", "renderbuffer", "sampler",
+				"query", "vertex-array", "pipeline", "transform-feedback", "program", "display-list",
+				"assembly-program" };
+			static_assert(sizeof kinds / sizeof kinds[0] == kNameKinds, "a name for every kind");
+			fprintf(stderr, "chimera gl: the restored machine holds %s names up to %u, at or above the %u a load"
+				" takes again; this load, and every load like it, keeps the old context, so two loads of one state"
+				" may not give the core the same names. The core should delete the names it held before it makes"
+				" its objects again (docs/porting-a-core.md)\n", kinds[over], (unsigned)top, (unsigned)g_markLimit);
+		}
+		return;
+	}
 	ce_gl_release();
 	save_current();
 	if (!replace_context())

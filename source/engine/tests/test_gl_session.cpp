@@ -35,6 +35,7 @@ static uintptr_t call(uintptr_t op, void *args) { return ce_gl_dispatch(op, rein
 extern "C" void ce_gl_state_loaded(int64_t to);
 extern "C" void ce_gl_rebuild_on_state_load(int32_t on);
 extern "C" uint64_t ce_gl_contexts_renewed(void);
+extern "C" uint32_t ce_gl_name_mark_limit(uint32_t limit);
 extern "C" uint64_t ce_gl_settles(void);
 extern "C" uint64_t ce_gl_readback_overruns(void);
 extern "C" void ce_gl_guest_check(int (*can)(void *, uintptr_t, uintptr_t, int), void *ctx);
@@ -383,6 +384,47 @@ int main(int argc, char **argv)
 		assert(first == second && second == third);
 		/* and still none is a name the state holds */
 		for (GLuint f : first) assert(f > held2);
+	}
+	ce_gl_session_end();
+
+	/* ---- a limit under the names a load takes again (user-decided,
+	 * 2026-12-15): a core that makes its objects again after a load without
+	 * deleting the names it held raises its marks on every load-play-load
+	 * cycle. Each load here is of the state saved after the one before, and
+	 * the core makes 10 textures again; at or above the limit a load keeps
+	 * the old context instead of taking every name up to the marks ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static ChimeraGlNameMarks marks = { CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&marks), sizeof marks, 0, 0, 0) == 1);
+		ce_gl_release();
+		const uint32_t limit = 64, was = ce_gl_name_mark_limit(limit);
+		int renewedLoads = 0, keptLoads = 0;
+		uint32_t firstKept = 0;
+		for (int load = 0; load < 20; load++)
+		{
+			const ChimeraGlNameMarks state = marks;   /* saved after the load before */
+			marks = state;
+			const uint32_t mark = marks.high[CHIMERA_GL_NAME_TEXTURE];
+			const uint64_t before = ce_gl_contexts_renewed();
+			ce_gl_state_loaded(100 + load);
+			const bool renewed = ce_gl_contexts_renewed() == before + 1;
+			if (renewed) renewedLoads++;
+			else if (keptLoads++ == 0) firstKept = mark;
+			assert(renewed == (mark < limit));
+			for (int i = 0; i < 10; i++)
+			{
+				const GLuint t = texture();
+				if (t > marks.high[CHIMERA_GL_NAME_TEXTURE]) marks.high[CHIMERA_GL_NAME_TEXTURE] = t;
+			}
+			ce_gl_release();
+		}
+		std::printf("test_gl_session: 20 loads, each making 10 textures again without deleting the old: %d in a"
+			" fresh context, %d kept the old one from a texture mark of %u (limit %u); the mark is now %u\n",
+			renewedLoads, keptLoads, (unsigned)firstKept, (unsigned)limit,
+			(unsigned)marks.high[CHIMERA_GL_NAME_TEXTURE]);
+		assert(renewedLoads > 0 && keptLoads > 0 && firstKept >= limit);
+		ce_gl_name_mark_limit(was);
 	}
 	ce_gl_session_end();
 

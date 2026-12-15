@@ -274,6 +274,26 @@ context mark (2026-12-11), so build the core again. Run the check with
 '{"renderer":"opengl-hw"}'` when the project is made) as well as with its
 default one.
 
+**A core that makes its OpenGL objects again after a load deletes the names
+it held first** (user-decided, 2026-12-15). After a load the bridge gives the
+core a fresh context and takes again, empty, every name up to the highest of
+each kind the core's memory holds (its "marks", which miniBox's guest kit
+keeps in the core's memory, so in every state). A renderer that forgets its
+old objects without deleting them makes the new ones above the marks, so the
+marks rise by about its object count with every load, play and save, and the
+states keep the rise. Every later load then takes all of those names again:
+the work grows, and a program taken again is a real, empty object in the
+driver. So before making its objects again, a renderer calls
+`glDeleteTextures`, `glDeleteProgram` and the others on the names its
+restored memory holds. In the fresh context those are the bridge's empty
+stand-ins: deleting them frees the numbers, the new objects get them, and the
+marks stop rising. Every OpenGL core measured on 2026-12-15 grows (Azahar,
+Dolphin, Ruffle, PCSX2, DuckStation, Flycast: docs/gpu-bridge.md, "The marks
+grow when a core does not delete its names"). As a safety net, a load whose
+marks reach 1,048,576 names of one kind keeps the old context instead and
+says so once (`chimera gl: the restored machine holds ... names up to ...`);
+that load does not give the same names as another load of the state.
+
 A core that draws on a real card needs a third comparison, and the two above
 do not make it: **a run with a rewind in it against a straight run, on the
 card**. Play a movie straight; play it again with a state taken every few

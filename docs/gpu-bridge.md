@@ -1262,6 +1262,46 @@ a fresh process, a state stored on the way (frame 1000 and frame 150); and
 the picture after that load is the straight run's (a title screen and a
 triangle, not black).
 
+### The marks grow when a core does not delete its names (user-decided, 2026-12-15)
+
+A core that makes its objects again after a load without first deleting the
+names its restored memory holds gets new names above the marks, so the marks
+rise by about its object count on every load, play and save, and the states
+keep the rise. Every later load takes all of those names again. Measured on
+jaffanator01 on 2026-12-15, on the GeForce GTX 1060 (driver 580.196.07, not a
+software renderer), with the published packages: play to a frame, then 100
+times load the state saved last, play 30 frames drawn, and save. Each load is
+of a state saved after the load before it.
+
+| Core, renderer, game | Grew by, each load | Marks after 100 loads | Taking the names again, a load |
+|---|---|---|---|
+| Azahar, opengl-hw, The Legend of Dark Witch | 2 textures, 1 framebuffer, 1 program | textures 220, programs 112 | 0.06 ms (at most 0.10) |
+| Dolphin, opengl-hw, Pro Rally 2002 | 512 queries, 27 programs, 6 vertex arrays, 2 samplers, 1 buffer | queries 51,200, programs 2,719 | 1.1 ms (at most 3.0) |
+| Ruffle, opengl-hw, a Flash game | 30 programs, 1 buffer | programs 3,015 | 1.0 ms (at most 2.2) |
+| PCSX2, opengl-hw, Street Fighter EX3 | about 215 programs, and textures in steps | programs 21,485, textures 280 | 6.8 ms (at most 13.7) |
+| DuckStation, opengl-hw, Final Fantasy IX | 85 programs, 2 samplers | programs 8,578 | 2.7 ms (at most 5.5) |
+| Flycast, opengl-hw, 240p Test Suite | 32 textures, 1 framebuffer, 1 renderbuffer, 2 programs | textures 3,200 | 0.09 ms (at most 0.17) |
+
+Every one grows; no core's growth stopped within the 100 loads. The cores not
+run (Cemu, RPCS3, Vita3K, xemu, Odin) were not measured.
+
+The owner decided (2026-12-15):
+- **A rule for core authors**: a renderer that makes its objects again after
+  a load deletes the names it held first (docs/porting-a-core.md). In the
+  fresh context those names are the bridge's empty stand-ins; deleting them
+  frees the numbers for the new objects. Each core that grows is fixed in its
+  own repository.
+- **A limit as a safety net.** When a kind's mark is at or above 1,048,576
+  (`1 << 20`) names, the load keeps the old context, as
+  `CHIMERA_GL_SAME_CONTEXT_ON_LOAD` does, and standard error says so once
+  (`chimera gl: the restored machine holds <kind> names up to <n>, at or above
+  the 1048576 a load takes again; ...`). Such a load does not give the same
+  names as another load of the state, and the objects of the frames after
+  the restored one stay in the driver until the session ends. At the rates
+  above Dolphin reaches it after about 2,000 loads, and PCSX2 after about
+  4,900, when taking its programs again would cost about half a second a
+  load.
+
 ## What the bridge writes into a state is the machine's own (2026-12-12)
 
 With the changes above, two runs of one movie in two processes, both drawing

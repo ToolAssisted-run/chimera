@@ -23655,6 +23655,10 @@ card):
   still differ after two loads: the bridge names fences with a count kept
   by the process. Azahar does not show it; no core was seen to.
 
+(2026-12-15: the marks grow on every core measured, and a limit now keeps
+the old context above 1,048,576 names of a kind; see "Name marks that grow
+over loads: a rule for cores, and a limit" below.)
+
 ## A state holds nothing of the host process that stored it (2026-12-12)
 
 Two runs of one movie, in two processes, both drawing every frame, should
@@ -25455,4 +25459,66 @@ The machine was shared: 7 other jobs ran beside these runs at the start and
 by up to 8% on the cores that do not wait (and one PCSX2 run was half as
 fast), more than any difference between on and off; Ruffle, the core that
 waits, was slower with the waits in all four runs, by 1 to 2%.
+
+## Name marks that grow over loads: a rule for cores, and a limit (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since 2026-12-11 (owner) a load takes again, in the fresh context, every name
+up to the restored state's marks, so that two loads of one state give the
+core the same names. A core that makes its objects again after a load
+without first deleting the names its restored memory holds gets new names
+above the marks, so each load, play and save raises them by about its object
+count, the states keep that, and every later load takes all of them again.
+
+The question put to the owner, to be answered only if a run showed growth:
+(d) a porting rule that a rebuild deletes the restored names first, fixed in
+each core that grows, with (a) as a safety net; (a) above a threshold, keep
+the old context for that load; (b) the guest kit restarts the marks after a
+context change (a miniBox change and every core rebuilt); (c) programs only,
+taking up to the highest program seen live. Decided: (d) with (a).
+
+**Measured** on jaffanator01, on the GeForce GTX 1060 (driver 580.196.07),
+with the published packages and a temporary driver in chimera-run (not
+kept): play to a frame, then 100 times load the state saved last, play 30
+frames drawn, save. The marks and the time `reserveNames` took were printed
+at each load.
+
+| Core, renderer, game | Grew by, each load | Marks after 100 loads | Taking the names again, a load |
+|---|---|---|---|
+| Azahar, opengl-hw, The Legend of Dark Witch | 2 textures, 1 framebuffer, 1 program | textures 220, programs 112 | 0.06 ms (at most 0.10) |
+| Dolphin, opengl-hw, Pro Rally 2002 | 512 queries, 27 programs, 6 vertex arrays, 2 samplers, 1 buffer | queries 51,200, programs 2,719 | 1.1 ms (at most 3.0) |
+| Ruffle, opengl-hw, a Flash game | 30 programs, 1 buffer | programs 3,015 | 1.0 ms (at most 2.2) |
+| PCSX2, opengl-hw, Street Fighter EX3 | about 215 programs, and textures in steps | programs 21,485, textures 280 | 6.8 ms (at most 13.7) |
+| DuckStation, opengl-hw, Final Fantasy IX | 85 programs, 2 samplers | programs 8,578 | 2.7 ms (at most 5.5) |
+| Flycast, opengl-hw, 240p Test Suite | 32 textures, 1 framebuffer, 1 renderbuffer, 2 programs | textures 3,200 | 0.09 ms (at most 0.17) |
+
+Every core run grows, and none stopped within 100 loads. Cemu, RPCS3,
+Vita3K, xemu and Odin were not run.
+
+**What changed.**
+- docs/porting-a-core.md: a renderer that makes its objects again after a
+  load deletes the names it held first.
+- gl_bridge.cpp, `renewContext`: when a kind's mark (or, for a guest that
+  keeps no marks, the highest name this process saw) is at or above the
+  limit, 1,048,576, the load keeps the old context, as
+  `CHIMERA_GL_SAME_CONTEXT_ON_LOAD` does, and standard error says so once.
+  The context id still moves, so the core still makes its objects again.
+  The limit is the example the question gave; it was chosen by the
+  contributor, not the owner. At the rates above Dolphin reaches it after
+  about 2,000 loads and PCSX2 after about 4,900, when taking its programs
+  again would cost about half a second a load (7 ms for 21,000 programs,
+  scaled).
+- An engine function for the tests: `ce_gl_name_mark_limit` sets the limit
+  (not in `engine.h`).
+- A test in test_gl_session: 20 loads, each of the state saved after the
+  one before, each making 10 textures again without deleting the old; with
+  a limit of 64, the loads below it get a fresh context and the ones at or
+  above it keep the old one.
+- docs/gpu-bridge.md: "The marks grow when a core does not delete its
+  names".
+
+**Not done here**: no core's repository was changed; each core that grows
+needs the rule in its own repository. Not done either, as they were not
+part of this decision: a bound on a mark read from a state that is garbage,
+marks for a call the driver refused, and the four name makers the guest kit
+does not watch.
 
