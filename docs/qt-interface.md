@@ -502,10 +502,12 @@ Settings' Rotate input roll turns the roll on its side as Chimera's
 does: the frames run across with their numbers turned, the buttons down
 the left by name, the scroll bar along the bottom; it is kept in the
 project, as Chimera keeps it. A right
-click on the frames picked opens Chimera's menu for
-them: set markers (more than 50 asks first), a marker with text, remove
-markers, deselect, select between markers, clear greenzone, copy, paste,
-paste insert, cut, clear, delete, insert, clone, truncate, and branch.
+click on the frames picked opens the menu for them, with the editing
+actions first (user-decided, 2026-12-15, issue 836): copy, paste, paste
+insert, cut, clear, delete, insert, insert # of frames, clone, clone # of
+times, set markers (more than 50 asks first), a marker with text, remove
+markers, deselect, select between markers, clear greenzone, cancel seek,
+truncate, and branch.
 Keys pressed in TAStudio reach the machine and the hotkeys, as Chimera's
 TAStudio passes them on, except a key with Ctrl held: that is a menu's
 shortcut unless a hotkey is bound to it, so Ctrl+C copies where C is a

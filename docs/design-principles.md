@@ -27698,3 +27698,15 @@ border of two pieces from an odd address, and pages of a piece never given
 memory. Not run on
 Windows or macOS (it compiles for Windows); the engine's use of the call
 has no test of its own beyond Chimera's tests passing with it.
+
+## TAStudio's piano-roll right-click menu puts editing actions first (user-decided, 2026-12-15, issue 836)
+
+The piano roll's right-click menu (`rowMenu` in `source/ui/qt/TAStudio.qml`)
+previously listed marker actions, deselect, clear greenzone, and cancel seek
+at the top above copy, paste, cut, clear, delete, insert, and clone. As
+requested in issue 836 and accepted by the owner, the editing actions now
+appear at the top in order (copy, paste, paste insert, cut; then clear,
+delete, insert, insert # of frames, clone, clone # of times), followed by
+markers, deselect / select between markers, clear greenzone / cancel seek,
+truncate movie, and branch. `source/ui/qt/tests/tastudio-menu-prompts.py`
+checks that order in the QML.
