@@ -26975,3 +26975,96 @@ reader can forget to wait, is a later change. The rest of the file's
 split (the MCP part, seeks, branches, firmware, the commands' list) was
 not part of these answers and was not done.
 
+## A declared default must not override an emulator's own settings for a game (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Many emulators keep settings of their own for the games that need them:
+Dolphin's `GameSettings` files, Cemu's game profiles, PCSX2's game database,
+PPSSPP's `compat.ini`, DuckStation's game database. Chimera hands a core
+every setting on every start, at its declared default when the project
+recorded none, and the window records every setting it shows, at its
+default when the person changed nothing (docs/project.md, "There is ONE
+kind of setting"). So a core cannot tell "left alone" from "chose the
+default". A core that applied its declared default over the emulator's list
+ran those games on a machine the emulator would never use for them. Nothing
+in the core's tests showed it, because the run was still the same every
+time.
+
+The owner met this on 2026-12-14 in issue 820. The Dolphin core pinned its
+defaults "texture_cache: fast" and "mmu: false" over Dolphin's list, which
+asks for a more careful texture cache in 355 files and turns the MMU on in
+32. For the MMU the owner decided that unticked means "Dolphin decides". The
+core's commit c461fd8 did that, and gave Texture Cache Accuracy a first
+choice "default" that pins nothing. That choice was the contributor's,
+following the owner's answer for the MMU.
+
+The question put to the owner on 2026-12-15: should that be the rule for
+every core, or should Chimera tell a core which settings the person
+actually chose, which would be a new thing a package declares? Decided, the
+recommended answer, accepted with the others: the rule for every core. A
+core over an emulator with settings of its own for some games offers a
+value that pins nothing ("default", the emulator decides for the game) and
+makes it the declared default; every other value pins as before, so a
+project that recorded one keeps its machine. Nothing new is declared and
+the engine does not change.
+
+What follows from it, written into docs/porting-a-core.md under "A setting's
+`type`":
+
+- A value a core forces without declaring a setting overrides the list in
+  the same way, so it is left to the emulator too, unless the run cannot be
+  the same every time without it. The decision named this case: the
+  Dolphin core's forced sound processor emulation, below.
+- The core logs once, at start, the value the machine got, read from the
+  machine, and its test script boots a title whose id is on the list.
+- A new default moves every project that did not record the setting, and
+  the commit says so in its `For TASers:` line.
+- `SuggestSettings` (2026-09-23) does not replace the rule: it reaches only
+  a project the wizard makes, and leaves the package's default as it was.
+
+**What was measured: which cores break the rule.** The settings code of the
+cores over an emulator with per-game data was read against that data on
+2026-12-15 (each core's main as of 2026-12-12 or 2026-12-13; nothing was
+run for this survey):
+
+- Dolphin: after c461fd8 the driver still forced Dolphin's high-level
+  emulation of the sound processor (`DSPHLE`) for every game, which
+  Dolphin's list turns off in 79 files (76 Neo Geo games of the Wii's
+  Virtual Console, and the Game Boy Interface program). The driver no
+  longer forces it. Those games now run the sound processor's own
+  code on the free replacement of its ROM that Dolphin ships and the
+  package already carries, so nothing new was needed from Chimera. Their
+  projects made before run another machine now. Done in the Dolphin core (owner, 2026-12-15).
+- Cemu: the CPU Mode setting's default "recompiler" replaced the game
+  profile's CPU mode; six profiles (Master Reboot, Nihilumbra and 8Bit Hero,
+  in their regions) ask for the interpreter. Decided the same day (the
+  recommended answer, accepted with the others): a first choice "default",
+  the game's profile decides, made the declared default. Done in the Cemu
+  core.
+- PCSX2, PPSSPP, Flycast, Azahar, Vita3K: no declared default and no forced
+  value overrides the emulator's own data. PCSX2's game database (12,841
+  entries) and PPSSPP's `compat.ini` are applied after the core's settings
+  or checked beside them; PCSX2's deinterlacing default "auto" already lets
+  the database decide, and so does Azahar's region "auto".
+- RPCS3: the emulator ships no per-game settings. The core's copy of the
+  RPCS3 wiki's recommendations is applied by New Project only
+  (`SuggestSettings`), as decided on 2026-09-23; in 2,166 titles a
+  recommended value differs from the declared default, which a project made
+  without the wizard runs with. Applying the wiki at every start would
+  change what the core is, so it is left to the owner.
+
+The reverse also happens, and is upstream's behaviour: the emulator applies
+its list over a value the person chose, and the project then records a value
+the machine does not run with. DuckStation's game database does it for 12
+of the core's settings (for example widescreen in 316 entries, PGXP's CPU
+mode in 176); the DuckStation core's descriptions now say so. Flycast's
+special settings do it for the broadcast standard (13 games), the language
+(1) and the BIOS (4); PPSSPP's `compat.ini` for the disc's read timing (96
+entries), the CPU clock (26) and the renderer (16); PCSX2's database for the
+renderer during films (194). No core was changed for these here: making a
+person's choice beat the emulator's list would be the opposite rule, and the
+owner's.
+
+Left to the owner: Flycast runs eight discs and every MIL-CD disc on its
+high-level BIOS, where Flycast itself asks for the console's BIOS. The core
+cannot leave that to Flycast without a way for a package to ask for firmware
+by a disc's product id, which would be a new declaration.
