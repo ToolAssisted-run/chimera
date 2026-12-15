@@ -294,6 +294,9 @@ private:
 	 * game - for what the game has of its own, and its note - but what it
 	 * would set is not put over them (keptFor_: the game asked so). */
 	bool seeding_ = false;
+	/* what the last evaluate said of values this machine does not offer,
+	 * put back to its default ("" when none) */
+	std::string machineNote_;
 	std::string keptFor_;
 	/* The game (and package) the form was seeded with, while what the core
 	 * suggests for it may still sit in the settings: another game takes back
@@ -310,6 +313,9 @@ private:
 
 	std::string package_, packageSha1_, version_, slotsText_;
 	json::Json cfg_;
+	/* the same, as the engine reads it (not translated): what the firmware
+	 * a machine needs is worked out with */
+	json::Json rawCfg_;
 	/* the compile step: the modules the game's manifest lists (or the
 	 * sessions stored so far), whether each is there, and the run going on */
 	struct Module
@@ -384,8 +390,11 @@ private:
 	/* the packages the list shows, in its order */
 	std::vector<CoresViewModel::Package> shown_;
 	void listCores();
-	/* the renderer choice, as the machine has it, written into the settings */
-	void refreshRenderers();
+	/* the renderer choice, as the machine has it, written into the settings;
+	 * returns the renderer's name as shown when a value held for it, which
+	 * this machine does not offer, was put back to the machine's default,
+	 * else "" */
+	std::string refreshRenderers();
 };
 
 } // namespace chimera::vm

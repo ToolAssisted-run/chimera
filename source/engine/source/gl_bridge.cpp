@@ -1926,9 +1926,9 @@ static void shadowGiveBack(uint8_t *given, uintptr_t b)
 	*reinterpret_cast<uint64_t *>(b) = (uint64_t)(uintptr_t)given;
 }
 
-/* After a load that keeps the context (a core that keeps its objects, or a
- * second session holding the context): a mapping that is not persistent was
- * made by the frames the load threw away, and the restored machine does not
+/* After a load that keeps the context (a core that keeps its objects, or no
+ * fresh context to be had): a mapping that is not persistent was made by the
+ * frames the load threw away, and the restored machine does not
  * know it - it may even be in the middle of a map of its own, made with
  * another buffer of its own. So at the first GL call after the load the
  * driver's mapping is closed, nothing is copied (the guest's memory is the
@@ -3126,7 +3126,8 @@ extern "C" void ce_vk_flight_note(unsigned op)
 	flightNote(kFlightVulkan | (op & 0x0FFFFFFFu), 0);
 }
 
-/* Sessions that took the bridge and have not ended (ce_gl_session_end). */
+/* The session that took the bridge and has not ended (ce_gl_session_end):
+ * 0 or 1, since a process runs one machine. */
 static int g_holders;
 
 /* Mint a fresh id. It need only DIFFER from any other - the guest compares it
@@ -3185,34 +3186,20 @@ static void mint_context_id()
 
 extern "C" int32_t ce_gl_start(char *error_out, int32_t error_len)
 {
+	/* One machine per process (user-decided, 2026-12-15), so one session
+	 * holds the bridge at a time: the engine refuses a second machine before
+	 * it gets here. The context, the names the guest marks and the check of
+	 * its memory are that one session's, and go when it ends
+	 * (ce_gl_session_end). The next session makes a new context and gets a
+	 * new id (mint_context_id below), so a state carried across the two
+	 * sessions in one process (a greenzone reloaded after a project is
+	 * closed and opened again) shows the guest an id that has moved, its cue
+	 * to rebuild; issue #43 was a crash on that reopen when the id stayed. */
 	if (g_ready)
 	{
-		/* The context is made once per process and shared by every session,
-		 * because there is only ever one machine. But the GL objects a
-		 * renderer holds are not the context's, they are that SESSION's: made
-		 * during its boot, and meaningless to the next session even though the
-		 * driver's context outlived them. So each session that takes the bridge
-		 * gets a fresh id, and a state carried across the session boundary
-		 * (a greenzone reload after close-and-reopen, all in this one process)
-		 * shows the guest an id that has moved, which is its cue to rebuild.
-		 * Without this the id stayed put across sessions, the guest kept the
-		 * dead session's object names, and the first draw bound a gone
-		 * framebuffer and aborted - a crash on reopening a saved project
-		 * (issue #43). A fresh process already gets a new id from the block
-		 * below; this is the same signal for the in-process case. A session
-		 * that asks for the other profile (video.glProfile) is refused: the
-		 * context is the one there is, and the other session's objects are in
-		 * it. */
-		if (g_profileWanted != g_profileMade)
-		{
-			if (error_out && error_len > 0)
-				snprintf(error_out, error_len, "%s", chimera::lang::tr("gl.profile_held").c_str());
-			return 0;
-		}
-		mint_context_id();
-		flightNote(kFlightSession, 0);
-		g_holders++;
-		return 1;
+		if (error_out && error_len > 0)
+			snprintf(error_out, error_len, "%s", chimera::lang::tr("engine.one_machine").c_str());
+		return 0;
 	}
 
 	/* Making a context makes it current, and this runs while the frontend is
@@ -3311,9 +3298,9 @@ static void forgetContext()
  * after the restored one are orphans - nothing in the restored machine names
  * them - and stayed in the driver until the session ended: RPCS3 left about
  * 55 objects and 600 MB in it with each rewind. Every name the core held is
- * taken again in the fresh context (reserveNames). Not while a second session
- * holds the context: its objects are in it. CHIMERA_GL_SAME_CONTEXT_ON_LOAD
- * keeps the old behaviour (the same context, the id moved), for A/B. */
+ * taken again in the fresh context (reserveNames).
+ * CHIMERA_GL_SAME_CONTEXT_ON_LOAD keeps the old behaviour (the same context,
+ * the id moved), for A/B. */
 static uint64_t g_renewed;
 static void renewContext()
 {
@@ -3343,16 +3330,16 @@ static void renewContext()
 
 extern "C" uint64_t ce_gl_contexts_renewed(void) { return g_renewed; }
 
-/* A session that took the bridge has ended. When it is the last, its context
- * goes, and with it every object its renderer made: no core tears its
- * renderer down when its sandbox is destroyed, and the context used to live
- * for the whole process, so every texture, buffer, framebuffer, program and
- * sync a closed project made stayed in the driver - another project's worth
- * with each one opened. The next session that asks makes a new context. */
+/* The session that took the bridge has ended. Its context goes, and with it
+ * every object its renderer made: no core tears its renderer down when its
+ * sandbox is destroyed, and the context used to live for the whole process,
+ * so every texture, buffer, framebuffer, program and sync a closed project
+ * made stayed in the driver - another project's worth with each one opened.
+ * The next session that asks makes a new context. */
 extern "C" void ce_gl_session_end(void)
 {
 	if (!g_ready || g_holders == 0) return;
-	if (--g_holders != 0) return;
+	g_holders = 0;
 	ce_gl_release();
 	flightNote(kFlightStopped, 0);
 	end_context();

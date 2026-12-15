@@ -96,6 +96,41 @@ std::string entryText(ce_package *p, const char *name)
 	return d != nullptr ? std::string(reinterpret_cast<const char *>(d), static_cast<size_t>(len)) : std::string();
 }
 
+/* the machine a package's settings choose, by its place in "machines", as
+ * the engine chooses it (ceChooseMachine): the machine setting's value (the
+ * one given, else its first declaration's default) named by a machine's
+ * "when" list, or by its id when it has no "when" list; a value that names
+ * no machine is the first. -1 when the package lists no machines */
+int64_t machineChosen(const Json &cfg, const Json &values)
+{
+	const Json *list = cfg.find("machines");
+	if (list == nullptr || list->kind != Json::Kind::Array || list->items.empty()) return -1;
+	std::string value;
+	if (const Json *setting = cfg.find("machineSetting"); setting != nullptr && setting->kind == Json::Kind::String)
+	{
+		if (const Json *decls = cfg.find("settings"))
+			for (const Json &d : decls->items)
+				if (const Json *n = d.find("name"); n != nullptr && n->kind == Json::Kind::String && n->text == setting->text)
+				{
+					if (const Json *def = d.find("default"); def != nullptr && def->kind == Json::Kind::String) value = def->text;
+					break;
+				}
+		if (const Json *v = values.find(setting->text); v != nullptr && v->kind == Json::Kind::String) value = v->text;
+	}
+	for (size_t i = 0; i < list->items.size(); i++)
+	{
+		const Json &m = list->items[i];
+		if (const Json *when = m.find("when"); when != nullptr && when->kind == Json::Kind::Array)
+		{
+			for (const Json &w : when->items)
+				if (w.kind == Json::Kind::String && w.text == value) return static_cast<int64_t>(i);
+		}
+		else if (const Json *id = m.find("id"); id != nullptr && id->kind == Json::Kind::String && id->text == value)
+			return static_cast<int64_t>(i);
+	}
+	return 0;
+}
+
 void setMember(Json &obj, const std::string &name, Json v)
 {
 	obj.kind = Json::Kind::Object;
@@ -967,21 +1002,18 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 				return false;
 			}
 			if (!chooseCore(last.coreName, error, last.package)) return false;
+			machineNote_.clear();
 			Json values;
 			std::string jerr;
 			if (!json::parse(last.settings, values, jerr) || values.kind != Json::Kind::Object) values = Json(), values.kind = Json::Kind::Object;
 			seeding_ = true;
-			/* the machine its settings name, then the settings */
-			if (const Json *chosen = values.find(form_.machineSetting()); chosen != nullptr && !form_.machineSetting().empty())
-				if (const Json *list = cfg_.find("machines"))
-					for (size_t i = 0; i < list->items.size(); i++)
-						if (const Json *when = list->items[i].find("when"))
-							for (const Json &w : when->items)
-								if (w.text == chosen->text)
-								{
-									std::string e;
-									run("chooseMachine", {static_cast<int64_t>(i)}, e);
-								}
+			/* the machine its settings name (the engine's rule), then the settings */
+			if (!form_.machineSetting().empty() && values.find(form_.machineSetting()) != nullptr)
+				if (const int64_t at = machineChosen(rawCfg_, values); at >= 0)
+				{
+					std::string e;
+					run("chooseMachine", {at}, e);
+				}
 			form_.setValues(values);
 			std::error_code ec;
 			for (const auto &[slotId, path] : last.files)
@@ -995,7 +1027,7 @@ NewProjectViewModel::NewProjectViewModel(Dispatcher &dispatcher, SessionViewMode
 			}
 			seeding_ = false;
 			evaluate();
-			tell(tr("new_project.last_answers"));
+			tell(machineNote_.empty() ? tr("new_project.last_answers") : machineNote_);
 			return true;
 		});
 	command("create", "makes the project and opens it, as Chimera does: written nowhere until it is first saved, which "
@@ -1219,6 +1251,10 @@ void NewProjectViewModel::completeForAgent(const AgentRequest &request, std::fun
 	/* the machine the agent named: its id, its label, or a value of its setting */
 	Json values = request.settings.kind == Json::Kind::Object ? request.settings : Json();
 	values.kind = Json::Kind::Object;
+	/* the machine is the system argument's to choose, as the window asks it
+	 * on its first page, apart from the settings */
+	if (!form_.machineSetting().empty() && values.find(form_.machineSetting()) != nullptr)
+		return refused(tr("agent.machine_in_system", {form_.machineSetting()}));
 	int64_t machineAt = -1;
 	if (!request.system.empty())
 	{
@@ -1350,6 +1386,24 @@ void NewProjectViewModel::finishForAgent(const AgentRequest &request, const std:
 				return n != nullptr && n->text == name;
 			});
 			if (!declared) return refused(tr("agent.no_setting", {coreName, name}));
+			/* the renderer is asked apart, as on the window's first page: its
+			 * value went in with the others and stays when this machine has it */
+			if (name == "renderer")
+			{
+				const Json *decl = form_.applies(name) ? form_.declaration(name) : nullptr;
+				const Json *options = decl != nullptr ? decl->find("options") : nullptr;
+				std::string list;
+				bool known = false;
+				if (options != nullptr)
+					for (const Json &o : options->items)
+					{
+						list += (list.empty() ? "" : ", ") + o.text;
+						known = known || (value.kind == Json::Kind::String && o.text == value.text);
+					}
+				if (list.empty()) return refused(tr("agent.no_renderer", {coreName}));
+				if (!known) return refused(tr("agent.not_a_renderer", {value.kind == Json::Kind::String ? value.text : json::write(value), coreName, list}));
+				continue;
+			}
 			if (!form_.set(name, valueOfJson(value), error)) return refused(error);
 		}
 	evaluate();
@@ -1932,6 +1986,15 @@ bool NewProjectViewModel::chooseCore(const std::string &name, std::string &error
 		return false;
 	}
 	const std::string config = entryText(p, "waterbox.config");
+	/* and as the engine reads it, untranslated, for the settings it starts with */
+	{
+		uint64_t len = 0;
+		const uint8_t *raw = ce_package_entry(p, "waterbox.config", &len);
+		std::string rawError;
+		rawCfg_ = Json();
+		if (raw == nullptr || !json::parse(std::string_view(reinterpret_cast<const char *>(raw), static_cast<size_t>(len)), rawCfg_, rawError))
+			rawCfg_ = Json();
+	}
 	slotsText_ = entryText(p, "file_slots.json");
 	packageSha1_ = ce_package_sha1(p) != nullptr ? ce_package_sha1(p) : "";
 	ce_package_free(p);
@@ -2031,19 +2094,17 @@ bool NewProjectViewModel::chooseCore(const std::string &name, std::string &error
 	int64_t chosen = -1;
 	if (const Json *list = cfg_.find("machines"); list != nullptr && !machineSetting.empty())
 	{
-		std::string preset;
-		for (const Json &d : form_.declarations())
-			if (const Json *n = d.find("name"); n != nullptr && n->text == machineSetting)
-				if (const Json *v = d.find("default")) preset = v->text;
 		for (size_t i = 0; i < list->items.size(); i++)
 		{
 			const Json &m = list->items[i];
 			const Json *label = m.find("label");
 			const Json *id = m.find("id");
 			names += (i ? "\n" : "") + (label != nullptr ? label->text : id != nullptr ? id->text : std::to_string(i));
-			if (const Json *when = m.find("when"); chosen < 0 && when != nullptr)
-				for (const Json &w : when->items) chosen = w.text == preset ? static_cast<int64_t>(i) : chosen;
 		}
+		/* the machine the package's default names, as the engine chooses it */
+		Json none;
+		none.kind = Json::Kind::Object;
+		chosen = machineChosen(rawCfg_, none);
 		if (chosen < 0 && !list->items.empty()) chosen = 0;
 	}
 	machines.set(names);
@@ -2171,7 +2232,9 @@ void NewProjectViewModel::suggestFor(const std::string &game, bool again)
 			suggestRunner_(package_, game, files, slots, settings, done);
 			return;
 		}
-		/* here, with no machine open */
+		/* here, which starts a machine to ask: refused while another is
+		 * open in this process (one machine per process, 2026-12-15); the
+		 * window gives a runner that asks in a chimera-run process */
 		std::string why;
 		const std::string answer = askForSuggestion(package_, game, files, slots, settings, why);
 		done(answer, why);
@@ -2235,7 +2298,7 @@ void NewProjectViewModel::takeBackSeeded(const std::string &text)
 	form_.evaluate();
 }
 
-void NewProjectViewModel::refreshRenderers()
+std::string NewProjectViewModel::refreshRenderers()
 {
 	/* named for what they are: where the drawing happens, and how */
 	auto spelled = [](const std::string &v) -> std::string {
@@ -2252,7 +2315,7 @@ void NewProjectViewModel::refreshRenderers()
 		renderers.set("");
 		renderer.set(-1);
 		rendererCaveat.set("");
-		return;
+		return {};
 	}
 	if (options == nullptr || options->items.empty())
 	{
@@ -2260,7 +2323,7 @@ void NewProjectViewModel::refreshRenderers()
 		renderers.set(spelled("default"));
 		renderer.set(0);
 		rendererCaveat.set("");
-		return;
+		return {};
 	}
 	std::string lines;
 	for (const Json &o : options->items) lines += (lines.empty() ? "" : "\n") + spelled(o.text);
@@ -2274,7 +2337,15 @@ void NewProjectViewModel::refreshRenderers()
 		return int64_t{-1};
 	};
 	int64_t chosen = -1;
-	if (const Json *v = form_.values().find("renderer")) chosen = at(v->text);
+	const Json *held = form_.values().find("renderer");
+	if (held != nullptr) chosen = at(held->text);
+	/* one held that this machine does not offer goes back to its default, and is said */
+	std::string putBack;
+	if (held != nullptr && chosen < 0)
+	{
+		const Json *label = decl->find("display");
+		putBack = label != nullptr && !label->text.empty() ? label->text : std::string("renderer");
+	}
 	if (chosen < 0)
 		if (const Json *d = decl->find("default")) chosen = at(d->text);
 	if (chosen < 0) chosen = 0;
@@ -2291,6 +2362,7 @@ void NewProjectViewModel::refreshRenderers()
 	rendererCaveat.set(value.size() > 3 && value.compare(value.size() - 3, 3, "-hw") == 0
 			? tr("new_project.hardware_renderer")
 			: "");
+	return putBack;
 }
 
 void NewProjectViewModel::declareSettings()
@@ -2437,7 +2509,19 @@ void NewProjectViewModel::evaluate()
 	const std::string map = slotMap();
 	form_.setSlots(map);
 	form_.evaluate();
-	refreshRenderers();
+	/* a value the machine now chosen does not offer (another machine's, or
+	 * the last project's under another package) is put back to this
+	 * machine's default, and said */
+	std::vector<std::string> put = form_.keepOffered();
+	/* the renderer too, which the form does not list among the settings */
+	if (std::string renderer = refreshRenderers(); !renderer.empty()) put.push_back(std::move(renderer));
+	if (!put.empty())
+	{
+		std::string names;
+		for (const std::string &n : put) names += (names.empty() ? "" : ", ") + n;
+		machineNote_ = tr("new_project.machine_default", {names});
+		tell(machineNote_);
+	}
 
 	/* the core's suggestion for the game, once a game: first, since what the
 	 * game has of its own is part of what applies */
@@ -2503,7 +2587,7 @@ void NewProjectViewModel::evaluate()
 	{
 		/* a large file in the firmware folder is read away from the window: it is looked at again when it is known */
 		DeferLargeHashes defer;
-		found = neededFirmware(firmwareDecl, settingsDecl, map, recorded, none, firmwareIndex_, &cfg_);
+		found = neededFirmware(firmwareDecl, settingsDecl, map, recorded, none, firmwareIndex_, &rawCfg_);
 		for (const std::string &path : defer.paths())
 		{
 			std::string known;

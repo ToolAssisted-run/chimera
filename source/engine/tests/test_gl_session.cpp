@@ -130,15 +130,20 @@ int main()
 	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
 	assert(!isBuffer(name));   /* the new session's context has none of the old one's objects */
 
-	/* two sessions holding it: the first to end leaves it to the second */
-	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	/* one machine per process (2026-12-15): a second session that asks while
+	 * this one holds the bridge is refused, and this one goes on drawing */
+	{
+		char second[256] = "";
+		assert(ce_gl_start(second, (int32_t)sizeof second) == 0);
+		std::printf("test_gl_session: a second session while one holds the bridge: refused (%s)\n", second);
+		assert(std::strstr(second, "one machine at a time") != nullptr);
+	}
 	gen = ChimeraGlArgs_glGenBuffers{ 1, &name };
 	call(CHIMERA_GL_OP_glGenBuffers, &gen);
 	bind = ChimeraGlArgs_glBindBuffer{ GL_ARRAY_BUFFER, name };
 	call(CHIMERA_GL_OP_glBindBuffer, &bind);
 	ce_gl_release();
-	ce_gl_session_end();
-	assert(isBuffer(name));
+	assert(name != 0 && isBuffer(name));
 	ce_gl_session_end();
 
 	/* A load leaves fences no restored guest knows of; once signalled they
@@ -326,18 +331,19 @@ int main()
 		ce_gl_release();
 		ce_gl_session_end();
 	}
-	/* two sessions holding the context: a load keeps it, with the other's objects */
+	/* a refused second session leaves the bridge to the one that holds it: a
+	 * load still gives that one a fresh context, and its end ends the bridge */
 	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
-	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	assert(ce_gl_start(err, (int32_t)sizeof err) == 0);
 	{
-		const GLuint other = texture();
+		const GLuint old = texture();
 		ce_gl_release();
 		const uint64_t renewed = ce_gl_contexts_renewed();
 		ce_gl_state_loaded(9);
-		assert(ce_gl_contexts_renewed() == renewed && isTexture(other));
+		assert(ce_gl_contexts_renewed() == renewed + 1 && !isTexture(old));
 	}
 	ce_gl_session_end();
-	ce_gl_session_end();
+	assert(ce_gl_available() == 0);
 
 	/* ---- shadows of mapped buffers (2026-10-19): a mapping the guest flushes
 	 * or unmaps is a buffer of its own, filled from the driver and copied back

@@ -2424,6 +2424,9 @@ moved on first use.
 One slip worth a line: a hand-typed separator went into the source as a raw
 control character, six times over. It compiled and ran; it is now an escape.
 
+2026-12-15: each window now keeps its own folder inside `<data>/recovery/<id>`;
+see "Each window keeps its own crash copy" below.
+
 ## A crash no handler sees still says what it was (user-decided, 2026-09-13)
 
 The crash that started the recovery work was a graphics driver's fast fail:
@@ -2798,6 +2801,10 @@ the pin alone, which is what keeps a project openable at all.
 The Chimera version was already rewritten by every save, with the version that
 created the project kept as `OriginalEmuVersion`; the core now follows the same
 rule.
+
+2026-12-15: those headers went with the C# window on 2026-10-27 and are written
+again; see "A saved project records the Chimera build and savestate format
+again" below.
 
 ## A game's compiled code is filed under the game (user-decided, 2026-09-17)
 
@@ -8137,6 +8144,10 @@ the witness 99 passed and 0 failed, the interface tests 1108 with none failed
 (23 skipped, as before), the Windows build compiles, and the PCSX2 core's
 test script 44 passed, 0 failed, 6 skipped.
 
+(2026-12-15: two threads no longer open two machines at once. A process runs
+one machine, and a second open is refused: see "One emulated machine in a
+process" at the end of this log.)
+
 ## A state's pages are found through the dirty map (2026-10-18)
 
 **What was found.** Taking an anchor (a whole state the history keeps) walked
@@ -8713,6 +8724,10 @@ skipped); the Windows build compiles; the PCSX2 core's test script 44
 passed, 0 failed, 6 skipped. Dolphin's gate passes with a fresh context
 (25 ok, 9 skipped).
 
+(2026-12-15: there is no second session holding the context any more. A
+process runs one machine, and the bridge refuses a second session: see "One
+emulated machine in a process" at the end of this log.)
+
 ## Mapped GL buffers are the core's own memory (user-decided, 2026-10-19)
 
 **What was wrong.** When a core maps a GL buffer, the driver answers with a
@@ -8814,6 +8829,10 @@ the engine before this change:
 
 Not tested: an AMD or Intel card, where the cores may map buffers in
 other ways.
+
+(2026-12-15: there is no second session holding the context any more. A
+process runs one machine: see "One emulated machine in a process" at the
+end of this log.)
 
 ## Issue 317: every core's default bindings, checked (2026-10-19)
 
@@ -21001,6 +21020,10 @@ card or on Windows yet.
 profile, with no list of versions to walk; see "On a Mac, the GPU bridge
 uses Mesa's OpenGL first, then Apple's" below.)
 
+(2026-12-15: a second session is now refused the bridge whichever kind
+of context it asks for, since a process runs one machine: see "One emulated
+machine in a process" at the end of this log.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -22738,6 +22761,9 @@ permission. Seen while testing, not changed: after opening over itself
 with changes not saved, a copy of the project as opened is kept once more
 in the recovery folder before the window marks it saved; the record names
 this window, and the folder goes when the project closes.
+
+2026-12-15: whose folder it is is now told by the folder's name, one folder
+for each window; see "Each window keeps its own crash copy" below.
 
 ## A frame advanced by hand is drawn at any speed (2026-12-10, issue 794)
 
@@ -25574,14 +25600,19 @@ recommended answer.
   to the machine is not counted: that machine does not read it, or reads it
   with a fallback equal to the declared default. This was checked by reading
   the cores' own code for every such setting, in the November checkouts of
-  ares, dsda, duckstation, flycast, gearboy, geargrafx, gearsystem,
-  mamehome, mednafen, mesen, rawgl and supermodel; nothing was run, and the
-  published builds may be newer than those checkouts. Every other project
-  keeps its id and its caches.
+  ares, dsda, duckstation, flycast, gambatte, gearboy, geargrafx,
+  gearsystem, mamehome, mednafen, mesen, rawgl and supermodel (gambatte,
+  whose `linkModel1` to `linkModel4` are read only on the link machines
+  that declare them, with "GB" as their fallback, was added after a
+  review); nothing was run, and the published builds may be newer than
+  those checkouts. Every other project keeps its id and its caches.
 - The window works out the firmware a project needs with the same rule
-  (`neededFirmware` asks `ce_package_settings`), so a machine that starts
-  with its own default for a setting is also given the firmware file that
-  default names.
+  (`neededFirmware` asks `ce_package_settings`, with the package's
+  `waterbox.config` as the engine reads it, not translated), so a machine
+  that starts with its own default for a setting is also given the firmware
+  file that default names. A package setting that does not apply to the
+  machine is not there at all, as the core is given none; only a game's own
+  settings are filled from their declarations' defaults.
 
 **Which published cores this touches.** The newest x86_64 package of each of
 the 83 official cores was read on 2026-12-15. Only these give a machine
@@ -25644,6 +25675,17 @@ machine with its own default the firmware entry that default names. All 134
 meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
 the engine compiles for Windows, and the package tests pass on all 83
 published packages.
+
+Added after a second review, the same day: with the package's config, the
+window's firmware no longer fills in the first declaration's default of a
+package setting that does not apply to the machine (a setting declared for
+one machine alone, and a firmware entry asked for at its default, asked for
+on the other machine too), and it hands the engine the config untranslated,
+as the engine reads it. Tested: a check of `neededFirmware` with such a
+package asks for the entry on the first machine and not on the second; it
+was seen to fail with the old filling. All 135 meson tests and the end-to-
+end test (133 passed, 0 failed, 1 known) pass, the engine compiles for
+Windows, and the package tests pass on all 83 published packages.
 
 ## RAM Watch, RAM Search, the Lua Console and column headings take the theme's list colours (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
@@ -25819,3 +25861,511 @@ the setting in session.cpp says it too. No test was added: what the session
 does with Vulkan is unchanged, and a test of it would need a synthetic core
 with the Vulkan guest kit.
 
+## Integer scale counts the screen's own pixels; Window Size stays in Qt's units (user-decided, 2026-12-15: the recommended answer, accepted with the others; the picture's placing chosen by the maintainer, 2026-12-15)
+
+Windows and most Linux desktops let a screen be scaled to 125% or 150%. Qt
+then works in scaled units: one unit is 1.25 or 1.5 of the screen's real
+pixels. Chimera worked out where the picture goes in those units, so Config >
+Display's "integer scale", which grows the picture by whole steps of its size
+so that every game pixel is as large as every other, grew it by whole steps
+of units, not of pixels. At 125%, a picture grown 6 times had game pixels 7.5
+screen pixels wide, drawn 7 and 8 pixels wide in turn. Auto Prescale, which
+grows a smoothed picture by whole steps before it is smoothed, also chose its
+steps for an area smaller than the real one.
+
+The question put to the owner: on such a screen, should View > Window Size's
+1x to 10x count the screen's real pixels too? Then 2x of a 256-pixel-wide
+game would be 512 real pixels, and the window would look smaller than it does
+now.
+
+Decided by the owner: no. Window Size's 1x to 10x stay in Qt's scaled units,
+as before, so a window keeps the size it had. Only the picture's placing
+inside the window counts the screen's pixels, which makes integer scale do
+what it says; that part is the maintainer's choice.
+
+What changed (`PictureItem::updatePaintNode`, `source/ui/qt/picture_item.cpp`):
+the area the picture is fitted into is measured in the screen's pixels (the
+item's size times the window's device pixel ratio), the fit is worked out
+there, and the picture's edges are put on whole screen pixels, counted from
+where the item lies on the screen, before the rectangle is turned back into
+Qt's units. The client padding of Config > Display is in Qt's units and is
+grown by the same ratio. Auto Prescale chooses its steps for the area in the
+screen's pixels. The fitting itself (`DisplayFit` in the view models) is
+unchanged and knows nothing of the screen. The Capture OSD of Encode Video,
+which paints the picture into a video of the picture area's size in Qt's
+units, is unchanged: its whole steps were already whole pixels of the video.
+
+What a person will notice: at 125% or 150% with integer scale on, every game
+pixel is now the same number of screen pixels, and the picture is the
+largest whole number of screen pixels per game pixel that fits. Because the
+window's sizes stay in Qt's units, that may leave a border inside a window of
+a size chosen in View > Window Size: at 125%, Window Size 2x of a 256-pixel
+picture is 640 screen pixels wide, and the picture in it is 512 (2 screen
+pixels a game pixel), where before it filled the 640 unevenly. With integer
+scale off, the picture is placed as before, its edges now on whole screen
+pixels, which moves an edge by less than a pixel.
+
+The same holds at every other scale. On a screen at 200% (a Mac's Retina
+screen, a 4K monitor set to 200%), integer scale now grows the picture by
+whole screen pixels, so a game pixel can be 3 or 5 screen pixels, one and a
+half or two and a half times its size in Qt's units, where before it grew by
+twos. For example, in an area 400 units wide (800 screen pixels) a picture
+256 pixels wide was 256 units wide and is now 384 (3 screen pixels a game
+pixel). A window of View > Window Size's Nx, whose picture area is N times
+the game's size in Qt's units, is filled exactly by an integer-scaled picture
+when N times the scale is a whole number: at 125% only 4x and 8x, at 150%
+every even step, at 200% every step; the other steps leave a border.
+
+A window moved to a screen of another scale keeps its size in Qt's units, so
+the picture item is not marked as changed, and while the machine is paused
+no frame comes. The picture kept the place worked out for the other screen
+until the next frame or resize: moved from 125% to 100%, a picture of 409.6
+units was drawn 409.6 pixels wide, 1.6 pixels a game pixel. The item now
+asks to be drawn again when Qt tells it the scale changed (the item change
+`ItemDevicePixelRatioHasChanged`, which Qt's window sends to every item that
+draws when its device pixel ratio changes). A move of the picture inside the
+window without a change of its size or a new frame (a bar above it changing
+height while paused) still waits for the next frame or resize: Qt tells an
+item when it moves within its parent, but not when an item above it moves.
+
+Tested by a new window test run three times, `picture scale`, `picture scale
+125` and `picture scale 150` (`source/ui/qt/tests/test_picture_scale.cpp`,
+with `QT_SCALE_FACTOR` unset, 1.25 and 1.5): a 16 by 8 checkerboard is drawn
+sharp with integer scale on, below a strip 7.4 units tall so that the item
+starts between two screen pixels, and the window is shot. Each square of the
+board, along a row and down a column, must be the same whole number of screen
+pixels, the largest that fits, and the picture must start on a whole screen
+pixel. On the code before this change all three runs failed: at 125% the
+squares were 8 and 7 screen pixels in turn (7.5 on average, where 8 fit) and
+the picture started at 4.375, 29.25; at 150% and at 100% the squares were
+even (9 and 6) but the picture started between two screen pixels (5.25,
+35.1 and 3.5, 23.4), as a centred picture can.
+
+The same test then leaves the window idle, tells the item the scale changed,
+and waits for the item to be drawn again. Without the item's answer to that
+notice it was not drawn again in two seconds. This proves the item's answer
+to the notice, not that a real change of screen sends it: Qt's offscreen
+screen cannot change its scale while the program runs.
+
+All of this was seen only through Qt's software renderer, with the screen's
+scale imitated by `QT_SCALE_FACTOR`. It was not tried on a real scaled
+screen, on a graphics card, on Windows or on macOS.
+
+## A machine needs no `when` list (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**The question.** Should the package tests require every machine of a
+package of several to carry a `when` list?
+
+**What was decided.** No. Since the engine has one rule for choosing a
+machine and for which settings apply to it (see "A setting a project leaves
+out starts at its machine's own default"), a machine with only an `id`
+works: the machine setting chooses it when its value is the `id`, and a
+setting's `when` names it by its `id`.
+
+**What changed.** The package tests now read a machine the same way. Before,
+they took a machine with no `when` list to have every declaration, so a
+package whose machines have only an `id` and that gives a setting one
+declaration a machine was refused as declaring it twice. `docs/project.md`
+says that a machine needs no `when` list. Every published package lists
+`when` on all its machines, so none is affected.
+
+**Tested.** A new check among the package tests' own rules gives them a
+package of two machines with only an `id` and a setting declared once for
+each by `id`: it passes, and the window gives each machine its own
+declaration and its own default. It was seen to fail with the package tests'
+old reading of such a machine. The engine's side is checked by
+`test_firmware` (machines with only an `id`). All 134 meson tests and the
+end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
+for Windows, and the package tests pass on all 83 published packages.
+
+Added after a review, the same day: the New Project window found the machine
+from `when` lists only, so with machines that have only an `id` it started
+on the first machine whatever the package's default, and on "Open on last
+project" it left the machine box on the first machine and dropped a game
+only the project's machine takes. It now chooses the machine by the engine's
+rule (a machine's `when` list, else its `id`, else the first), in one place
+for both. The package tests also read two odd shapes as the engine does: a
+setting's `"when": []` names no machine, and an item of a `when` list that
+is not a string names none. Tested: a New Project test of a package whose
+two machines have only an `id`, the second its default and the only one that
+takes the game's kind of file, checks the machine chosen, the game taken,
+and "Open on last project" on a project of that machine; and a package-test
+check of the two odd shapes. Each was seen to fail with its change taken
+out. All 135 meson tests and the end-to-end test (133 passed, 0 failed, 1
+known) pass, the engine compiles for Windows, and the package tests pass on
+all 83 published packages.
+
+## New Project puts a value the new machine does not offer back to its default, and says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** In the New Project window, a setting kept the value
+chosen for it when the machine changed, even when the new machine does not
+offer that value: on a package whose boards narrow a port's choices, a mouse
+chosen on one board stayed chosen on a board that takes no mouse, and the
+project recorded it. The same happened when the window opened on the last
+project's answers and the package had changed since, so that a value the
+project holds is no longer one of the setting's choices.
+
+**What was decided.** When the machine changes, or a package has changed
+under the last project's answers, and a setting holds a value the new
+machine does not offer, New Project uses the new machine's default instead
+and says so on its status line. The machine's default is the one the engine
+starts the machine with (see "A setting a project leaves out starts at its
+machine's own default"): the machine's `settingOverrides` default, else the
+declaration's.
+
+**What changed.** The settings form behind the window lets go of every value
+a setting, as the chosen machine has it, does not take (a choice it does not
+offer, a number outside its range: the same check a value typed in gets), so
+that setting is at the machine's default, and New Project says "This machine
+does not offer the value chosen for Port: it is at the machine's default."
+naming the settings. Project Settings is not changed: a running machine's
+values are not moved by this. The renderer, which New Project asks for
+beside the machine, is put back the same way, to the machine's default
+renderer (else its first), and named in the same line.
+
+**Tested.** The view-model test of the New Project window chooses the mouse
+on the first test board and then the second board, which takes no mouse: the
+port is at that board's default and the line says so. It then opens on a
+last project whose port holds a value the package does not offer: the port
+is at the machine's default and the line says so. Both were seen to fail
+without the change. All 134 meson tests and the end-to-end test (133 passed,
+0 failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.
+
+Added after a review, the same day: the renderer was put back to the
+machine's default without a word; it is now named in the same line. Tested:
+the same test chooses the hardware renderer on the first board, which the
+second board does not offer, before choosing the second board: the line
+names Port and Renderer and the renderer is the board's software one. It was
+seen to fail with the renderer left out of the line. All 135 meson tests and
+the end-to-end test (133 passed, 0 failed, 1 known) pass, the engine
+compiles for Windows, and the package tests pass on all 83 published
+packages.
+
+## An agent's `create_project` takes a renderer and refuses the machine setting (user-decided, 2026-12-15)
+
+Settled by the owner's decision of 2026-12-15 that `docs/mcp-server.md`
+changes in a pull request that names the change (see that section): the
+`create_project` row of that document now says what this tool does with
+these two settings, and this change is named in the pull request.
+
+**What was wrong.** The New Project window asks for the renderer on its
+first page, apart from the other settings, so the form behind it did not
+list `renderer` among the settings it takes. An agent that gave `renderer`
+in `create_project`'s settings was refused as if it had named a setting
+that does not exist. An agent that gave the setting that chooses the
+machine (for example `board` or `model`) in the settings, instead of the
+`system` argument, was refused too, but late and with a misleading text
+("no setting board applies here"), after the form had already been moved to
+the machine that value names while the slots stayed on `system`'s machine.
+Nothing was made.
+
+**What changed.** `renderer` in the settings is checked against the
+renderers the chosen machine offers: one of them is used, as if chosen on
+the window's first page; another is refused, naming the ones there are. The
+setting that chooses the machine is refused in the settings, with a pointer
+to `system`. The tool's description of `settings` says both, and the
+`create_project` row of `docs/mcp-server.md` says both.
+
+**Tested.** The view-model test of `create_project` now also makes a project
+of the test core with two boards: giving the board in the settings is
+refused with the pointer, an unknown renderer is refused with the list, and
+the hardware renderer is taken and reaches the project (the engine is asked
+for the GPU bridge when it opens). Each check was seen to fail with the
+change taken out. All 134 meson tests and the end-to-end test (133 passed, 0
+failed, 1 known) pass, the engine compiles for Windows, and the package
+tests pass on all 83 published packages.
+
+## One emulated machine in a process (user-decided, 2026-12-15)
+
+**The question.** `engine.h` said that two threads may open sessions at once,
+and the OpenGL bridge let two sessions share its context: a second session
+took the context the first had made, and a load kept it while both held it.
+But miniBox, the sandbox every core runs in, keeps some of what a running
+core needs once for the whole process: the core's context, the list of
+memory its fault handler watches, and a switch that is read when a machine
+is made. The OpenGL bridge kept one check of the core's memory and one
+pointer to the object names the core marks, and the Vulkan bridge one
+device, each for whichever session set it last. Two machines open at once in
+one process would share all of these: when one ended, the memory check was
+off for the other, and the other's next load read the names from the freed
+machine. The choices put to the owner were: one machine per process, with a
+second open refused; several open but run one at a time on one thread; or
+several running at once with all of that kept for each session.
+
+**Decided by the owner:** one machine per process. Opening a second machine
+while one is open is refused with a clear message; the OpenGL bridge's path
+for two sessions sharing its context goes, with the parts of its tests that
+held it; `engine.h` and the documents say so. If the window itself turned out
+to hold two machines at some moment, the question was to go back to him.
+
+**Measured first.** A build of our own, not committed, counted the machines
+open in each process (one more for each session made, one fewer for each
+freed) and wrote every change to a file with the process and the thread.
+The highest count each program reached:
+
+- the full test round (134 of 134 meson tests passed, and the end-to-end
+  test with the synthetic core 133 passed, 0 failed, 1 known): 1 in every
+  one of the 350 processes that opened a machine. They were 94 runs of the
+  window (among them a project opened over a running one, branches made and
+  loaded from Lua, and an agent reading, editing and branching through the
+  window's MCP server), 239 runs of chimera-run, 2 of chimera-mcp and 15
+  test programs; the view-model tests alone opened 503 machines, some of
+  their processes on up to 131 threads one after another, never two at
+  once;
+- the window on its own, opening a project, making two branches and loading
+  them three times, opening a second project over the first and closing:
+  at most 1. It made two machines, both on its machine thread, and freed
+  the first before it made the second; making and loading branches made
+  none.
+
+No program held two machines at any moment the counter saw, so nothing
+goes back to the owner. The window closes its machine before it opens the
+next, the MCP server too (`docs/mcp-server.md`, "One machine at a time"),
+and the New Project wizard and the core tools ask the core in a chimera-run
+process of their own.
+
+A review of the code afterwards found one case no test walks, where the
+window did hold two machines: a Lua script's `client.openproject` or
+`client.reboot_core` while a core holds its own frame (issue 610, a core
+stopped in its own debugger, for example). Close, Open Project and Restart
+end such a hold first; the two script calls did not, so the new machine was
+opened inside the held frame, beside the held one, which was then left
+running and never freed. With the refusal alone the script's open would
+have failed there. Now the two script calls end the hold first as the other
+three do: the held frame goes on to its end, the old machine goes, and the
+new one opens.
+
+**What changed.**
+
+- The engine takes the process's one place for a machine before it starts
+  anything, in the one function every open goes through, and gives it back
+  when the session is freed or the open fails. A session that only asks the
+  core something (its suggested settings, or a tool run) holds the place
+  until it is freed, as any other. While a machine is open,
+  `ce_session_open_project`, `ce_project_suggest_settings` and
+  `ce_package_run_tool` are refused with "another machine is already open:
+  Chimera runs one machine at a time, so close it first", a new text
+  (`engine.one_machine`) in all 26 languages. No engine function was added,
+  changed or removed.
+- The OpenGL bridge refuses a second session while one holds it, with the
+  same text. The path where a second session took the context is gone, and
+  with it the refusal of a second session that asked for the other kind of
+  context (`gl.profile_held`, removed from the 26 tables). Each session still
+  gets a context of its own with a new id, so a project closed and opened
+  again in one process still rebuilds (issue 43), and a load still gives the
+  session a fresh context.
+- `engine.h`, `docs/gpu-bridge.md` and the two older sections of this log
+  that described two sessions, and the two about the bridge's profile and
+  mapped buffers, say so. miniBox is not changed: with one machine in a
+  process, the state it keeps for the whole process is no longer shared by
+  two machines at once.
+- A machine whose open is ended by something thrown part way (in practice,
+  no memory left) is not given back, as before. The OpenGL bridge it took is
+  now ended on that way out, so later machines can have it. The Vulkan
+  bridge is not: a later machine of that process may then find no Vulkan,
+  and the machine left behind stays in memory.
+
+**Tested.** A new view-model test, `oneMachineAtATime`, opens a project in
+the window's session and, from another thread, opens the same project and
+asks the core for its suggested settings and runs one of its tools: all
+three are refused with the new text, and the window's machine still
+advances a frame. After the window closes its machine, a machine opens and
+is freed twice; an open of a package that does not exist fails, and so does
+one whose game the core refuses in Init, and the next open works after each.
+The test of a core's own windows now also holds a frame and sends a
+script's open and then a script's reboot through it: each ends the hold,
+and the machine opens again on frame 0 with no failed open counted. That a
+session started only to ask the core holds the place until it is freed is
+not shown by a test: no test can reach into the moment between the core's
+answer and the machine being freed. A test of two threads, one running the
+core's tool and one opening a machine, did not fail in two seconds with the
+fix taken out, so it was not kept. The fix is that this way out now goes
+through the same two lines as an ordinary open's. The OpenGL session
+test's two parts that held two sessions now check that a second session is
+refused while one holds the bridge, that the one holding it still makes and
+binds a buffer, and that its loads still give it a fresh context; the
+OpenGL profile test checks the refusal for both kinds of context. The
+OpenGL tests ran on Mesa's software renderer (llvmpipe), not on a graphics
+card.
+
+Broken on purpose once, with the refusal taken out of the engine and the
+bridge's second-session path put back: the view-model test failed (the
+second open was then refused by a check that the guest's fixed memory is
+free, with a message naming memory addresses, because the test opens the
+same core twice; a core placed elsewhere would have started), and both
+OpenGL tests failed at the line that expects the refusal.
+
+The full round on this change: meson test 134 of 134 passed, the end-to-end
+test 133 passed, 0 failed, 1 known, and the engine and miniBox compile for
+Windows. Not run on Windows or macOS, and not on a graphics card.
+
+## A crash's unsaved work is no longer deleted because the project file is newer (2026-12-15)
+
+**What was wrong.** When a project opens, Chimera first looks in its
+recovery folder for unsaved work that a crash left (the copy kept against a
+crash: a journal of every change, and copies of the project). If the
+project file had been written after that work was last kept, the folder was
+deleted at once, on the grounds that the file "holds that work already".
+That is true after a save by the same window, but that save removes the
+folder itself, so the rule only ever ran in the other cases, where it is
+wrong: another window had the same project open and saved it after this
+one crashed, the file was copied (a copy has a new time and the same id),
+a sync program rewrote it, or the file lives on a share whose clock is
+ahead. In each, the crash's inputs, markers and branches were deleted
+without a question.
+
+**What changed.** For the movie, the markers and the branches, the file's
+time no longer decides anything alone. The work is rebuilt as before (on
+the newer of the copy and the file, with the journal's movie, markers and
+branches), and it is compared with the project being opened: the movie, the
+markers, and each branch with its movie and markers. Only when all of them
+are the same is the folder removed, with no copy written among the backups
+and nothing asked. Otherwise the copy is written and offered, as for any
+crash. The two movies are compared as the engine writes them, so two texts
+of one movie compare equal. Everything else of the project (the settings
+the movie plays with, the rerecord count, TAStudio's part of the file, the
+title) is still taken from the file when it is newer than the copy, so a
+crash's session that changed only those is still dropped unasked; that is
+older than this change and was left as it is.
+
+Corrected the same day, after review: when the journal was missing or did
+not read, the work was rebuilt on the project file whenever that file was
+newer than the snapshot, so the file was compared with itself and the
+folder was removed: the snapshot's work was compared with nothing. Now,
+with no journal that reads, the work is rebuilt on the snapshot whatever
+the file times say, and compared like any other; with no snapshot either,
+nothing can be rebuilt and the folder is kept. A new test of the view
+models makes ended windows' folders with no journal, or one that does not
+read, their files an hour older than the project file: a snapshot with one
+marker's text changed, one branch's input changed, or one frame more is
+offered (each of these failed before the correction: nothing was offered),
+and one holding the same work goes unoffered.
+
+**How it was tested.** The crash-recovery test of the view models keeps a
+crash's copy holding 35 frames, sets the times of its files an hour before
+the project file, which holds 32, and opens the project: the copy of 35
+frames is offered. On the code before this change that check failed (the
+folder was deleted and nothing was offered). A copy holding the same work
+as the project, with the same times, goes, and no file is added among the
+backups. That case was in the test before, but its copy held three frames
+the project did not, so it was testing the wrong rule; it now uses a copy
+that holds the same work.
+
+## Each window keeps its own crash copy, and the work of every window that ended is offered (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** The copy Chimera keeps against a crash (a journal of
+every change, and copies of the project) was one folder per project,
+`<data>/recovery/<id>/`, written by whichever window had the project open
+first. A second window on the same project kept nothing while the first
+ran, so its unsaved work died with it. And when the first window crashed,
+the second window's next copy took the folder over: it started a fresh
+journal over the crashed window's and wrote its own project over the
+crashed window's snapshot, so the crashed window's inputs, markers and
+branches were gone before anyone opened the project again. This was shown
+on the code before this change with a test written for it and not kept:
+the crashed window's journal held 10 frames, and after the second window's
+next copy it held that window's 7.
+
+**What was decided.** The question put to the owner: should each window
+keep its own folder, with every folder whose window has ended offered at
+the next open; should a second window refuse to open a project already
+open in another Chimera; or should it stay as it was and be written down?
+The owner accepted the first, the recommended answer, with the others.
+
+**What changed.**
+- Each window keeps its work in `<data>/recovery/<id>/<process>-<start>/`,
+  named for its process id and the time that process started (a later
+  process given the same id has another start). No window writes into
+  another's folder, so nothing needs to be moved aside before a window
+  writes: a crashed window's folder is never written by anybody.
+- Whether a folder's window still runs is told by the folder's name, not by
+  its record (`session.json`), so a folder whose record was not written yet
+  (a crash in the moment between the journal and the record) is told apart
+  too. The record still says which project file it was.
+- Opening a project rebuilds the work of every folder whose window has
+  ended, each into a copy of its own among the backups. The newest is
+  offered, as before, and when there are more the question names the other
+  copies, so that none is lost whatever is answered (chosen by the
+  maintainer, 2026-12-15). The view model says them in a new property,
+  `recoveredOthers`, one a line, and a headless run prints them. Folders of
+  windows that still run, this window's own among them when a project is
+  opened over itself, are left alone.
+- A folder whose name has no start time (its window could not read its own
+  start time, so the name ends in "-1") cannot be told running or ended,
+  and is left alone like a running window's (corrected the same day: it was
+  taken for an ended window's, and rebuilt and removed under a running
+  window).
+- A folder that could not be rebuilt (its snapshot does not open) stays
+  where it is and is named in the question too, with why, beside the copy
+  offered (added the same day: before, the status line said so, and the
+  question then wrote over it).
+- A window removes only its own folder (on a save, a clean close, or when
+  the copy is turned off), and the project's folder once it is empty.
+- The cache manager lists each window's folder as an entry of its own, in
+  use while its window runs, and removing one removes the project's folder
+  once it is empty.
+- Work kept by a build from before this change lies straight in
+  `<data>/recovery/<id>/`. It is not read, by the rule against code for old
+  formats, and opening the project says nothing of it: it stays, and the
+  cache manager lists those files as an entry of their own, beside any
+  window's folder (corrected the same day: they were listed only while no
+  window's folder was there). Opening the project in the build that kept it
+  recovers it, but only before the project is saved in a newer build: that
+  build deletes the copy when the project file is newer, and removes the
+  whole `<data>/recovery/<id>/`, the new windows' folders with it.
+
+**How it was tested.** A new test of the view models, run with the crash
+copy's test, keeps this window's work while two other windows' folders lie
+beside it: one named for a process that is running (the one that started
+the test) and one for a process that has ended. After this window has kept
+its own work several times, neither folder has changed by a byte. Then
+this window's folder is left as a crash leaves it and the project is
+opened again: both ended windows' work is rebuilt, the newest (20 frames)
+is offered and the other (12 frames) is named beside it, and the running
+window's folder is still there, unchanged, after this window closes. The
+crash tests and the cache manager's test were moved to the new folders;
+the cache manager's test checks that a window's folder is in use by its
+name before it has a record, and that a project's folder goes with its
+last window's.
+
+## A saved project records the Chimera build and savestate format again (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** `docs/project.md` and `docs/state-manager.md` (issue 115,
+2026-09-20) say that every save records the Chimera build in the project's
+headers (`EmuVersion`, with the first build kept as `OriginalEmuVersion`)
+and the savestate format its cached states are in (`StateFormat`, with
+`StateWrittenBy`), and that opening a project whose states are of a format
+this build cannot read says so once. The C# window wrote those headers, and
+they went with it on 2026-10-27 (commit c1ac3562). Since then no Chimera code
+wrote them, and the note at open never came. Each state file still carried
+its own format, so nothing unreadable was ever loaded.
+
+**What was decided.** The question put to the owner: write the headers
+again, as the documents describe, or drop them from the documents? The owner
+accepted the recommended answer with the others: write them again in the
+window's Save path, with the one-time note at open.
+
+**What changed.**
+- Every save from the window (Save, Save As, a backup) sets `EmuVersion` and
+  `StateWrittenBy` to this build (`ce_state_writer_id`), `StateFormat` to
+  the engine's own savestate format number (`ce_state_format`, never a
+  number written in the window), and `OriginalEmuVersion` to this build
+  only when the project has none. They are set in the view model, not in
+  the engine's `ce_project_save`, so a project written by chimera-run alone
+  carries none, as before.
+- When a project opens (not when the same project restarts), a
+  `StateFormat` outside the range this build reads (from
+  `ce_state_format_oldest` to `ce_state_format`) adds a sentence to the line
+  that says the project opened: its states cannot be read and are made
+  again by playing. No header, or one that is not a number, says nothing,
+  and a project is never refused for it. A new text, in all 26 languages.
+- The comment in `engine.h` on `ce_state_format` says where the window
+  records it. No engine function was added, changed or removed.
+
+**How it was tested.** A new test of the view models saves a project from
+the window and reads the four headers back; saves again after the file was
+given an older `OriginalEmuVersion` and `EmuVersion`, and checks the first is
+kept and the second written again; and opens the project with `StateFormat`
+99 (the sentence is said), with the oldest format this build reads, and with
+a value that is not a number (nothing is said).

@@ -519,7 +519,7 @@ const McpTool kTools[] = {
 	  "\"system\":{\"type\":\"string\",\"description\":\"The machine, for a core that is several: its id or what it is called.\"},"
 	  "\"game\":{\"type\":[\"string\",\"array\"],\"items\":{\"type\":\"string\"},\"description\":\"The game's file (or files), each put in the slot that takes its kind of file.\"},"
 	  "\"files\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"description\":\"Files by slot, as describe_core names the slots.\"},"
-	  "\"settings\":{\"type\":\"object\",\"description\":\"Settings by name, as describe_core names them.\"},"
+	  "\"settings\":{\"type\":\"object\",\"description\":\"Settings by name, as describe_core names them. 'renderer' is one of the machine's renderers; the setting that chooses the machine is not given here but as 'system'.\"},"
 	  "\"firmware\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"},\"description\":\"Firmware id to the path of its file.\"},"
 	  "\"firmware_folder\":{\"type\":\"string\",\"description\":\"A folder to look for firmware in as well.\"},"
 	  "\"discard_unsaved\":{\"type\":\"boolean\",\"description\":\"Close an open project even with changes that are not saved. false when left out.\"}"

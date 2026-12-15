@@ -757,6 +757,7 @@ struct ce_session
 	/* the core took the Vulkan bridge: a load is a new device to it */
 	bool vulkanBridge = false;
 	bool glBridge = false;   /* this session started the GL bridge: it ends it (ce_gl_session_end) */
+	bool holdsTheMachine = false;   /* the process's one machine is this session's: ce_session_free gives it back */
 	/* ce_session_seek_stop: the seek under way stops on the frame it has reached */
 	std::atomic<bool> seekStop{ false };
 	/* ce_session_measured_fps (issue 595): the frames run lately and the
@@ -2140,6 +2141,14 @@ static ce_session *openRefused(std::string message, const char **error_out)
  * (the sandbox's own) for everything else. */
 static thread_local int64_t t_clockStart = -1;
 
+/* One machine per process (user-decided, 2026-12-15). miniBox keeps what a
+ * guest runs with once for the whole process (the guest's context, the
+ * memory its fault handler watches), and so do the GPU bridges, so a second
+ * machine beside the first would share them. Every machine is made by
+ * openSession, which takes this before it starts anything; ce_session_free
+ * gives it back, and so does an open that fails. */
+static std::atomic<bool> g_machineOpen{ false };
+
 static ce_session *openSession(
 	const char *package_path,
 	const uint8_t *rom, uint64_t rom_len, const char *rom_path,
@@ -2158,6 +2167,23 @@ static ce_session *openSession(
 		return nullptr;
 	};
 	if (error_out != nullptr) *error_out = nullptr;
+	bool noneOpen = false;
+	if (!g_machineOpen.compare_exchange_strong(noneOpen, true)) return fail(tr("engine.one_machine"));
+	/* Given back on every way out but the two that hand the session over.
+	 * Thrown out of with the session half made (it is not given back, see
+	 * openMachine), the GPU bridge it took is ended here, or every later
+	 * machine of the process would be refused it. */
+	struct Taken
+	{
+		bool kept = true;
+		ce_session *made = nullptr;   /* neither freed nor handed over yet */
+		~Taken()
+		{
+			if (!kept) return;
+			if (made != nullptr && made->glBridge) { ce_gl_guest_check(nullptr, nullptr); ce_gl_session_end(); }
+			g_machineOpen.store(false);
+		}
+	} taken;
 
 	const char *hostError = nullptr;
 	const chimera::HostApi *host = chimera::hostApi(&hostError);
@@ -2177,13 +2203,23 @@ static ce_session *openSession(
 	}
 
 	auto *s = new ce_session();
+	taken.made = s;
 	static std::atomic<uint64_t> serials{ 0 };
 	s->serial = ++serials;
 	s->host = host;
+	/* the session handed over: it holds the process's machine until ce_session_free */
+	auto handOver = [&]() -> ce_session *
+	{
+		s->holdsTheMachine = true;
+		taken.made = nullptr;
+		taken.kept = false;
+		return s;
+	};
 	auto abort = [&](std::string message) -> ce_session *
 	{
 		if (pkg != nullptr) ce_package_free(pkg);
 		pkg = nullptr;
+		taken.made = nullptr;
 		ce_session_free(s);
 		return fail(std::move(message));
 	};
@@ -2441,7 +2477,7 @@ static ce_session *openSession(
 		auto ask = reinterpret_cast<uintptr_t (*)()>(s->proc(s_answerExport, 0, false, ignored));
 		const char *text = ask != nullptr ? reinterpret_cast<const char *>(ask()) : nullptr;
 		s->suggestion = text != nullptr ? s->texts.texts(text) : "";
-		return s;
+		return handOver();
 	}
 
 	/* The GPU bridge, before Init because Init is where a core picks its
@@ -2878,7 +2914,7 @@ static ce_session *openSession(
 			fprintf(stderr, "[%s] game properties: %s\n", s->cfg.coreName.c_str(), problem.c_str());
 		}
 	}
-	return s;
+	return handOver();
 }
 
 /* Opens a machine from the files given. Not the engine's to offer: every
@@ -3185,7 +3221,8 @@ void ce_session_free(ce_session *s)
 	}
 	if (s == nullptr) return;
 #ifdef CE_VK_BRIDGE
-	/* what the core made on the machine's Vulkan device goes with the session */
+	/* what the core made on the machine's Vulkan device goes with the session;
+	 * the device is this session's alone, since a process runs one machine */
 	if (s->vulkanBridge) chimera_vk_host_shutdown();
 #endif
 	if (s->movie != nullptr) ce_movie_log_free(s->movie);
@@ -3203,7 +3240,9 @@ void ce_session_free(ce_session *s)
 	}
 	/* and what it made through the GL bridge, once nothing can call it */
 	if (s->glBridge) { ce_gl_guest_check(nullptr, nullptr); ce_gl_session_end(); }
+	const bool heldTheMachine = s->holdsTheMachine;
 	delete s;
+	if (heldTheMachine) g_machineOpen.store(false);
 }
 
 const char *ce_session_core_name(const ce_session *s) { return s->cfg.coreName.c_str(); }

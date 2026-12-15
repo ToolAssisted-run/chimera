@@ -530,15 +530,17 @@ public:
 	using RestartLauncher = std::function<bool(uint64_t start, uint64_t size, const std::vector<std::string> &args, std::string &why)>;
 	void setRestartLauncher(RestartLauncher launcher) { restartLauncher_ = std::move(launcher); }
 	/* Work a crash left behind: while a project
-	 * has unsaved changes it is kept every five seconds in recoveryFolder,
-	 * a folder per project, and let go when it is saved or closed cleanly.
-	 * A project with no file yet has nowhere to be offered back, and is not
-	 * kept.
-	 * Found when the project opens again, it is rebuilt as a copy among the
-	 * backups and offered: recoveredCopy names it ("" when nothing is
-	 * offered), recoveredUpTo says when its last work was, and the open
-	 * waits for the answer (recoverWork) */
-	Property<std::string> recoveryFolder, recoveredCopy, recoveredUpTo;
+	 * has unsaved changes it is kept every so many seconds in recoveryFolder,
+	 * a folder per project and in it one for each window, and let go when it
+	 * is saved or closed cleanly. A project with no file yet has nowhere to
+	 * be offered back, and is not kept.
+	 * Found when the project opens again, the work of every window that
+	 * ended is rebuilt as a copy among the backups, and the newest is
+	 * offered: recoveredCopy names it ("" when nothing is offered),
+	 * recoveredUpTo says when its last work was, recoveredOthers names the
+	 * other copies, one a line, then any folder that could not be rebuilt,
+	 * and the open waits for the answer (recoverWork) */
+	Property<std::string> recoveryFolder, recoveredCopy, recoveredUpTo, recoveredOthers;
 	/* for a test: called on the thread that writes the copy kept, before it
 	 * does; set before a project opens */
 	std::function<void()> beforeRecoveryWrite;
@@ -1172,6 +1174,7 @@ private:
 	void settingsLeftOnMachine();
 	bool recoveredM_ = false;
 	std::string recoveryFolderM_, backupFolderM_, crashFolderM_;
+	/* this window's own folder of a project's work kept against a crash */
 	std::filesystem::path recoveryDirOf(ce_project *p) const;
 	/* the work kept for a crash, written now (quietly) or let go; `whole`
 	 * writes the whole project into it whatever changed */
@@ -1181,10 +1184,20 @@ private:
 	 * written (issue 746) */
 	std::atomic<bool> fullCopyDueM_{true};
 	void dropRecoveryOnMachine(const std::filesystem::path &dir);
-	/* a crash's work for this project, rebuilt as a copy among the backups;
-	 * the copy's path and the time of its last work, or false for none */
+	/* the work of each window of this project that ended, rebuilt as a copy
+	 * among the backups: the newest copy's path and the time of its last
+	 * work, the other copies one a line, or false for none */
 	bool recoveredCopyOnMachine(ce_project *p, const std::string &projectPath, std::string &copy, std::string &upTo,
-		std::string &crash, std::string &crashNote);
+		std::string &crash, std::string &crashNote, std::string &others);
+	/* one window's folder rebuilt so; false when it held nothing to offer,
+	 * or could not be rebuilt (then notRebuilt says why, and it is kept) */
+	struct RecoveredWork
+	{
+		std::string copy, upTo, crash, crashNote, notRebuilt;
+		int64_t when = 0;
+	};
+	bool recoverFolderOnMachine(const std::filesystem::path &dir, int64_t writer, int64_t writerStarted, ce_project *p,
+		const std::string &projectPath, RecoveredWork &out);
 	Clock::time_point recoveryDue_{};
 	/* the journal beside the snapshot (work.journal, as Chimera's): the
 	 * engine writes every change to the movie into it as it is made, and the

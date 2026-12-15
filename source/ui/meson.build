@@ -401,7 +401,10 @@ test(
 # the copy kept against a crash, every so many seconds (0 none) and only what
 # changed since the last, recovered after frames put on the end, after writes
 # cut short and from a copy kept before (user-decided, 2026-12-07, issue 746);
-# a test of its own, as the view models' test is most of its time limit already
+# two windows on one project, each keeping its own folder, one running and one
+# ended beside this one's; and a crash's work compared with the project whatever
+# the file times say (user-decided, 2026-12-15); a test of its own, as the view
+# models' test is most of its time limit already
 test(
   'view models, crash copy',
   test_vm,
@@ -911,6 +914,21 @@ endif
       override_options: ['cpp_std=c++20'],
     )
     test('picture pointer', test_picture_pointer, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    # integer scale gives every game pixel the same whole number of the
+    # screen's pixels, on a screen scaled to 125% or 150% too
+    test_picture_scale = executable(
+      'test-picture-scale',
+      ['qt/tests/test_picture_scale.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/picture_item.hpp', 'qt/qml_view_model.hpp'], dependencies: [qt_dep])],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('picture scale', test_picture_scale, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    test('picture scale 125', test_picture_scale,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_SCALE_FACTOR=1.25'], timeout: 60)
+    test('picture scale 150', test_picture_scale,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_SCALE_FACTOR=1.5'], timeout: 60)
     # Capture Mouse: the movement goes on past the picture's edges (issue 703); and at a 1.5 scale
     test_pointer_capture = executable(
       'test-pointer-capture',

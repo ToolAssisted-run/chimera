@@ -109,8 +109,9 @@ CE_API int32_t ce_restart_keeping_memory(uint64_t start, uint64_t size, const ch
  *    (source/engine/source/state_format.hpp), and ce_state_format_oldest the
  *    oldest one it still reads. Every state file carries its format and every
  *    load checks it, so a state this build cannot read is refused by name
- *    instead of reaching a machine that cannot read it. The frontend records
- *    it in the project so a whole cache can be explained at open, before any
+ *    instead of reaching a machine that cannot read it. The window records
+ *    it in the project when it saves (the StateFormat header, with
+ *    StateWrittenBy), so a whole cache can be explained at open, before any
  *    one state is asked for. */
 CE_API const char *ce_version_skew(
 	const char *frontend_date, const char *frontend_build,
@@ -835,10 +836,16 @@ typedef struct ce_session ce_session;
  * frontend finds it in its own store, not where the project is). Every file
  * is given to the guest by its path and read as the guest reads it, never
  * copied into memory: a PS2 disc image is over four gigabytes. The bytes are
- * read during the call and not kept. Two threads may open sessions at once;
- * what ce_precompile_request asks applies to the thread that asked.
- * ce_gl_request and ce_cache_dir are the whole process's (one GPU context
- * per process), so sessions that differ in them are opened one at a time.
+ * read during the call and not kept.
+ *
+ * One machine per process (user-decided, 2026-12-15): while a session is
+ * open, every call that starts a machine (this one, ce_project_suggest_settings
+ * and ce_package_run_tool, which start one to ask the core) is refused with
+ * an error that says so, until ce_session_free. The sandbox and the GPU
+ * bridges keep what a machine runs with once for the whole process. Any
+ * thread may open the machine; what ce_precompile_request asks applies to
+ * the thread that asked, and ce_gl_request and ce_cache_dir are the whole
+ * process's.
  *
  * The project is only read, and may be freed once this returns. NULL with
  * *error_out set (per thread, valid until the thread's next failed open) on
@@ -983,8 +990,8 @@ CE_API void ce_gl_rebuild_on_state_load(int32_t on);
  * later, which has the old OpenGL (immediate mode, the matrix stacks, display
  * lists, assembly shader programs) for a core whose program draws with it.
  * Set from the core's video.glProfile when a session opens, before the
- * context is made (user-decided, 2026-12-08). A session that asks for the
- * other profile while another holds the context is refused a GPU.
+ * context is made (user-decided, 2026-12-08). A process runs one machine,
+ * so no second session asks while one holds the context (2026-12-15).
  * ce_gl_compatibility says whether the context there is now is of the
  * compatibility profile (1) or not (0, or no context). */
 CE_API void ce_gl_profile(int32_t compatibility_profile);

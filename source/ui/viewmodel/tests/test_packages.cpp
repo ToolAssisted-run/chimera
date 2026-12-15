@@ -217,8 +217,9 @@ std::vector<std::string> axesOf(const Json &cfg)
 /* ---- the settings rules, as the window reads a package ---- */
 
 /* a package with no machines is one machine, and narrows nothing; a machine
- * takes the declarations with no "when" and those whose "when" names one of
- * its own */
+ * takes the declarations with no "when" and those whose "when" names it: one
+ * of its own "when" values, or its id when it has no "when" (the engine's
+ * rule, docs/project.md). A machine needs no "when" list */
 std::vector<const Json *> settingsFor(const Json &cfg, const Json *machine)
 {
 	std::vector<const Json *> out;
@@ -226,18 +227,27 @@ std::vector<const Json *> settingsFor(const Json &cfg, const Json *machine)
 	if (settings == nullptr) return out;
 	std::vector<std::string> scopes;
 	if (machine != nullptr)
-		if (const Json *when = machine->find("when"))
-			for (const Json &w : when->items) scopes.push_back(w.text);
+	{
+		if (const Json *when = machine->find("when"); when != nullptr && when->kind == Json::Kind::Array)
+		{
+			for (const Json &w : when->items)
+				if (w.kind == Json::Kind::String) scopes.push_back(w.text);
+		}
+		else if (const Json *id = machine->find("id"); id != nullptr && id->kind == Json::Kind::String)
+			scopes.push_back(id->text);
+	}
+	/* as the engine reads a declaration's "when": only an array narrows, an
+	 * empty one names no machine, and an item that is not a string names none */
 	for (const Json &d : settings->items)
 	{
 		const Json *when = d.find("when");
-		if (scopes.empty() || when == nullptr || when->items.empty())
+		if (scopes.empty() || when == nullptr || when->kind != Json::Kind::Array)
 		{
 			out.push_back(&d);
 			continue;
 		}
 		for (const Json &w : when->items)
-			if (std::find(scopes.begin(), scopes.end(), w.text) != scopes.end())
+			if (w.kind == Json::Kind::String && std::find(scopes.begin(), scopes.end(), w.text) != scopes.end())
 			{
 				out.push_back(&d);
 				break;
@@ -1095,6 +1105,46 @@ void selfChecks()
 		const Json *bios = recorded.find("bios");
 		expect(bios != nullptr && bios->text == "home-rom",
 			"the window gives a machine its own declaration's default (it gave " + chimera::vm::json::write(recorded) + ")");
+	}
+	{
+		/* machines with only an id, no "when" list: a setting's "when" names
+		 * them by id, and such a package passes as one with lists does */
+		const Json idOnly = parsed(R"({"machineSetting": "model",
+			"machines": [{"id": "GB"}, {"id": "SGB", "settingOverrides": {"palette": {"default": "sgb"}}}],
+			"settings": [{"name": "model", "type": "enum", "options": ["GB", "SGB"], "default": "GB"},
+			{"name": "palette", "type": "enum", "options": ["grey", "sgb"], "default": "grey"},
+			{"name": "bootRom", "type": "enum", "options": ["dmg-boot"], "default": "dmg-boot", "when": ["GB"]},
+			{"name": "bootRom", "type": "enum", "options": ["sgb-boot"], "default": "sgb-boot", "when": ["SGB"]}]})");
+		expect(settingsDeclaredTwice(idOnly).empty(), "machines with only an id, a declaration each by id, pass");
+		/* a declaration whose "when" is empty, or names a machine by a
+		 * number, is for no machine, as the engine reads it: with another
+		 * declaration of that name for every machine, none is there twice */
+		const Json oddWhen = parsed(R"({"machineSetting": "model",
+			"machines": [{"id": "A", "when": ["a"]}, {"id": "B", "when": ["1"]}],
+			"settings": [{"name": "model", "type": "enum", "options": ["a", "1"], "default": "a"},
+			{"name": "x", "type": "bool", "default": false, "when": []},
+			{"name": "x", "type": "bool", "default": true},
+			{"name": "y", "type": "bool", "default": false, "when": [1]},
+			{"name": "y", "type": "bool", "default": true}]})");
+		const std::vector<std::string> twice = settingsDeclaredTwice(oddWhen);
+		expect(twice.empty(), "an empty \"when\" and a number in one name no machine, as in the engine" +
+			(twice.empty() ? std::string() : " (found: " + twice.front() + ")"));
+		/* and the window gives each machine its own */
+		for (const char *model : {"GB", "SGB"})
+		{
+			SettingsForm form;
+			form.declare(idOnly.find("settings")->items, "model");
+			form.declareMachines(idOnly.find("machines")->items);
+			form.setSlots("{}");
+			form.setValues(parsed((std::string(R"({"model": ")") + model + "\"}").c_str()));
+			form.evaluate();
+			const Json recorded = form.recorded();
+			const Json *boot = recorded.find("bootRom");
+			const Json *palette = recorded.find("palette");
+			const bool sgb = std::string(model) == "SGB";
+			expect(boot != nullptr && boot->text == (sgb ? "sgb-boot" : "dmg-boot") && palette != nullptr && palette->text == (sgb ? "sgb" : "grey"),
+				std::string("the window gives the machine ") + model + " with only an id its own settings (it gave " + chimera::vm::json::write(recorded) + ")");
+		}
 	}
 	{
 		const Json cfg = parsed(R"({"settings": [{"name": "bios", "type": "enum", "options": ["a-rom", "b-rom"], "default": "a-rom",

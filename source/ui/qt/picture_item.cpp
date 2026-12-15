@@ -6,6 +6,7 @@
 #include <QSGSimpleTextureNode>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -119,6 +120,16 @@ PictureItem::Drawn PictureItem::drawnAs(const uint32_t *pixels, int width, int h
 	return d;
 }
 
+/* The window moved to a screen of another scale: the picture's place is
+ * worked out in the screen's pixels, so it is worked out again now. Its size
+ * in Qt's units has not changed, and a paused machine sends no frame, so
+ * nothing else would ask for it before the next frame or resize. */
+void PictureItem::itemChange(ItemChange change, const ItemChangeData &value)
+{
+	if (change == ItemDevicePixelRatioHasChanged) update();
+	QQuickItem::itemChange(change, value);
+}
+
 QSGNode *PictureItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
 	auto *node = static_cast<QSGSimpleTextureNode *>(old);
@@ -162,10 +173,32 @@ QSGNode *PictureItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 		node = new QSGSimpleTextureNode;
 		node->setOwnsTexture(true);
 	}
+	/* Where the picture goes is worked out in the screen's own pixels, and
+	 * its edges put on them: on a screen scaled to 125% or 150%, a whole
+	 * step of Qt's units is not a whole number of the screen's pixels, and
+	 * integer scale gave game pixels of two widths in turn (chosen by the
+	 * maintainer, 2026-12-15). The window's sizes, View > Window Size's 1x
+	 * to 10x, stay in Qt's units (user-decided, 2026-12-15). The client
+	 * padding is in Qt's units, so it is grown to the screen's pixels too. */
+	const double ratio = window()->effectiveDevicePixelRatio() > 0 ? window()->effectiveDevicePixelRatio() : 1.0;
+	vm::DisplayFit fit = fit_;
+	fit.clientLeft = static_cast<int>(std::lround(fit_.clientLeft * ratio));
+	fit.clientTop = static_cast<int>(std::lround(fit_.clientTop * ratio));
+	fit.clientRight = static_cast<int>(std::lround(fit_.clientRight * ratio));
+	fit.clientBottom = static_cast<int>(std::lround(fit_.clientBottom * ratio));
+	const double areaW = width() * ratio, areaH = height() * ratio;
+	/* a rectangle in the screen's pixels, its edges on the screen's pixels
+	 * where the item lies, back in the item's units */
+	const QPointF origin = mapToScene(QPointF(0, 0)) * ratio;
+	auto onScreen = [&](const vm::DisplayFit::Rect &r) {
+		const double left = std::round(origin.x() + r.x) - origin.x(), top = std::round(origin.y() + r.y) - origin.y();
+		const double right = std::round(origin.x() + r.x + r.w) - origin.x(), bottom = std::round(origin.y() + r.y + r.h) - origin.y();
+		return QRectF(left / ratio, top / ratio, (right - left) / ratio, (bottom - top) / ratio);
+	};
 	/* Chimera's prescaling: grown pixel by pixel by whole steps before it
 	 * is drawn (and smoothed only from there) */
 	int stepX = 1, stepY = 1;
-	fit_.prescaleSteps(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, width(), height(), smooth_, kLargestSide, stepX, stepY);
+	fit.prescaleSteps(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, areaW, areaH, smooth_, kLargestSide, stepX, stepY);
 	/* Drawn sharp by a graphics card, the picture grown is the picture: each
 	 * point drawn takes the texel it falls in, grown or not (the same pixels,
 	 * measured on Direct3D 11 and OpenGL). So it is not grown, which cost a
@@ -186,11 +219,11 @@ QSGNode *PictureItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 
 	const vm::DisplayFit::Rect from = fit_.source(frame_.width, frame_.height);
 	node->setSourceRect(QRectF(from.x * stepX, from.y * stepY, from.w * stepX, from.h * stepY));
-	const vm::DisplayFit::Rect to = fit_.place(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, width(), height());
-	node->setRect(QRectF(to.x, to.y, to.w, to.h));
+	const QRectF shown = onScreen(fit.place(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, areaW, areaH));
+	node->setRect(shown);
 	/* told to the window's thread when it moves, for what is drawn over it */
-	const vm::DisplayFit::Rect all = fit_.surface(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, width(), height());
-	const QRectF shown(to.x, to.y, to.w, to.h), source(from.x, from.y, from.w, from.h), surface(all.x, all.y, all.w, all.h);
+	const QRectF surface = onScreen(fit.surface(frame_.width, frame_.height, frame_.shownWidth, frame_.shownHeight, areaW, areaH));
+	const QRectF source(from.x, from.y, from.w, from.h);
 	if (shown != saidShown_ || source != saidSource_ || surface != saidSurface_)
 	{
 		saidShown_ = shown;

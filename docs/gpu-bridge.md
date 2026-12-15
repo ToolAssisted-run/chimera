@@ -463,16 +463,19 @@ question, and a guest must read that as "assume nothing moved"). A renderer
 that stores that number beside its objects can see, at the top of any frame,
 that the ground has moved - and rebuild.
 
-Per session, not per context, and the difference is the whole of issue #43. The
-GL context is made once per process and shared by every session, because there
-is only ever one machine; but the objects a renderer holds belong to the SESSION
-that made them, not to the long-lived context. Close a project and open one
-again without restarting Chimera and the second session inherits the first's
-context - so an id minted per context would not move, the guest would keep the
+Per session, not per context, and the difference is the whole of issue #43. A
+process runs one machine at a time (user-decided, 2026-12-15), so one session
+holds the bridge at a time. The GL context used to be made once per process and
+handed to each session in turn, but the objects a renderer holds belong to the
+SESSION that made them, not to the long-lived context. Closing a project and
+opening one again without restarting Chimera gave the second session the
+first's context - so an id minted per context would not move, the guest would keep the
 dead session's object names, and the first draw would bind a gone framebuffer
 and abort (the sandbox reports it as unimplemented syscall 200). Minting the id
 afresh each time a session takes the bridge is what makes the greenzone reload
 on reopen present a changed id, the same signal a fresh process already gets.
+Since then the context also ends with the session that made it
+(`ce_gl_session_end`), and the next session makes a new one with a new id.
 
 RPCS3 does. Its `on_init_thread` and `on_exit` were split into the half that
 belongs to the CONTEXT (every GL object) and the half that belongs to the
@@ -547,8 +550,7 @@ stayed in the driver until the session ended: RPCS3 left about 55 objects
 and 600 MB with each rewind. Since 2026-10-19 a load that moves the id also
 replaces the context, as the Vulkan bridge does: a new context is made, the
 old one is destroyed with everything in it, and the core rebuilds in the new
-one. Not while a second session holds the context (its objects are in it),
-and not for a core that declares it keeps its objects across a load.
+one. Not for a core that declares it keeps its objects across a load.
 
 A new context hands out names from 1 again, and a restored state can still
 hold names from the old one: a texture the core deletes after it has
@@ -1009,8 +1011,8 @@ memory, a "shadow":
   reach the GPU with no call at all, so there is no moment to copy them
   except before every draw. The owner chose this split.
 - After a load that keeps the context (a core that declares
-  `video.rebuildOnStateLoad` false, or a second session holding the
-  context), a mapping still open that is not persistent was made by the
+  `video.rebuildOnStateLoad` false, or a load for which no fresh context
+  could be made), a mapping still open that is not persistent was made by the
   frames the load threw away. At the first GL call after the load the
   driver's mapping is closed; nothing is copied, and the shadow is not handed
   back, since the restored core does not know it and freeing it could free
@@ -1504,10 +1506,12 @@ OpenGL 2.x programs with NVIDIA's Cg (chimera#650).
 - **Names.** Display lists and assembly programs are two more kinds of name
   the guest marks and the host keeps from new objects after a load
   (reserveNames), as textures and the others were.
-- **One context, one kind.** The context belongs to the session that made it;
-  a second session that asks for the other kind while it is held is refused
-  a GPU ("another session holds the GPU with the other kind of OpenGL
-  context") and draws the way it draws without one.
+- **One context, one kind.** The context belongs to the session that made it,
+  and a process runs one machine (user-decided, 2026-12-15): the engine
+  refuses to open a second machine while one is open, and the bridge itself
+  refuses a second session while one holds it, whichever kind of context
+  that session asks for ("another machine is already open: Chimera runs one
+  machine at a time, so close it first").
 - **What a package may say** is checked by the contract tests ("the OpenGL
   profile a package asks for is one Chimera knows") and by the session, which
   will not open a package that states another value.
