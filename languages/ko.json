@@ -2338,6 +2338,7 @@
 		"session.opening": "여는 중...",
 		"session.opening_project": "%1을(를) 여는 중...",
 		"session.other_package_note": "; 이 프로젝트를 만들 때 쓴 패키지가 아닙니다",
+		"session.other_work_not_rebuilt": "%1, 그 자리에 남겨 둠: 다시 만들 수 없었습니다 (%2)",
 		"session.picture_not_taken": "프레임 %1의 화면을 캡처하지 못했습니다: %2",
 		"session.pictures_interrupted": "재생 위치가 프레임 %2이(가) 아닌 프레임 %1에서 멈춰서, 화면 캡처가 중단되었습니다.",
 		"session.project_refused_settings": "프로젝트가 이 설정들을 거부했습니다: %1",

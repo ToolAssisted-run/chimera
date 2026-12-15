@@ -2384,6 +2384,7 @@
 		"session.opening": "Openen...",
 		"session.opening_project": "%1 wordt geopend...",
 		"session.other_package_note": "; dit is niet het pakket waarmee het project is gemaakt",
+		"session.other_work_not_rebuilt": "%1, gelaten waar het is: het kon niet opnieuw worden opgebouwd (%2)",
 		"session.picture_not_taken": "Het beeld van frame %1 is niet gemaakt: %2",
 		"session.pictures_interrupted": "De afspeelpositie stopte bij frame %1, niet bij frame %2: de beelden zijn onderbroken.",
 		"session.project_refused_settings": "Het project heeft ze geweigerd: %1",

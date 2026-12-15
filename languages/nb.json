@@ -2384,6 +2384,7 @@
 		"session.opening": "Åpner...",
 		"session.opening_project": "Åpner %1...",
 		"session.other_package_note": "; dette er ikke pakken prosjektet ble laget med",
+		"session.other_work_not_rebuilt": "%1, latt der det er: det kunne ikke bygges opp igjen (%2)",
 		"session.picture_not_taken": "Bildet av bilde %1 ble ikke tatt: %2",
 		"session.pictures_interrupted": "Avspillingsposisjonen stanset på bilde %1, ikke på bilde %2. Bildene ble avbrutt.",
 		"session.project_refused_settings": "Prosjektet avviste dem: %1",

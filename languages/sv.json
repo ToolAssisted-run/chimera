@@ -2384,6 +2384,7 @@
 		"session.opening": "Öppnar...",
 		"session.opening_project": "Öppnar %1...",
 		"session.other_package_note": "; det här är inte paketet som projektet gjordes med",
+		"session.other_work_not_rebuilt": "%1, lämnat där det är: det kunde inte byggas upp igen (%2)",
 		"session.picture_not_taken": "Bilden av bildruta %1 togs inte: %2",
 		"session.pictures_interrupted": "Uppspelningspositionen stannade på bildruta %1, inte på bildruta %2: bilderna avbröts.",
 		"session.project_refused_settings": "Projektet avvisade dem: %1",

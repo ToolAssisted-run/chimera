@@ -2384,6 +2384,7 @@
 		"session.opening": "Açılıyor...",
 		"session.opening_project": "%1 açılıyor...",
 		"session.other_package_note": "; bu, projenin yapıldığı paket değil",
+		"session.other_work_not_rebuilt": "%1, olduğu yerde bırakıldı: yeniden oluşturulamadı (%2)",
 		"session.picture_not_taken": "%1. karenin görüntüsü alınamadı: %2",
 		"session.pictures_interrupted": "Oynatma konumu %2. kare yerine %1. karede durdu: görüntüler kesildi.",
 		"session.project_refused_settings": "Proje bu ayarları kabul etmedi: %1",

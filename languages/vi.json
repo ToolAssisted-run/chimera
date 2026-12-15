@@ -2338,6 +2338,7 @@
 		"session.opening": "Đang mở...",
 		"session.opening_project": "Đang mở %1...",
 		"session.other_package_note": "; đây không phải là gói mà dự án được tạo cùng",
+		"session.other_work_not_rebuilt": "%1, để nguyên tại chỗ: không thể dựng lại (%2)",
 		"session.picture_not_taken": "Chưa chụp được hình ảnh khung %1: %2",
 		"session.pictures_interrupted": "Vị trí phát dừng ở khung %1, không phải khung %2: các hình ảnh đã bị gián đoạn.",
 		"session.project_refused_settings": "Dự án đã từ chối các cài đặt đó: %1",

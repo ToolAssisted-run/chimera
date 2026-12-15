@@ -2424,7 +2424,7 @@ moved on first use.
 One slip worth a line: a hand-typed separator went into the source as a raw
 control character, six times over. It compiled and ran; it is now an escape.
 
-2026-12-15: each window now keeps its own folder inside `<data>/Recovery/<id>`;
+2026-12-15: each window now keeps its own folder inside `<data>/recovery/<id>`;
 see "Each window keeps its own crash copy" below.
 
 ## A crash no handler sees still says what it was (user-decided, 2026-09-13)
@@ -24909,14 +24909,32 @@ a sync program rewrote it, or the file lives on a share whose clock is
 ahead. In each, the crash's inputs, markers and branches were deleted
 without a question.
 
-**What changed.** The file's time no longer decides anything alone. The
-work is rebuilt as before (on the newer of the copy and the file, with the
-journal's movie, markers and branches), and it is compared with the project
-being opened: the movie, the markers, and each branch with its movie and
-markers. Only when all of them are the same is the folder removed, with no
-copy written among the backups and nothing asked. Otherwise the copy is
-written and offered, as for any crash. The two movies are compared as the
-engine writes them, so two texts of one movie compare equal.
+**What changed.** For the movie, the markers and the branches, the file's
+time no longer decides anything alone. The work is rebuilt as before (on
+the newer of the copy and the file, with the journal's movie, markers and
+branches), and it is compared with the project being opened: the movie, the
+markers, and each branch with its movie and markers. Only when all of them
+are the same is the folder removed, with no copy written among the backups
+and nothing asked. Otherwise the copy is written and offered, as for any
+crash. The two movies are compared as the engine writes them, so two texts
+of one movie compare equal. Everything else of the project (the settings
+the movie plays with, the rerecord count, TAStudio's part of the file, the
+title) is still taken from the file when it is newer than the copy, so a
+crash's session that changed only those is still dropped unasked; that is
+older than this change and was left as it is.
+
+Corrected the same day, after review: when the journal was missing or did
+not read, the work was rebuilt on the project file whenever that file was
+newer than the snapshot, so the file was compared with itself and the
+folder was removed: the snapshot's work was compared with nothing. Now,
+with no journal that reads, the work is rebuilt on the snapshot whatever
+the file times say, and compared like any other; with no snapshot either,
+nothing can be rebuilt and the folder is kept. A new test of the view
+models makes ended windows' folders with no journal, or one that does not
+read, their files an hour older than the project file: a snapshot with one
+marker's text changed, one branch's input changed, or one frame more is
+offered (each of these failed before the correction: nothing was offered),
+and one holding the same work goes unoffered.
 
 **How it was tested.** The crash-recovery test of the view models keeps a
 crash's copy holding 35 frames, sets the times of its files an hour before
@@ -24967,6 +24985,15 @@ The owner accepted the first, the recommended answer, with the others.
   `recoveredOthers`, one a line, and a headless run prints them. Folders of
   windows that still run, this window's own among them when a project is
   opened over itself, are left alone.
+- A folder whose name has no start time (its window could not read its own
+  start time, so the name ends in "-1") cannot be told running or ended,
+  and is left alone like a running window's (corrected the same day: it was
+  taken for an ended window's, and rebuilt and removed under a running
+  window).
+- A folder that could not be rebuilt (its snapshot does not open) stays
+  where it is and is named in the question too, with why, beside the copy
+  offered (added the same day: before, the status line said so, and the
+  question then wrote over it).
 - A window removes only its own folder (on a save, a clean close, or when
   the copy is turned off), and the project's folder once it is empty.
 - The cache manager lists each window's folder as an entry of its own, in
@@ -24974,9 +25001,13 @@ The owner accepted the first, the recommended answer, with the others.
   once it is empty.
 - Work kept by a build from before this change lies straight in
   `<data>/recovery/<id>/`. It is not read, by the rule against code for old
-  formats: it stays, and the cache manager lists that folder whole as
-  unsaved work. Opening the project once in the build that kept it
-  recovers it.
+  formats, and opening the project says nothing of it: it stays, and the
+  cache manager lists those files as an entry of their own, beside any
+  window's folder (corrected the same day: they were listed only while no
+  window's folder was there). Opening the project in the build that kept it
+  recovers it, but only before the project is saved in a newer build: that
+  build deletes the copy when the project file is newer, and removes the
+  whole `<data>/recovery/<id>/`, the new windows' folders with it.
 
 **How it was tested.** A new test of the view models, run with the crash
 copy's test, keeps this window's work while two other windows' folders lie

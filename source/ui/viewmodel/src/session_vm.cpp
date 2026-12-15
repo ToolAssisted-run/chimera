@@ -1166,14 +1166,16 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		projectNameWatches_.push_back(s->connect([this] { projectName.set(nameOfProject()); }));
 	expose("backupFolder", "where a project's backups go", backupFolder, true);
 	backupWatch_ = backupFolder.changed.connect([this] { submit([this, f = backupFolder.get()] { backupFolderM_ = f; }); });
-	expose("recoveryFolder", "where a project's unsaved work is kept against a crash, a folder per project; \"\" keeps none",
+	expose("recoveryFolder", "where a project's unsaved work is kept against a crash: a folder per project, and in it a folder "
+		"per window; \"\" keeps none",
 		recoveryFolder);
 	recoveryWatch_ = recoveryFolder.changed.connect([this] { submit([this, f = recoveryFolder.get()] { recoveryFolderM_ = f; }); });
 	expose("recoveredCopy", "the copy among the backups a crash's unsaved work was rebuilt into, while the project's open "
 		"waits for recoverWork; \"\" when nothing is offered", recoveredCopy);
 	expose("recoveredUpTo", "when the recovered work was last kept, as the clock here reads (HH:MM:SS)", recoveredUpTo);
 	expose("recoveredOthers", "beside the offered copy, the copies the work of other windows of this project that ended was "
-		"rebuilt into, one a line; \"\" when there are none", recoveredOthers);
+		"rebuilt into, one a line, then each such window's folder that could not be rebuilt, with why; \"\" when there are none",
+		recoveredOthers);
 	expose("crashFolder", "where crash notes are written (Windows), <data>/Crashes", crashFolder);
 	crashWatch_ = crashFolder.changed.connect([this] { submit([this, f = crashFolder.get()] { crashFolderM_ = f; }); });
 	expose("recoveredCrash", "beside recovered work, what ended the session that left it, as its crash note says (\"a fast fail "
@@ -5431,8 +5433,15 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	 * nothing is lost whatever is answered; the newest is offered, and the
 	 * question names the others (chosen by the maintainer, 2026-12-15) */
 	std::vector<RecoveredWork> found;
+	/* and a folder that could not be rebuilt, left where it is, is named
+	 * in the question too, with why, or the person would never hear of it */
+	std::vector<std::string> notRebuilt;
 	for (const Ended &e : ended)
-		if (RecoveredWork w; recoverFolderOnMachine(e.dir, e.pid, e.started, p, projectPath, w)) found.push_back(std::move(w));
+	{
+		RecoveredWork w;
+		if (recoverFolderOnMachine(e.dir, e.pid, e.started, p, projectPath, w)) found.push_back(std::move(w));
+		else if (!w.notRebuilt.empty()) notRebuilt.push_back(tr("session.other_work_not_rebuilt", {e.dir.string(), w.notRebuilt}));
+	}
 	/* the project's folder, once no window has work in it */
 	fs::remove(project, ec);
 	if (found.empty()) return false;
@@ -5444,6 +5453,7 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	others.clear();
 	for (auto w = found.begin(); w != found.end(); ++w)
 		if (w != newest) others += (others.empty() ? "" : "\n") + w->copy;
+	for (const std::string &line : notRebuilt) others += (others.empty() ? "" : "\n") + line;
 	return true;
 }
 
@@ -5476,7 +5486,8 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
 	const bool projectNewer = hasProject && writtenAt(projectPath) > when;
-	auto kept = [this, dir](const std::string &why) {
+	auto kept = [this, dir, &out](const std::string &why) {
+		out.notRebuilt = why;
 		later([this, why, kept = dir.string()] {
 			status.set(tr("session.recovery_not_rebuilt", {why, kept}));
 		});
@@ -5486,9 +5497,11 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 	 * older than any copy, put in whichever is newer: the rest of the
 	 * project as last kept, or the project as last saved. A copy kept the
 	 * way it was before issue 746 has only the whole snapshot, which is then
-	 * the rest of the project too. A journal that does not read leaves the
-	 * last whole state: the whole snapshot, movie and all, or the project as
-	 * last saved when that is newer. */
+	 * the rest of the project too. A journal that does not read, or none,
+	 * leaves the whole snapshot, movie and all, whatever the file times say:
+	 * it is the crash's work, and is compared with the project below, not
+	 * taken to be in it. With no snapshot either there is nothing to rebuild,
+	 * and the folder is kept. */
 	ce_movie_log *log = nullptr;
 	if (hasJournal)
 	{
@@ -5501,7 +5514,8 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 		}
 	}
 	const fs::path copyBase = log != nullptr && hasDetails ? details : hasSnapshot ? snapshot : fs::path();
-	const fs::path base = !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
+	const fs::path base = log == nullptr ? copyBase
+		: !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
 		: hasProject ? fs::path(projectPath) : fs::path();
 	if (base.empty())
 	{

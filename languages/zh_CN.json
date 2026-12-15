@@ -2338,6 +2338,7 @@
 		"session.opening": "正在打开...",
 		"session.opening_project": "正在打开 %1...",
 		"session.other_package_note": "；这不是创建项目时使用的程序包",
+		"session.other_work_not_rebuilt": "%1，留在原处：无法重建（%2）",
 		"session.picture_not_taken": "未能获取第 %1 帧的画面：%2",
 		"session.pictures_interrupted": "回放位置停在第 %1 帧，而非第 %2 帧：画面获取被中断。",
 		"session.project_refused_settings": "项目拒绝了这些设置：%1",

@@ -2384,6 +2384,7 @@
 		"session.opening": "S'està obrint...",
 		"session.opening_project": "S'està obrint %1...",
 		"session.other_package_note": "; aquest no és el paquet amb què es va fer el projecte",
+		"session.other_work_not_rebuilt": "%1, deixat on és: no s'ha pogut reconstruir (%2)",
 		"session.picture_not_taken": "No s'ha pres la imatge del fotograma %1: %2",
 		"session.pictures_interrupted": "La posició de reproducció s'ha aturat al fotograma %1, no al fotograma %2: les imatges s'han interromput.",
 		"session.project_refused_settings": "El projecte els ha rebutjat: %1",

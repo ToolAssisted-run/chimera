@@ -2384,6 +2384,7 @@
 		"session.opening": "Abrindo...",
 		"session.opening_project": "Abrindo %1...",
 		"session.other_package_note": "; este não é o pacote com que o projeto foi feito",
+		"session.other_work_not_rebuilt": "%1, deixado onde está: não foi possível reconstruí-lo (%2)",
 		"session.picture_not_taken": "A imagem do quadro %1 não foi capturada: %2",
 		"session.pictures_interrupted": "A posição de reprodução parou no quadro %1, e não no quadro %2: as imagens foram interrompidas.",
 		"session.project_refused_settings": "O projeto recusou as configurações: %1",

@@ -2384,6 +2384,7 @@
 		"session.opening": "Apertura in corso...",
 		"session.opening_project": "Apertura di %1...",
 		"session.other_package_note": "; questo non è il pacchetto con cui è stato creato il progetto",
+		"session.other_work_not_rebuilt": "%1, lasciato dov'è: non è stato possibile ricostruirlo (%2)",
 		"session.picture_not_taken": "L'immagine del fotogramma %1 non è stata presa: %2",
 		"session.pictures_interrupted": "La posizione di riproduzione si è fermata al fotogramma %1, non al fotogramma %2: le immagini sono state interrotte.",
 		"session.project_refused_settings": "Il progetto le ha rifiutate: %1",

@@ -2384,6 +2384,7 @@
 		"session.opening": "Wird geöffnet...",
 		"session.opening_project": "%1 wird geöffnet...",
 		"session.other_package_note": "; dies ist nicht das Paket, mit dem das Projekt angelegt wurde",
+		"session.other_work_not_rebuilt": "%1, bleibt, wo es ist: es konnte nicht wiederhergestellt werden (%2)",
 		"session.picture_not_taken": "Das Bild von Frame %1 wurde nicht aufgenommen: %2",
 		"session.pictures_interrupted": "Die Wiedergabeposition blieb bei Frame %1 stehen, nicht bei Frame %2: Die Bilder wurden unterbrochen.",
 		"session.project_refused_settings": "Das Projekt hat sie abgelehnt: %1",

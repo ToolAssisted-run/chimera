@@ -2384,6 +2384,7 @@
 		"session.opening": "Opening...",
 		"session.opening_project": "Opening %1...",
 		"session.other_package_note": "; this is not the package the project was made with",
+		"session.other_work_not_rebuilt": "%1, left where it is: it could not be rebuilt (%2)",
 		"session.picture_not_taken": "The picture of frame %1 was not taken: %2",
 		"session.pictures_interrupted": "The playback position stopped on frame %1, not on frame %2: the pictures were interrupted.",
 		"session.project_refused_settings": "The project refused them: %1",

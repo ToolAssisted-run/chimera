@@ -2430,6 +2430,7 @@
 		"session.opening": "Відкриваємо...",
 		"session.opening_project": "Відкриваємо %1...",
 		"session.other_package_note": "; це не той пакет, з яким створено проєкт",
+		"session.other_work_not_rebuilt": "%1, залишено на місці: відновити не вдалося (%2)",
 		"session.picture_not_taken": "Зображення кадру %1 не вдалося зберегти: %2",
 		"session.pictures_interrupted": "Позиція відтворення зупинилася на кадрі %1, а не на кадрі %2: зняття зображень перервано.",
 		"session.project_refused_settings": "Проєкт відмовився їх прийняти: %1",

@@ -122,7 +122,9 @@ bool workFolderWriterRunning(const std::string &name, int64_t &pid, int64_t &sta
 	auto [afterId, idError] = std::from_chars(at, end, id);
 	if (idError != std::errc() || id <= 0 || afterId == end || *afterId != '-') return false;
 	auto [afterStart, startError] = std::from_chars(afterId + 1, end, start);
-	if (startError != std::errc() || afterStart != end) return false;
+	/* a start that could not be read when the folder was named (-1) says
+	 * nothing of whether its window runs: not taken for a window's name */
+	if (startError != std::errc() || afterStart != end || start < 0) return false;
 	pid = id;
 	started = start;
 	return start >= 0 && processStarted(id) == start;

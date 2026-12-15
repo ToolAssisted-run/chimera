@@ -2338,6 +2338,7 @@
 		"session.opening": "開いています...",
 		"session.opening_project": "%1 を開いています...",
 		"session.other_package_note": "; これはプロジェクトを作成したパッケージではありません",
+		"session.other_work_not_rebuilt": "%1 (そのまま残しています: 再構築できませんでした (%2))",
 		"session.picture_not_taken": "フレーム %1 の画面を取得できませんでした: %2",
 		"session.pictures_interrupted": "再生位置がフレーム %2 ではなくフレーム %1 で止まりました。画面の取得が中断されました。",
 		"session.project_refused_settings": "プロジェクトが次の設定を受け付けませんでした: %1",

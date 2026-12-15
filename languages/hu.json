@@ -2384,6 +2384,7 @@
 		"session.opening": "Megnyitás...",
 		"session.opening_project": "%1 megnyitása...",
 		"session.other_package_note": "; ez nem az a csomag, amellyel a projekt készült",
+		"session.other_work_not_rebuilt": "%1, a helyén hagyva: nem sikerült újraépíteni (%2)",
 		"session.picture_not_taken": "A(z) %1. képkocka képe nem készült el: %2",
 		"session.pictures_interrupted": "A lejátszási pozíció a(z) %1. képkockán állt meg, nem a(z) %2. képkockán: a képek készítése megszakadt.",
 		"session.project_refused_settings": "A projekt nem fogadta el őket: %1",

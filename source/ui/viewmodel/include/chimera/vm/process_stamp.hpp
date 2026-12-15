@@ -23,9 +23,13 @@ int64_t processStarted(int64_t pid);
  * On Linux and macOS that is one step and a reader always finds one whole
  * record. On Windows a reader can be refused while the old file is being
  * replaced, and a record that is there but will not open looks the same as
- * no record: another window's work in progress would look like a crash's.
- * There, a record that is there but will not open is tried again for up to
- * about 50 ms; it is read once everywhere else. */
+ * no record. Whether a window still runs is told by its folder's name: a
+ * window reads the record of its own folder only to see that it has one,
+ * and the Cache Manager reads a record for the project it names and, for a
+ * folder whose name does not say (one kept by a build before 2026-12-15),
+ * for the window that wrote it. On Windows a record that is there but will
+ * not open is tried again for up to about 50 ms; it is read once everywhere
+ * else. */
 std::string readProcessRecord(const std::filesystem::path &file);
 
 /* Each window keeps its unsaved work against a crash in a folder of its own,
@@ -35,7 +39,10 @@ std::string ownWorkFolderName();
 
 /* Whether the window a folder of that name belongs to is running, its
  * process id and start put in pid and started. False for a process that has
- * ended, and for a name that is not of that form (then pid is 0). */
+ * ended, and for a name that is not of that form (then pid is 0). A name
+ * whose start is negative (a window that could not read its own start
+ * time) is not of that form: whether its window runs cannot be told, so it
+ * is never taken for an ended window's. */
 bool workFolderWriterRunning(const std::string &name, int64_t &pid, int64_t &started);
 
 } // namespace chimera::vm

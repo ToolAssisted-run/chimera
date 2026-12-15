@@ -2338,6 +2338,7 @@
 		"session.opening": "正在開啟……",
 		"session.opening_project": "正在開啟 %1……",
 		"session.other_package_note": "；這不是製作此專案時所用的套件",
+		"session.other_work_not_rebuilt": "%1，留在原處：無法重建（%2）",
 		"session.picture_not_taken": "未能擷取影格 %1 的畫面：%2",
 		"session.pictures_interrupted": "播放位置停在影格 %1，而非影格 %2：畫面擷取已中斷。",
 		"session.project_refused_settings": "專案拒絕了這些設定：%1",

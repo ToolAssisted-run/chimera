@@ -538,8 +538,8 @@ public:
 	 * ended is rebuilt as a copy among the backups, and the newest is
 	 * offered: recoveredCopy names it ("" when nothing is offered),
 	 * recoveredUpTo says when its last work was, recoveredOthers names the
-	 * other copies, one a line, and the open waits for the answer
-	 * (recoverWork) */
+	 * other copies, one a line, then any folder that could not be rebuilt,
+	 * and the open waits for the answer (recoverWork) */
 	Property<std::string> recoveryFolder, recoveredCopy, recoveredUpTo, recoveredOthers;
 	/* for a test: called on the thread that writes the copy kept, before it
 	 * does; set before a project opens */
@@ -1189,10 +1189,11 @@ private:
 	 * work, the other copies one a line, or false for none */
 	bool recoveredCopyOnMachine(ce_project *p, const std::string &projectPath, std::string &copy, std::string &upTo,
 		std::string &crash, std::string &crashNote, std::string &others);
-	/* one window's folder rebuilt so; false when it held nothing to offer */
+	/* one window's folder rebuilt so; false when it held nothing to offer,
+	 * or could not be rebuilt (then notRebuilt says why, and it is kept) */
 	struct RecoveredWork
 	{
-		std::string copy, upTo, crash, crashNote;
+		std::string copy, upTo, crash, crashNote, notRebuilt;
 		int64_t when = 0;
 	};
 	bool recoverFolderOnMachine(const std::filesystem::path &dir, int64_t writer, int64_t writerStarted, ce_project *p,

@@ -2384,6 +2384,7 @@
 		"session.opening": "Ouverture...",
 		"session.opening_project": "Ouverture de %1...",
 		"session.other_package_note": "; ce n'est pas le paquet avec lequel le projet a été créé",
+		"session.other_work_not_rebuilt": "%1, laissé où il est : il n'a pas pu être reconstruit (%2)",
 		"session.picture_not_taken": "L'image %1 n'a pas pu être prise : %2",
 		"session.pictures_interrupted": "La position de lecture s'est arrêtée à l'image %1, et non à l'image %2 : les images ont été interrompues.",
 		"session.project_refused_settings": "Le projet les a refusés : %1",

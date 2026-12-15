@@ -2384,6 +2384,7 @@
 		"session.opening": "Abriendo...",
 		"session.opening_project": "Abriendo %1...",
 		"session.other_package_note": "; este no es el paquete con el que se hizo el proyecto",
+		"session.other_work_not_rebuilt": "%1, dejado donde está: no se pudo reconstruir (%2)",
 		"session.picture_not_taken": "No se tomó la imagen del fotograma %1: %2",
 		"session.pictures_interrupted": "La posición de reproducción se detuvo en el fotograma %1, no en el %2: las imágenes se interrumpieron.",
 		"session.project_refused_settings": "El proyecto los rechazó: %1",

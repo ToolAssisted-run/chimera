@@ -2430,6 +2430,7 @@
 		"session.opening": "Открытие...",
 		"session.opening_project": "Открытие %1...",
 		"session.other_package_note": "; это не тот пакет, с которым был создан проект",
+		"session.other_work_not_rebuilt": "%1, оставлено на месте: восстановить не удалось (%2)",
 		"session.picture_not_taken": "Картинка кадра %1 не снята: %2",
 		"session.pictures_interrupted": "Позиция воспроизведения остановилась на кадре %1, а не на кадре %2: снимки были прерваны.",
 		"session.project_refused_settings": "Проект отказался принять их: %1",

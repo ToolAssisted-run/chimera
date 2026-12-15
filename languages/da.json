@@ -2384,6 +2384,7 @@
 		"session.opening": "Åbner...",
 		"session.opening_project": "Åbner %1...",
 		"session.other_package_note": "; dette er ikke den pakke, projektet blev lavet med",
+		"session.other_work_not_rebuilt": "%1, efterladt hvor det er: det kunne ikke genopbygges (%2)",
 		"session.picture_not_taken": "Billedet af billede %1 blev ikke taget: %2",
 		"session.pictures_interrupted": "Afspilningspositionen stoppede på billede %1, ikke på billede %2: billederne blev afbrudt.",
 		"session.project_refused_settings": "Projektet afviste dem: %1",

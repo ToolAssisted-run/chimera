@@ -2384,6 +2384,7 @@
 		"session.opening": "Avataan...",
 		"session.opening_project": "Avataan %1...",
 		"session.other_package_note": "; tämä ei ole paketti, jolla projekti tehtiin",
+		"session.other_work_not_rebuilt": "%1, jätetty paikalleen: sitä ei voitu koota uudelleen (%2)",
 		"session.picture_not_taken": "Kuvan %1 kuvaa ei otettu: %2",
 		"session.pictures_interrupted": "Toistokohta pysähtyi kuvaan %1 eikä kuvaan %2: kuvat keskeytyivät.",
 		"session.project_refused_settings": "Projekti hylkäsi ne: %1",

@@ -58,7 +58,8 @@ Everything the window lists is under the user's data directory -
 | `Projects/<id>/` | one run's greenzone, what its project is called and where its files are on this computer |
 | `UnpackedCores/<name>-<sha1>/` | a `.chimeraCore` unzipped so it can be loaded |
 | `Cache/PrecompiledCode/<game sha1>/` | what a core compiled for one game (not the manager's: `Tools > Pre-Compiled Modules...`) |
-| `recovery/<id>/<process>-<start>/` | unsaved work: one window's recovery journal for one project, snapshot, the rest of the project kept since, and session; each window keeps its own (2026-12-15) and is a row of its own |
+| `recovery/<id>/<process>-<start>/` | unsaved work: one window's recovery journal for one project, snapshot, the rest of the project kept since, and session; each window keeps its own (2026-12-15) and is a row of its own; the project's folder goes with its last window's |
+| `recovery/<id>/` (its files only) | unsaved work kept by a build before 2026-12-15, straight in the project's folder: not read, a row of its own beside any window's folder, so it can be removed |
 | `cache-locks.json` | which entries the auto-clean may not take |
 
 **It does not have to be on the system drive** (issue #52). `Config > Data

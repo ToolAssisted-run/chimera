@@ -2430,6 +2430,7 @@
 		"session.opening": "Otevírání...",
 		"session.opening_project": "Otevírání %1...",
 		"session.other_package_note": "; nejde o balíček, se kterým byl projekt vytvořen",
+		"session.other_work_not_rebuilt": "%1, ponecháno na místě: nepodařilo se to znovu sestavit (%2)",
 		"session.picture_not_taken": "Obrázek snímku %1 nebyl pořízen: %2",
 		"session.pictures_interrupted": "Pozice přehrávání se zastavila na snímku %1, ne na snímku %2: obrázky byly přerušeny.",
 		"session.project_refused_settings": "Projekt je odmítl: %1",

@@ -2338,6 +2338,7 @@
 		"session.opening": "Membuka...",
 		"session.opening_project": "Membuka %1...",
 		"session.other_package_note": "; ini bukan paket tempat proyek dibuat",
+		"session.other_work_not_rebuilt": "%1, dibiarkan di tempatnya: tidak dapat dibangun ulang (%2)",
 		"session.picture_not_taken": "Gambar frame %1 tidak diambil: %2",
 		"session.pictures_interrupted": "Posisi pemutaran berhenti di frame %1, bukan di frame %2: pengambilan gambar terganggu.",
 		"session.project_refused_settings": "Proyek menolaknya: %1",

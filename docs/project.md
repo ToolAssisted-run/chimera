@@ -799,24 +799,31 @@ Opening a project first rebuilds the work of every window of that project
 that ended: each folder in the project's recovery folder whose process is no
 longer running. A folder whose process still runs is another window's work
 in progress, or this window's own when the project is opened over itself,
-and is left alone. Each folder is rebuilt from the
-newer of the copy's rest of the project (`details.chimeraProject` when it is newer
-than the snapshot, else the snapshot) and the saved file, with the journal's
-inputs, markers and branches, written to the backups folder as
-`<name>.recovered <time>.chimeraProject`. A journal that does not read leaves the
-last whole state: the snapshot, movie and branches and all, or the saved file when
-that is newer. A journal's last line cut short by the crash is not read back.
-A project file saved after the work was last kept is not taken to hold that
-work: another window may have saved it, or the file may have been copied or
-synced since. The work is rebuilt all the same, and only when the file holds
-the same movie, markers and branches (each branch with its movie and markers)
-is the folder removed, with no copy written and nothing asked. Before
-2026-12-15 the folder was removed whenever the file was newer.
+and is left alone. So is a folder whose name has no start time (its window
+could not read its own; whether it runs cannot be told). Each folder is
+rebuilt from the newer of the copy's rest of the project
+(`details.chimeraProject` when it is newer than the snapshot, else the
+snapshot) and the saved file, with the journal's inputs, markers and branches,
+written to the backups folder as `<name>.recovered <time>.chimeraProject`. A
+journal that does not read, or none, leaves the snapshot, movie and branches
+and all, whatever the file times say; with no snapshot either the folder is
+kept and the status line says why. A journal's last line cut short by the
+crash is not read back. A project file saved after the work was last kept is
+not taken to hold its movie, markers and branches: another window may have
+saved it, or the file may have been copied or synced since. The work is
+rebuilt all the same, and only when the file holds the same movie, markers
+and branches (each branch with its movie and markers) is the folder removed,
+with no copy written and nothing asked. Before 2026-12-15 the folder was
+removed whenever the file was newer. Everything else of the project (the
+settings the movie plays with, the rerecord count, TAStudio's part, the title)
+is still taken from the file when it is newer than the copy, so a crash's
+session that changed only those is dropped unasked.
 Each folder is rebuilt into a copy of its own among the backups. The person is
 then asked about the newest whether to open that work in place of the file's (it
 opens unsaved; saving writes it to the project) or the project as last saved
 (the copy stays); when more than one window ended, the question also names the
-other copies (chosen by the maintainer, 2026-12-15). Each folder is removed
+other copies, and any window's folder that could not be rebuilt, with why (it
+stays where it is) (chosen by the maintainer, 2026-12-15). Each folder is removed
 once its copy is written,
 and the boot that follows still treats the greenzone and branch states the
 crashed session saved as not trusted: the crash is remembered until the
@@ -824,10 +831,15 @@ project's next session begins. A recovered copy never overwrites a project. Head
 not ask; they report the copies' paths.
 
 Work kept by a build from before 2026-12-15, whose files lie straight in
-`<data>/recovery/<id>/` with no window's folder, is not read (no code reads
-old formats). It stays where it is, and the cache manager lists that folder
-whole as unsaved work, so it can be removed there. To get such work back,
-open the project once in the build that kept it.
+`<data>/recovery/<id>/`, is not read (no code reads old formats): opening the
+project says nothing of it. It stays where it is, and the cache manager lists
+those files as an unsaved-work entry of their own, beside any window's folder,
+so they can be removed there. To get such work back, open the project in the
+build that kept it before saving the project in a newer one (that build
+deletes the copy when the project file is newer, and removes the whole
+`<data>/recovery/<id>/`); or copy its `snapshot.chimeraProject` beside the
+project file and open that: it holds the work as last copied, without the
+journal's later changes.
 
 ## Crash notes
 

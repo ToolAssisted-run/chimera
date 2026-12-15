@@ -2384,6 +2384,7 @@
 		"session.opening": "Άνοιγμα...",
 		"session.opening_project": "Άνοιγμα του %1...",
 		"session.other_package_note": "· αυτό δεν είναι το πακέτο με το οποίο δημιουργήθηκε το έργο",
+		"session.other_work_not_rebuilt": "%1, αφέθηκε εκεί που είναι: δεν ήταν δυνατό να ανασυσταθεί (%2)",
 		"session.picture_not_taken": "Η εικόνα του καρέ %1 δεν ελήφθη: %2",
 		"session.pictures_interrupted": "Η θέση αναπαραγωγής σταμάτησε στο καρέ %1, όχι στο %2: οι εικόνες διακόπηκαν.",
 		"session.project_refused_settings": "Το έργο τις απέρριψε: %1",

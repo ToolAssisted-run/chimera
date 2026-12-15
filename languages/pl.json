@@ -2430,6 +2430,7 @@
 		"session.opening": "Otwieranie...",
 		"session.opening_project": "Otwieranie %1...",
 		"session.other_package_note": "; to nie jest pakiet, w którym projekt został utworzony",
+		"session.other_work_not_rebuilt": "%1, pozostawione na miejscu: nie udało się go odtworzyć (%2)",
 		"session.picture_not_taken": "Obraz klatki %1 nie został zrobiony: %2",
 		"session.pictures_interrupted": "Pozycja odtwarzania zatrzymała się na klatce %1, a nie na klatce %2: obrazy zostały przerwane.",
 		"session.project_refused_settings": "Projekt odrzucił te ustawienia: %1",

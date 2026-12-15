@@ -65,6 +65,10 @@ public:
 		 * project open's, or unsaved work whose window still runs); kept
 		 * from the auto-clean */
 		bool orphan = false, open = false, locked = false, unsavedWork = false;
+		/* unsaved work kept by a build before 2026-12-15, straight in its
+		 * project's folder: only the files there are this entry, never the
+		 * windows' folders beside them */
+		bool filesOnly = false;
 	};
 	const std::vector<Item> &items() const { return items_; }
 	static std::string sizeText(uint64_t bytes);
