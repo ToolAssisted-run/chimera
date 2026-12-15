@@ -258,6 +258,13 @@ request on someone else's repository, reporting a bug to an upstream
 project, closing a core request, and downloading a file a reporter linked
 from somewhere other than GitHub.
 
+A new export, in that list, is a function a core exports or something a
+package declares. A function of the engine is not one: `engine.h` is the
+engine's own interface to the window, chimera-run and the tests, not a
+stable interface for other programs. Add, change or remove an engine
+function when the work needs it, and name it in the pull request and in the
+design log (user-decided, 2026-12-15).
+
 A contributor's choice is never marked as the owner's. In the design log and
 in commit messages, "(user-decided, YYYY-MM-DD)" and "(owner, YYYY-MM-DD)"
 both mean that the owner decided. Write a contributor's choice as theirs
@@ -372,8 +379,9 @@ They are plain, short, and never attach or link commercial content.
   window, tests, CI, the build) goes through a pull request, and is merged
   with `gh pr merge <n> --merge` once every check of all six builds has
   passed. A change to documents only, or a roster row, goes straight to main
-  after review. A core's repository takes its fixes straight on main after
-  review.
+  after review, except a change to `docs/mcp-server.md`, which always goes
+  through a pull request (see "Lua, the MCP server, TAStudio and projects").
+  A core's repository takes its fixes straight on main after review.
 - When one pull request is merged, another may then conflict, usually
   because both added a section at the end of the design log. Merge main into
   the branch, keep both sections (main's first), push, and wait for CI
@@ -629,8 +637,10 @@ nothing else in the message; caveats go to the owner beside it.
 ### Lua, the MCP server, TAStudio and projects
 
 - [docs/mcp-server.md](docs/mcp-server.md) is the design, with a "Not
-  planned" list and the owner's dated decisions; it changes only on the
-  owner's word. A new MCP tool needs its row in the tool table (`mcp.cpp`),
+  planned" list and the owner's dated decisions. It changes only in a pull
+  request whose description names the change to it, where the owner can
+  object, and never in a commit pushed straight to `main` (user-decided,
+  2026-12-15). A new MCP tool needs its row in the tool table (`mcp.cpp`),
   its handler in `mcp_vm.cpp`, a test, and a row in the document's table.
 - `run_lua` stops code after `seconds` (10 by default) with a count hook.
   `luaL_error` jumps past C++ destructors, so raise it after the block that
