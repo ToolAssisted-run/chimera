@@ -32,7 +32,7 @@ image works perfectly and simply hashes differently on the next machine.
 | Channel | What is written instead |
 | --- | --- |
 | Modification times | A fixed date: `(0 << 9) \| (1 << 5) \| 1` in DOS form, in the zip and in the FAT12 directory alike |
-| Mode bits | A constant external-attributes word (`0100644`) in the zip; no Rock Ridge in the ISO, so the format cannot record a mode at all |
+| Mode bits | A constant external-attributes word in the zip (`0100644` for a file, `040755` for an empty folder); no Rock Ridge in the ISO, so the format cannot record a mode at all |
 | Directory order | Entries sorted by the BYTES of the relative path, never by the locale's collation |
 | Invented identifiers | FAT12's volume serial is zero, where DOS wrote the moment of formatting |
 | Symlinks and specials | Skipped, collected with `symlink_status` rather than followed - what a link points at is not in the folder |

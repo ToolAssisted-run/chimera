@@ -811,25 +811,79 @@ static void anEmptyFolderIsPacked()
 		const uint8_t *rootRec = &image[17 * 2048 + 156];
 		std::map<std::string, std::vector<uint8_t>> got;
 		std::set<std::string> dirs;
+		/* the primary tree: the folders of a folder, by their records' names
+		 * and the folder flag */
+		auto primaryFolders = [&image](uint32_t lba, uint32_t len) {
+			std::set<std::string> out;
+			for (uint32_t off = 0; off < len;)
+			{
+				const uint8_t *r = &image[size_t(lba) * 2048 + off];
+				if (r[0] == 0) { off = (off / 2048 + 1) * 2048; continue; }
+				const std::string id(reinterpret_cast<const char *>(r + 33), r[32]);
+				if ((r[25] & 0x02) != 0 && id != std::string(1, '\0') && id != std::string(1, '\1')) out.insert(id);
+				off += r[0];
+			}
+			return out;
+		};
+		auto recordOf = [&image](uint32_t lba, uint32_t len, const std::string &name) -> const uint8_t * {
+			for (uint32_t off = 0; off < len;)
+			{
+				const uint8_t *r = &image[size_t(lba) * 2048 + off];
+				if (r[0] == 0) { off = (off / 2048 + 1) * 2048; continue; }
+				if (std::string(reinterpret_cast<const char *>(r + 33), r[32]) == name) return r;
+				off += r[0];
+			}
+			return nullptr;
+		};
+		const uint8_t *primaryRoot = &image[16 * 2048 + 156];
+		const uint32_t pl = rd32le(primaryRoot + 2), pn = rd32le(primaryRoot + 10);
+		assert((primaryFolders(pl, pn) == std::set<std::string>{ "DATA", "LINKS", "MUSIC", "SAVE" }) ||
+			(primaryFolders(pl, pn) == std::set<std::string>{ "DATA", "MUSIC", "SAVE" }));
+		const uint8_t *data = recordOf(pl, pn, "DATA"), *music = recordOf(pl, pn, "MUSIC");
+		assert(data != nullptr && music != nullptr);
+		assert((primaryFolders(rd32le(data + 2), rd32le(data + 10)) == std::set<std::string>{ "LEVELS" }));
+		assert((primaryFolders(rd32le(music + 2), rd32le(music + 10)) == std::set<std::string>{ "EMPTY" }));
+		/* and in the Joliet tree, by their names on the disk */
 		readIsoJoliet(image, rd32le(rootRec + 2), rd32le(rootRec + 10), "", got, &dirs);
 		assert(dirs.count("SAVE") == 1 && dirs.count("DATA") == 1 && dirs.count("DATA/LEVELS") == 1 && dirs.count("MUSIC/EMPTY") == 1);
 		assert(got.size() == 2 && got.count("GAME.EXE") == 1);
 	}
 
-	/* a floppy: SAVE is a folder in the root, and its cluster is counted */
+	/* a floppy: the empty folders are folders, each with a cluster of its own
+	 * taken in the FAT (the cluster the check of the floppy's room counts) */
 	const fs::path img = workRoot() / "hollow.img";
 	assert(chimera::mediaMake(t.string(), img.string(), chimera::MediaFormat::Fat12, nullptr, sha, err));
 	{
 		const std::vector<uint8_t> disk = slurp(img);
-		const uint32_t rootOff = (1u + 2u * 9u) * 512u;
-		bool save = false;
-		for (uint32_t i = 0; i < 224; i++)
-		{
-			const uint8_t *e = &disk[rootOff + i * 32];
-			if (e[0] == 0) break;
-			if (std::string(reinterpret_cast<const char *>(e), 11) == "SAVE       " && (e[11] & 0x10)) save = true;
-		}
-		assert(save);
+		const uint32_t fatOff = 512u, firstData = 1u + 2u * 9u + 14u;
+		auto fat = [&disk, fatOff](uint32_t cluster) {
+			const uint32_t o = fatOff + cluster * 3 / 2;
+			const uint32_t v = disk[o] | (disk[o + 1] << 8);
+			return cluster % 2 == 0 ? v & 0xFFF : v >> 4;
+		};
+		/* the folders of a directory of `entries` entries at a byte offset */
+		auto folders = [&disk](uint32_t at, uint32_t entries) {
+			std::map<std::string, uint32_t> out;
+			for (uint32_t i = 0; i < entries; i++)
+			{
+				const uint8_t *e = &disk[at + i * 32];
+				if (e[0] == 0) break;
+				if (e[0] == '.' || e[0] == 0xE5 || (e[11] & 0x10) == 0) continue;
+				std::string n(reinterpret_cast<const char *>(e), 11);
+				while (!n.empty() && n.back() == ' ') n.pop_back();
+				out[n] = uint32_t(e[26] | (e[27] << 8));
+			}
+			return out;
+		};
+		auto clusterAt = [firstData](uint32_t c) { return (firstData + (c - 2)) * 512u; };
+		const std::map<std::string, uint32_t> root = folders((1u + 2u * 9u) * 512u, 224);
+		assert(root.count("SAVE") == 1 && root.count("DATA") == 1 && root.count("MUSIC") == 1);
+		const uint32_t save = root.at("SAVE");
+		assert(save >= 2 && fat(save) >= 0xFF8);
+		const std::map<std::string, uint32_t> inData = folders(clusterAt(root.at("DATA")), 16), inMusic = folders(clusterAt(root.at("MUSIC")), 16);
+		assert(inData.count("LEVELS") == 1 && fat(inData.at("LEVELS")) >= 0xFF8);
+		assert(inMusic.count("EMPTY") == 1 && fat(inMusic.at("EMPTY")) >= 0xFF8);
+		assert(inData.at("LEVELS") != save && inMusic.at("EMPTY") != save && inData.at("LEVELS") != inMusic.at("EMPTY"));
 	}
 
 	/* a folder with folders and no file anywhere is still refused */
