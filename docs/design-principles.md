@@ -2925,6 +2925,9 @@ other core; the declaration stays in the engine, default true, for a core that
 genuinely needs it. Verified: rebuild active, five rewinds, 12.34% near-black
 and 44,375 colours against a straight-run control of 12.34% / 44,384.
 
+(2026-12-15: the declaration is for OpenGL renderers only; see
+"`video.rebuildOnStateLoad` is for OpenGL renderers only" below.)
+
 ## RAM Search has no size it refuses (user-decided, 2026-09-17)
 
 Issue #89: DOSBox-X's 1997 machine exposes 95 MiB of extended memory and 96 MiB
@@ -20994,6 +20997,10 @@ its range. The engine's, the window's and miniBox's test suites and the
 witness pass; the Windows build compiles. Nothing has been drawn on a real
 card or on Windows yet.
 
+(2026-12-15: Mesa's EGL on a Mac asks once for OpenGL 3.3, for either
+profile, with no list of versions to walk; see "On a Mac, the GPU bridge
+uses Mesa's OpenGL first, then Apple's" below.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -25746,3 +25753,69 @@ Tested:
   the roll in exactly Dark's colours in one of the two pictures and in the
   theme's own in the other. That is an older fault of the roll, not of this
   change, and it is left as it is.
+
+## On a Mac, the GPU bridge uses Mesa's OpenGL first, then Apple's (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Since the macOS port (commit 55307a92, 2026-11-03) the OpenGL bridge on a
+Mac first tries Mesa's OpenGL, through Mesa's EGL: zink, which draws through
+Vulkan, on KosmicKrisp, Mesa's Vulkan on Metal. Only when Mesa is not
+installed, or makes no context, does it use Apple's OpenGL, through CGL,
+which stops at 4.1. Before Mesa starts it sets
+`MESA_GL_VERSION_OVERRIDE=4.6` and `MESA_GLSL_VERSION_OVERRIDE=460` in
+Chimera's whole environment (not over a value the person set), so every
+program Chimera starts inherits them. `CHIMERA_GL_APPLE=1` keeps to Apple's.
+No section of this log recorded that choice, and the documents said the
+bridge on a Mac was Apple's OpenGL alone.
+
+The question put to the owner: keep it as it is; keep Mesa first but limit
+the two variables to Mesa's start (which needs a Mac with Mesa to test); or
+use Apple's first and Mesa only when asked for. Decided: keep Mesa first and
+keep the two variables, and write it down as the code has it. What was
+chosen on 2026-11-03 is not marked as the owner's: only the decision to keep
+it is.
+
+**Why the two variables.** KosmicKrisp has no geometry shaders and no
+transform feedback, so zink calls itself OpenGL 2.1 there although it has
+the rest of 4.6. With the variables it says 4.6, and a renderer that uses one
+of the two missing stages is refused when it compiles the shader.
+
+**What changed** (documents only): docs/gpu-bridge.md has a part "On a Mac"
+under "Turning it on", and its compatibility-profile part says that Mesa's
+EGL on a Mac asks once for OpenGL 3.3, with no list of versions to walk
+(Linux walks from 4.6 down). docs/macos.md ("The GPU bridge", "What has been
+tested") and docs/platforms.md say that the bridge uses Mesa's OpenGL when
+the person has installed it, and that neither Mesa nor a Vulkan loader comes
+with the app. Nothing was run on a Mac: all of it is written from the code
+(`create_context`, `load_mesa`, `create_mesa_context` and `replace_context`
+in gl_bridge.cpp), and Mesa's OpenGL on a Mac has never been tried.
+
+## `video.rebuildOnStateLoad` is for OpenGL renderers only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A package can declare `video.rebuildOnStateLoad` false so that a load in the
+same session keeps its renderer's objects and its context ("A restore is a
+new context, unless the core says it is not", 2026-09-17). That was decided
+for OpenGL, before the Vulkan bridge existed. The Vulkan bridge never read
+it: after every load `ce_session::vulkanStateLoaded` has the bridge make a
+new device, and the core makes its objects again. Making Vulkan obey it
+would mean keeping the bridge's table of handles across a load, which cuts
+across the rule that two loads of one state give the core the same handles
+(owner, 2026-12-11). No core declares it today: RPCS3, the core it was made
+for, stopped declaring it the same day once its teardown was fixed.
+
+The question put to the owner: should the declaration apply to Vulkan
+renderers too? The choices were no, written down; no, with the package
+contract tests also refusing it in a package whose renderers are all Vulkan;
+or yes, with the session skipping the Vulkan bridge's renewal when a core
+declares false. Decided: no. It is for OpenGL renderers only, and the
+documents say so.
+
+**What changed** (documents and a comment only; nothing behaves
+differently): docs/porting-a-core.md lists the declaration beside
+`video.glProfile`, as OpenGL's only, and its paragraph on the context id says
+the exception is a core's OpenGL objects. docs/gpu-bridge.md says it in "...
+unless the core says otherwise", in the part on the context id after a load,
+and in the Vulkan bridge's "A load is always a new context". The comment on
+the setting in session.cpp says it too. No test was added: what the session
+does with Vulkan is unchanged, and a test of it would need a synthetic core
+with the Vulkan guest kit.
+

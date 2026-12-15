@@ -263,8 +263,8 @@ the change. In a fresh process it holds the id that process started with, or
 0, so read it together with the flag the optional `StateLoaded()` export
 sets (docs/gpu-bridge.md, "the frame-0 anchor"), as every bridged core
 already does. One exception: a core that declares `video.rebuildOnStateLoad`
-false keeps its objects across a load, its id does not move on a load in
-the same session, and the id a state brings back is what tells it the state
+false keeps its OpenGL objects across a load, its id does not move on a load
+in the same session, and the id a state brings back is what tells it the state
 came from another process; it keeps the id in its state. The names and
 handles the bridge gives a core after a load are the same after every load
 of one state (docs/gpu-bridge.md, "Two loads of one state give the core the
@@ -1143,6 +1143,14 @@ Probed once after `Init`; absent exports simply mean the tool is not offered.
   The core's glad must be generated with the compatibility profile for the
   old entry points to have wrappers. docs/gpu-bridge.md, "The compatibility
   profile".
+- **`video.rebuildOnStateLoad`** - `false` for an OpenGL renderer that keeps
+  its picture in its GL objects and must keep them, and its context, across
+  a load in the same session. Absent means `true`: after every load the
+  bridge gives the core a fresh context and the core makes its objects again.
+  It is for OpenGL renderers only (user-decided, 2026-12-15): the Vulkan
+  bridge makes a new device after every load whatever the package says, so a
+  Vulkan renderer must make its objects again after every load. No core
+  declares it today. docs/gpu-bridge.md, "...unless the core says otherwise".
 
 ## Publishing it
 

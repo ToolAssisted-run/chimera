@@ -140,7 +140,9 @@ struct SessionConfig
 	bool drawEveryFrame = false; // video.drawEveryFrame - see ce_session_draw_every_frame
 	/* video.rebuildOnStateLoad - whether a SAME-SESSION load should look like a
 	 * new context to this core's renderer (issue #43). Absent means true, which
-	 * is what every core did before the question existed. */
+	 * is what every core did before the question existed. For an OpenGL
+	 * renderer only (user-decided, 2026-12-15): the Vulkan bridge makes a new
+	 * device after every load whatever this says (vulkanStateLoaded). */
 	bool rebuildOnStateLoad = true;
 	/* video.glProfile - "core" (absent: the default) or "compatibility": the
 	 * kind of OpenGL context the GPU bridge makes for this core (user-decided,
