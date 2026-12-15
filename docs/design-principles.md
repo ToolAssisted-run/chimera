@@ -25003,3 +25003,13 @@ on a closed issue of this repository (read only), and printed `CLOSED`, its
 author and `false`. Not proved: the workflow itself runs only on GitHub, so
 its first real test is the first time a reporter answers after the close. No
 issue of this repository has carried `stale` so far.
+
+## The tool that moved old core checkouts out of this repository is deleted (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When the cores left this repository on 2026-09-07, `tools/detach-core-checkout.sh`
+turned each core's checkout, then a submodule of this one, into a repository of
+its own beside it. It was kept for anyone with a checkout from before that day.
+Nothing calls it, and only `docs/core-manager.md` named it. The question put to
+the owner: delete it, or keep it with a header saying who it is for? Decided:
+delete it. `docs/core-manager.md` names the last commit that had it, 972da573,
+so it can still be printed with `git show`.
