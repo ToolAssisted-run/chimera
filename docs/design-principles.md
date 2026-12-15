@@ -10147,6 +10147,10 @@ Tests: a new hotkey test feeds the three old names and checks that each
 binding (an unbound one too) comes back under its new name; with one
 renaming taken out it failed. Interface tests 1,213, 0 failed.
 
+2026-12-15: the old names are no longer read. See "Hotkeys saved under the
+old ROM names are no longer read (user-decided, 2026-12-15: the recommended
+answer, accepted with the others)" at the end of this log.
+
 ## The window's review before it replaces Chimera's (user-decided, 2026-10-26)
 
 A last review of the Qt window's view models, read beside Chimera's own
@@ -24883,3 +24887,29 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## Hotkeys saved under the old ROM names are no longer read (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+On 2026-10-26 the hotkeys Open ROM, Close ROM and Load Last ROM were renamed
+Open Project, Close Project and Load Last Project, and a key a person had
+saved under an old name was read as the new hotkey's. Two days later the
+owner made the rule that Chimera keeps no code for old formats: no old-name
+aliases and no readers of an old file format (`AGENTS.md`, "No code for old
+formats"). The renaming was the one alias that rule left standing, because
+it came first.
+
+The question put to the owner: should the alias go now, or stay as a written
+exception to the rule? Decided: it goes, and the rule wins.
+
+What changed: the Configure Hotkeys code reads a hotkey's key only under the
+hotkey's own name. A key still saved as "Open ROM", "Close ROM" or "Load
+Last ROM" is not read, and the hotkey has its default key (Ctrl+O for Open
+Project, Ctrl+W for Close Project, none for Load Last Project) until the
+person binds it again. Settings are written under the new names whenever
+Configure Hotkeys saves them, so most people moved over long ago. The three
+old names also left the list of English words the text check accepts in the
+code (`tools/check-texts-identifiers.txt`).
+
+Tested: the hotkey test of 2026-10-26 is turned round. Keys saved under the
+old names leave the new hotkeys on their defaults, and keys saved under the
+new names are read. With the alias put back, the test failed.
