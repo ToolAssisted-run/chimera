@@ -10,11 +10,15 @@
  * With the scroll bar along its foot, the rows end where the bar begins: the
  * row cut short at the bottom was drawn on under the bar, and the bar, drawn
  * see-through over it, hid it (issue 795). The frames counted in view are
- * those above the bar, and the last frame, scrolled to, is whole above it. */
+ * those above the bar, and the last frame, scrolled to, is whole above it.
+ *
+ * While an analog cell is picked, Up and Down change its value and Page Down,
+ * Home and End still move the picked frame (2026-12-15). */
 #include <QGuiApplication>
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QStringList>
 #include <QTest>
 
 #include <cstdio>
@@ -244,6 +248,44 @@ int main(int argc, char **argv)
 	            underBar ? "rows drawn under it" : "none under it");
 	CHECK(lowest >= foot - h && lowest < foot && !underBar);
 	roll.setBarSpace(0);
+
+	/* an analog cell picked: Up and Down change its value (by ten with Shift)
+	 * and do not move the picked frame; Page Down, Home and End still move it
+	 * (user-decided, 2026-12-15). With no cell picked, Up moves the frame */
+	{
+		QStringList nudges;
+		const auto nudged = QObject::connect(&roll, &chimera::qt::PianoRollItem::axisNudgeRequested, &roll,
+			[&](const QString &how) { nudges << how; });
+		roll.navigate(Qt::Key_Home, false);
+		roll.navigate(Qt::Key_Down, false);
+		roll.navigate(Qt::Key_Down, false);
+		roll.setProperty("pickedRow", 2);
+		roll.setProperty("pickedColumn", 3);
+		firstPicked = lastPicked = -1;
+		const bool upTaken = roll.navigate(Qt::Key_Up, false), downTaken = roll.navigate(Qt::Key_Down, false);
+		const bool shiftUpTaken = roll.navigate(Qt::Key_Up, true), shiftDownTaken = roll.navigate(Qt::Key_Down, true);
+		std::printf("an analog cell picked: Up, Down, Shift+Up, Shift+Down asked for \"%s\", the picked frames %lld to %lld\n",
+			qPrintable(nudges.join(QStringLiteral("\", \""))), static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(upTaken && downTaken && shiftUpTaken && shiftDownTaken);
+		CHECK(nudges == QStringList({QStringLiteral("up"), QStringLiteral("down"), QStringLiteral("up10"), QStringLiteral("down10")}));
+		CHECK(firstPicked == -1 && lastPicked == -1);
+		roll.navigate(Qt::Key_PageDown, false);
+		std::printf("  Page Down picked frames %lld to %lld\n", static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(firstPicked > 2 && firstPicked == lastPicked);
+		roll.navigate(Qt::Key_Home, false);
+		CHECK(firstPicked == 0 && lastPicked == 0);
+		roll.navigate(Qt::Key_End, false);
+		CHECK(firstPicked == 999 && lastPicked == 999);
+		CHECK(nudges.size() == 4);
+		roll.setProperty("pickedRow", -1);
+		roll.setProperty("pickedColumn", -1);
+		roll.navigate(Qt::Key_Up, false);
+		std::printf("  none picked: Up picked frames %lld to %lld\n", static_cast<long long>(firstPicked), static_cast<long long>(lastPicked));
+		CHECK(firstPicked == 998 && lastPicked == 998 && nudges.size() == 4);
+		QObject::disconnect(nudged);
+		roll.setSelectFirst(-1);
+		roll.setSelectLast(-1);
+	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
