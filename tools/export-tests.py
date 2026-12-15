@@ -128,6 +128,12 @@ for t in tests:
         m, f = mapped(a)
         cmd.append(m)
         if f and os.path.exists(f) and not f.startswith(build + os.sep):
+            # a folder that holds the pack's own folder (the repository
+            # itself, or build/) would be copied into itself without end
+            if os.path.isdir(f) and (os.path.abspath(out) + os.sep).startswith(os.path.abspath(f).rstrip(os.sep) + os.sep):
+                sys.exit("export-tests: the test '%s' names the folder %s, which holds the pack's folder %s; "
+                         "name the files or folders it reads, or leave the test out of a build for another system"
+                         % (t["name"], f, out))
             files.add(f)
     workdir = t["workdir"] or build   # meson runs a test in the build folder unless told
     env = {}
