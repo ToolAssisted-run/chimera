@@ -1004,8 +1004,14 @@ endif
     # every modal window is a sheet on a Mac, not over other apps (issue 541)
     test('mac sheets', find_program('python3'), args: [files('qt/tests/mac-sheets.py'), meson.current_source_dir() / 'qt'])
     # every colour role a theme gives paints something: the window's code asks
-    # for each by name, and the shipped themes give no other
-    test('theme roles', find_program('python3'), args: [files('qt/tests/theme-roles.py'), repo_root])
+    # for each by name, and the shipped themes give no other. It reads the
+    # repository's own files, the whole source folder and the themes, so a
+    # build for another system does not carry it: that build's tests are
+    # packed with the files they name (tools/export-tests.py) and run on a
+    # machine that has no repository
+    if not cross_build_for_other_os
+      test('theme roles', find_program('python3'), args: [files('qt/tests/theme-roles.py'), repo_root])
+    endif
     # TAStudio's Branches and Markers panels each have a Delete button for
     # the rows picked in their list (issue 692)
     test('tastudio list buttons', find_program('python3'), args: [files('qt/tests/tastudio-list-buttons.py'), meson.current_source_dir() / 'qt'])
