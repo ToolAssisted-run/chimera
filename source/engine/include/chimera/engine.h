@@ -61,10 +61,10 @@ CE_API const char *ce_build_info(void);
  * commas), and says on standard error what it kept. A range kept is given to
  * a core whose memory falls in it, and to nothing else. (For the tests:
  * CHIMERA_HOLD_RANGE_FOR_TEST=<start>-<end> then holds a range as something
- * else in the process would.) ce_kept_at_start: how many it kept;
- * ce_started_keeping_memory: how many --keep-range it was given (a program
- * started again to keep a core's memory was given one, kept or not, and is
- * not started again for it: nothing loops).
+ * else in the process would.) ce_started_keeping_memory: how many
+ * --keep-range it was given (a program started again to keep a core's memory
+ * was given one, kept or not, and is not started again for it: nothing
+ * loops).
  *
  * ce_keep_address_range: keep one range now. 1 kept; 0 not, with the
  * sandbox's reason (and what holds the range) in why.
@@ -81,7 +81,6 @@ CE_API const char *ce_build_info(void);
  * ce_can_restart_keeping_memory: 0 where that cannot help (macOS keeps the
  * first 4 GiB of every program for itself). */
 CE_API void ce_process_start(int *argc, char **argv);
-CE_API int32_t ce_kept_at_start(void);
 CE_API int32_t ce_started_keeping_memory(void);
 CE_API int ce_keep_address_range(uint64_t start, uint64_t size, char *why, uint32_t whyLen);
 CE_API int32_t ce_open_failed_for_memory(uint64_t *start, uint64_t *size);
@@ -378,13 +377,14 @@ CE_API const char *ce_firmware_record_line(const char *pairs, uint64_t *len_out)
  *   {"setting": name, "is": v}      the setting has that value
  *   {"setting": name, "in": [v..]}  ...one of those values
  *   {"all": [c..]} {"any": [c..]} {"not": c}
- * Every applying entry is REQUIRED - the decisions nail each requirement
- * to one exact file or to nothing; variants of one id are separate
- * entries with disjoint conditions (a sync setting picks between them),
- * and optional firmware does not exist. An entry without a condition
- * always applies. Malformed conditions evaluate false. Returns a JSON
- * array [{"id":..,"index":n}] in declaration order, n being the
- * position in decl_json (thread-local; invalidated by the next call). */
+ * Variants of one id are separate entries with disjoint conditions (a
+ * sync setting picks between them). An entry without a condition always
+ * applies. Malformed conditions evaluate false. An applying entry is
+ * required unless it says "required": false (the JSON value false, nothing
+ * else): such an entry is optional, and the core starts without it.
+ * Returns a JSON array [{"id":..,"index":n,"required":b}] in declaration
+ * order, n being the position in decl_json (thread-local; invalidated by
+ * the next call). */
 CE_API const char *ce_firmware_evaluate(
 	const char *decl_json, uint64_t decl_len,
 	const char *slots_json, uint64_t slots_len,
@@ -1074,11 +1074,9 @@ CE_API const char *ce_session_axis_name(const ce_session *s, int64_t index);
  * never written into a movie; a button with none is headed by its mnemonic.
  *
  * ce_session_button_mnemonics: one character a button, in declaration order.
- * ce_session_mnemonic_of / ce_session_button_header_of /
- * ce_session_axis_header_of: ANY name, looked up the way the session's own
- * are - a movie can carry a control the running machine does not have.
- * ce_control_mnemonic / ce_control_button_header / ce_control_axis_header:
- * the rule alone, for when there is no machine to ask.
+ * ce_session_button_header_of / ce_session_axis_header_of: ANY name, looked
+ * up the way the session's own are - a movie can carry a control the running
+ * machine does not have.
  *
  * None of it is what a movie means: an entry is read by position, and any
  * character but '.' is a pressed button.
@@ -1086,19 +1084,15 @@ CE_API const char *ce_session_axis_name(const ce_session *s, int64_t index);
  * The strings returned by the *_header* calls belong to the calling thread
  * until its next such call. */
 CE_API const char *ce_session_button_mnemonics(const ce_session *s);
-CE_API int32_t ce_session_mnemonic_of(const ce_session *s, const char *name);
 CE_API const char *ce_session_button_header_of(const ce_session *s, const char *name);
 CE_API const char *ce_session_axis_header_of(const ce_session *s, const char *name);
-CE_API int32_t ce_control_mnemonic(const char *name);
-CE_API const char *ce_control_button_header(const char *name);
-CE_API const char *ce_control_axis_header(const char *name);
 
 /* Whose a control is: its player (1, 2...) or the console's (0), as the
  * package declares it ("players" in its input declaration: a list of each
  * player's controls), or for a package that declares none, the "P<n> " in
  * front of its name. A movie entry's '|' groups are these, the console's
  * first, and the roll's thick lines part them. ANY name, as
- * ce_session_mnemonic_of takes. */
+ * ce_session_button_header_of takes. */
 CE_API int32_t ce_session_player_of(const ce_session *s, const char *name);
 
 /* What to call the session's system in front of a person: the package's own
@@ -1356,10 +1350,8 @@ CE_API int32_t ce_session_call_function(ce_session *s, const char *name, const s
  * 1 is returned the core's waits in that frame return 1 at once, the
  * caller's function not called. The frame watchdog does not count the
  * waiting. While held, a state is neither saved nor loaded and no frame is
- * run (refused). ce_session_stops_reported is 1 for a core with the export;
- * ce_session_held is 1 while a core waits in its frame. */
+ * run (refused). ce_session_held is 1 while a core waits in its frame. */
 typedef int32_t (*ce_stop_fn)(void *ctx);
-CE_API int32_t ce_session_stops_reported(const ce_session *s);
 CE_API void ce_session_set_stop_callback(ce_session *s, ce_stop_fn fn, void *ctx);
 CE_API int32_t ce_session_held(const ce_session *s);
 
@@ -1634,7 +1626,6 @@ typedef struct ce_property_value
 } ce_property_value;
 CE_API const char *ce_session_property_table(const ce_session *s);
 CE_API int32_t ce_session_property_find(ce_session *s, const char *name, uint32_t *element_out);
-CE_API int32_t ce_session_property_at(const ce_session *s, const char *domain, int64_t address, uint32_t *element_out, int32_t *starts_out);
 CE_API int32_t ce_session_property_get(ce_session *s, int32_t index, uint32_t element, ce_property_value *out);
 CE_API int32_t ce_session_property_set(ce_session *s, int32_t index, uint32_t element, const ce_property_value *in);
 CE_API int32_t ce_session_property_text(ce_session *s, int32_t index, uint32_t element, int32_t named, char *buf, int32_t cap);
@@ -1678,11 +1669,6 @@ CE_API const char *ce_session_last_error(ce_session *s);
  * restore, a branch - brings it back. Borrowed until the next call. */
 CE_API const char *ce_session_guest_death(ce_session *s);
 
-/* What built the waterbox host this engine loads (its wbx_build_info JSON):
- * the frontend shows it and movies record it. NULL when the host is not
- * loadable. Static string, never invalidated. */
-CE_API const char *ce_host_build_info(void);
-
 /* The raw guest pointer behind a memory domain, for pointer-backed peek/poke.
  * Stable for the session's lifetime - the guest is non-PIE - and 0 when the
  * domain has no linear backing (a bus never has). */
@@ -1704,20 +1690,14 @@ CE_API int32_t ce_session_apply_settings(ce_session *s, const char *overrides_js
 
 /* ---- the optional guest ABI groups ----
  *
- * A core may export any subset of four independent tooling groups (surfaces,
- * registers, buses, trace). The session probes them once, post-Init (names and counts may depend on the rom and
- * settings). An absent group answers with a zero count / zero flag, and the
- * frontend simply does not offer the tool.
+ * A core may export any subset of three independent tooling groups that the
+ * engine itself reads (registers, for Lua and the MCP server; buses, for RAM
+ * Search, the MCP server and chimera-run; trace, for the MCP server's
+ * trace_cpu). The session probes them once, post-Init (names and counts may
+ * depend on the rom and settings). An absent group answers with a zero count /
+ * zero flag, and nothing offers what it would have served. A core's other
+ * tools, its Surface Viewer among them, are its own windows (issue 610).
  */
-
-/* surfaces: core-rendered viewer windows */
-CE_API int32_t ce_session_surface_count(const ce_session *s);
-CE_API const char *ce_session_surface_name(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_surface_width(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_surface_height(const ce_session *s, int32_t index);
-/* BGRA, width*height pixels. Borrowed; invalidated by the next render of the
- * same surface. NULL when the guest gave nothing. */
-CE_API const uint32_t *ce_session_surface_render(ce_session *s, int32_t index);
 
 /* registers: the generic debugger's register box */
 CE_API int32_t ce_session_register_count(const ce_session *s);
@@ -1995,40 +1975,16 @@ CE_API int64_t ce_session_greenzone_count(const ce_session *s);
 CE_API void ce_session_greenzone_bands(ce_session *s, int64_t near_frames, int64_t mid_frames,
 	int64_t mid_stride, int64_t far_stride, int64_t anchor_spacing);
 
-/* Driving the history yourself, for a caller that owns its own movie and its
- * own frame advance - which the frontend does, and which the hooks inside
- * ce_session_movie_advance therefore never see.
- *
- * _before_advance marks the epoch and MUST be called before the machine moves,
- * since a delta is what changed since a moment and the moment has to be marked
- * first; a capture with no epoch open is simply a whole state, which is correct
- * and merely dearer. _capture stores the frame just reached - the caller says
- * which, because it is the caller counting. A frame the history already
- * reaches past is a replay: nothing is stored and nothing is dropped, so going
- * back and playing the same input forward keeps what is ahead. A caller that
- * CHANGES the timeline - an edit, recording over an entry, input that is not
- * the movie's - says so with ce_session_greenzone_invalidate before the frame
- * is played (user-decided, 2026-09-13). _restore puts the machine on a
- * stored frame, one ce_session_greenzone_nearest offered, and replaying from
- * there is then the caller's business.
- *
- * ce_session_movie_advance and ce_session_seek are these same three, for a
- * caller that lets the engine hold the movie. 0 on success. */
-CE_API void ce_session_greenzone_before_advance(ce_session *s);
-CE_API int32_t ce_session_greenzone_capture(
-	ce_session *s, int64_t frame, const uint8_t *note, uint32_t note_len);
+/* ce_session_greenzone_restore puts the machine on a stored frame, one
+ * ce_session_greenzone_nearest offered, and replaying from there is then the
+ * caller's business. ce_session_movie_advance stores the frames it plays, and a
+ * frame the history already reaches past is a replay: nothing is stored and
+ * nothing is dropped, so going back and playing the same input forward keeps
+ * what is ahead. A caller that CHANGES the timeline - an edit, recording over
+ * an entry, input that is not the movie's - says so with
+ * ce_session_greenzone_invalidate before the frame is played (user-decided,
+ * 2026-09-13). 0 on success. */
 CE_API int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame);
-
-/* What _capture was given for `frame`, copied into `out` (which may be NULL to
- * ask only the size). Returns the note's length, or 0 when there is none.
- *
- * The note is for the caller's own bookkeeping beside the machine: a frontend
- * has a lag flag, a lag count and a frame number that a savestate does not
- * carry, and keeping those in a table of its own would mean mirroring every
- * invalidation, eviction, coarsening and spill the history does. Riding along
- * is the only way it stays true. The engine never looks inside it. */
-CE_API uint32_t ce_session_greenzone_note(
-	const ce_session *s, int64_t frame, uint8_t *out, uint32_t out_len);
 
 /* Frames to keep reachable whatever the bands would otherwise do: a pinned
  * frame is never coarsened away, and a stretch holding one is spilled rather
@@ -2050,14 +2006,6 @@ CE_API void ce_session_greenzone_unpin_all(ce_session *s);
  * removed by it; changing the directory throws away what was already out there.
  * A project's cache directory is what this is for. */
 CE_API void ce_session_greenzone_spill(ce_session *s, const char *dir);
-/* Whether putting the far band on disk has failed since the directory was set;
- * a full disk, near enough always. Setting a new directory clears it.
- *
- * The history carries on when it happens - it thins in memory instead, which
- * is the right fallback and completely silent. From a piano roll that looks
- * like the greenzone mysteriously going sparse, so somebody has to be told.
- * The engine knows; saying it is the frontend's job, which is why this is a
- * question to ask rather than a message to print. */
 /* What the spill file may weigh, or 0 for no limit.
  *
  * ce_session_greenzone_enable bounds MEMORY, and the history meets that budget
@@ -2085,9 +2033,8 @@ CE_API void ce_session_greenzone_max_near_stride(ce_session *s, int64_t max_stri
  * every frame (the default), N stores only the multiples of N, 0 turns it off.
  * Only which frames are stored changes; anchors, deltas and bands work as
  * ever, and a sparse history stores deltas that span the frames between.
- * While off, ce_session_greenzone_before_advance and
- * ce_session_greenzone_capture store nothing and cost nothing - they only note
- * where the machine is, so that edits made meanwhile are still honoured - and
+ * While off, ce_session_movie_advance stores nothing and costs nothing for
+ * the history - it only notes where the machine is, so that edits made meanwhile are still honoured - and
  * what is already stored stays usable. Turning it on from off stores a whole
  * state at the current frame at once. */
 CE_API void ce_session_greenzone_capture_period(ce_session *s, int64_t period);
@@ -2115,10 +2062,6 @@ CE_API void ce_session_greenzone_external_clear(ce_session *s);
  * last snapshot is never given up (docs/state-manager.md). */
 CE_API void ce_session_greenzone_band_goal(ce_session *s, int64_t goal);
 
-/* What the stretches now in the spill file weigh. */
-CE_API uint64_t ce_session_greenzone_disk_bytes(const ce_session *s);
-
-CE_API int32_t ce_session_greenzone_spill_failed(const ce_session *s);
 /* The nearest stored frame at or before frame; -1 when none is. */
 CE_API int64_t ce_session_greenzone_nearest(const ce_session *s, int64_t frame);
 /* Drops stored states AFTER frame - an input edit at frame N makes every
@@ -2242,8 +2185,7 @@ CE_API void ce_session_rerecord_counting(ce_session *s, int32_t on);
  * engine's rules before every frame; one already on that element is replaced.
  * _unfreeze: by index (the later ones move down). _freeze_enable: a freeze
  * switched off stays in the list and writes nothing; _freeze_enabled is 1 on,
- * 0 off, -1 no such freeze. _frozen: the index of a freeze that is on and
- * writes `address` of `domain`, else -1. The machine's thread. */
+ * 0 off, -1 no such freeze. The machine's thread. */
 CE_API int32_t ce_session_freeze(ce_session *s, int32_t domain, int64_t address, int32_t size, int32_t big_endian, uint64_t value,
 	int32_t compare_kind, uint64_t compare);
 CE_API int32_t ce_session_freeze_property(ce_session *s, int32_t index, uint32_t element, const char *text);
@@ -2252,7 +2194,6 @@ CE_API void ce_session_unfreeze(ce_session *s, int32_t index);
 CE_API void ce_session_unfreeze_all(ce_session *s);
 CE_API void ce_session_freeze_enable(ce_session *s, int32_t index, int32_t on);
 CE_API int32_t ce_session_freeze_enabled(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_frozen(const ce_session *s, int32_t domain, int64_t address);
 /* What freeze `index` holds, for a list of them (the MCP server's
  * list_freezes, issue 571): a memory freeze's domain (-1 for a property's),
  * address, size, byte order, value and condition, or a property freeze's
@@ -2308,12 +2249,10 @@ CE_API int32_t ce_session_history_load(ce_session *s, const char *path, const ch
  * it ends up; frames captured while it is written belong to the next save.
  *
  * _later returns 0 when it was queued (and does it in line, returning the same,
- * when helpers are off). _pending says whether it is still being written.
- * _wait blocks until it is done and returns 0 when it worked - including when
+ * when helpers are off). _wait blocks until it is done and returns 0 when it worked - including when
  * there was nothing queued, which is not a failure. Closing a project is where
  * the wait belongs: the files must be whole before they are let go. */
 CE_API int32_t ce_session_history_save_later(ce_session *s, const char *path, const char *machine_id, const ce_movie_log *movie);
-CE_API int32_t ce_session_history_save_pending(ce_session *s);
 CE_API int32_t ce_session_history_save_wait(ce_session *s);
 
 /* ---------------------------------------------------------------------------
@@ -2374,7 +2313,6 @@ CE_API int64_t ce_ramsearch_search64(ce_ramsearch *rs, int32_t compare, int32_t 
 CE_API int64_t ce_ramsearch_search(ce_ramsearch *rs, int32_t compare, int32_t op, int32_t display, uint32_t value, uint32_t different_by, int32_t previous_type);
 /* Whether that search would remove this row (the preview colouring). */
 CE_API int32_t ce_ramsearch_would_remove64(const ce_ramsearch *rs, int64_t index, int32_t compare, int32_t op, int32_t display, uint64_t value, uint64_t different_by);
-CE_API int32_t ce_ramsearch_would_remove(const ce_ramsearch *rs, int64_t index, int32_t compare, int32_t op, int32_t display, uint32_t value, uint32_t different_by);
 CE_API int32_t ce_ramsearch_update(ce_ramsearch *rs, int32_t previous_type);
 /* _update, only when the memory is not what the last update saw - a write, or
  * a state loaded between frames - so that a detailed search's values are the
@@ -2509,8 +2447,8 @@ CE_API int32_t ce_mcp_pending(void);
 CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
 /* Runs the waiting calls, on the thread that runs the machine. `s` is the
  * open machine and `log` its movie's input, either NULL when there is none.
- * `frame` is the frame the machine is on as the frontend counts it, or -1 to
- * use ce_session_frame. `host_status_json`, when given, is a JSON object of
+ * The frame a tool counts from is the session's own, ce_session_frame.
+ * `host_status_json`, when given, is a JSON object of
  * what only the frontend knows (the project's title, whether it is paused);
  * the status tool adds its own facts to it.
  * Returns 0 when nothing waits any more, or 1 with a call for the frontend:
@@ -2518,7 +2456,7 @@ CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
  * object. Both strings are borrowed until this thread's next call. The id is
  * the engine's own, never given to another call, not the number the agent's
  * program gave the call (issue 808). */
-CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, const char *host_status_json,
+CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, const char *host_status_json,
 	uint64_t *id_out, const char **tool_out, const char **arguments_out);
 /* The frontend's answer to a call ce_mcp_service handed it: text for the
  * agent (JSON by convention), and whether it is a refusal. An id that is not

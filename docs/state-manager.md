@@ -727,13 +727,17 @@ the correct fallback and costs frames rather than the session.
 It is also completely silent, and from a piano roll a greenzone that stops
 growing looks like the history going sparse for no reason anybody can see. So
 the history remembers that it happened (`spillFailed()`, cleared when a new
-spill directory is set) and `ce_session_greenzone_spill_failed` hands the fact
-over. The engine knows; **saying it is the frontend's** - TAStudio asks about
-once a second until it is true, then says it once and stops asking.
+spill directory is set) and prints one line on standard error the first time.
+Nothing in the window says it, and nothing there has to: the window gives the
+history no folder on disk while a project is open (docs/cache-manager.md), so
+only chimera-run with `--spill <dir>` can meet it. The engine function that
+handed the fact to a caller, `ce_session_greenzone_spill_failed`, had no caller
+and was removed on 2026-12-15.
 
-A message rather than an error because nothing has gone wrong that the history
-cannot handle. What has gone wrong is the disk, and that is worth knowing before
-the next thing on it fails less gracefully.
+If a window ever writes the far band to disk again, this is a message to show
+rather than an error, because nothing has gone wrong that the history cannot
+handle. What has gone wrong is the disk, and that is worth knowing before the
+next thing on it fails less gracefully.
 
 ### Coarsening is composition, never deletion
 
@@ -1136,8 +1140,8 @@ nearest earlier stretch's anchor that does is loaded instead, frame 0's at worst
 trusted: the session then treats it as dead, as after a crash, until a state
 loads or the project is opened again.
 
-Damage that still decodes is caught too (2026-10-18): packed bodies, archive
-lumps and branch state files carry zstd checksums, and after a load the rest
+Damage that still decodes is caught too (2026-10-18): packed bodies and
+branch state files carry zstd checksums, and after a load the rest
 of a frame is read so the checksum at its end is checked. A spilled stretch is
 one frame from its anchor to its last link, so its checksum is checked when a
 restore reads it to the end. A frame from a core that died while the state was

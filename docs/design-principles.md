@@ -25308,3 +25308,160 @@ code for old formats (user-decided, 2026-10-28)" asks. The one part of
 `test_multifile.cpp` that tested live code, how a cue sheet's file lines are
 read (after a byte-order mark, in any case), moved to `test_project.cpp`
 through `ce_cue_references`.
+
+## Every menu gives each item a shortcut letter of its own, in every language (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The letter after "&" in a menu item's text is its shortcut letter: with the
+menu open, pressing that letter runs the item. When two items of one menu
+have the same letter, the letter is ambiguous, and Qt's usual handling of
+that moves between the two instead of running one. English had 20 such pairs in 14 menus
+(File: New Chimera Project and Screenshot on N; Config: Controllers and
+Customize on C; Tools: MCP Server and RAM Search on S, Cache Manager and
+Hex Editor on H; and others in RAM Search, RAM Watch, the Lua Console, the
+Hex Editor and TAStudio), and the 25 translations 1134 more. Nothing
+checked it: the language test only checks that a translation keeps a
+letter.
+
+The question put to the owner: should every menu have distinct letters in
+every language, held by a test, though some translations then use a less
+natural letter? Decided: yes.
+
+- **How the letters were chosen.** Where two items of a menu shared a
+  letter, File and Edit kept theirs, as in other programs (in Dutch, Edit
+  takes the W of "Bewerken", as Dutch programs do, since File has the B);
+  otherwise the one whose letter starts a word kept it. The other took the
+  next free letter of the same word (after the old letter, then before it).
+  Only when that word had no free letter did it take a letter of another
+  word of its text. In languages written in Latin letters a plain letter is
+  taken before one with an accent, and a letter is never put inside a name
+  the language test keeps whole (TAStudio, Lua) or inside an abbreviation
+  (RAM, MCP). Japanese, Korean and Chinese keep their way of writing it, the
+  English item's letter in brackets after the text, so they took English's
+  new letter. 809 texts changed in the 26 tables, 18 of them English; only
+  the "&" moved, no word changed.
+- **Tested.** A new test, `menu letters`
+  (`source/ui/qt/tests/menu-letters.py`), reads the menus of every window
+  from the QML: the menu bars, each Menu, the menus made in files of their
+  own (the Emulator menu, Speed/Skip), their submenus by title, the items
+  made from an action declared elsewhere in the file, and the rows of an
+  Instantiator. It found 81 menus, 47 of them with letters. For each of the
+  26 tables it fails on a letter two items of one menu share. On the old
+  tables it failed 1154 times (pairs of items: English 20, Ukrainian 90);
+  after the change it passes. Put back as "&Customize...", English's
+  Customize made it fail once, naming Controllers beside it.
+- **Not proved.** What the window does on a repeated letter was not seen:
+  the letters follow Qt's rule, and no menu was opened with the keyboard
+  for this. The letters were chosen by that rule, not by people who speak
+  each language. Items that only some machines show, and an Emulator menu's
+  items a core names, are counted as always there or left out: a core's own
+  texts are its own.
+
+## A firmware entry that says "required": false is optional (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A core's package lists the firmware files it uses in `waterbox.config`, and an
+entry may say `"required": false`. New Project and a project's open already
+treated such an entry as optional: the core starts without the file, and
+nothing asks for it (see "Missing firmware is asked for when a project opens",
+2026-10-28). But the engine's comment, `docs/project.md` and
+`docs/porting-a-core.md` said that optional firmware does not exist, and the
+Firmware window (Config > Firmware) ignored the flag and counted the file as
+missing. The flag was also read in two ways: the code that lists what a
+project needs made an entry optional only for the JSON value `false`, while
+New Project's own list made it optional for any value but `true`, so
+`"required": "no"` made the file optional on New Project's firmware page and
+required everywhere else.
+
+The question put to the owner: is an entry with `"required": false`
+optional, or is there no optional firmware? Decided: optional firmware
+exists.
+
+- The engine says it. `ce_firmware_evaluate`, which says which firmware
+  entries apply, now also says of each whether it is required:
+  `[{"id":..,"index":n,"required":b}]`. Only the JSON value `false` makes an
+  entry optional; any other value, or none, leaves it required. This changes
+  what that engine function returns; no function was added or removed.
+- New Project and a project's open take the answer from the engine instead
+  of reading the entry themselves.
+- The Firmware window asks the engine too (each entry with its condition left
+  out, because the window lists every entry whatever applies). A row for an
+  optional file that is not found says "optional - core default used", as New
+  Project says it, and is not counted among the missing files.
+- The sentences that said optional firmware does not exist are gone from
+  `engine.h`, the engine's code and test, `docs/project.md` and
+  `docs/porting-a-core.md`. `docs/project.md` also no longer says that the
+  engine stops a load for a missing file; a project's open asks for it in
+  Locate Project Files.
+
+Measured on 2026-12-15: of the 83 published official cores, one declares an
+optional file, xemu's `eeprom`. Its behaviour in New Project and at open does
+not change; the Firmware window now shows that row as optional.
+
+## Engine functions that nothing called are removed (user-decided, 2026-12-15)
+
+The owner decided on 2026-12-15 that `engine.h` is not a stable interface for
+programs outside this repository ("`engine.h` is the engine's own interface,
+not a stable one for other programs", above), and that the engine functions
+nothing calls are deleted, each one named here. Before each group below was
+removed, the engine, the window, chimera-run, the tests, `tools/`, the
+end-to-end test's scripts and miniBox were searched again for a caller, and
+none was found. `CE_ABI_VERSION` is not raised.
+
+- The core's surfaces: `ce_session_surface_count`, `ce_session_surface_name`,
+  `ce_session_surface_width`, `ce_session_surface_height` and
+  `ce_session_surface_render`. The Surface Viewer became the core's own
+  window on 2026-11-17 ("Chimera knows no core tool", issue 610), drawn by
+  miniBox's kit inside the core, but the engine still asked every core for
+  its surfaces when it opened and kept a buffer of each one's size. It no
+  longer asks, and the text `engine.surface` is gone from every language
+  table. A core still exports its surfaces for its own window.
+- The state history driven by its caller: `ce_session_greenzone_before_advance`,
+  `ce_session_greenzone_capture` and `ce_session_greenzone_note`, whose last
+  caller was the old C# window (the window plays through
+  `ce_session_movie_advance`, which stores the frames itself), and
+  `ce_session_greenzone_disk_bytes`, `ce_session_greenzone_spill_failed` and
+  `ce_session_history_save_pending`. The history's own code behind them stays,
+  with its tests, and the history file does not change. One of them was meant
+  to have a caller: `docs/state-manager.md` said TAStudio asks whether writing
+  the history to disk failed and says so once. Nothing ever asked, so nothing
+  says it now either; the document says so.
+- What a control is called when there is no machine to ask:
+  `ce_control_mnemonic`, `ce_control_button_header` and
+  `ce_control_axis_header`, and `ce_session_mnemonic_of`. The session's own
+  names (`ce_session_button_mnemonics`, `ce_session_button_header_of`,
+  `ce_session_axis_header_of`) stay.
+- Six more: `ce_host_build_info` (its comment said the window shows it and
+  movies record it; neither does), `ce_session_frozen`,
+  `ce_session_property_at`, `ce_session_stops_reported`, the 32-bit
+  `ce_ramsearch_would_remove` (the 64-bit `ce_ramsearch_would_remove64`, which
+  RAM Search uses, stays) and `ce_kept_at_start`.
+
+Kept, though nothing outside the engine calls them:
+
+- `ce_session_channels`, `ce_session_samples_per_frame` and
+  `ce_session_audio_rate`: work on testing the sound may give them a caller.
+- `ce_firmware_record_line`: the firmware functions are being changed by
+  other work of the same day.
+- `ce_project_core_cache_text`: the list of compiled code a project keeps is
+  other work of the same day.
+- `ce_keep_address_range`: its own file calls it.
+- `ce_gl_available`: nothing calls it. It stays for now only because the file
+  it is in, the OpenGL bridge, is being changed by other work of the same
+  day; it can go once that work is in.
+- The functions only tests call, for example `ce_compile_session_begins`,
+  `ce_movie_log_insert` or `ce_project_file_remove`: a test is a caller.
+
+## `ce_mcp_service` takes no frame (chosen by the maintainer, 2026-12-15)
+
+`ce_mcp_service`, which runs the calls an AI agent made to Chimera's MCP
+server, took a `frame` argument: the frame the machine is on as the program
+calling it counts, or -1 for the session's own count (`ce_session_frame`).
+Every caller passed -1: the window, chimera-run and the engine's tests. The
+argument was carried through the code of the status, screenshot, pixel and
+memory-write tools and of the edits, captures and drawings an agent asks
+for, and a comment there said the window might pass TAStudio's frame, which
+it never did.
+
+Because `engine.h` is the engine's own interface (user-decided, 2026-12-15,
+above), reshaping one of its functions was the maintainer's to decide: the
+argument is removed with everything that carried it, and every tool counts
+from `ce_session_frame`, as it already did. Nothing an agent sees changes.

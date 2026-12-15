@@ -331,23 +331,28 @@ settings:
 - `{"setting": name, "is": v}`: the setting has that value (compared by
   its declared type); `{"setting": name, "in": [v...]}`: one of those.
 - `{"all": [...]}`, `{"any": [...]}`, `{"not": {...}}` combine freely.
-- A conditional entry is required when its condition holds and absent
-  otherwise; an entry without a condition keeps its legacy "required"
-  flag (false = shown as optional). A malformed condition evaluates
-  false - a core that misdeclares asks for nothing, never for
-  everything.
+- A conditional entry applies when its condition holds and is absent
+  otherwise; an entry without a condition always applies. A malformed
+  condition evaluates false - a core that misdeclares asks for nothing,
+  never for everything.
+- An entry that applies is required, unless it says `"required": false`:
+  then it is optional, and the core starts without it (user-decided,
+  2026-12-15). Only the JSON value `false` makes an entry optional; any
+  other value, or none, leaves it required. New Project, the Firmware
+  window and a project's open show such an entry as optional and do not
+  ask for it.
 
-The engine evaluates (ce_firmware_evaluate), everywhere the question is
-asked: the wizard's last page, and the core factory at load time - a
-required file the user never provided stops the load with its name.
+The engine evaluates (ce_firmware_evaluate, which says of each entry it
+returns whether it is required) wherever the question is asked: New
+Project's firmware page, the Firmware window, and a project's open, which
+asks in Locate Project Files for a required file it does not find.
 
 The decisions nail each requirement to ONE exact file, or to nothing.
-There is no optional firmware and nothing to choose between: variants
-of one file are separate declaration entries sharing an id, with
-disjoint conditions a setting selects between ("FDS BIOS to Use:
-Nintendo", "System Fonts: sony") - a choice that needs no firmware
-simply produces no requirement ("System Fonts: bundled"). An entry
-names its one dump openly: {"sha1", "name", "label"} - the SHA1 is the
+There is nothing to choose between: variants of one file are separate
+declaration entries sharing an id, with disjoint conditions a setting
+selects between ("FDS BIOS to Use: Nintendo", "System Fonts: sony") - a
+choice that needs no firmware simply produces no requirement ("System
+Fonts: bundled"). An entry names its one dump openly: {"sha1", "name", "label"} - the SHA1 is the
 identity, the name only a hint of what the file is usually called. An
 entry may omit the hash only for a file no one can pin (a dump only
 the user can own); the chosen file's actual hash is recorded.

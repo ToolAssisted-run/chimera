@@ -576,8 +576,11 @@ true` for Windows (see Savestates above).
   frontend, and mounted in the guest under its ID - `fopen("sym.rom")`. A
   firmware needed only in some cases carries `requiredWhen`
   (`{"slot": "game", "extension": "blz"}`, a setting's value, `any`/`all`/`not`).
-  Optional firmware does not exist; if it is not always needed, spell the
-  condition.
+  A file the core can start without (a memory chip's contents it makes up
+  when none is given) says `"required": false`: New Project, the Firmware
+  window and a project's open show it as optional and do not ask for it.
+  Only the JSON value `false` makes it optional. A file needed in some
+  cases and not others is a `requiredWhen` condition, not an optional file.
   An entry that pins no `sha1` (a dump every console writes differently) can
   list `nameHints`, pieces of a file name that mark it (`["7i"]`, `["nand"]`):
   when its `name` finds nothing, the one file of its `size` whose name holds a

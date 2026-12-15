@@ -3,11 +3,11 @@
  * Everything can affect whether firmware is needed: the core itself, the
  * game files chosen, the sync settings. The decisions nail each requirement
  * to ONE exact file or to nothing - variants of one id are separate entries
- * with disjoint conditions (a sync setting picks between them), and
- * optional firmware does not exist. This pins the evaluation: slot
- * presence, slot extension, setting values, the combinators, entry indices
- * for same-id variants, and the malformed-condition rule (asks for
- * nothing).
+ * with disjoint conditions (a sync setting picks between them). An entry
+ * that says "required": false is optional (user-decided, 2026-12-15). This
+ * pins the evaluation: slot presence, slot extension, setting values, the
+ * combinators, entry indices for same-id variants, whether each entry is
+ * required, and the malformed-condition rule (asks for nothing).
  */
 
 #include "chimera/engine.h"
@@ -35,7 +35,7 @@ int main(void)
 	const char *fds =
 		"[{\"id\":\"bios\",\"requiredWhen\":{\"slot\":\"rom\",\"extension\":\"fds\"}}]";
 	assert(eval(fds, "{\"rom\":[\"game.fds\"]}", "{}")
-		== "[{\"id\":\"bios\",\"index\":0}]");
+		== "[{\"id\":\"bios\",\"index\":0,\"required\":true}]");
 	assert(eval(fds, "{\"rom\":[\"game.nes\"]}", "{}") == "[]");
 
 	// the Sega CD bios, nailed to ONE file by a sync setting: same id, one
@@ -44,41 +44,57 @@ int main(void)
 		"[{\"id\":\"bios_cd\",\"requiredWhen\":{\"all\":[{\"slot\":\"cd\"},{\"setting\":\"cdBios\",\"is\":\"usa_1.10\"}]}},"
 		"{\"id\":\"bios_cd\",\"requiredWhen\":{\"all\":[{\"slot\":\"cd\"},{\"setting\":\"cdBios\",\"is\":\"jpn_1.00\"}]}}]";
 	assert(eval(segacd, "{\"cd\":[\"sonic cd.cue\"]}", "{\"cdBios\":\"usa_1.10\"}")
-		== "[{\"id\":\"bios_cd\",\"index\":0}]");
+		== "[{\"id\":\"bios_cd\",\"index\":0,\"required\":true}]");
 	assert(eval(segacd, "{\"cd\":[\"sonic cd.cue\"]}", "{\"cdBios\":\"jpn_1.00\"}")
-		== "[{\"id\":\"bios_cd\",\"index\":1}]");
+		== "[{\"id\":\"bios_cd\",\"index\":1,\"required\":true}]");
 	assert(eval(segacd, "{\"cart\":[\"sonic.md\"]}", "{\"cdBios\":\"usa_1.10\"}") == "[]");
 
-	// the no-optional rule in person: a font-source setting either needs no
-	// firmware at all (the free font) or exactly one file (the real one)
+	// a font-source setting either needs no firmware at all (the free font)
+	// or exactly one file (the real one)
 	const char *fonts =
 		"[{\"id\":\"ltn0.pgf\",\"requiredWhen\":{\"setting\":\"fontSource\",\"is\":\"sony\"}}]";
 	assert(eval(fonts, "{}", "{\"fontSource\":\"sony\"}")
-		== "[{\"id\":\"ltn0.pgf\",\"index\":0}]");
+		== "[{\"id\":\"ltn0.pgf\",\"index\":0,\"required\":true}]");
 	assert(eval(fonts, "{}", "{\"fontSource\":\"bundled\"}") == "[]");
 
 	// an entry without a condition always applies (a core that cannot start
 	// without its bios, regardless of anything else)
 	const char *always = "[{\"id\":\"boot\"}]";
-	assert(eval(always, "{}", "{}") == "[{\"id\":\"boot\",\"index\":0}]");
+	assert(eval(always, "{}", "{}") == "[{\"id\":\"boot\",\"index\":0,\"required\":true}]");
+
+	// "required": false makes an entry optional, with or without a
+	// condition; only the JSON value false does, so "no", 0 or null leave
+	// it required
+	const char *optional =
+		"[{\"id\":\"eeprom\",\"required\":false},"
+		"{\"id\":\"boot\",\"required\":true},"
+		"{\"id\":\"word\",\"required\":\"no\"},"
+		"{\"id\":\"zero\",\"required\":0},"
+		"{\"id\":\"disk\",\"required\":false,\"requiredWhen\":{\"slot\":\"disk\"}}]";
+	assert(eval(optional, "{}", "{}")
+		== "[{\"id\":\"eeprom\",\"index\":0,\"required\":false},"
+		   "{\"id\":\"boot\",\"index\":1,\"required\":true},"
+		   "{\"id\":\"word\",\"index\":2,\"required\":true},"
+		   "{\"id\":\"zero\",\"index\":3,\"required\":true}]");
+	assert(eval(optional, "{\"disk\":[\"a.dsk\"]}", "{}").find("{\"id\":\"disk\",\"index\":4,\"required\":false}") != std::string::npos);
 
 	// extension and membership conditions
 	const char *byExt =
 		"[{\"id\":\"cdrom_fw\",\"requiredWhen\":{\"any\":[{\"slot\":\"cd\",\"extension\":\"cue\"},{\"slot\":\"cd\",\"extension\":\"iso\"}]}},"
 		"{\"id\":\"region_fw\",\"requiredWhen\":{\"setting\":\"region\",\"in\":[\"us\",\"eu\"]}}]";
 	assert(eval(byExt, "{\"cd\":[\"disc.iso\"]}", "{\"region\":\"jp\"}")
-		== "[{\"id\":\"cdrom_fw\",\"index\":0}]");
+		== "[{\"id\":\"cdrom_fw\",\"index\":0,\"required\":true}]");
 	assert(eval(byExt, "{\"cd\":[\"notes.txt\"]}", "{\"region\":\"eu\"}")
-		== "[{\"id\":\"region_fw\",\"index\":1}]");
+		== "[{\"id\":\"region_fw\",\"index\":1,\"required\":true}]");
 
 	// number and bool settings compare by their own type; not-combinator
 	const char *typed =
 		"[{\"id\":\"a\",\"requiredWhen\":{\"all\":[{\"setting\":\"n\",\"is\":3},{\"not\":{\"setting\":\"f\",\"is\":false}}]}}]";
-	assert(eval(typed, "{}", "{\"n\":3,\"f\":true}") == "[{\"id\":\"a\",\"index\":0}]");
+	assert(eval(typed, "{}", "{\"n\":3,\"f\":true}") == "[{\"id\":\"a\",\"index\":0,\"required\":true}]");
 	assert(eval(typed, "{}", "{\"n\":\"3\",\"f\":true}") == "[]");
 	// 64-bit whole numbers a double cannot tell apart are told apart (issue 358)
 	const char *wide = "[{\"id\":\"w\",\"requiredWhen\":{\"setting\":\"seed\",\"is\":9007199254740993}}]";
-	assert(eval(wide, "{}", "{\"seed\":9007199254740993}") == "[{\"id\":\"w\",\"index\":0}]");
+	assert(eval(wide, "{}", "{\"seed\":9007199254740993}") == "[{\"id\":\"w\",\"index\":0,\"required\":true}]");
 	assert(eval(wide, "{}", "{\"seed\":9007199254740992}") == "[]");
 
 	// a malformed condition asks for nothing rather than for everything
