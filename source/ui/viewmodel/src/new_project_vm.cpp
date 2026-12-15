@@ -1897,7 +1897,9 @@ void NewProjectViewModel::refreshCompile()
 					if (const json::Json *v = f.find("name")) mod.name = v->text;
 					if (const json::Json *v = f.find("sha1")) mod.sha1 = upper(v->text);
 					char sha[41] = {};
-					mod.present = ce_sha1_file((fs::path(dir) / mod.name).string().c_str(), sha, nullptr) == 1 && upper(sha) == mod.sha1;
+					/* the object without the trailer the cache keeps it with, and
+					 * only when its bytes match that trailer */
+					mod.present = ce_cache_object_sha1((fs::path(dir) / mod.name).string().c_str(), sha) == 1 && upper(sha) == mod.sha1;
 					modules_.push_back(std::move(mod));
 				}
 		ready = !modules_.empty() && std::all_of(modules_.begin(), modules_.end(), [](const Module &mod) { return mod.present; });

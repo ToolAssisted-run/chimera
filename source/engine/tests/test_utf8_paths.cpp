@@ -134,6 +134,13 @@ int main()
 		assert(store(name, "again") == 1);
 		assert(fetch(name) == "again");
 
+		// and its SHA1 taken through the path of its name under this folder
+		// (how each object is kept and checked: test_compile_cache.cpp)
+		{
+			char hex[41];
+			assert(ce_cache_object_sha1((cache + "/" + name).c_str(), hex) == 1 && std::string(hex) == "AAA4D5F872BEC4294F62C580C9E7BA18717A455B");
+		}
+
 		// Names that would reach outside the cache, or a device, are refused.
 		// On Windows a backslash separates folders, so the first two would
 		// climb out; everywhere the rule is one rule.

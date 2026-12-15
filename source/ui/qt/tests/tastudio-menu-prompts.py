@@ -70,6 +70,32 @@ for menu, row in rows:
     check(kind == "Menu" and dialog_kind in field_dialogs,
           "%s's row %s opens %s, a %s" % (menu, row, dialog, dialog_kind))
 
+_, row_menu_text = object_with_id(tastudio, "rowMenu")
+row_menu_keys = re.findall(r'qsTrId\("([^"]+)"\)', row_menu_text)
+expected_row_menu = [
+    "common.copy",
+    "tastudio.paste",
+    "tastudio.paste_insert",
+    "common.cut",
+    "common.clear",
+    "tastudio.delete",
+    "tastudio.insert",
+    "tastudio.insert_of_frames",
+    "tastudio.clone",
+    "tastudio.clone_times",
+    "tastudio.set_markers",
+    "tastudio.set_marker_with_text",
+    "tastudio.remove_markers",
+    "tastudio.deselect",
+    "tastudio.select_between_markers",
+    "tastudio.clear_greenzone",
+    "tastudio.cancel_seek",
+    "tastudio.truncate_movie",
+    "tastudio.branch",
+]
+check(row_menu_keys == expected_row_menu,
+      "rowMenu puts editing actions first before markers and navigation (%s)" % (row_menu_keys,))
+
 for name in ("TAStudio.qml", "Main.qml"):
     text = open(os.path.join(folder, name), encoding="utf-8").read()
     for m in re.finditer(r"(?<![\w.])Dialog\s*\{", text):

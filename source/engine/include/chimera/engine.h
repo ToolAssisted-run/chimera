@@ -552,9 +552,12 @@ CE_API int32_t ce_project_set_settings_text(ce_project *p, const char *json, con
 /* The firmware pins, as a JSON array carried verbatim (the firmware
  * channel's record: id + SHA1 entries). Borrowed as above; the setter
  * rejects anything that does not parse as a JSON array. */
-/* What the core compiled for this game: a JSON array of {name, sha1}, one per
- * cached object (docs/compile-cache.md). Regenerable from the same rom and
- * package, recorded so a later open can check it is the same compiled code. */
+/* What the core compiled for this game when the project was made: a JSON
+ * array of {name, sha1}, one per cached object (docs/compile-cache.md). It is
+ * kept for information only: nothing compares it with the cache when a
+ * project opens (user-decided, 2026-12-15). Each session already removes code
+ * that another build of the core compiled. Older projects have the field, so
+ * it is still read and written back. */
 CE_API const char *ce_project_core_cache_text(ce_project *p, uint64_t *len_out);
 CE_API int32_t ce_project_set_core_cache_text(ce_project *p, const char *json, const char **error_out);
 /* TAStudio's layout of the piano roll (columns, order, widths, orientation, lag
@@ -1018,6 +1021,24 @@ CE_API const char *ce_cache_dir_get(void);
 /* Objects stored into and fetched from the cache by this session's core. */
 CE_API uint64_t ce_session_cache_stored(const ce_session *s);
 CE_API uint64_t ce_session_cache_fetched(const ce_session *s);
+/* Each object the cache keeps is under the name the core gave with ".chimera"
+ * after it, and ends with a small trailer: its length and a CRC-32C of its
+ * bytes. The size a core asks for, and the bytes it fetches, are given only
+ * for an object whose every byte matches; a file cut short, overwritten or
+ * changed counts as not kept, so the core compiles that object again, and
+ * the first such file is said on standard error. A file under the core's own
+ * name was stored before the trailer, and is taken whole and unchecked, as
+ * before (docs/compile-cache.md). */
+/* The SHA1 of the object kept under a name (the path of the name the core
+ * gave, in a cache directory), without its trailer: what the "[cache]
+ * stored" lines and a game's manifest.json name. Read a megabyte at a time
+ * and remembered by the file's identity, as ce_sha1_file's are; a remembered
+ * answer is given without reading the object again, so a module damaged in
+ * place since, keeping its identity, may still answer here (the fetch checks
+ * it before a core gets it). 1 with
+ * out_hex set (40 hex digits and a NUL), 0 when there is no such object,
+ * it cannot be read, or its bytes do not match its trailer. */
+CE_API int32_t ce_cache_object_sha1(const char *path, char out_hex[41]);
 
 /* ---------------------------------------------------------------------------
  * Precompile sessions. A core that can fill its compile cache without running
@@ -2036,8 +2057,15 @@ CE_API int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame);
  * somebody wants to jump to instantly is the case this exists for, and nothing
  * the engine could work out for itself. Pinning a frame the history does not
  * hold is not an error: the frame the machine stands on is stored at once
- * (issue 578), and any other takes effect if that frame is ever stored.
- * _unpin_all forgets the lot, for a caller rebuilding its set. */
+ * (issue 578), and any other when the machine plays it. At or behind the end
+ * of the history, which only grows at its end, its whole state is kept beside
+ * the history instead (user-decided, 2026-12-15): offered by
+ * ce_session_greenzone_nearest and restored with the greenzone on or off,
+ * dropped by an edit before it, saved with the history while the frame is
+ * pinned, and taken once, so a caller that pins its set again takes no second
+ * copy. _unpin_all forgets the lot, for a caller rebuilding its set; a kept
+ * state whose frame is not pinned again is let go at the next frame played,
+ * not at the unpinning. */
 CE_API void ce_session_greenzone_pin(ce_session *s, int64_t frame, int32_t pinned);
 CE_API void ce_session_greenzone_unpin_all(ce_session *s);
 
@@ -2091,7 +2119,8 @@ CE_API void ce_session_greenzone_capture_period(ce_session *s, int64_t period);
  * holds the movie's machine at `frame`; an edit before `frame` drops it here,
  * as it drops a stored state. _clear forgets all of them. A file that does not
  * load is forgotten and the restore fails, once. While the greenzone is off a
- * pinned frame (ce_session_greenzone_pin) is stored when the machine plays it. */
+ * pinned frame (ce_session_greenzone_pin) is stored when the machine plays it;
+ * a pinned frame's state kept beside the history is used on or off. */
 CE_API void ce_session_greenzone_external_add(ce_session *s, int64_t frame, const char *utf8_path);
 CE_API void ce_session_greenzone_external_clear(ce_session *s);
 
@@ -2106,7 +2135,8 @@ CE_API void ce_session_greenzone_external_clear(ce_session *s);
  * last snapshot is never given up (docs/state-manager.md). */
 CE_API void ce_session_greenzone_band_goal(ce_session *s, int64_t goal);
 
-/* The nearest stored frame at or before frame; -1 when none is. */
+/* The nearest stored frame at or before frame, a pinned frame's state kept
+ * beside the history among them; -1 when none is. */
 CE_API int64_t ce_session_greenzone_nearest(const ce_session *s, int64_t frame);
 /* Drops stored states AFTER frame - an input edit at frame N makes every
  * later state a lie, while the state at N itself (inputs 0..N-1) still holds. */

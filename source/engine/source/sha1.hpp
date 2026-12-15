@@ -26,6 +26,19 @@ enum class Sha1FileResult { Done, Unreadable, Stopped, Unknown };
 using Sha1Tick = std::function<bool(uint64_t done, uint64_t total)>;
 Sha1FileResult sha1HexOfFileEx(const char *utf8Path, uint64_t *lenOut, std::string &out, const Sha1Tick &tick, bool cacheOnly);
 
+/* The SHA1 of the first len bytes of a file (a compiled object, with the
+ * trailer the compile cache keeps after it), read a megabyte at a time and
+ * remembered and kept as sha1HexOfFileEx's hashes are, by the file's
+ * identity, under a key of its own (the path with "#head" after it), so the
+ * same file's whole hash does not answer for it. each sees every piece as it
+ * is read, and at the end is called with (nullptr, 0) to say whether the
+ * bytes are good: false makes the answer Unreadable and nothing is
+ * remembered. A remembered answer is given without reading, so a file
+ * damaged since, with the same identity, is not seen here (the compile
+ * cache's fetch checks it again). */
+Sha1FileResult sha1HexOfFileHead(const char *utf8Path, uint64_t len, std::string &out,
+	const std::function<bool(const uint8_t *piece, uint64_t size)> &each);
+
 /* The same digest taken as the bytes go PAST, for something being written. A
  * reproducible image is hashed on the way out: hashing it afterwards means
  * reading twenty-five gigabytes back off the disk to learn what we just had in

@@ -601,8 +601,8 @@ true` for Windows (see Savestates above).
   firmware needed only in some cases carries `requiredWhen`
   (`{"slot": "game", "extension": "blz"}`, a setting's value, `any`/`all`/`not`).
   A file the core can start without (a memory chip's contents it makes up
-  when none is given) says `"required": false`: New Project, the Firmware
-  window and a project's open show it as optional and do not ask for it.
+  when none is given) says `"required": false`: New Project and the Firmware
+  window show it as optional, and nothing asks for it.
   Only the JSON value `false` makes it optional. A file needed in some
   cases and not others is a `requiredWhen` condition, not an optional file.
   An entry that pins no `sha1` (a dump every console writes differently) can

@@ -297,6 +297,12 @@ bool mediaWriteIso9660(const std::vector<MediaEntry> &files, const std::string &
 			at = childDir(at, e.rel.substr(start, slash - start));
 			start = slash + 1;
 		}
+		/* an empty folder: made, with nothing in it */
+		if (e.dir)
+		{
+			childDir(at, e.rel.substr(start));
+			continue;
+		}
 		auto f = std::make_unique<Node>();
 		f->name = e.rel.substr(start);
 		f->size = e.size;

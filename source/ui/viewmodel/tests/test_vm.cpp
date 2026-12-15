@@ -2116,6 +2116,29 @@ void precompiledModules()
 	CHECK(!fs::exists(dir / "BBBB") && fs::exists(dir / "CCCC") && code.games().size() == 2);
 	CHECK(code.total.get().find(" in 2 games") != std::string::npos);
 	removeTree(dir);
+	/* a module is there under its name with ".chimera" after it, as this
+	 * build keeps it, or under its name alone, as builds before the checksum
+	 * kept it; missing under both, it is missing */
+	{
+		const fs::path kept = fs::temp_directory_path() / ("chimera-test-kept-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		fs::create_directories(kept / "DDDD" / "obj");
+		fs::create_directories(kept / "EEEE" / "obj");
+		std::ofstream(kept / "DDDD" / "manifest.json") << R"({"rom": "now.iso", "core": "RPCS3", "compiled": "2026-12-15T10:00:00Z", "files": [{"name": "obj/one.o"}, {"name": "obj/two.o"}]})";
+		std::ofstream(kept / "DDDD" / "obj" / "one.o.chimera") << "one";
+		std::ofstream(kept / "DDDD" / "obj" / "two.o") << "two";
+		std::ofstream(kept / "EEEE" / "manifest.json") << R"({"rom": "gap.iso", "core": "RPCS3", "compiled": "2026-12-14T10:00:00Z", "files": [{"name": "obj/one.o"}, {"name": "obj/two.o"}]})";
+		std::ofstream(kept / "EEEE" / "obj" / "one.o.chimera") << "one";
+		std::ofstream(kept / "EEEE" / "obj" / "two.o.part.1.2") << "half";
+		PrecompiledViewModel checked(d);
+		checked.root.set(kept.string());
+		CHECK(checked.games().size() == 2);
+		if (checked.games().size() == 2)
+		{
+			CHECK(checked.games()[0].name == "now.iso" && checked.games()[0].modules == 2 && checked.games()[0].complete);
+			CHECK(checked.games()[1].name == "gap.iso" && checked.games()[1].modules == 2 && !checked.games()[1].complete);
+		}
+		removeTree(kept);
+	}
 }
 
 void pianoRollWithoutAMachine()
@@ -9553,6 +9576,29 @@ bool project(const char *package, const char *rom, const std::string &movies, co
 	 * to: a note naming another machine, then a state cut short */
 	const fs::path stateFile = stateDir / (stateOf(0) + ".state"), noteFile = stateDir / (stateOf(0) + ".note");
 	const std::string note = readFile(noteFile), state = readFile(stateFile);
+	/* the same state as a build before 2026-09-20 wrote it, with no format
+	 * number ("CESTATE1"): format 1, no longer read since format 3. The
+	 * branch replays to its frame instead, and its state is written again in
+	 * today's format. It comes first because a state the machine took and
+	 * could not use (the one cut short below) leaves the session changed
+	 * outside its movie, and no branch state is written again after that
+	 * (user-decided, 2026-12-02) */
+	{
+		CHECK(state.compare(0, 8, "CESTATE2") == 0 && state.size() > 16);
+		uint32_t writerLen = 0;
+		for (int i = 0; i < 4; i++) writerLen |= static_cast<uint32_t>(static_cast<uint8_t>(state[12 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(16 + writerLen < state.size());
+		std::ofstream(stateFile, std::ios::binary | std::ios::trunc) << "CESTATE1" + state.substr(16 + writerLen);
+		spoil();
+		loadIt(false);
+		CHECK(branches.status.get().find("its state could not be loaded") != std::string::npos &&
+			  branches.status.get().find("savestate format 1 ") != std::string::npos);
+		const std::string again = readFile(stateFile);
+		CHECK(again.compare(0, 8, "CESTATE2") == 0 && again.size() > 12);
+		uint32_t format = 0;
+		for (int i = 0; i < 4; i++) format |= static_cast<uint32_t>(static_cast<uint8_t>(again[8 + static_cast<size_t>(i)])) << (8 * i);
+		CHECK(format == ce_state_format() && format == 3);
+	}
 	{
 		std::string other = note;
 		const size_t at = other.find("machine ");
@@ -11825,6 +11871,26 @@ bool greenzoneChoice(const char *package, const char *rom)
 		session.setMarkers({Marker{here, "here", true}});
 		session.watchStates(here - 1, 2);
 		CHECK(d.until([&] { return session.hasState(here); }, 10));
+		/* and so does one set after a seek back, on a frame behind the end
+		 * of the history, which only grows at its end: its state is kept
+		 * beside the history (user-decided, 2026-12-15) */
+		advance(10);
+		const int64_t back = (here + 3) % 5 != 0 ? here + 3 : here + 4;
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
+		session.watchStates(back, 1);
+		d.until([] { return false; }, 0.2);
+		CHECK(!session.hasState(back));
+		session.setMarkers({Marker{here, "here", true}, Marker{back, "back", true}});
+		session.watchStates(back - 1, 2);
+		CHECK(d.until([&] { return session.hasState(back); }, 10));
+		/* a seek away and back lands on it. This does not prove the kept
+		 * state is used: a seek starts from the state before its target, and
+		 * a replay lands here too. greenzoneOffRewind counts the frames */
+		session.run("seek", {here + 10}, error);
+		CHECK(d.until([&] { return session.frame.get() == here + 10; }, 30));
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
 	}
 	/* one in five: twenty frames store few states; every frame: many more */
 	const int64_t s0 = session.greenzoneStates.get();
@@ -13028,8 +13094,26 @@ bool compileStep(const char *compilePackage, const char *rom)
 	const std::string manifest = readFile(folder / "manifest.json");
 	CHECK(manifest.find("\"rom\": \"walker.testrom\"") != std::string::npos && manifest.find("synth/module5.bin") != std::string::npos &&
 		manifest.find("\"core\": \"Synth Compile\"") != std::string::npos);
+	/* each module is kept under its name with ".chimera" after it, with a
+	 * trailer (its length and checksum), and a module whose bytes no longer
+	 * match it, or that is cut short, is counted as not there */
+	{
+		const std::string kept = readFile(folder / "synth" / "module2.bin.chimera");
+		CHECK(kept.size() == 8 + 16 && kept.compare(kept.size() - 4, 4, "CEc1") == 0 && !fs::exists(folder / "synth" / "module2.bin"));
+		std::string damaged = kept;
+		damaged[0] = static_cast<char>(damaged[0] ^ 0x40);
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << damaged;
+		CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << kept.substr(0, kept.size() - 3);
+		CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << kept;
+	}
 	/* a module gone: said, and Create waits again */
-	fs::remove(folder / "synth" / "module3.bin");
+	fs::remove(folder / "synth" / "module3.bin.chimera");
 	CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
 	CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
 	CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
@@ -13065,7 +13149,7 @@ bool compileStep(const char *compilePackage, const char *rom)
 		session.compileCacheRoot.set((dir / "compiled").string());
 		session.run("openProject", {made.string(), (dir / "Cores" / "synth-compile.chimeraCore").string()}, error);
 		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
-		CHECK(!fs::exists(folder / "synth" / "stale.bin") && !fs::exists(folder / "synth" / "module3.bin"));
+		CHECK(!fs::exists(folder / "synth" / "stale.bin") && !fs::exists(folder / "synth" / "module3.bin.chimera"));
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 		/* files no manifest names a build for go too; this build's stay */
@@ -16256,7 +16340,13 @@ bool optionalFirmware(const char *package, const char *rom)
 				std::string err;
 				CHECK(json::parse(body, cfg, err));
 				CHECK(json::parse(R"([{"id":"eeprom","display":"The EEPROM","name":"eeprom.bin","size":4,"required":false},
-					{"id":"boot","display":"The boot file","name":"boot.bin","size":4,"required":"no"}])", firmware, err));
+					{"id":"boot","display":"The boot file","name":"boot.bin","size":4,"required":"no"},
+					{"id":"card","name":"card.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
+					{"id":"card","name":"card.bin","size":4,"requiredWhen":{"slot":"tape"}},
+					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"disk"}},
+					{"id":"clock","name":"clock.bin","size":4,"required":false,"requiredWhen":{"slot":"tape"}},
+					{"id":"rtc","name":"rtc.bin","size":4,"requiredWhen":{"slot":"disk"}},
+					{"id":"rtc","name":"rtc.bin","size":4,"requiredWhen":{"slot":"tape"}}])", firmware, err));
 				for (auto &[k, v] : cfg.members)
 					if (k == "coreName") v.text = "Synth Optional";
 				cfg.members.emplace_back("firmware", firmware);
@@ -16277,20 +16367,30 @@ bool optionalFirmware(const char *package, const char *rom)
 	std::string error;
 	installed.set("coresFolder", (dir / "Cores").string(), error);
 	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
-	/* the Firmware window: the optional row said so and not counted missing */
+	/* the Firmware window: the optional row said so and not counted missing;
+	 * declarations of one id are one row, optional only when all of them are
+	 * (New Project asks for "card" when a tape is given) */
 	{
 		FirmwareViewModel survey(d, installed);
 		CHECK(survey.run("refresh", {}, error).has_value());
-		const FirmwareViewModel::Row *eeprom = nullptr, *boot = nullptr;
+		std::map<std::string, const FirmwareViewModel::Row *> row;
+		int rows = 0;
 		for (const auto &r : survey.items())
-			if (r.core == "Synth Optional") (r.id == "eeprom" ? eeprom : boot) = &r;
-		CHECK(eeprom != nullptr && boot != nullptr);
-		if (eeprom != nullptr && boot != nullptr)
+			if (r.core == "Synth Optional") row[r.id] = &r, rows++;
+		CHECK(rows == 5 && row.size() == 5);
+		if (row.size() == 5)
 		{
-			CHECK(!eeprom->required && eeprom->state == FirmwareViewModel::Missing && eeprom->statusText() == "optional - core default used");
-			CHECK(boot->required && boot->state == FirmwareViewModel::Missing && boot->statusText() == "not found");
+			CHECK(!row["eeprom"]->required && row["eeprom"]->state == FirmwareViewModel::Missing && row["eeprom"]->statusText() == "optional - core default used");
+			CHECK(row["boot"]->required && row["boot"]->state == FirmwareViewModel::Missing && row["boot"]->statusText() == "not found");
+			CHECK(row["card"]->required && row["card"]->statusText() == "not found");
+			CHECK(!row["clock"]->required && row["clock"]->statusText() == "optional - core default used");
+			/* the condition shown: the required declaration's (a tape), not the
+			 * optional one's (a disk, which "clock" shows); none for two
+			 * required ones that differ */
+			CHECK(!row["card"]->condition.empty() && !row["clock"]->condition.empty() && row["card"]->condition != row["clock"]->condition);
+			CHECK(row["rtc"]->required && row["rtc"]->condition.empty());
 		}
-		CHECK(survey.missing.get() == 1);
+		CHECK(survey.missing.get() == 3);
 	}
 	/* New Project: the boot file asked for, the EEPROM listed as optional */
 	{
@@ -16551,6 +16651,30 @@ bool greenzoneOffRewind(const char *package, const char *rom)
 	CHECK(fromBranch >= 15 && fromBranch <= 25);    /* 100 - 80, not 60 */
 	CHECK(afterEdit >= 40 && afterEdit <= 56);      /* 100 - 52: from the Last input marker the edit made, not from 80 */
 	CHECK(again >= 40 && again <= 56);
+	/* A marker set after a seek back, behind the last stored frame, keeps its
+	 * state beside the history (2026-12-15). A seek goes back to the state
+	 * BEFORE its target and plays the last frame, so that state serves a seek
+	 * to the frame after the marker (one frame played), and a seek to the
+	 * marker's own frame starts from the stored state before it, as for every
+	 * marker. */
+	CHECK(roll.run("addMarker", {int64_t{140}, std::string("ahead")}, error).has_value());
+	seekTo(150);
+	CHECK(held(150) == 140);
+	seekTo(90);
+	CHECK(held(90) != 90);
+	CHECK(roll.run("addMarker", {int64_t{90}, std::string("behind")}, error).has_value());
+	d.until([] { return false; }, 0.3);
+	CHECK(held(90) == 90);
+	seekTo(130);
+	const int64_t fromBefore = held(89);
+	const int64_t toMarker = seekTo(90);
+	seekTo(130);
+	const int64_t afterMarker = seekTo(91);
+	std::printf("greenzone off: a seek to a marker kept behind the end replayed %lld frames (from %lld), a seek to the frame after it %lld\n",
+		static_cast<long long>(toMarker), static_cast<long long>(fromBefore), static_cast<long long>(afterMarker));
+	CHECK(fromBefore >= 0 && fromBefore < 89);
+	CHECK(toMarker >= 90 - fromBefore - 1 && toMarker >= 8);   /* from a state before 89, not from 90's */
+	CHECK(afterMarker >= 1 && afterMarker <= 2);
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	fs::remove_all(dir, ec);
@@ -20456,13 +20580,17 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		const size_t format = id.find("#f");
 		CHECK(mark != std::string::npos && format != std::string::npos && format < mark);
 		const std::string machine = id.substr(0, mark), noFormat = id.substr(0, format);
+		/* the oldest savestate format this build reads, and one it no longer does */
+		CHECK(ce_state_format_oldest() == 2 && ce_state_format() == 3);
+		const std::string oldest = "#f" + std::to_string(ce_state_format_oldest()), gone = "#f1";
 		const std::vector<std::pair<const char *, std::string>> older = {
 			{"this machine's", withId(now, machine)},
-			{"an older readable format", withId(now, noFormat + "#f1")},
+			{"an older readable format", withId(now, noFormat + oldest)},
 			{"from before formats", withId(now, noFormat)},
 			{"another machine's", withId(now, "another" + machine)},
-			{"the uncompressed layout", withId(now, machine, "ChimeraHistory3")},
-			{"a version no longer read", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (2)", withId(now, machine, "ChimeraHistory2")},
+			{"a version no longer read (3)", withId(now, machine, "ChimeraHistory3")},
+			{"a version no longer read (4)", withId(now, machine, "ChimeraHistory4")},
 		};
 		for (const auto &[name, bytes] : older)
 		{
@@ -20473,8 +20601,12 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 			if (failures != was) std::fprintf(stderr, "  (older: %s)\n", name);
 		}
 		/* an older format that is still read, with its movie said, is kept */
-		put(b.history(), withId(now, noFormat + "#f1" + id.substr(mark)));
+		put(b.history(), withId(now, noFormat + oldest + id.substr(mark)));
 		CHECK(b.open() && keptAndUsed(b, N) && b.close());
+		/* one no longer read (format 1, since format 3), its movie said: not
+		 * loaded, and not a word, as another machine's */
+		put(b.history(), withId(now, noFormat + gone + id.substr(mark)));
+		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());
 		/* another machine's, its movie said: not loaded, and not a word, as before */
 		put(b.history(), withId(now, "another" + id));
 		CHECK(b.open() && quiet(b) && b.newest() == 0 && b.goneAsPlayed(N) && b.close());
@@ -21652,6 +21784,7 @@ int main(int argc, char **argv)
 		else if (name == "formsClosedRowByRow") ran = formsClosedRowByRow();
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
+		else if (name == "optionalFirmware") ran = optionalFirmware(argv[1], argv[2]);
 		else if (name == "historyCheckDomains") ran = historyCheckDomains(argv[1], argv[2]);
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);

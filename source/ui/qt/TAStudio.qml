@@ -987,29 +987,7 @@ ApplicationWindow {
         // the row it was opened on
         property var row: -1
         delegate: tas.keyedItem
-        Action {
-            text: qsTrId("tastudio.set_markers")
-            onTriggered: {
-                const count = tas.pianoRoll.selectLast - tas.pianoRoll.selectFirst + 1
-                if (count > 50) manyMarkersDialog.open()
-                else tas.setMarkers()
-            }
-        }
-        Action { text: qsTrId("tastudio.set_marker_with_text"); onTriggered: markerDialog.openFor(tas.pianoRoll.selectFirst, "") }
-        // only when a marker is among the frames picked, as Chimera's
-        Action {
-            text: qsTrId("tastudio.remove_markers")
-            enabled: { const next = tas.pianoRoll.run("nextMarker", [tas.pianoRoll.selectFirst - 1]); return next >= 0 && next <= tas.pianoRoll.selectLast }
-            onTriggered: tas.removeMarkers()
-        }
-        MenuDivider {}
-        Action { text: qsTrId("tastudio.deselect"); onTriggered: tas.pianoRoll.run("select", [-1, -1]) }
-        Action { property string hotkey: "Sel. bet. Markers"; text: qsTrId("tastudio.select_between_markers"); onTriggered: tas.selectBetweenMarkers() }
-        MenuDivider {}
-        Action { text: qsTrId("tastudio.clear_greenzone"); onTriggered: tas.session.run("clearGreenzone") }
-        // a seek that plays (Turbo seek off) stopped where it is
-        Action { property string hotkey: "Cancel Seek"; text: qsTrId("tastudio.cancel_seek"); enabled: tas.session.seekingTo >= 0; onTriggered: tas.session.run("pause") }
-        MenuDivider {}
+        // editing actions first, before markers and navigation (user-decided, 2026-12-15, issue 836)
         Action {
             text: qsTrId("common.copy")
             onTriggered: {
@@ -1033,6 +1011,29 @@ ApplicationWindow {
         Action { property string hotkey: "Insert # Frames"; text: qsTrId("tastudio.insert_of_frames"); onTriggered: insertDialog.open() }
         Action { property string hotkey: "Clone Frames"; text: qsTrId("tastudio.clone"); onTriggered: cloneFramesAction.trigger() }
         Action { property string hotkey: "Clone # Times"; text: qsTrId("tastudio.clone_times"); onTriggered: cloneDialog.open() }
+        MenuDivider {}
+        Action {
+            text: qsTrId("tastudio.set_markers")
+            onTriggered: {
+                const count = tas.pianoRoll.selectLast - tas.pianoRoll.selectFirst + 1
+                if (count > 50) manyMarkersDialog.open()
+                else tas.setMarkers()
+            }
+        }
+        Action { text: qsTrId("tastudio.set_marker_with_text"); onTriggered: markerDialog.openFor(tas.pianoRoll.selectFirst, "") }
+        // only when a marker is among the frames picked, as Chimera's
+        Action {
+            text: qsTrId("tastudio.remove_markers")
+            enabled: { const next = tas.pianoRoll.run("nextMarker", [tas.pianoRoll.selectFirst - 1]); return next >= 0 && next <= tas.pianoRoll.selectLast }
+            onTriggered: tas.removeMarkers()
+        }
+        MenuDivider {}
+        Action { text: qsTrId("tastudio.deselect"); onTriggered: tas.pianoRoll.run("select", [-1, -1]) }
+        Action { property string hotkey: "Sel. bet. Markers"; text: qsTrId("tastudio.select_between_markers"); onTriggered: tas.selectBetweenMarkers() }
+        MenuDivider {}
+        Action { text: qsTrId("tastudio.clear_greenzone"); onTriggered: tas.session.run("clearGreenzone") }
+        // a seek that plays (Turbo seek off) stopped where it is
+        Action { property string hotkey: "Cancel Seek"; text: qsTrId("tastudio.cancel_seek"); enabled: tas.session.seekingTo >= 0; onTriggered: tas.session.run("pause") }
         MenuDivider {}
         Action { text: qsTrId("tastudio.truncate_movie"); onTriggered: tas.pianoRoll.run("truncate", [tas.pianoRoll.selectFirst]) }
         // on the machine's own frame only, as Chimera's

@@ -1,4 +1,5 @@
 #include "chimera/vm/precompiled_vm.hpp"
+#include "chimera/vm/compiled_code.hpp"
 #include "chimera/vm/tr.hpp"
 
 #include <algorithm>
@@ -140,7 +141,7 @@ void PrecompiledViewModel::survey()
 					g.modules = static_cast<int64_t>(files->items.size());
 					int64_t present = 0;
 					for (const json::Json &f : files->items)
-						if (const json::Json *n = f.find("name"); n != nullptr && fs::exists(it->path() / n->text, ec)) present++;
+						if (const json::Json *n = f.find("name"); n != nullptr && compiled::moduleThere(it->path(), n->text)) present++;
 					g.complete = g.modules > 0 && present == g.modules;
 				}
 			}

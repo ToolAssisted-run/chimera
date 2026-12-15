@@ -52,7 +52,7 @@ MOVIE_LOADS = ["ce_session_load_movie_state", "ce_session_movie_state_load_file"
 INSIDE = [
     # the pointers a game property is written through are given to the
     # properties when the session opens, and written only by properties.write
-    (r"\bmdPtr\(", {"ce_session_domain_write", "ce_session_domain_ptr", "domainReadView", "openSession",
+    (r"\bmdPtr\(", {"ce_session_domain_write", "ce_session_domain_ptr", "domainReadView", "domainReadCopy", "openSession",
                     "ce_session_freeze"}),
     (r"\bbusPoke\(", {"ce_session_bus_poke"}),
     (r"\bregSet\(", {"ce_session_register_set"}),
@@ -60,7 +60,9 @@ INSIDE = [
     # the greenzone's own restores, states of the movie; and the two loads
     # behind the four C functions, which record it (or not) there
     (r"\bwbx_load_state\(", {"loadState", "stateLoadFile", "StateHistory::restore", "StateHistory::restoreSpilled",
-                             "StateHistory::restoreFailed"}),
+                             "StateHistory::restoreFailed", "StateHistory::loadAnchorOf",
+                             # a marker's state kept beside the history (2026-12-15)
+                             "StateHistory::restoreKept"}),
     (r"\bwindowRequest\(", {"ce_session_window_request"}),
     # a core's own Lua function (issue 711)
     (r"\bfunctionRequest\(", {"ce_session_call_function"}),

@@ -257,14 +257,16 @@ public:
 	/* bytes() and the bookkeeping of every stored frame: what the budget holds */
 	uint64_t heldAgainstBudget() const;
 
-	/* Frames the history can produce, which is every anchor plus every delta -
-	 * NOT the number of stored objects, because a frame reached by walking
-	 * deltas is as reachable as one with a state of its own. */
+	/* Frames the history can produce, which is every anchor plus every delta,
+	 * plus every pinned frame's state kept beside the history - NOT the number
+	 * of stored objects, because a frame reached by walking deltas is as
+	 * reachable as one with a state of its own. */
 	int64_t count() const;
 	/* how many stretches, each one anchor - what the spacing decided */
 	int64_t anchors() const { return static_cast<int64_t>(m_segments.size()); }
 
-	/* The greatest frame at or before `frame` that can be produced, or -1. */
+	/* The greatest frame at or before `frame` that can be produced, or -1:
+	 * a stored frame, or a pinned frame's state kept beside the history. */
 	int64_t nearest(int64_t frame) const;
 
 	/* Called immediately BEFORE an advance whose result will be captured. It
@@ -346,15 +348,24 @@ public:
 	 * What deserves pinning is the caller's business - a marker somebody wants
 	 * to jump to instantly, and nothing the engine could work out for itself.
 	 * Pinning a frame the history does not hold is not an error: the frame
-	 * the machine stands on is stored at once (issue 578), and any other takes
-	 * effect if it is ever stored. */
+	 * the machine stands on is stored at once (issue 578), and any other when
+	 * the machine plays it. Past the history's end it is stored as any frame
+	 * is; at or behind the end, where the history does not grow, its whole
+	 * state is kept beside the history, as a branch's is (user-decided,
+	 * 2026-12-15). Such a state is offered by nearest() and restored by
+	 * restore() with the greenzone on or off, counted in bytes(), dropped by
+	 * an edit before it (invalidateAfter), by clear() and, once the frame is
+	 * no longer pinned, by clearKeeping(), and saved with the history. Taken
+	 * once: pinning the frame again takes no second copy. */
 	void pin(int64_t frame, bool pinned);
 	bool pinned(int64_t frame) const;
 	void unpinAll();
 
 	/* States kept in files outside the history (a branch's), which a seek may
 	 * restore from when the history is off (user-decided, 2026-11-27, issue
-	 * 660). The history only remembers the frame and the file's path; whether
+	 * 660). A pinned frame's state kept beside the history (see pin) is used
+	 * on or off; these files only while off. The history only remembers the
+	 * frame and the file's path; whether
 	 * the file's machine is the movie's machine at that frame is the caller's
 	 * to vouch for when it adds one, and an edit before the frame drops it
 	 * here as it drops a stored state (invalidateAfter, clear). */
@@ -742,18 +753,24 @@ private:
 	 * there is no libzstd or CHIMERA_SPILL_RAW=1 asks for it. `packed` says
 	 * which it was. */
 	static bool writeSegmentBodyPacked(std::FILE *f, const Segment &seg, bool &packed);
-	/* A spilled stretch into a saved history: the body, link by link, only
-	 * as far as the stretch still answers (an edit may have truncated it).
-	 * Static, and handed the spill file, because the writer does this too. */
-	static bool copySpilledBody(std::FILE *spill, const std::function<bool(const void *, size_t)> &put,
-		const Segment &seg);
-	/* The same two, into a ChimeraHistory5 file: bodies as they are held. */
+	/* A pinned frame's whole state, kept beside the stretches because the
+	 * history could not store it (see pin), and the note its capture was
+	 * given. */
+	struct Kept
+	{
+		Body state;
+		std::vector<uint8_t> note;
+	};
+	/* A stretch into a saved history (ChimeraHistory5), bodies as they are
+	 * held; and a spilled one, link by link, only as far as the stretch still
+	 * answers (an edit may have truncated it). Static, and handed the spill
+	 * file, because the writer does this too. */
 	static bool writeSegmentBodyV5(const std::function<bool(const void *, size_t)> &put, const Segment &seg);
 	static bool copySpilledBodyV5(std::FILE *spill, const std::function<bool(const void *, size_t)> &put,
 		const Segment &seg);
 	/* The whole of writing a history file, with nothing of `this` in it. */
 	static bool writeHistoryFile(std::FILE *spill, const char *path, const std::string &id,
-		const std::vector<Segment> &segments, std::string &error);
+		const std::vector<Segment> &segments, const std::map<int64_t, Kept> &kept, std::string &error);
 	bool spill(Segment &seg);
 	void dropSpillFile();
 	/* Removes spill files in `dir` that are not this history's: what sessions
@@ -925,6 +942,21 @@ private:
 
 	std::set<int64_t> m_pinned;
 	std::map<int64_t, std::string> m_external;
+	/* the pinned frames' states kept beside the history (see pin), by frame */
+	std::map<int64_t, Kept> m_kept;
+	/* the machine's state taken whole and kept for `frame`, which is pinned,
+	 * the machine's, and not stored in a stretch */
+	void keepPinned(int64_t frame, const std::vector<uint8_t> &note);
+	void forgetKept(std::map<int64_t, Kept>::iterator it);
+	/* the kept states whose frame is no longer pinned let go (beforeAdvance) */
+	void dropUnpinnedKept();
+	/* the kept states a save writes: those whose frame is still pinned */
+	std::map<int64_t, Kept> pinnedKept() const;
+	bool restoreKept(int64_t frame, std::string &error, int64_t *landedOn);
+	/* nearest() in the stretches alone */
+	int64_t storedNearest(int64_t frame) const;
+	/* a stretch's anchor loaded, whether in memory or spilled */
+	bool loadAnchorOf(const Segment &seg);
 
 	std::string m_spillDir;
 	int64_t m_newest = -1;             /* the last frame captured */
@@ -1027,11 +1059,10 @@ private:
 	void packSegmentLater(size_t index);
 	void finishPacking();
 	/* one body, here and now: what the packer does per body, and what a merge
-	 * and a load do in line */
+	 * and a save do in line */
 	static Body packBody(const Body &b);
 	/* raw bytes packed, or an empty Body when they will not pack */
 	static Body packBytes(const uint8_t *data, size_t size);
-	void packSegmentNow(Segment &seg);
 
 	WorkThread m_writer{ "history writer" };
 	std::mutex m_writtenLock;          /* only ever held by a writer job and by applyWrites */

@@ -59,9 +59,69 @@ sandbox" in porting-a-core.md).
 In a precompile session every object that crosses is announced on stdout as
 `[cache] stored <name> <sha1>` or `[cache] fetched <name> <sha1>`, which is
 how a frontend watching a child process learns what a game needs. An ordinary
-session says nothing and hashes nothing (the hash was seconds of a boot on a
+session says nothing and takes no SHA1 (the hash was seconds of a boot on a
 CPU without the SHA instructions); `CHIMERA_CACHE_ANNOUNCE=1` asks for the
-lines in any session.
+lines in any session. The SHA1 in those lines, and in a game's
+`manifest.json`, is of the object the core stored, without the trailer below.
+
+**Each object is checked when it is fetched** (user-decided, 2026-12-15). A
+store writes the object under the name the core gave with `.chimera` after it
+(`synth/module0.bin.chimera`), followed by a trailer of 16 bytes: the
+object's length (8 bytes), its CRC-32C (4 bytes), both little-endian, and the
+four letters `CEc1`. When a core asks for an object, the host reads the file
+through, a megabyte at a time, and compares its CRC-32C with the trailer's
+before it answers even the size; the fetch that follows reads the bytes into
+the core's buffer and checks them again as they come (the second read comes
+from the system's memory of the file). Every file under the `.chimera` name
+was stored with a trailer, so one that does not end with a whole trailer
+naming its own length is damaged too: a file cut short (a data folder copied
+in part), one whose end reads back as zeros after a power cut, a changed byte
+in the trailer. A damaged object is answered as one never stored: the core
+compiles it again, and its store replaces the file (a damaged file is not
+deleted otherwise). A file that cannot be read whole is answered the same way.
+Without this a damaged object was handed to the core as code, which could
+crash it or make it run differently. A core may not give an object a name
+that ends with `.chimera` or holds `.chimera.part.` (the cache's files half
+written); a name the cache refuses is said once a process on standard error,
+and that object is never kept.
+
+The first damaged file in a process is named on standard error, once: a disk
+that damages files again and again makes the core compile them at every
+session, with one line on standard error a run and nothing in the window.
+
+A file under the core's own name, without `.chimera`, was stored before the
+trailer was added, and is taken whole and unchecked, as it was then, so a
+cache made earlier is not compiled again when Chimera is updated. That is an
+exception to having no code for old formats, chosen by the owner. Where both
+files are there, the `.chimera` one decides, and a store removes the old one.
+An older Chimera never looks for the `.chimera` name: it compiles such
+objects again and stores them its own way, and never hands a core a trailer
+as code. A game opened once in an older Chimera after a newer one keeps two
+copies of the objects that build compiled again (the old names beside the
+`.chimera` files): harmless, counted in Tools > Pre-Compiled Modules' size,
+and gone when the game is removed there.
+
+**Code compiled before this change is not checked.** Its files keep the old
+names and are taken whole until the game's code is compiled again. To have a
+game's code checked, remove the game in Tools > Pre-Compiled Modules: its code
+is compiled again, and kept with a checksum, the next time a project needs it.
+
+CRC-32C is defined bit by bit, so a cache folder copied to another computer
+checks the same there. New Project's compile step checks each module the same
+way (`ce_cache_object_sha1`): a module whose bytes do not match its trailer,
+or that has lost it, is shown as missing. It reads a module a megabyte at a
+time and remembers the answer by the file's identity, as the hashes of games
+are remembered, so a second look at a compiled game opens each module and
+reads only its last 16 bytes; a file damaged since, keeping its identity, is
+then caught by the fetch, not by New Project. Tools > Pre-Compiled Modules
+counts a module as there by the same rule as the fetch (the `.chimera` name,
+else the old one).
+
+**What the check costs**: about 90 ms per 100 MB fetched, since each object
+is read and checked twice (CRC-32C in portable code, on the build machine; the
+design log has the measurements, 2026-12-15). A game whose compiled code is
+2 GB takes about 1.8 s more at the start of every session, and of every
+compile session that finds its objects, against about 0.2 s unchecked.
 
 One directory per package version, because a different build of the package
 generates different code and must not read the old one's objects.
@@ -184,9 +244,14 @@ games and takes them away one at a time.
 What a game needs is remembered beside the objects, in the game's own
 directory as `manifest.json`: the list of names and hashes the sessions
 produced, and which core and package build produced them. The project records
-the same list under `coreCache`, so opening it later can say whether the
-compiled code is the same code. The files themselves are never in the project:
-they regenerate from the game and the package.
+the same list under `coreCache`, for information only: it says what was
+compiled when the project was made, and nothing compares it with the cache
+when the project opens (user-decided, 2026-12-15). What keeps a session from
+running code it should not is another check, described under "One directory
+per game" below: each session removes code that another build of the core
+compiled, before the core sees the folder.
+Older projects have the field, so it is still read. The files themselves are
+never in the project: they regenerate from the game and the package.
 
 ## One directory per game (user-decided, 2026-09-17)
 

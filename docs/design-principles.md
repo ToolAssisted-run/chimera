@@ -7555,6 +7555,10 @@ passed), the witness (89), the interface tests (none failed), the Windows
 build, miniBox on Linux and Windows, and the PCSX2 core's test script (44
 passed, 6 skipped) pass.
 
+2026-12-15: format 1 states and format 1 histories are no longer read; see
+"Savestate format 3: format 1 and the old history files are no longer read"
+at the end of this log.
+
 ## A broken core ends its machine, not Chimera, in seven more ways (user-decided, 2026-10-18)
 
 **What was found.** The miniBox analysis of 2026-10-18 listed the ways a
@@ -8113,6 +8117,10 @@ the engine's 30 unit tests pass, the witness 99 passed and 0 failed, the
 interface tests 1108 with none failed (23 skipped, as before), the Windows
 build compiles, and the PCSX2 core's test script 44 passed, 0 failed, 6
 skipped.
+
+(2026-12-15: reads that only copy now use miniBox's copy call and keep no
+memory back; see "A read that only copies a core's memory keeps nothing
+back from the system".)
 
 ## Opening a session keeps no copies of its files, and two threads may open at once (2026-10-18)
 
@@ -17076,6 +17084,10 @@ lastSeekFrames, which now covers only the first part of a seek (1 frame, from
 the state, then the rest is played), so it counts the frames the machine runs
 too (14 and 1; it was 20 and 1).
 
+2026-12-15: for markers, the rule that a state kept outside the history is
+used only while the greenzone is off no longer holds; see "A marker behind the
+end of the state history keeps its state beside it" at the end of this log.
+
 ## The frame counter's second figure, reviewed and kept (2026-11-27, issue 661)
 
 A Vita3K project was played ahead, a branch saved, the project saved,
@@ -19289,6 +19301,9 @@ kit `waterbox_functions.h` is both. Scripts call `core.<name>(...)`.
   and each answer too (its length, every value's type, an answer over 16
   MiB, an address outside the core's memory). The answer is copied out
   through miniBox's read view, which never runs the core's fault handler.
+  (2026-12-15: through miniBox's copy call now, which keeps no memory back;
+  see "A read that only copies a core's memory keeps nothing back from the
+  system".)
 - Nothing of Chimera's is put in `core`, so no name of a core's can clash
   with one of Chimera's. A name the open core lacks is nil.
 - A call is refused part way through a frame (in a callback of the core's,
@@ -27068,3 +27083,630 @@ Left to the owner: Flycast runs eight discs and every MIL-CD disc on its
 high-level BIOS, where Flycast itself asks for the console's BIOS. The core
 cannot leave that to Flycast without a way for a package to ask for firmware
 by a disc's product id, which would be a new declaration.
+
+## Savestate format 3: format 1 and the old history files are no longer read (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The rule "no code for old formats" (user-decided, 2026-10-28) says an old
+file is refused by name and not read. Three readers of old files were still
+in the engine:
+
+- savestates of format 1, which is every state written before 2026-10-18:
+  those from before states carried a format number, which start with
+  `CESTATE1` (written before 2026-09-20), and those that start with
+  `CESTATE2` followed by the number 1 (written from 2026-09-20 to
+  2026-10-18). The 2026-10-18 section "Savestate format 2" kept them readable
+  as format 1, and kept histories of format 1 too;
+- greenzone history files of version 3 (`ChimeraHistory3`, raw), which a
+  debugging switch, `CHIMERA_HISTORY_RAW=1`, still wrote;
+- greenzone history files of version 4 (`ChimeraHistory4`, version 3 as one
+  zstd stream), written until 2026-09-18.
+
+Removing any of them changes the layout text that `test_state_format` hashes
+(`kStateLayout`), so the savestate format number has to move with it.
+
+The question put to the owner: drop format 1 and the history readers
+together in one raise of the number, drop only the history readers, or wait
+for the next real change of format? Decided: both together, in one raise of
+the savestate format number from 2 to 3, with 2 the oldest format read.
+
+What changed:
+
+- The engine writes savestate format 3 and reads formats 2 and 3. Nothing in
+  a state changed: only the number did. So no state written before 2026-10-18
+  loads. A state file starting `CESTATE1` is refused by that name, before
+  anything after the name is read, with the usual sentence ("written in
+  savestate format 1 by a build from before states said which"); one starting
+  `CESTATE2` with the number 1 is refused by that number. A loose state file
+  of either kind (saved by a script, the MCP server or chimera-run) cannot be
+  loaded.
+- A branch whose state is such a file replays from the movie to its frame,
+  as a branch with a missing state does, and its state is then written again
+  in today's format. No input is lost.
+- History files of versions 3 and 4 are dropped and said once, as versions 1
+  and 2 already were: the window deletes the file when the project opens and
+  says once that the stored greenzone was dropped, and the greenzone is
+  rebuilt by playing. `CHIMERA_HISTORY_RAW`
+  is gone, and with it the code that wrote version 3, read versions 3 and 4,
+  and packed the bodies of a version-3 or version-4 file as it loaded.
+- A history saved under format 2 (`#f2` in its id) is still kept, so the
+  greenzones people have today still load.
+- Older builds read only up to their own format number. A build from before
+  this one refuses a state saved by this one, by its number, before it
+  touches the machine, and does not use a history saved by this one. A
+  project is safe there: each branch whose state this build wrote replays to
+  its frame and is written again in format 2. Only a loose state file saved
+  by this build cannot be opened by an older one.
+
+The 2026-10-18 section has a dated line pointing here. `docs/state-manager.md`
+has a "Format 3" section, and its sections on the history files and on states
+written before format numbers say what is read now.
+
+Tested: `test_state_format` checks that a `CESTATE1` header is refused with
+format 1 named and the formats read (2 to 3), also when the file stops right
+after its name; it failed with the old reader put back. `test_state_history`
+writes its hand-made files as version 5 and checks that files of versions 3
+and 4 are dropped with no error, as 1 and 2 are, both by the loader and when
+only the id is read; leaving version 4 out of the list of versions no longer
+read made it fail. The view-model test of saved histories drops a history of
+version 3 and of version 4, keeps one of format 2 (`#f2`), and does not load
+one of format 1 (`#f1`). The branch test turns a branch's state into a
+format-1 file and checks that loading the branch replays to its frame and
+writes a state of today's format again.
+
+## A marker behind the end of the state history keeps its state beside it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A marker that keeps its state is a frame the state history (the stored
+states a seek goes back to, also called the greenzone) holds on to. Since
+issue 578 a marker set on the frame the machine stands on is stored at once,
+and since issue 660 a marker's frame is stored with the greenzone off too.
+Neither worked behind the end of the history. The history only grows at its
+end (2026-10-10, issue 238), so a frame at or before the last stored frame
+counts as one played again, and nothing is stored for it. A person who
+seeked back to frame 513 in a history that ended at 1000, and set a marker
+there, got no state for it: not then, not when the frame was played again,
+and not with "Keep every marker's frame" ticked. The same held for a frame
+the greenzone's period or the near band's stride had skipped.
+
+The question put to the owner: which earlier rule may give way? (1) Keep
+such a marker's state beside the history, as a branch's state is kept, used
+with the greenzone on or off and saved with the history; (2) store it in the
+middle of the history as a stretch of its own, against the rule that the
+history grows only at its end; or (3) change nothing and write the limit
+down. Decided: (1).
+
+This amends, for markers, the rule of issue 660 that a state kept outside
+the history is used only while the greenzone is off. A branch's state, kept
+in its own file, is still used only while the greenzone is off. A marker's
+state kept beside the history is used either way.
+
+What changed, in the engine (`StateHistory`, state_history.cpp):
+
+- When a pinned frame (a marker that keeps its state) is reached at or behind
+  the history's end, by being pinned while the machine stands on it or by
+  being played through, the machine's whole state is taken and kept beside
+  the history, packed, in memory. It is taken once: the window pins every
+  marker again on many changes, and a frame that already has a state is not
+  taken twice.
+- `nearest` offers such a frame and `restore` puts the machine on it, so
+  the piano roll's green cells and everything that goes through
+  `ce_session_greenzone_nearest` and `ce_session_greenzone_restore` use it,
+  with the greenzone on or off. Every seek of the window goes back to the
+  state BEFORE its target and plays the last frame, so the kept state serves
+  a seek to any frame after the marker, and an edit after it; a seek to the
+  marker's own frame starts from the stored state before it, as it does for
+  every marker (issue 660's section). Its bytes are counted in what the
+  history holds, and its note rides along as a stored frame's does.
+- It is dropped by an edit before its frame (`invalidateAfter`), with the
+  other states past the edit; an edit at its frame keeps it, as it keeps a
+  stored state there. So the states a save leaves out for a machine changed
+  outside its movie leave it out too. Clear Greenzone keeps it while its
+  frame is still a marker's. A state for the frame stored later in the
+  history itself replaces it.
+- A marker removed, or no longer keeping its state, lets its kept state go
+  at the next frame played (`beforeAdvance`), and a save writes only the
+  kept states of frames still pinned. Not at the unpinning: the window
+  unpins every marker and pins them again one by one, and pinning the
+  machine's own frame can capture and thin in the middle of that, so a state
+  let go there would be taken again.
+- Playing on from a kept state behind the end is a replay, as from a stored
+  frame, and leaves no hole. Only a kept state past the end (an edit at its
+  frame took the stretches after it) is treated as a load from outside,
+  whose frames played on leave a hole behind them.
+- A saved history (`history.bin`) holds these states after its stretches. A
+  history saved before this ends after its stretches and is read as holding
+  none, and a damaged part drops the whole history, as a damaged stretch
+  does. This is part of savestate format 3, the same raise of the format
+  number as "Savestate format 3" above. The two share one number only
+  because they reach people in the same release; released apart, this one
+  would have needed format 4. A build from before format 3 does not load a
+  history saved by this one.
+- The cost: a whole state taken and packed (zstd) on the machine's thread, in
+  line, once per such marker, when it is set behind the end or first played
+  through (a seek's replay does that too). Measured once (2026-12-15) on PCSX2
+  with Street Fighter EX3, frames 601 to 681 of its start, the software
+  renderer, on the build machine's AMD processor (CHIMERA_HISTORY_TRACE=1
+  prints it): a whole state of 226 to 241 MB, packed to 7.9 to 9.8 MB in 244
+  to 432 ms, and the frame that kept it took 263 to 459 ms where the next
+  frame took 12 to 19 ms. A state later in a game, whose memory packs less
+  well, may take longer; that was not measured. The packing stays on the
+  machine's thread: it is once per marker, as a branch's state is written in
+  line once per branch, and handing it to the packer would mean changing a
+  kept state's bytes in place after it is counted. Nothing bounds the total:
+  markers behind the end times one whole state. When they alone pass the
+  budget, the history is thinned to what never goes and the budget is missed,
+  as with pinned frames.
+
+Nothing in the window changed: it already pins each marker and asks the
+engine which frames have a state.
+
+`docs/state-manager.md` ("A marker's frame is always in the greenzone", the
+Greenzone box and the format sections) and the comments in `engine.h` say the
+same.
+
+Tested: a new engine test (`test_state_history`) goes back behind the end
+three ways (every 20 frames, the greenzone off with a later marker stored
+first, and every frame with the near band skipping the frame), sets a marker
+on the machine's frame and another ahead that is then played through, and
+checks that both are offered and restore as themselves, that pinning again
+takes no second copy, that they come back from a saved history, that a file
+cut inside them is refused as damaged, and that an edit at the frame keeps
+the state and one before it drops it. Another checks Clear Greenzone. With
+the new keeping taken out, the first test failed. The view-model test of the
+Greenzone box now also seeks back, sets a marker there, and sees its state at
+once. With the greenzone off, the view models' test greenzoneOffRewind counts
+the frames the machine runs: a seek to a marker kept behind the end runs the
+frames from the stored state before it, and a seek to the frame after it runs
+one frame; with nothing kept it failed. Engine tests check that a marker
+removed lets its state and its bytes go at the next frame, that a save writes
+only pinned ones, that unpinning every marker and pinning them again loses
+none, and that a kept restore behind the end leaves no hole; each failed once
+with its part taken out.
+
+## A project's list of compiled code is for information only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When New Project makes a project for a core that compiles a game's code
+before it runs (RPCS3), the project records what was compiled under
+`coreCache`: a name and a SHA1 for each compiled object. `engine.h`, a comment
+in `project.cpp` and `docs/compile-cache.md` said that a later open could
+check this list against the compiled code in the cache. Nothing ever did, in
+this window or in the earlier C# one. Since "Compiled code belongs to the core
+build that made it" (2026-10-27), each session already removes code that
+another build of the core compiled before the core sees the folder, so such a
+check would add little.
+
+The question put to the owner: should opening a project compare the list with
+the cache and say when they differ, or is the list kept for information only?
+Decided: for information only.
+
+- The words in `engine.h` (`ce_project_core_cache_text`), `project.cpp` and
+  `docs/compile-cache.md` now say that the list records what was compiled when
+  the project was made, and that nothing compares it.
+- The field is still read and written back, because projects made before have
+  it and the project reader refuses keys it does not know. A test in
+  `test_project.cpp` now opens a saved project and reads the list back.
+- No engine function was added, changed or removed.
+
+## A stored compiled-code file is checked before the core runs it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A core that compiles a game's code (RPCS3) keeps the compiled objects in
+Chimera's compile cache between sessions, and a session hands a stored object
+back to the core as machine code. Nothing checked that the file was the one
+stored: a bad sector, a data folder copied in part or another program writing
+there could give the core damaged code, which could crash it or make it run
+differently from the session that recorded a movie. `docs/compile-cache.md`
+had chosen not to hash objects in ordinary sessions, because SHA1 cost seconds
+at boot on a processor without the SHA instructions.
+
+The question put to the owner: should a fast checksum be stored with each
+object and checked when it is fetched, with a mismatch treated as an object
+that is not there? Decided: yes.
+
+- A store writes the object and then a trailer of 16 bytes: the object's
+  length (8 bytes), its CRC-32C (4 bytes), both little-endian, and the four
+  letters `CEc1`. CRC-32C is defined bit by bit, so the same file checks the
+  same on every computer.
+- A fetch tells the core the object's size without the trailer, reads the
+  object beside the core's buffer and checks it. A mismatch answers 0, as an
+  object never stored does: the core's buffer is left as it was and the core
+  compiles that object again. The first such file in a process is named on
+  standard error.
+- A file without a trailer, stored before this change, is taken whole as
+  before, so caches people have now are not compiled again. Such a file is
+  not checked; it gets a trailer when the core stores it again.
+- The SHA1 in the `[cache]` lines and in a game's `manifest.json` is of the
+  object without its trailer, as before. New Project's compile step, which
+  compares each module on the disk with the manifest, reads the object
+  through a new engine function, `ce_cache_object_sha1`, which leaves the
+  trailer out and refuses a file whose bytes do not match it. Without that,
+  every module stored with a trailer would have looked missing.
+
+Engine functions: `ce_cache_object_sha1` is added. The bridge between a core
+and the cache (miniBox's `cache-bridge.h`) is unchanged: the core still gets
+back exactly the bytes it stored.
+
+What the check costs, measured on 2026-12-15 on the build machine (an AMD
+processor; the files in memory, so only the check and the copy are timed;
+the best of five rounds):
+
+- 200 objects of 1 MiB (210 MB): fetched with the check in 0.111 s, without
+  it (files stored before) in 0.018 s: 93 ms more, about 45 ms per 100 MB.
+  Run twice, the same to the millisecond.
+- 2000 objects of 64 KiB (131 MB): 0.117 s against 0.061 s, 42 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.180 s against 0.020 s, 48 ms per 100 MB.
+
+The CRC-32C is computed in portable code, eight bytes at a step, at about
+2 GB/s; the processor's own CRC instruction was not used, so the same code
+runs on every machine Chimera is built for. A store writes 16 bytes more
+and computes the same checksum; its cost was not measured against the old
+store. A game's cache of a few hundred megabytes costs a fraction of a
+second more at its fetches, where a SHA1 of the same bytes took seconds.
+
+A file that lost its trailer was still taken unchecked, and the size was
+answered unchecked: see "A compiled-code file that lost its checksum is
+damaged too" (2026-12-15) below.
+
+(2026-12-15, later) Since that change each object is read and checked twice,
+about 90 ms per 100 MB: a game with 2 GB of compiled code takes about 1.8 s
+more at every session's start. And on a mismatch the core's buffer may hold
+the damaged bytes when 0 is answered; it is no longer left as it was. See the
+two sections below.
+
+## A firmware row is optional only when every declaration it stands for is (chosen by the maintainer, 2026-12-15)
+
+A follow-up to "A firmware entry that says "required": false is optional"
+above, found when that change was reviewed. Config > Firmware shows the
+declarations of one id and one dump as a single row, and the first of them
+decided whether the row was optional. A core that declares a file optional in
+one case and required in another (two entries of one id with different
+`requiredWhen` conditions) got an optional row, left out of the count of
+missing files, while New Project asked for the file in the second case: the
+two windows disagreed, which that decision set out to end. Now a row is
+optional only when every declaration it stands for is, in one package and
+across two installed versions of a core. No published core declares such a
+pair (xemu's `eeprom`, the only optional file, is declared once).
+
+The same change corrects two sentences of `docs/project.md` and
+`docs/porting-a-core.md`: a project's open does not show an optional entry, it
+only does not ask for it, and only the window asks for missing firmware when a
+project opens (`chimera-run` and the MCP server without a window ask for
+none).
+
+A row made required this way showed the condition of the first declaration,
+which could be the optional one: a "card" optional with a disk and required
+with a tape showed "required, when a disk is given", the one case where it is
+not needed. Since a later change the same day, such a row shows the condition
+of the required declaration, and none when two required declarations of the
+row give different conditions.
+
+## An empty folder is packed into the image (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The Reproducible Media Maker packs a dumped game's folder into one file (a
+stored zip, an ISO or a floppy image). An empty folder inside that folder, a
+DOS game's SAVE folder for example, was left out of the image without a word:
+only files were collected, and the writers made a folder only on the way to a
+file. A game that expects the folder to be there then fails or behaves
+differently, and the image looks complete. The section on the media maker
+says "Refusing is a feature" and that nothing is quietly left out; this case
+had been missed.
+
+The question put to the owner: pack such folders, or refuse to pack a folder
+that holds one, naming it? Decided: pack them, as they are on the dump.
+
+- `mediaCollect` now also returns each folder with nothing below it: no file
+  at any depth and no folder inside it. A folder that holds only empty folders
+  is made on the way to them, and a folder that holds only links, which are
+  not packed, counts as empty.
+- The zip gets a member named `<folder>/` with nothing in it, marked as a
+  directory (`040755` and MS-DOS's directory bit); the ISO a folder record in
+  both trees; the floppy a directory entry with its cluster, which the check
+  that the files fit counts.
+- A folder with no file anywhere in it is still refused.
+- Only images of folders that hold an empty folder change. Any other folder
+  packs to the same bytes, and so the same SHA1, as before: a test holds the
+  three hashes the test's tree had before this change. An image made before
+  from a folder with an empty folder keeps working with the projects that pin
+  it; packing that folder again now gives another SHA1, which those projects
+  do not take.
+
+## The order of records inside an ISO folder stays as it is (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Inside each folder of an ISO image, the Media Maker writes the records folders
+first, then files, each in the byte order of its name on the disk (so `B.TXT`
+comes before `a.txt`), in the primary tree and the Joliet tree alike. The disc
+standard, ECMA-119 section 9.3, asks for another order: by the name written in
+the image, with files and folders together. The path tables were brought to the
+standard's order on 2026-10-15; the records inside folders were not, and no
+section said why.
+
+The question put to the owner: change the records to the standard's order, or
+keep today's and write it down as a choice? Decided: keep it.
+
+- Why: changing the order changes the bytes, and so the SHA1, of almost every
+  image made so far, every PlayStation 3 image among them, and projects pin
+  those hashes. No reader in use is known to need the standard's order, and
+  no problem with the order has been reported.
+- To be looked at again if a reader that depends on the order turns up.
+- `docs/media-maker.md` says so under the ISO shape, and a test in
+  `test_media.cpp` holds the order of a folder's records in both trees.
+
+## A compiled-code file that lost its checksum is damaged too (2026-12-15: the owner's decision above, carried out; the way chosen by the contributor)
+
+The first version of "A stored compiled-code file is checked before the core
+runs it" above kept each object under the core's own name and took any file
+that did not end with a whole trailer for one stored before the trailer was
+added, unchecked. So a file cut short (a data folder copied in part, the very
+case named as caught), an end that reads back as zeros after a power cut, or a
+changed byte in the trailer's length or mark was handed to the core as code.
+And the size a core asks first was answered without any check: only the fetch
+after it could answer 0, so a core that did not look at that answer would run
+a buffer nobody filled.
+
+What was required: a file this build stores is a miss whenever it is cut,
+overwritten at its end or damaged anywhere; a file stored before still loads,
+unchecked, as the owner decided; what an older Chimera does with the new files
+is known; and an existing cache is not compiled again because Chimera was
+updated.
+
+Two ways were put by the maintainer: a mark in a game's folder saying that
+every object there carries a trailer, or a name of its own for an object
+stored with one. The name was chosen, because it also keeps an older Chimera
+from reading the new files.
+
+- An object is stored under the core's name with `.chimera` after it. Every
+  file under such a name was stored with a trailer, so one without a whole
+  trailer naming its own length is damaged. A core may not name an object
+  `.chimera` itself, so the two names never meet.
+- A fetch looks for the `.chimera` file first and checks it; without one it
+  takes the file under the core's own name whole, unchecked, as before. A
+  store removes that older file. Where both are there, the `.chimera` one
+  decides.
+- An older Chimera never looks for the new name: it finds nothing, compiles
+  the object again and stores it its own way. It never hands a core a trailer
+  as code. A mark in the folder would not have given that: an older Chimera
+  would read the new files with their trailers on their ends.
+- The size question reads the object through a megabyte at a time and checks
+  it before it answers; the fetch after it reads into the core's buffer,
+  checking again. No copy of an object is made on the host (a copy the size of
+  an object could fail for memory in a compile session short of it and end the
+  session). The RPCS3 core takes the fetch's answer as it should: it fetches
+  into a buffer of the size it was told and uses the bytes only when the
+  answer equals that size (`waterbox/rpcs3-driver.cpp`, `Chimera_CacheFetch`).
+- New Project's compile step reads each module a megabyte at a time and
+  remembers its SHA1 by the file's identity, as game hashes are remembered,
+  so a second look at a compiled game reads nothing, as before the checksum.
+  A module damaged later with the same identity is then caught by the fetch.
+- The first damaged file of a process is said on standard error, once. A disk
+  that damages files again and again makes the core compile them at every
+  session, with one line a run and nothing in the window.
+- Keeping a reader for files without a trailer is an exception to having no
+  code for old formats, chosen by the owner with the checksum.
+
+Measured on 2026-12-15 on the build machine (an AMD processor; files in the
+page cache; a fetch is the size question and the fetch, as a core asks; best
+of five rounds):
+
+- 300 objects of 1 MiB (315 MB): fetched checked in 0.306 s, files stored
+  before (unchecked) in 0.028 s: about 88 ms per 100 MB, twice the earlier
+  version's 45, since the object is now read and checked at the size question
+  and again at the fetch. Run twice: 0.306 and 0.307 s.
+- 2000 objects of 64 KiB (131 MB): 0.180 s against 0.066 s, 87 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.329 s against 0.020 s, 92 ms per 100 MB.
+- New Project's look at a compiled game of 315 MB (300 modules of 1 MiB, made
+  for the measure: no compiled RPCS3 game is on the build machine): the first
+  look 0.347 s, a second look 0.005 s, as remembered. With the earlier version
+  every look cost the first one's reading. Files stored before, through
+  `ce_sha1_file` as before the checksum: 0.208 s and 0.002 s. 2000 modules of
+  64 KiB: 0.207 s and 0.036 s.
+
+## The compile cache's check, put right around it (2026-12-15)
+
+A review of "A compiled-code file that lost its checksum is damaged too"
+above found two faults around the design and some words that claimed more
+than is known. Changed:
+
+- Tools > Pre-Compiled Modules counted a module as there only under the
+  core's own name. This build keeps a module only under the `.chimera` name,
+  so every game it compiled was shown in the error colour as missing objects.
+  The window now looks by the fetch's own rule, the `.chimera` name and else
+  the old one, kept in one function of the window (`compiled::moduleThere`)
+  whose comment and the engine's name each other: the window reaches the
+  engine's rule through no engine function, and adding one for a file test
+  was not worth it.
+- The megabyte the host reads an object through was a `thread_local` with a
+  destructor, which the engine forbids (thread_string.hpp: in a Windows DLL
+  built with mingw-w64 it is freed twice at exit). It is made for each call
+  now, without throwing; one allocation an object costs nothing beside
+  reading it.
+- What a person waits is said with a figure: a game with 2 GB of compiled
+  code takes about 1.8 s more at every session's start, and in every compile
+  session that finds its objects, against about 0.2 s unchecked. Two ways to
+  halve it (not checking a second time a file whose identity was just
+  checked; the processor's CRC instruction) are put to the owner, not built.
+- Code compiled before the checksum is not checked until its game is
+  compiled again; `docs/compile-cache.md` says how (remove the game in
+  Pre-Compiled Modules).
+- A file that cannot be read whole is said as that, not as a checksum that
+  does not match; the answer to the core is 0 either way.
+- A core's name that holds `.chimera.part.`, the cache's files half written,
+  is refused too, and a refused name is said once a process on standard error.
+- The engine test of the cache now leaves a line in the log for a check that
+  fails while it captures standard error, holds an object of more than 3 MiB
+  (the megabyte borders), a buffer too small, a remembered SHA1 and the
+  refused names; the non-ASCII folder test hashes a kept object again.
+
+## A memory protection the system refuses while miniBox holds a page ends the machine (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+miniBox, the sandbox every core runs in, finds the pages a core writes by
+mapping them read-only and catching the first write. It does that at the
+seal (the start of the machine), at every frame's epoch (the record of what
+one frame wrote, from which the state history stores a frame as a delta)
+and for a planned state (a savestate whose pages are copied while the core
+runs on). Making a page read-only again is called holding it.
+
+**What was wrong.** When the system refused to hold a page, miniBox wrote a
+line in its log and went on as if the page were held. The page could stay
+writable, so the core's next write to it raised no fault: the frame's delta
+left the page out, and a state taken later could too. A later seek through
+the state history then rebuilt a machine the run never had, a desync that
+nothing reported. On Linux the system refuses when a process passes its
+limit on memory maps (`vm.max_map_count`), which page-by-page tracking can
+reach with a large core (PS2, PS3) on a distribution that keeps the limit at
+65530. A refusal in the other direction, making a page writable for the
+core's write, already ended the machine with the reason (2026-10-18, "A
+broken core ends its machine, not Chimera, in seven more ways").
+
+**What was decided.** The owner's question was whether the 2026-10-18 rule
+covers holds as well. Accepted with the other recommended answers: it does.
+When the system refuses to hold a page, the machine stops with the reason,
+"the system refused a memory protection change that tracking the core's
+writes needed". In the Linux build the reason also says to raise the limit
+`vm.max_map_count` (`sudo sysctl -w vm.max_map_count=<larger>`) and open the
+project again; it names no number, because current Ubuntu, Fedora and Arch
+already set 1048576 and a user there who still reaches the limit needs more
+than that. In the Windows and macOS builds it says only to open the project
+again. The other answer, carrying such a page in every delta, was not
+taken: Linux can apply part of a refused change and not the rest, so which
+pages are still writable is not known without reading the process's map.
+
+**What changed.** In miniBox, the first refused change is kept on the
+memory block when it asked for a protection that is not writable and the
+run has a page in use (not free, with memory behind it): a hold, and also
+the core's own change of a page to read-only or no access, which the PS3
+core makes all the time. A page written this frame is writable in the
+system, so a refused read-only change of the core's would leave it
+writable, and its next write would raise no fault at all, not even for the
+core's own fault handler. Where a host page holds several machine pages (16
+KiB on Apple silicon), what is judged is the protection each group of pages
+wants, not what the system was asked: on Apple silicon a group that wants
+read, write and execute is asked for read and execute, and a refusal of
+that loses no write. From then on the seal, an epoch, a planned state, a
+delta, a savestate, a state load and a delta applied all fail (a load
+before it touches memory, and a planned state asks for no room), and the
+host marks the machine dead with the reason, which `wbx_get_death` gives.
+A refusal at the seal refuses the machine as it opens. A refusal in the
+core's own memory call (mmap, mremap, mprotect, munmap, madvise) ends the
+core in that call: with the state history off (capture period 0) Chimera
+begins no epoch and takes no state while the game plays, so nothing else
+would notice, and a movie recorded from there would not replay the same.
+A refusal anywhere else is a hold, made by one of those state calls, which
+then fails. A load whose own refreshes were refused (a load holds again the
+pages it makes clean) fails with that reason too. That machine stays dead:
+no load brings it back, because which pages the system left writable is
+not known, and a page the core then wrote unseen would be taken for clean
+and keep the core's bytes where the state's baseline belongs. A new
+machine starts clean, and opening the project again makes one; restarting
+Chimera is not needed. A refused change that makes a page writable is not
+kept: the page stays read-only, its write faults, and the fault handler
+ends the machine if that is refused too. MACHINE-SPEC, "A broken guest ends
+the machine, not the host", says so.
+
+**What Chimera does after the stop.** No engine or window code changed;
+Chimera treats this stop as any other death of the core, which does not
+fit it in three ways (left as they are; for the owner to judge):
+- The window "The core stopped" still offers "go back to the latest safe
+  point" and "run again from frame 0". Neither can work on this machine:
+  each goes through the state history's restore, every stored state is
+  refused, and the history then gives up the stretch of frames it was asked
+  for (`StateHistory::restoreFailed`).
+- The text then shown, `engine.greenzone_lost`, says to "load a state or
+  open the project again". Loading a state cannot work, and each further
+  try, or a seek in TAStudio, gives up another stretch.
+- When the project closes after the core stopped, its state history is not
+  saved and `history.bin` is deleted (`SessionViewModel`, when the project
+  closes), so the project opened again replays the movie from frame 0.
+What still works is saving the project: the movie, its markers and
+branches are kept, and no input is lost. So the thing to do is: save the
+project, raise the limit on Linux, and open the project again.
+
+**Tested.** miniBox's unit test `test_delta` uses the test switch that
+makes the system refuse the next protection change: a refused hold at an
+epoch fails the epoch and every delta, state, planned state and epoch after
+it; a refused hold in a state load fails that load, and the next load and
+delta are refused without touching memory; the core's own refused change
+to read-only fails the next epoch; a refused change of a free page and one
+that makes a page writable are not kept; a refused hold at the seal fails
+the seal. The cases for one page are written for a whole host page, and
+`test_delta` also runs as `test_delta-grouped` with a host page of 16 KiB
+(miniBox's own build can pretend its pages are larger), so Linux CI holds
+the grouped path too; the first version of two cases failed there, because
+they assumed one machine page to a host page. The conformance runner
+(`run_guest`) checks through the host that the epoch's error and the
+machine's death name the refusal (and, in a Linux build, the limit), that a
+state is then refused, that loading a state is refused and leaves the
+machine dead with the same reason, and that a core whose own read-only
+change is refused dies in that call, with the reason, before any state
+call. Each was seen to fail with its part of the change taken out; the
+numbers are in the commits. Not run: a PS2 or PS3 core on a Linux with the
+lower limit, and anything on Windows or macOS, where only CI runs these
+tests (it compiles for Windows). Not reachable by any Linux test: the
+branch that asks Apple silicon for read and execute in place of read,
+write and execute. Windows' large blocks have no test of their own here.
+
+## A read that only copies a core's memory keeps nothing back from the system (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+On Windows, miniBox, the sandbox every core runs in, gives the memory of a
+core over 4 GiB back to the system in pieces of 16 MiB once the core frees
+them. A read view, the pointer through which the engine reads a core's
+memory without running the core's own fault handler, keeps every piece
+under it from going back for the rest of the machine's life: the engine may
+still hold the pointer. Every memory read the engine makes went through one,
+so the reads of Lua, RAM Watch, the hex editor, the MCP server and
+chimera-run's dumps, each over in a moment, kept memory a large core had
+freed, and each new address read added an entry to a list that every free
+walked in full.
+
+**What was decided.** The owner's question was whether a read that only
+copies bytes should keep anything back. Accepted with the other recommended
+answers: it does not. A read that copies keeps no memory back, through a
+new miniBox call; a caller that keeps the pointer still keeps the memory
+under it, as before. The list of read views is kept merged too.
+
+**What changed.** miniBox has a new call, `wbx_guest_read_copy(host,
+address, length, buffer)`: the same bytes a read view gives, copied into the
+caller's buffer, from the same always-readable view of the core's memory,
+so a page the core protected is read without a fault. It remembers nothing
+and gives memory to nothing: a page with no memory behind it reads as
+zeros and stays without any. The engine uses it for every read that copies
+(`ce_session_domain_read`, which all of those use, and the answer a core's
+own function leaves in its memory), and falls back to a read view with a
+miniBox that predates it. What keeps a pointer still uses a read view, and
+so still keeps the memory under it: RAM Search and the MCP server's search
+while they are open (on a domain with a pointer, both search through
+`ce_session_domain_read_ptr`, a view of the whole domain), the base the
+game properties read through, and the memory digest, which reads each
+domain whole. (Corrected 2026-12-15: this section first listed RAM Search
+among the reads that keep nothing.) The list of
+read views now merges a range with every range it overlaps or touches, so a
+tool reading page after page leaves one entry, not one a page.
+
+**Tested.** miniBox's unit tests check the copy (a page the core made
+no-access copied without a fault, zeros past the core's memory, nothing
+written past the length asked, a range outside the block refused, nothing
+remembered) and the merged list (1000 pages read one after another leave
+one entry); on Windows the large-block test also checks that a piece
+copied whole goes back to the system and reads as zeros when copied again,
+which only CI runs. The threads test reads a no-access page through the
+copy and sees the core's fault handler not run. With the merge and the
+copy taken out, 9 of `test_memblock`'s 16593 checks and the threads test's
+copy check failed. `tools/check-machine-changes.py` now lists the new
+engine helper among those that may read a domain's pointer. The engine's
+test `engine_guest_calls` loads miniBox's library and checks that the copy
+call is bound, so a library without it does not lose the copy unnoticed;
+it runs in every build's checks, Windows' included, and failed with the
+bind taken out. On Windows the large-block test also copies across the
+border of two pieces from an odd address, and pages of a piece never given
+memory. Not run on
+Windows or macOS (it compiles for Windows); the engine's use of the call
+has no test of its own beyond Chimera's tests passing with it.
+
+## TAStudio's piano-roll right-click menu puts editing actions first (user-decided, 2026-12-15, issue 836)
+
+The piano roll's right-click menu (`rowMenu` in `source/ui/qt/TAStudio.qml`)
+previously listed marker actions, deselect, clear greenzone, and cancel seek
+at the top above copy, paste, cut, clear, delete, insert, and clone. As
+requested in issue 836 and accepted by the owner, the editing actions now
+appear at the top in order (copy, paste, paste insert, cut; then clear,
+delete, insert, insert # of frames, clone, clone # of times), followed by
+markers, deselect / select between markers, clear greenzone / cancel seek,
+truncate movie, and branch. `source/ui/qt/tests/tastudio-menu-prompts.py`
+checks that order in the QML.
