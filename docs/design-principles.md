@@ -24947,3 +24947,58 @@ Decided: for information only.
   it and the project reader refuses keys it does not know. A test in
   `test_project.cpp` now opens a saved project and reads the list back.
 - No engine function was added, changed or removed.
+
+## A stored compiled-code file is checked before the core runs it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A core that compiles a game's code (RPCS3) keeps the compiled objects in
+Chimera's compile cache between sessions, and a session hands a stored object
+back to the core as machine code. Nothing checked that the file was the one
+stored: a bad sector, a data folder copied in part or another program writing
+there could give the core damaged code, which could crash it or make it run
+differently from the session that recorded a movie. `docs/compile-cache.md`
+had chosen not to hash objects in ordinary sessions, because SHA1 cost seconds
+at boot on a processor without the SHA instructions.
+
+The question put to the owner: should a fast checksum be stored with each
+object and checked when it is fetched, with a mismatch treated as an object
+that is not there? Decided: yes.
+
+- A store writes the object and then a trailer of 16 bytes: the object's
+  length (8 bytes), its CRC-32C (4 bytes), both little-endian, and the four
+  letters `CEc1`. CRC-32C is defined bit by bit, so the same file checks the
+  same on every computer.
+- A fetch tells the core the object's size without the trailer, reads the
+  object beside the core's buffer and checks it. A mismatch answers 0, as an
+  object never stored does: the core's buffer is left as it was and the core
+  compiles that object again. The first such file in a process is named on
+  standard error.
+- A file without a trailer, stored before this change, is taken whole as
+  before, so caches people have now are not compiled again. Such a file is
+  not checked; it gets a trailer when the core stores it again.
+- The SHA1 in the `[cache]` lines and in a game's `manifest.json` is of the
+  object without its trailer, as before. New Project's compile step, which
+  compares each module on the disk with the manifest, reads the object
+  through a new engine function, `ce_cache_object_sha1`, which leaves the
+  trailer out and refuses a file whose bytes do not match it. Without that,
+  every module stored with a trailer would have looked missing.
+
+Engine functions: `ce_cache_object_sha1` is added. The bridge between a core
+and the cache (miniBox's `cache-bridge.h`) is unchanged: the core still gets
+back exactly the bytes it stored.
+
+What the check costs, measured on 2026-12-15 on the build machine (an AMD
+processor; the files in memory, so only the check and the copy are timed;
+the best of five rounds):
+
+- 200 objects of 1 MiB (210 MB): fetched with the check in 0.111 s, without
+  it (files stored before) in 0.018 s: 93 ms more, about 45 ms per 100 MB.
+  Run twice, the same to the millisecond.
+- 2000 objects of 64 KiB (131 MB): 0.117 s against 0.061 s, 42 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.180 s against 0.020 s, 48 ms per 100 MB.
+
+The CRC-32C is computed in portable code, eight bytes at a step, at about
+2 GB/s; the processor's own CRC instruction was not used, so the same code
+runs on every machine Chimera is built for. A store writes 16 bytes more
+and computes the same checksum; its cost was not measured against the old
+store. A game's cache of a few hundred megabytes costs a fraction of a
+second more at its fetches, where a SHA1 of the same bytes took seconds.

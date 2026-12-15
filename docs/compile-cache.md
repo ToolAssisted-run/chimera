@@ -59,9 +59,28 @@ sandbox" in porting-a-core.md).
 In a precompile session every object that crosses is announced on stdout as
 `[cache] stored <name> <sha1>` or `[cache] fetched <name> <sha1>`, which is
 how a frontend watching a child process learns what a game needs. An ordinary
-session says nothing and hashes nothing (the hash was seconds of a boot on a
+session says nothing and takes no SHA1 (the hash was seconds of a boot on a
 CPU without the SHA instructions); `CHIMERA_CACHE_ANNOUNCE=1` asks for the
-lines in any session.
+lines in any session. The SHA1 in those lines, and in a game's
+`manifest.json`, is of the object the core stored, without the trailer below.
+
+**Each object is checked when it is fetched** (user-decided, 2026-12-15). A
+store writes the object and then a trailer of 16 bytes: the object's length
+(8 bytes), its CRC-32C (4 bytes), both little-endian, and the four letters
+`CEc1`. A fetch tells the core the object's size without the trailer, reads
+the object beside the core's buffer, and compares its CRC-32C with the
+trailer's. When they differ (a bad sector, a data folder copied in part) the
+fetch answers 0, as for an object never stored: the core's buffer is left as
+it was, the core compiles that object again, and the first such file in a
+process is named on standard error. A damaged object was handed to the core
+as code before, which could crash it or make it run differently. A file
+without a trailer, stored before it was added, is taken whole as before, so a
+cache made earlier is not compiled again. CRC-32C is defined bit by bit, so a
+cache folder copied to another computer checks the same there. New Project's
+compile step checks each module the same way (`ce_cache_object_sha1`): a
+module whose bytes do not match its trailer is shown as missing. The check costs
+about 45 ms per 100 MB fetched (CRC-32C in portable code, about 2 GB/s on
+the build machine; the design log has the measurements, 2026-12-15).
 
 One directory per package version, because a different build of the package
 generates different code and must not read the old one's objects.

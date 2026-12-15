@@ -1117,6 +1117,16 @@ CE_API const char *ce_cache_dir_get(void);
 /* Objects stored into and fetched from the cache by this session's core. */
 CE_API uint64_t ce_session_cache_stored(const ce_session *s);
 CE_API uint64_t ce_session_cache_fetched(const ce_session *s);
+/* Each object the cache keeps ends with a small trailer: its length and a
+ * CRC-32C of its bytes, checked when the core fetches it. A file whose bytes
+ * do not match counts as not kept, so the core compiles that object again,
+ * and the first one is said on standard error. A file stored before the
+ * trailer is taken whole, as before (docs/compile-cache.md). */
+/* The SHA1 of the object a cache file holds, without its trailer: what the
+ * "[cache] stored" lines and a game's manifest.json name. 1 with out_hex set
+ * (40 hex digits and a NUL), 0 when the file cannot be read or its bytes do
+ * not match its trailer. */
+CE_API int32_t ce_cache_object_sha1(const char *path, char out_hex[41]);
 
 /* ---------------------------------------------------------------------------
  * Precompile sessions. A core that can fill its compile cache without running
