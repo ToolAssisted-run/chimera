@@ -14114,6 +14114,9 @@ every font or reader knows.
   systems keep Chimera's. Broken once, four checks failed. Not seen on a Mac:
   the build here is Linux.
 
+2026-12-15: the key tables broke "the same on every system" for three keys;
+see "A key has the same stored name on Windows, Linux and macOS" below.
+
 ## The bundle's folders are lower case (user-decided, 2026-11-07)
 
 The owner: "all folders in the distributable should be lower case". The
@@ -25153,3 +25156,58 @@ end without opening anything, as it finds the mutex of that person's first
 window and then is refused by the pipe of the same name, which is the first
 person's. Making such a start open its own window, as accepted here, is a
 change to the code that this section does not make. Nothing else changes.
+
+## A key has the same stored name on Windows, Linux and macOS (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Chimera names a key by its place on the keyboard, from one table for each
+system (`source/ui/qt/key_codes.inc`), and the owner's rule of 2026-11-07
+says a stored name means the same key on every system, so a binding carries
+over between a Mac and a PC. Three places broke that rule:
+
+- On a Mac, the Backspace key (labelled "delete" on a Mac keyboard) and the
+  forward delete key were both named "Delete", so they could not be bound
+  apart, and a Backspace binding made on a PC did nothing there.
+- On a Mac, the backslash key was named "OEM102", the PC's name for the key
+  beside the left Shift on a European keyboard, and that key itself (the
+  Mac's virtual key 0x0A) had no name at all.
+- On Linux, the key beside the left Shift was named "Backslash", the same as
+  the real backslash key, so the two could not be bound apart.
+
+The question put to the owner: fix all three tables, which changes what some
+existing Mac and Linux settings mean; fix only Linux and the Mac's missing
+key; or keep the tables and rewrite the rule. Decided: fix all three tables
+to the PC's names.
+
+What it costs, which the owner accepted: settings do not record which system
+wrote them, so an old binding cannot be converted. On a Mac, a key bound to
+Backspace was stored as "Delete" and now means the forward delete key (fn and
+delete on a laptop), and a key bound to backslash was stored as "OEM102" and
+now means the key beside the left Shift. TAStudio's Clear Frames, bound to
+"Delete" by default, is now the forward delete key on a Mac as it is on a PC.
+On Linux, a binding to the key beside the left Shift was stored as
+"Backslash" and now means the backslash key. Mac users bind Backspace and
+backslash again once, and Linux users with a European keyboard that key; the
+nightly's notes say so.
+
+- **What changed.** The Mac's table names 0x33 "Backspace" and 0x2A
+  "Backslash", and gives 0x0A the name "OEM102"; the Linux table names
+  key code 0x5E (the evdev key 86) "OEM102". No name disappears, so every
+  core's default bindings still name keys Chimera sends.
+- **Tested.** test-key-names now holds the three tables against each other,
+  on every system it runs on, a Mac and Windows included, since the tables
+  are plain data: each Windows scan code of the main keys against its Linux
+  key code (the scan code plus 8) and the extended keys by a list; every key
+  of the Mac's table by its place on a PC keyboard, except the two names a
+  Mac keeps of its own (Clear on the keypad, where a PC has NumLock, and
+  Help, where a PC has Insert); and no table naming two places alike, except
+  the keypad's Equals and a few codes Windows and Linux give one key twice.
+  On the old tables it failed 9 of its 388 checks, naming exactly these
+  three keys. The package tests read every name the tables give.
+- **Not proved.** Not tried on a Mac or on Windows: no such machine was at
+  hand, and the tables were checked against Apple's virtual key codes and
+  the evdev rules by reading. Other programs' sources say that on an Apple
+  keyboard of the European (ISO) kind, macOS gives 0x0A for the key left of
+  1 and 0x32 for the key beside the left Shift, the other way round from a
+  PC's places; if so, those two keys are named "OEM102" and "Backtick" the
+  wrong way round there. That was not seen here, and telling it apart needs
+  the keyboard's type, which the tables do not have.
