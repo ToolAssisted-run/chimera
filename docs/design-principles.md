@@ -8137,6 +8137,10 @@ the witness 99 passed and 0 failed, the interface tests 1108 with none failed
 (23 skipped, as before), the Windows build compiles, and the PCSX2 core's
 test script 44 passed, 0 failed, 6 skipped.
 
+(2026-12-15: two threads no longer open two machines at once. A process runs
+one machine, and a second open is refused: see "One emulated machine in a
+process" at the end of this log.)
+
 ## A state's pages are found through the dirty map (2026-10-18)
 
 **What was found.** Taking an anchor (a whole state the history keeps) walked
@@ -8713,6 +8717,10 @@ skipped); the Windows build compiles; the PCSX2 core's test script 44
 passed, 0 failed, 6 skipped. Dolphin's gate passes with a fresh context
 (25 ok, 9 skipped).
 
+(2026-12-15: there is no second session holding the context any more. A
+process runs one machine, and the bridge refuses a second session: see "One
+emulated machine in a process" at the end of this log.)
+
 ## Mapped GL buffers are the core's own memory (user-decided, 2026-10-19)
 
 **What was wrong.** When a core maps a GL buffer, the driver answers with a
@@ -8814,6 +8822,10 @@ the engine before this change:
 
 Not tested: an AMD or Intel card, where the cores may map buffers in
 other ways.
+
+(2026-12-15: there is no second session holding the context any more. A
+process runs one machine: see "One emulated machine in a process" at the
+end of this log.)
 
 ## Issue 317: every core's default bindings, checked (2026-10-19)
 
@@ -21001,6 +21013,10 @@ card or on Windows yet.
 profile, with no list of versions to walk; see "On a Mac, the GPU bridge
 uses Mesa's OpenGL first, then Apple's" below.)
 
+(2026-12-15: a second session is now refused the bridge whichever kind
+of context it asks for, since a process runs one machine: see "One emulated
+machine in a process" at the end of this log.)
+
 ## A core's memory at a fixed address, kept on Windows (user-decided, 2026-12-08, issue 652)
 
 A core that holds a program built for a fixed address needs its memory
@@ -26049,3 +26065,127 @@ for the GPU bridge when it opens). Each check was seen to fail with the
 change taken out. All 134 meson tests and the end-to-end test (133 passed, 0
 failed, 1 known) pass, the engine compiles for Windows, and the package
 tests pass on all 83 published packages.
+
+## One emulated machine in a process (user-decided, 2026-12-15)
+
+**The question.** `engine.h` said that two threads may open sessions at once,
+and the OpenGL bridge let two sessions share its context: a second session
+took the context the first had made, and a load kept it while both held it.
+But miniBox, the sandbox every core runs in, keeps some of what a running
+core needs once for the whole process: the core's context, the list of
+memory its fault handler watches, and a switch that is read when a machine
+is made. The OpenGL bridge kept one check of the core's memory and one
+pointer to the object names the core marks, and the Vulkan bridge one
+device, each for whichever session set it last. Two machines open at once in
+one process would share all of these: when one ended, the memory check was
+off for the other, and the other's next load read the names from the freed
+machine. The choices put to the owner were: one machine per process, with a
+second open refused; several open but run one at a time on one thread; or
+several running at once with all of that kept for each session.
+
+**Decided by the owner:** one machine per process. Opening a second machine
+while one is open is refused with a clear message; the OpenGL bridge's path
+for two sessions sharing its context goes, with the parts of its tests that
+held it; `engine.h` and the documents say so. If the window itself turned out
+to hold two machines at some moment, the question was to go back to him.
+
+**Measured first.** A build of our own, not committed, counted the machines
+open in each process (one more for each session made, one fewer for each
+freed) and wrote every change to a file with the process and the thread.
+The highest count each program reached:
+
+- the full test round (134 of 134 meson tests passed, and the end-to-end
+  test with the synthetic core 133 passed, 0 failed, 1 known): 1 in every
+  one of the 350 processes that opened a machine. They were 94 runs of the
+  window (among them a project opened over a running one, branches made and
+  loaded from Lua, and an agent reading, editing and branching through the
+  window's MCP server), 239 runs of chimera-run, 2 of chimera-mcp and 15
+  test programs; the view-model tests alone opened 503 machines, some of
+  their processes on up to 131 threads one after another, never two at
+  once;
+- the window on its own, opening a project, making two branches and loading
+  them three times, opening a second project over the first and closing:
+  at most 1. It made two machines, both on its machine thread, and freed
+  the first before it made the second; making and loading branches made
+  none.
+
+No program held two machines at any moment the counter saw, so nothing
+goes back to the owner. The window closes its machine before it opens the
+next, the MCP server too (`docs/mcp-server.md`, "One machine at a time"),
+and the New Project wizard and the core tools ask the core in a chimera-run
+process of their own.
+
+A review of the code afterwards found one case no test walks, where the
+window did hold two machines: a Lua script's `client.openproject` or
+`client.reboot_core` while a core holds its own frame (issue 610, a core
+stopped in its own debugger, for example). Close, Open Project and Restart
+end such a hold first; the two script calls did not, so the new machine was
+opened inside the held frame, beside the held one, which was then left
+running and never freed. With the refusal alone the script's open would
+have failed there. Now the two script calls end the hold first as the other
+three do: the held frame goes on to its end, the old machine goes, and the
+new one opens.
+
+**What changed.**
+
+- The engine takes the process's one place for a machine before it starts
+  anything, in the one function every open goes through, and gives it back
+  when the session is freed or the open fails. A session that only asks the
+  core something (its suggested settings, or a tool run) holds the place
+  until it is freed, as any other. While a machine is open,
+  `ce_session_open_project`, `ce_project_suggest_settings` and
+  `ce_package_run_tool` are refused with "another machine is already open:
+  Chimera runs one machine at a time, so close it first", a new text
+  (`engine.one_machine`) in all 26 languages. No engine function was added,
+  changed or removed.
+- The OpenGL bridge refuses a second session while one holds it, with the
+  same text. The path where a second session took the context is gone, and
+  with it the refusal of a second session that asked for the other kind of
+  context (`gl.profile_held`, removed from the 26 tables). Each session still
+  gets a context of its own with a new id, so a project closed and opened
+  again in one process still rebuilds (issue 43), and a load still gives the
+  session a fresh context.
+- `engine.h`, `docs/gpu-bridge.md` and the two older sections of this log
+  that described two sessions, and the two about the bridge's profile and
+  mapped buffers, say so. miniBox is not changed: with one machine in a
+  process, the state it keeps for the whole process is no longer shared by
+  two machines at once.
+- A machine whose open is ended by something thrown part way (in practice,
+  no memory left) is not given back, as before. The OpenGL bridge it took is
+  now ended on that way out, so later machines can have it. The Vulkan
+  bridge is not: a later machine of that process may then find no Vulkan,
+  and the machine left behind stays in memory.
+
+**Tested.** A new view-model test, `oneMachineAtATime`, opens a project in
+the window's session and, from another thread, opens the same project and
+asks the core for its suggested settings and runs one of its tools: all
+three are refused with the new text, and the window's machine still
+advances a frame. After the window closes its machine, a machine opens and
+is freed twice; an open of a package that does not exist fails, and so does
+one whose game the core refuses in Init, and the next open works after each.
+The test of a core's own windows now also holds a frame and sends a
+script's open and then a script's reboot through it: each ends the hold,
+and the machine opens again on frame 0 with no failed open counted. That a
+session started only to ask the core holds the place until it is freed is
+not shown by a test: no test can reach into the moment between the core's
+answer and the machine being freed. A test of two threads, one running the
+core's tool and one opening a machine, did not fail in two seconds with the
+fix taken out, so it was not kept. The fix is that this way out now goes
+through the same two lines as an ordinary open's. The OpenGL session
+test's two parts that held two sessions now check that a second session is
+refused while one holds the bridge, that the one holding it still makes and
+binds a buffer, and that its loads still give it a fresh context; the
+OpenGL profile test checks the refusal for both kinds of context. The
+OpenGL tests ran on Mesa's software renderer (llvmpipe), not on a graphics
+card.
+
+Broken on purpose once, with the refusal taken out of the engine and the
+bridge's second-session path put back: the view-model test failed (the
+second open was then refused by a check that the guest's fixed memory is
+free, with a message naming memory addresses, because the test opens the
+same core twice; a core placed elsewhere would have started), and both
+OpenGL tests failed at the line that expects the refusal.
+
+The full round on this change: meson test 134 of 134 passed, the end-to-end
+test 133 passed, 0 failed, 1 known, and the engine and miniBox compile for
+Windows. Not run on Windows or macOS, and not on a graphics card.

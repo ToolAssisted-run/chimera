@@ -151,11 +151,15 @@ int main()
 	assert(centre() == 0xFF0000FFu);   /* the fresh context draws the old OpenGL too */
 	ce_gl_release();
 
-	/* ---- a session that asks for the other kind while this one holds it ---- */
+	/* ---- a second session while this one holds it is refused, whichever
+	 * kind it asks for: a process runs one machine (2026-12-15) ---- */
 	ce_gl_profile(0);
 	assert(ce_gl_start(err, (int32_t)sizeof err) == 0);
 	std::printf("test_gl_profile: a core-profile session while it is held: refused (%s)\n", err);
 	ce_gl_profile(1);
+	assert(ce_gl_start(err, (int32_t)sizeof err) == 0);
+	std::printf("test_gl_profile: a compatibility-profile session while it is held: refused (%s)\n", err);
+	assert(ce_gl_compatibility() == 1);   /* the one held is as it was */
 	ce_gl_session_end();
 
 	std::printf("test_gl_profile: ok\n");

@@ -2232,7 +2232,9 @@ void NewProjectViewModel::suggestFor(const std::string &game, bool again)
 			suggestRunner_(package_, game, files, slots, settings, done);
 			return;
 		}
-		/* here, with no machine open */
+		/* here, which starts a machine to ask: refused while another is
+		 * open in this process (one machine per process, 2026-12-15); the
+		 * window gives a runner that asks in a chimera-run process */
 		std::string why;
 		const std::string answer = askForSuggestion(package_, game, files, slots, settings, why);
 		done(answer, why);

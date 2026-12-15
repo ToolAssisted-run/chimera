@@ -1905,6 +1905,10 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 				return false;
 			}
 			ce_project_free(probe);
+			/* a frame the core holds goes on to its end first, as Open
+			 * Project's (issue 610): opened inside it, the new machine
+			 * would be a second beside the held one */
+			endHoldM_ = true;
 			bool opened = false;
 			waitOnMachine([&] {
 				scriptRebootM_ = true;
@@ -2375,6 +2379,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	command("rebootForScript", "opens the same core and game again at frame 0 for a script, as Chimera's client.reboot_core: "
 		"at once (the script's next line sees frame 0), and the scripts go on rather than start again", {},
 		[this](const Args &, std::string &) -> Value {
+			endHoldM_ = true;   /* a held frame ends first, as Restart's (issue 610) */
 			waitOnMachine([this] {
 				if (projectM_ == nullptr) return;
 				scriptRebootM_ = true;

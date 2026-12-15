@@ -5202,6 +5202,98 @@ bool settingsFallBack(const char *rom, const char *troublePackage, bool hang)
 	return true;
 }
 
+/* One machine per process (user-decided, 2026-12-15): while the window's
+ * machine runs, any other open in the process is refused with the engine's
+ * text, the window's machine runs on, and once it is closed a machine opens
+ * again; an open that fails gives the place back too. */
+bool oneMachineAtATime(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-one-machine-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "refused");
+	fs::copy_file(rom, dir / "walker.testrom");
+	const std::string refusal = ce_text("engine.one_machine", -1, nullptr, 0);
+	CHECK(refusal != "engine.one_machine");
+	ce_project *p = nullptr;
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.cacheFolder.set((dir / "cache").string());
+		session.recoveryFolder.set((dir / "recovery").string());
+		const fs::path project = openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		const char *err = nullptr;
+		p = ce_project_open(project.string().c_str(), &err);
+		CHECK(p != nullptr);
+		if (p == nullptr) return false;
+		ce_project_resolve_dir(p, project.parent_path().string().c_str());   /* its game, found as the window finds it */
+		/* a second machine, from this thread while the window's runs on its own */
+		err = nullptr;
+		ce_session *second = ce_session_open_project(package, p, nullptr, nullptr, nullptr, nullptr, 0, 0, &err);
+		CHECK(second == nullptr);
+		CHECK_TEXT(err != nullptr ? std::string(err) : std::string("(no error)"), refusal);
+		if (second != nullptr) ce_session_free(second);
+		/* a question to the core starts a machine too */
+		uint64_t len = 0;
+		err = nullptr;
+		const char *answer = ce_project_suggest_settings(package, p, nullptr, nullptr, nullptr, 0, &len, &err);
+		CHECK(answer == nullptr);
+		CHECK_TEXT(err != nullptr ? std::string(err) : std::string("(no error)"), refusal);
+		/* and so does a core's tool (the synthetic core's "join") */
+		err = nullptr;
+		answer = ce_package_run_tool(package, "join", nullptr, nullptr, 0, nullptr, nullptr, 0, "{}", &len, &err);
+		CHECK(answer == nullptr);
+		CHECK_TEXT(err != nullptr ? std::string(err) : std::string("(no error)"), refusal);
+		/* the window's machine was not touched */
+		const int64_t was = session.frame.get();
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() > was; }, 20));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* the window's machine is gone: one opens, and after it is freed, another */
+	for (int i = 0; i < 2; i++)
+	{
+		const char *err = nullptr;
+		ce_session *s = ce_session_open_project(package, p, nullptr, nullptr, nullptr, nullptr, 0, 0, &err);
+		CHECK(s != nullptr);
+		if (s == nullptr) std::printf("  open %d after the close: %s\n", i + 1, err != nullptr ? err : "(no error)");
+		ce_session_free(s);
+	}
+	/* an open that fails gives the place back: before its machine is made
+	 * (no such package), and after (the core refuses its game in Init) */
+	{
+		const char *err = nullptr;
+		CHECK(ce_session_open_project((dir / "no-such.chimeraCore").string().c_str(), p, nullptr, nullptr, nullptr, nullptr, 0, 0, &err) == nullptr);
+		CHECK(err != nullptr && refusal != err);
+		ce_session *s = ce_session_open_project(package, p, nullptr, nullptr, nullptr, nullptr, 0, 0, &err);
+		CHECK(s != nullptr);
+		ce_session_free(s);
+		std::ofstream(dir / "refused" / "no.testrom", std::ios::binary) << "NO!!";
+		const fs::path refusedProject = gameProject(package, (dir / "refused" / "no.testrom").string(), dir / "refused" / "no.chimeraProject");
+		ce_project *q = ce_project_open(refusedProject.string().c_str(), &err);
+		CHECK(q != nullptr);
+		if (q != nullptr)
+		{
+			ce_project_resolve_dir(q, refusedProject.parent_path().string().c_str());
+			err = nullptr;
+			CHECK(ce_session_open_project(package, q, nullptr, nullptr, nullptr, nullptr, 0, 0, &err) == nullptr);
+			std::printf("oneMachineAtATime: a game the core refuses: %s\n", err != nullptr ? err : "(no error)");
+			CHECK(err != nullptr && refusal != err);
+			ce_project_free(q);
+		}
+		s = ce_session_open_project(package, p, nullptr, nullptr, nullptr, nullptr, 0, 0, &err);
+		CHECK(s != nullptr);
+		ce_session_free(s);
+	}
+	ce_project_free(p);
+	removeTree(dir);
+	return failures == before;
+}
+
 /* A restart with changes not saved (user-decided, 2026-12-02): the window
  * asks Save, Don't Save or Cancel first (window tests), and a script's
  * restart is not asked about. Either way a restart that fails leaves the
@@ -18735,6 +18827,50 @@ bool coreWindows(const char *package, const char *rom)
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 30));
 	CHECK(d.until([&] { return closedSaid && session.coreWindows.get() == "[]" && !session.held.get(); }, 10));
+	/* A script's open (client.openproject) and reboot (client.reboot_core)
+	 * while the core holds its frame end the hold first, as Close, Open
+	 * Project and Restart do: the frame goes on to its end, the old machine
+	 * goes, and the new one opens on frame 0. A process runs one machine
+	 * (2026-12-15); before, they opened a second machine inside the held
+	 * frame. The script's open finds its core among the installed ones. */
+	fs::create_directories(dir / "Cores");
+	fs::copy_file(package, dir / "Cores" / "synth-box.chimeraCore");
+	CoresViewModel installed(d);
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	session.run("openProject", {file.string(), std::string(package)}, error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.coreWindows.get() != "[]"; }, 60));
+	for (const char *how : {"openProjectForScript", "rebootForScript"})
+	{
+		std::string why;
+		session.closeCoreWindow("monitor");   /* not the window of a machine gone before */
+		auto monitor = session.openCoreWindow("monitor", why);
+		CHECK(monitor != nullptr);
+		if (monitor == nullptr) break;
+		CHECK(monitor->set("stopAt", int64_t{0}, why));
+		CHECK(d.until([&] { const Value v = monitor->get("stopAt").value_or(Value{}); return std::get_if<int64_t>(&v) != nullptr && std::get<int64_t>(v) == 0; }, 10));
+		session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.held.get(); }, 20));
+		const int64_t failed = session.openFailures.get();
+		std::optional<Value> opened;
+		if (std::string(how) == "openProjectForScript")
+			opened = session.run(how, {file.string()}, error);
+		else
+			opened = session.run(how, {}, error);
+		CHECK(opened.has_value());
+		if (std::string(how) == "openProjectForScript")
+			CHECK(opened.has_value() && std::get_if<bool>(&*opened) != nullptr && std::get<bool>(*opened));
+		CHECK(d.until([&] { return session.isOpen.get() && !session.held.get() && session.frame.get() == 0; }, 30));
+		CHECK(session.openFailures.get() == failed);
+		if (session.held.get() || session.frame.get() != 0 || session.openFailures.get() != failed)
+			std::printf("coreWindows: %s through a held frame: held %d, frame %lld, %s\n", how, session.held.get() ? 1 : 0,
+				(long long)session.frame.get(), session.status.get().c_str());
+		session.closeCoreWindow("monitor");
+	}
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get() && !session.held.get(); }, 30));
 	std::error_code ec;
 	fs::remove_all(dir, ec);
 	return failures == before;
@@ -20625,6 +20761,7 @@ int main(int argc, char **argv)
 		else if (name == "customFirmware" && argc >= 9) ran = customFirmware(argv[2], argv[7], argv[8]);
 		else if (name == "anyFirmware" && argc >= 5) ran = anyFirmware(argv[2], argv[3], argv[4]);
 		else if (name == "anotherOpenEndsWait" && argc >= 8) ran = anotherOpenEndsWait(argv[1], argv[2], argv[7]);
+		else if (name == "oneMachineAtATime") ran = oneMachineAtATime(argv[1], argv[2]);
 		else if (name == "restartKeepsWork") ran = restartKeepsWork(argv[1], argv[2]);
 		else if (name == "settingsFallBack" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], false);
 		else if (name == "settingsThatHang" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], true);
@@ -20765,6 +20902,7 @@ int main(int argc, char **argv)
 			if (argc >= 9) ranMachine = customFirmware(argv[2], argv[7], argv[8]) && ranMachine;
 			else std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
 			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
+			ranMachine = oneMachineAtATime(argv[1], argv[2]) && ranMachine;
 			ranMachine = restartKeepsWork(argv[1], argv[2]) && ranMachine;
 			if (argc >= 22) ranMachine = settingsFallBack(argv[2], argv[21], false) && ranMachine;
 			if (argc >= 10) ranMachine = columnsMenu(argv[9], argv[2]) && ranMachine;
