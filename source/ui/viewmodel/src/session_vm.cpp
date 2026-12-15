@@ -5150,6 +5150,51 @@ int64_t writtenAt(const std::filesystem::path &file)
 	return static_cast<int64_t>(std::chrono::system_clock::to_time_t(
 		std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::system_clock::now() - sinceThen)));
 }
+
+/* a movie as the engine writes it, so that two texts of one movie compare equal */
+std::string movieAsWritten(const char *text, uint64_t len)
+{
+	if (text == nullptr) return {};
+	ce_movie_log *log = ce_movie_log_new();
+	std::string out(text, static_cast<size_t>(len));
+	uint64_t n = 0;
+	if (ce_movie_log_parse(log, text, len) == 0)
+		if (const char *written = ce_movie_log_serialize(log, 0, &n)) out.assign(written, static_cast<size_t>(n));
+	ce_movie_log_free(log);
+	return out;
+}
+
+/* whether two projects hold the same work a person entered: the movie, the
+ * markers, and the branches with their movies and markers */
+bool sameWork(const ce_project *a, const ce_project *b)
+{
+	uint64_t la = 0, lb = 0;
+	const char *ta = ce_project_log_text(a, &la), *tb = ce_project_log_text(b, &lb);
+	if (movieAsWritten(ta, la) != movieAsWritten(tb, lb)) return false;
+	auto text = [](const char *t) { return std::string(t != nullptr ? t : ""); };
+	if (ce_project_marker_count(a) != ce_project_marker_count(b)) return false;
+	for (int32_t i = 0; i < ce_project_marker_count(a); i++)
+		if (ce_project_marker_frame(a, i) != ce_project_marker_frame(b, i) || text(ce_project_marker_text(a, i)) != text(ce_project_marker_text(b, i)) ||
+			ce_project_marker_keep_state(a, i) != ce_project_marker_keep_state(b, i))
+			return false;
+	if (ce_project_branch_count(a) != ce_project_branch_count(b)) return false;
+	for (int32_t i = 0; i < ce_project_branch_count(a); i++)
+	{
+		ta = ce_project_branch_log_text(a, i, &la);
+		tb = ce_project_branch_log_text(b, i, &lb);
+		if (text(ce_project_branch_name(a, i)) != text(ce_project_branch_name(b, i)) ||
+			ce_project_branch_frame(a, i) != ce_project_branch_frame(b, i) || movieAsWritten(ta, la) != movieAsWritten(tb, lb) ||
+			text(ce_project_branch_userdata(a, i)) != text(ce_project_branch_userdata(b, i)) ||
+			ce_project_branch_marker_count(a, i) != ce_project_branch_marker_count(b, i))
+			return false;
+		for (int32_t m = 0; m < ce_project_branch_marker_count(a, i); m++)
+			if (ce_project_branch_marker_frame(a, i, m) != ce_project_branch_marker_frame(b, i, m) ||
+				text(ce_project_branch_marker_text(a, i, m)) != text(ce_project_branch_marker_text(b, i, m)) ||
+				ce_project_branch_marker_keep_state(a, i, m) != ce_project_branch_marker_keep_state(b, i, m))
+				return false;
+	}
+	return true;
+}
 } // namespace
 
 void SessionViewModel::journalOnMachine()
@@ -5390,15 +5435,15 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		fs::remove_all(dir, ec);
 		return false;
 	}
-	/* the project saved after the work was last kept holds that work already */
+	/* A project file saved after the work was last kept may hold that work
+	 * already, or may not: another window may have saved it, or the file may
+	 * have been copied or synced since. Its time alone decides nothing; the
+	 * work is rebuilt, and goes unoffered only when the file holds all of it
+	 * (below). */
 	const int64_t when = std::max({hasSnapshot ? writtenAt(snapshot) : int64_t{0}, hasDetails ? writtenAt(details) : int64_t{0},
 		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
-	if (hasProject && writtenAt(projectPath) > when)
-	{
-		fs::remove_all(dir, ec);
-		return false;
-	}
+	const bool projectNewer = hasProject && writtenAt(projectPath) > when;
 	auto kept = [this, dir](const std::string &why) {
 		later([this, why, kept = dir.string()] {
 			status.set(tr("session.recovery_not_rebuilt", {why, kept}));
@@ -5459,6 +5504,14 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		ce_project_set_log_text(rebuilt, text, len);
 		applyMarkRecords(rebuilt, log);
 		ce_movie_log_free(log);
+	}
+	/* the project saved since holds every input, marker and branch of it:
+	 * nothing to offer, and no copy is written */
+	if (projectNewer && sameWork(rebuilt, p))
+	{
+		ce_project_free(rebuilt);
+		fs::remove_all(dir, ec);
+		return false;
 	}
 	/* rebuilt as a project of its own among the backups, so whatever is
 	 * answered nothing is lost, and never over the project unasked */

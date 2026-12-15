@@ -788,6 +788,12 @@ inputs, markers and branches, written to the backups folder as
 `<name>.recovered <time>.chimeraProject`. A journal that does not read leaves the
 last whole state: the snapshot, movie and branches and all, or the saved file when
 that is newer. A journal's last line cut short by the crash is not read back.
+A project file saved after the work was last kept is not taken to hold that
+work: another window may have saved it, or the file may have been copied or
+synced since. The work is rebuilt all the same, and only when the file holds
+the same movie, markers and branches (each branch with its movie and markers)
+is the folder removed, with no copy written and nothing asked. Before
+2026-12-15 the folder was removed whenever the file was newer.
 The person is then asked whether to open that work in place of the file's (it
 opens unsaved; saving writes it to the project) or the project as last saved
 (the copy stays). Either way the folder is removed once the copy is written,

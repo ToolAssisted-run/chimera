@@ -4238,7 +4238,21 @@ bool crashRecovery(const char *package, const char *rom)
 	CHECK(session.recoveredCopy.get().empty() && fs::exists(kept / "snapshot.chimeraProject"));
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-	/* kept before the project was last saved: nothing in it the project lacks, so it goes */
+	/* Kept before the project was last saved, as when another window saved
+	 * the project after this one crashed, or the file was copied or synced
+	 * since: the file's time says nothing of what it holds. The crash's copy
+	 * of 35 frames holds three the project lacks, and is offered; a copy that
+	 * holds nothing the project lacks goes, with no copy written. */
+	auto anHourBeforeSave = [&] {
+		/* a missing file fails the check here instead of throwing */
+		std::error_code saved, snapshotSet, journalSet, detailsSet;
+		const fs::file_time_type savedAt = fs::last_write_time(project, saved);
+		fs::last_write_time(kept / "snapshot.chimeraProject", savedAt - std::chrono::hours(1), snapshotSet);
+		fs::last_write_time(kept / "work.journal", savedAt - std::chrono::hours(1), journalSet);
+		if (fs::exists(kept / "details.chimeraProject"))
+			fs::last_write_time(kept / "details.chimeraProject", savedAt - std::chrono::minutes(59), detailsSet);
+		return !saved && !snapshotSet && !journalSet && !detailsSet;
+	};
 	fs::remove_all(kept);
 	fs::copy(dir / "aside", kept, fs::copy_options::recursive);
 	{
@@ -4249,19 +4263,29 @@ bool crashRecovery(const char *package, const char *rom)
 		if (at != std::string::npos) record.replace(at, own.size(), "\"processId\": 2147483000");
 		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << record;
 	}
-	{
-		/* a missing file fails the check here instead of throwing */
-		std::error_code saved, snapshotSet, journalSet, detailsSet;
-		const fs::file_time_type savedAt = fs::last_write_time(project, saved);
-		fs::last_write_time(kept / "snapshot.chimeraProject", savedAt - std::chrono::hours(1), snapshotSet);
-		fs::last_write_time(kept / "work.journal", savedAt - std::chrono::hours(1), journalSet);
-		if (fs::exists(kept / "details.chimeraProject"))
-			fs::last_write_time(kept / "details.chimeraProject", savedAt - std::chrono::minutes(59), detailsSet);
-		CHECK(!saved && !snapshotSet && !journalSet && !detailsSet);
-	}
+	CHECK(anHourBeforeSave());
 	session.run("openProject", {project.string(), std::string(package)}, error);
+	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 20));
+	{
+		const fs::path third = session.recoveredCopy.get();
+		CHECK(third != copy && third != second && lines(third) == 35 && markers(third) == "31:late;" && !fs::exists(kept));
+	}
+	CHECK(session.run("recoverWork", {false}, error).has_value());
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
-	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
+	CHECK(d.until([&] { return roll.frameCount.get() == 32; }, 20) && lines(project) == 32);
+	/* the same work as the project's: changes marked, nothing changed */
+	session.markChanged();
+	CHECK(d.until([&] { return journaled(kept) == 32 && fs::exists(kept / "snapshot.chimeraProject"); }, 10));
+	CHECK(crashed(dir / "same"));
+	CHECK(anHourBeforeSave());
+	{
+		std::error_code ec;
+		const size_t backupsBefore = static_cast<size_t>(std::distance(fs::directory_iterator(dir / "backup", ec), fs::directory_iterator()));
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
+		const size_t backupsAfter = static_cast<size_t>(std::distance(fs::directory_iterator(dir / "backup", ec), fs::directory_iterator()));
+		CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept) && backupsAfter == backupsBefore);
+	}
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	/* a folder with no snapshot is the remains of a clean end: it goes */

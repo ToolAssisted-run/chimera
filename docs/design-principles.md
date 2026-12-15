@@ -24883,3 +24883,38 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## A crash's unsaved work is no longer deleted because the project file is newer (2026-12-15)
+
+**What was wrong.** When a project opens, Chimera first looks in its
+recovery folder for unsaved work that a crash left (the copy kept against a
+crash: a journal of every change, and copies of the project). If the
+project file had been written after that work was last kept, the folder was
+deleted at once, on the grounds that the file "holds that work already".
+That is true after a save by the same window, but that save removes the
+folder itself, so the rule only ever ran in the other cases, where it is
+wrong: another window had the same project open and saved it after this
+one crashed, the file was copied (a copy has a new time and the same id),
+a sync program rewrote it, or the file lives on a share whose clock is
+ahead. In each, the crash's inputs, markers and branches were deleted
+without a question.
+
+**What changed.** The file's time no longer decides anything alone. The
+work is rebuilt as before (on the newer of the copy and the file, with the
+journal's movie, markers and branches), and it is compared with the project
+being opened: the movie, the markers, and each branch with its movie and
+markers. Only when all of them are the same is the folder removed, with no
+copy written among the backups and nothing asked. Otherwise the copy is
+written and offered, as for any crash. The two movies are compared as the
+engine writes them, so two texts of one movie compare equal.
+
+**How it was tested.** The crash-recovery test of the view models keeps a
+crash's copy holding 35 frames, sets the times of its files an hour before
+the project file, which holds 32, and opens the project: the copy of 35
+frames is offered. On the code before this change that check failed (the
+folder was deleted and nothing was offered). A copy holding the same work
+as the project, with the same times, goes, and no file is added among the
+backups. That case was in the test before, but its copy held three frames
+the project did not, so it was testing the wrong rule; it now uses a copy
+that holds the same work.
+
