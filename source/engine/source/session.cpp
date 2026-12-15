@@ -2199,6 +2199,27 @@ static const uint8_t *domainReadView(const ce_session *s, int32_t index, int64_t
 	return r.errorMessage[0] == 0 ? reinterpret_cast<const uint8_t *>(r.data) : nullptr;
 }
 
+/* The same bytes copied into `out`, for a read that keeps no pointer (Lua,
+ * RAM Watch, the MCP server): through miniBox's copy call, which on Windows
+ * keeps no piece of a big core's memory back from the system the way a read
+ * view's pointer does (2026-12-15). A miniBox without the call is read
+ * through the view. False when the bytes are not the core's. */
+static bool domainReadCopy(const ce_session *s, int32_t index, int64_t offset, int64_t len, void *out)
+{
+	if (s->host->wbx_guest_read_copy == nullptr)
+	{
+		const uint8_t *src = domainReadView(s, index, offset, len);
+		if (src == nullptr) return false;
+		std::memcpy(out, src, static_cast<size_t>(len));
+		return true;
+	}
+	const uintptr_t base = s->mdPtr(index);
+	if (base == 0 || offset < 0 || len <= 0) return false;
+	chimera::WbxReturn r{};
+	s->host->wbx_guest_read_copy(s->obj, base + static_cast<uintptr_t>(offset), static_cast<uintptr_t>(len), out, &r);
+	return r.ok();
+}
+
 extern "C" {
 
 /* openMachine's and ce_session_open_project's refusal, from outside them */
@@ -4242,10 +4263,7 @@ int64_t ce_session_domain_read(const ce_session *s, int32_t index, int64_t offse
 	if (offset < 0 || offset >= size || len <= 0) return 0;
 	int64_t n = len < size - offset ? len : size - offset;
 	if (bus >= 0) return ce_session_bus_read(s, bus, offset, buf, n);
-	const uint8_t *src = domainReadView(s, index, offset, n);
-	if (src == nullptr) return 0;
-	std::memcpy(buf, src, static_cast<size_t>(n));
-	return n;
+	return domainReadCopy(s, index, offset, n, buf) ? n : 0;
 }
 
 const char *ce_session_last_error(ce_session *s) { return s->error.c_str(); }
@@ -6628,12 +6646,21 @@ static bool guestRangeOk(const ce_session *s, uintptr_t at, uint64_t len, bool w
 	return r.ok() && r.data != 0;
 }
 
-/* the core's bytes [at, at + len), copied through miniBox's read view, which
- * never runs the core's fault handler (that could change the machine): false
- * when they are not the core's memory */
+/* the core's bytes [at, at + len), copied through miniBox's copy call (or
+ * its read view, before it had one), which never runs the core's fault
+ * handler (that could change the machine) and keeps nothing: false when they
+ * are not the core's memory */
 static bool guestCopy(const ce_session *s, uintptr_t at, uint64_t len, std::string &out)
 {
 	if (!guestRangeOk(s, at, len, false)) return false;
+	if (s->host->wbx_guest_read_copy != nullptr)
+	{
+		out.assign(static_cast<size_t>(len), '\0');
+		chimera::WbxReturn r{};
+		s->host->wbx_guest_read_copy(s->obj, at, static_cast<uintptr_t>(len), out.data(), &r);
+		if (!r.ok()) out.clear();
+		return r.ok();
+	}
 	const uint8_t *p = reinterpret_cast<const uint8_t *>(at);
 	if (s->host->wbx_guest_read_view != nullptr)
 	{

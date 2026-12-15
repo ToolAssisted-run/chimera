@@ -24956,3 +24956,49 @@ commits. Not run: a PS2 or PS3 core on a Linux with the lower limit, and
 anything on Windows or macOS, where only CI runs these tests (it compiles
 for Windows). The paths for hosts with pages over 4 KiB and for Windows'
 large blocks have no test of their own here.
+
+## A read that only copies a core's memory keeps nothing back from the system (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+On Windows, miniBox, the sandbox every core runs in, gives the memory of a
+core over 4 GiB back to the system in pieces of 16 MiB once the core frees
+them. A read view, the pointer through which the engine reads a core's
+memory without running the core's own fault handler, keeps every piece
+under it from going back for the rest of the machine's life: the engine may
+still hold the pointer. Every memory read the engine makes went through one,
+so the reads of Lua, RAM Watch, RAM Search, the hex editor and the MCP
+server, each over in a moment, kept memory a large core had freed, and each new address read added an
+entry to a list that every free walked in full.
+
+**What was decided.** The owner's question was whether a read that only
+copies bytes should keep anything back. Accepted with the other recommended
+answers: it does not. A read that copies keeps no memory back, through a
+new miniBox call; a caller that keeps the pointer still keeps the memory
+under it, as before. The list of read views is kept merged too.
+
+**What changed.** miniBox has a new call, `wbx_guest_read_copy(host,
+address, length, buffer)`: the same bytes a read view gives, copied into the
+caller's buffer, from the same always-readable view of the core's memory,
+so a page the core protected is read without a fault. It remembers nothing
+and gives memory to nothing: a page with no memory behind it reads as
+zeros and stays without any. The engine uses it for every read that copies
+(`ce_session_domain_read`, which all of those use, and
+the answer a core's own function leaves in its memory), and falls back to a
+read view with a miniBox that predates it. What keeps a pointer still uses
+a read view: `ce_session_domain_read_ptr`, the base the game properties read
+through, and the memory digest, which reads each domain whole. The list of
+read views now merges a range with every range it overlaps or touches, so a
+tool reading page after page leaves one entry, not one a page.
+
+**Tested.** miniBox's unit tests check the copy (a page the core made
+no-access copied without a fault, zeros past the core's memory, nothing
+written past the length asked, a range outside the block refused, nothing
+remembered) and the merged list (1000 pages read one after another leave
+one entry); on Windows the large-block test also checks that a piece
+copied whole goes back to the system and reads as zeros when copied again,
+which only CI runs. The threads test reads a no-access page through the
+copy and sees the core's fault handler not run. With the merge and the
+copy taken out, 9 of `test_memblock`'s 16593 checks and the threads test's
+copy check failed. `tools/check-machine-changes.py` now lists the new
+engine helper among those that may read a domain's pointer. Not run on
+Windows or macOS (it compiles for Windows); the engine's use of the call
+has no test of its own beyond Chimera's tests passing with it.
