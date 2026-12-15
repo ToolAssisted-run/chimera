@@ -8,6 +8,7 @@
 #include "chimera/vm/branch_state.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -1139,12 +1140,16 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		projectNameWatches_.push_back(s->connect([this] { projectName.set(nameOfProject()); }));
 	expose("backupFolder", "where a project's backups go", backupFolder, true);
 	backupWatch_ = backupFolder.changed.connect([this] { submit([this, f = backupFolder.get()] { backupFolderM_ = f; }); });
-	expose("recoveryFolder", "where a project's unsaved work is kept against a crash, a folder per project; \"\" keeps none",
+	expose("recoveryFolder", "where a project's unsaved work is kept against a crash: a folder per project, and in it a folder "
+		"per window; \"\" keeps none",
 		recoveryFolder);
 	recoveryWatch_ = recoveryFolder.changed.connect([this] { submit([this, f = recoveryFolder.get()] { recoveryFolderM_ = f; }); });
 	expose("recoveredCopy", "the copy among the backups a crash's unsaved work was rebuilt into, while the project's open "
 		"waits for recoverWork; \"\" when nothing is offered", recoveredCopy);
 	expose("recoveredUpTo", "when the recovered work was last kept, as the clock here reads (HH:MM:SS)", recoveredUpTo);
+	expose("recoveredOthers", "beside the offered copy, the copies the work of other windows of this project that ended was "
+		"rebuilt into, one a line, then each such window's folder that could not be rebuilt, with why; \"\" when there are none",
+		recoveredOthers);
 	expose("crashFolder", "where crash notes are written (Windows), <data>/Crashes", crashFolder);
 	crashWatch_ = crashFolder.changed.connect([this] { submit([this, f = crashFolder.get()] { crashFolderM_ = f; }); });
 	expose("recoveredCrash", "beside recovered work, what ended the session that left it, as its crash note says (\"a fast fail "
@@ -1163,6 +1168,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			}
 			recoveredCopy.set("");
 			recoveredUpTo.set("");
+			recoveredOthers.set("");
 			status.set(tr("session.opening"));
 			submit([this, open, copy] {
 				PendingOpen o = std::move(pendingOpenM_);
@@ -4920,8 +4926,11 @@ void SessionViewModel::readBudgetsOnMachine(ce_project *p, int64_t &memoryMb, in
 std::filesystem::path SessionViewModel::recoveryDirOf(ce_project *p) const
 {
 	/* its own folder per project, beside the caches and never in one: removing
-	 * a project's cache must not take its unsaved work with it */
-	return idFolder(recoveryFolderM_, p);
+	 * a project's cache must not take its unsaved work with it. In it, a
+	 * folder for each window, so that no window writes over another's work
+	 * or a crashed one's (user-decided, 2026-12-15) */
+	const std::filesystem::path project = idFolder(recoveryFolderM_, p);
+	return project.empty() ? project : project / ownWorkFolderName();
 }
 
 namespace {
@@ -4956,16 +4965,6 @@ bool readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
 	r.lastWork = whole(j.find("lastWork"), 0);
 	if (const json::Json *v = j.find("projectPath")) r.projectPath = v->text;
 	return true;
-}
-
-bool writtenByThisProcess(const RecoveryRecord &r)
-{
-	return r.processId == currentProcessId() && r.processStarted == processStarted(currentProcessId());
-}
-
-bool writerRunning(const RecoveryRecord &r)
-{
-	return r.processId > 0 && r.processStarted >= 0 && processStarted(r.processId) == r.processStarted;
 }
 
 std::string localTime(int64_t utc, const char *format)
@@ -5133,6 +5132,51 @@ int64_t writtenAt(const std::filesystem::path &file)
 	return static_cast<int64_t>(std::chrono::system_clock::to_time_t(
 		std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::system_clock::now() - sinceThen)));
 }
+
+/* a movie as the engine writes it, so that two texts of one movie compare equal */
+std::string movieAsWritten(const char *text, uint64_t len)
+{
+	if (text == nullptr) return {};
+	ce_movie_log *log = ce_movie_log_new();
+	std::string out(text, static_cast<size_t>(len));
+	uint64_t n = 0;
+	if (ce_movie_log_parse(log, text, len) == 0)
+		if (const char *written = ce_movie_log_serialize(log, 0, &n)) out.assign(written, static_cast<size_t>(n));
+	ce_movie_log_free(log);
+	return out;
+}
+
+/* whether two projects hold the same work a person entered: the movie, the
+ * markers, and the branches with their movies and markers */
+bool sameWork(const ce_project *a, const ce_project *b)
+{
+	uint64_t la = 0, lb = 0;
+	const char *ta = ce_project_log_text(a, &la), *tb = ce_project_log_text(b, &lb);
+	if (movieAsWritten(ta, la) != movieAsWritten(tb, lb)) return false;
+	auto text = [](const char *t) { return std::string(t != nullptr ? t : ""); };
+	if (ce_project_marker_count(a) != ce_project_marker_count(b)) return false;
+	for (int32_t i = 0; i < ce_project_marker_count(a); i++)
+		if (ce_project_marker_frame(a, i) != ce_project_marker_frame(b, i) || text(ce_project_marker_text(a, i)) != text(ce_project_marker_text(b, i)) ||
+			ce_project_marker_keep_state(a, i) != ce_project_marker_keep_state(b, i))
+			return false;
+	if (ce_project_branch_count(a) != ce_project_branch_count(b)) return false;
+	for (int32_t i = 0; i < ce_project_branch_count(a); i++)
+	{
+		ta = ce_project_branch_log_text(a, i, &la);
+		tb = ce_project_branch_log_text(b, i, &lb);
+		if (text(ce_project_branch_name(a, i)) != text(ce_project_branch_name(b, i)) ||
+			ce_project_branch_frame(a, i) != ce_project_branch_frame(b, i) || movieAsWritten(ta, la) != movieAsWritten(tb, lb) ||
+			text(ce_project_branch_userdata(a, i)) != text(ce_project_branch_userdata(b, i)) ||
+			ce_project_branch_marker_count(a, i) != ce_project_branch_marker_count(b, i))
+			return false;
+		for (int32_t m = 0; m < ce_project_branch_marker_count(a, i); m++)
+			if (ce_project_branch_marker_frame(a, i, m) != ce_project_branch_marker_frame(b, i, m) ||
+				text(ce_project_branch_marker_text(a, i, m)) != text(ce_project_branch_marker_text(b, i, m)) ||
+				ce_project_branch_marker_keep_state(a, i, m) != ce_project_branch_marker_keep_state(b, i, m))
+				return false;
+	}
+	return true;
+}
 } // namespace
 
 void SessionViewModel::journalOnMachine()
@@ -5143,9 +5187,7 @@ void SessionViewModel::journalOnMachine()
 	const fs::path dir = recoveryDirOf(projectM_);
 	if (dir.empty() || s_ == nullptr || crashCopyMsM_.load() <= 0) return;
 	std::error_code ec;
-	/* another window working on this project keeps its own work here */
-	RecoveryRecord was;
-	if (readRecoveryRecord(dir, was) && !writtenByThisProcess(was) && writerRunning(was)) return;
+	/* this window's own folder: another window keeps its work in its own */
 	fs::create_directories(dir, ec);
 	/* the markers and branches go into the same fresh file as the movie, so
 	 * that no rewrite can part them */
@@ -5169,7 +5211,7 @@ void SessionViewModel::journalOnMachine()
 	fullCopyDueM_.store(true);
 	journalImageBytes_ = fs::file_size(journal, ec);
 	if (ec) journalImageBytes_ = 0;
-	if (!readRecoveryRecord(dir, was)) writeRecoveryRecord(dir, projectPathM_);
+	if (RecoveryRecord was; !readRecoveryRecord(dir, was)) writeRecoveryRecord(dir, projectPathM_);
 }
 
 void SessionViewModel::journalMarksOnMachine()
@@ -5212,9 +5254,7 @@ void SessionViewModel::keepRecoveryOnMachine(bool whole)
 	const fs::path dir = recoveryDirOf(projectM_);
 	if (dir.empty() || s_ == nullptr) return;
 	std::error_code ec;
-	/* another window working on this project keeps its own work here */
-	RecoveryRecord was;
-	if (readRecoveryRecord(dir, was) && !writtenByThisProcess(was) && writerRunning(was)) return;
+	/* this window's own folder: another window keeps its work in its own */
 	fs::create_directories(dir, ec);
 	const auto started = Clock::now();
 	/* the journal first, so that no snapshot is without one; written again
@@ -5329,35 +5369,82 @@ void SessionViewModel::dropRecoveryOnMachine(const std::filesystem::path &dir)
 	recoveryDue_ = {};
 	std::error_code ec;
 	if (dir.empty() || !fs::is_directory(dir, ec)) return;
-	/* only this window's own: another's work in progress, or a crash's not offered yet, stays */
-	RecoveryRecord r;
-	if (readRecoveryRecord(dir, r) && !writtenByThisProcess(r)) return;
-	/* the journal let go of before its folder goes (Windows will not delete a
+	/* This window's own folder: another window's work in progress, or a
+	 * crash's not offered yet, is in a folder of its own and stays. The
+	 * journal is let go of before its folder goes (Windows will not delete a
 	 * file being written), and the next one opened as soon as there is work */
 	if (s_ != nullptr) ce_session_movie_journal_close(s_, 1);
 	journalRetryDue_ = {};
 	fs::remove_all(dir, ec);
+	/* the project's folder too, once no window has work in it */
+	fs::remove(dir.parent_path(), ec);
 }
 
 bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &projectPath, std::string &copy, std::string &upTo,
-	std::string &crash, std::string &crashNote)
+	std::string &crash, std::string &crashNote, std::string &others)
 {
 	namespace fs = std::filesystem;
 	/* This window's own copy may still be being written, on its own thread,
-	 * when the project it has open is opened again over itself: that write
-	 * renames session.json over the old one last. Waited for first, so the
-	 * record read below is never caught mid-replace (on Windows a reader can
-	 * be refused then, and this window's own unsaved work was offered back
-	 * as a crash's). */
+	 * when the project it has open is opened again over itself. Waited for
+	 * first, so that nothing below is read while it is being written. */
 	finishRecoveryWriteOnMachine();
-	const fs::path dir = recoveryDirOf(p);
+	const fs::path project = idFolder(recoveryFolderM_, p);
 	std::error_code ec;
-	if (dir.empty() || !fs::is_directory(dir, ec)) return false;
-	RecoveryRecord r;
-	const bool hasRecord = readRecoveryRecord(dir, r);
-	/* its writer still runs: another window has this project open (or this
-	 * one, the project opened again over itself) - not a crash */
-	if (hasRecord && writerRunning(r)) return false;
+	if (project.empty() || !fs::is_directory(project, ec)) return false;
+	/* Each window keeps its work in a folder of its own, named for its
+	 * process (user-decided, 2026-12-15). A folder whose process still runs
+	 * is another window's work in progress, or this window's own (the
+	 * project opened again over itself): not a crash's, and left alone. A
+	 * name that is not a window's is not Chimera's to read or remove. */
+	struct Ended
+	{
+		fs::path dir;
+		int64_t pid = 0, started = -1;
+	};
+	std::vector<Ended> ended;
+	const std::string own = ownWorkFolderName();
+	for (fs::directory_iterator it(project, ec), end; !ec && it != end; it.increment(ec))
+	{
+		std::error_code kind;
+		const std::string name = it->path().filename().string();
+		Ended e{it->path()};
+		if (!it->is_directory(kind) || name == own || workFolderWriterRunning(name, e.pid, e.started) || e.pid <= 0) continue;
+		ended.push_back(std::move(e));
+	}
+	std::sort(ended.begin(), ended.end(), [](const Ended &a, const Ended &b) { return a.dir.filename() < b.dir.filename(); });
+	/* Every one is rebuilt into a copy of its own among the backups, so
+	 * nothing is lost whatever is answered; the newest is offered, and the
+	 * question names the others (chosen by the maintainer, 2026-12-15) */
+	std::vector<RecoveredWork> found;
+	/* and a folder that could not be rebuilt, left where it is, is named
+	 * in the question too, with why, or the person would never hear of it */
+	std::vector<std::string> notRebuilt;
+	for (const Ended &e : ended)
+	{
+		RecoveredWork w;
+		if (recoverFolderOnMachine(e.dir, e.pid, e.started, p, projectPath, w)) found.push_back(std::move(w));
+		else if (!w.notRebuilt.empty()) notRebuilt.push_back(tr("session.other_work_not_rebuilt", {e.dir.string(), w.notRebuilt}));
+	}
+	/* the project's folder, once no window has work in it */
+	fs::remove(project, ec);
+	if (found.empty()) return false;
+	const auto newest = std::max_element(found.begin(), found.end(), [](const RecoveredWork &a, const RecoveredWork &b) { return a.when < b.when; });
+	copy = newest->copy;
+	upTo = newest->upTo;
+	crash = newest->crash;
+	crashNote = newest->crashNote;
+	others.clear();
+	for (auto w = found.begin(); w != found.end(); ++w)
+		if (w != newest) others += (others.empty() ? "" : "\n") + w->copy;
+	for (const std::string &line : notRebuilt) others += (others.empty() ? "" : "\n") + line;
+	return true;
+}
+
+bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, int64_t writer, int64_t writerStarted, ce_project *p,
+	const std::string &projectPath, RecoveredWork &out)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
 	const fs::path snapshot = dir / "snapshot.chimeraProject", details = dir / "details.chimeraProject", journal = dir / "work.journal";
 	const bool hasSnapshot = fs::is_regular_file(snapshot, ec);
 	/* the rest of the project without its movie and branches, newer than
@@ -5373,16 +5460,17 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		fs::remove_all(dir, ec);
 		return false;
 	}
-	/* the project saved after the work was last kept holds that work already */
+	/* A project file saved after the work was last kept may hold that work
+	 * already, or may not: another window may have saved it, or the file may
+	 * have been copied or synced since. Its time alone decides nothing; the
+	 * work is rebuilt, and goes unoffered only when the file holds all of it
+	 * (below). */
 	const int64_t when = std::max({hasSnapshot ? writtenAt(snapshot) : int64_t{0}, hasDetails ? writtenAt(details) : int64_t{0},
 		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
-	if (hasProject && writtenAt(projectPath) > when)
-	{
-		fs::remove_all(dir, ec);
-		return false;
-	}
-	auto kept = [this, dir](const std::string &why) {
+	const bool projectNewer = hasProject && writtenAt(projectPath) > when;
+	auto kept = [this, dir, &out](const std::string &why) {
+		out.notRebuilt = why;
 		later([this, why, kept = dir.string()] {
 			status.set(tr("session.recovery_not_rebuilt", {why, kept}));
 		});
@@ -5392,9 +5480,11 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	 * older than any copy, put in whichever is newer: the rest of the
 	 * project as last kept, or the project as last saved. A copy kept the
 	 * way it was before issue 746 has only the whole snapshot, which is then
-	 * the rest of the project too. A journal that does not read leaves the
-	 * last whole state: the whole snapshot, movie and all, or the project as
-	 * last saved when that is newer. */
+	 * the rest of the project too. A journal that does not read, or none,
+	 * leaves the whole snapshot, movie and all, whatever the file times say:
+	 * it is the crash's work, and is compared with the project below, not
+	 * taken to be in it. With no snapshot either there is nothing to rebuild,
+	 * and the folder is kept. */
 	ce_movie_log *log = nullptr;
 	if (hasJournal)
 	{
@@ -5407,7 +5497,8 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		}
 	}
 	const fs::path copyBase = log != nullptr && hasDetails ? details : hasSnapshot ? snapshot : fs::path();
-	const fs::path base = !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
+	const fs::path base = log == nullptr ? copyBase
+		: !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
 		: hasProject ? fs::path(projectPath) : fs::path();
 	if (base.empty())
 	{
@@ -5443,6 +5534,14 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 		applyMarkRecords(rebuilt, log);
 		ce_movie_log_free(log);
 	}
+	/* the project saved since holds every input, marker and branch of it:
+	 * nothing to offer, and no copy is written */
+	if (projectNewer && sameWork(rebuilt, p))
+	{
+		ce_project_free(rebuilt);
+		fs::remove_all(dir, ec);
+		return false;
+	}
 	/* rebuilt as a project of its own among the backups, so whatever is
 	 * answered nothing is lost, and never over the project unasked */
 	const fs::path folder = !backupFolderM_.empty() ? fs::path(backupFolderM_) : fs::path(recoveryFolderM_) / "recovered";
@@ -5457,15 +5556,15 @@ bool SessionViewModel::recoveredCopyOnMachine(ce_project *p, const std::string &
 	if (!saved) return kept(why);
 	/* the copy holds the work now, and this session keeps its own */
 	fs::remove_all(dir, ec);
-	copy = target.string();
-	upTo = localTime(when, "%H:%M:%S");
+	out.copy = target.string();
+	out.upTo = localTime(when, "%H:%M:%S");
+	out.when = when;
 	/* what ended that session, when Windows let the crash module say */
-	if (hasRecord && r.processId > 0)
-		if (const auto note = crash::noteFor(r.processId, crash::notBeforeStart(r.processStarted), crashFolderM_))
-		{
-			crash = note->summary();
-			crashNote = note->path;
-		}
+	if (const auto note = crash::noteFor(writer, crash::notBeforeStart(writerStarted), crashFolderM_))
+	{
+		out.crash = note->summary();
+		out.crashNote = note->path;
+	}
 	return true;
 }
 
@@ -6818,13 +6917,13 @@ void SessionViewModel::openProjectOnMachine(const std::string &path, const std::
 	 * offered; the open waits for the answer */
 	if (!keepInputs && reuse == nullptr)
 	{
-		std::string copy, upTo, crashSaid, crashNote;
-		if (recoveredCopyOnMachine(p, path, copy, upTo, crashSaid, crashNote))
+		std::string copy, upTo, crashSaid, crashNote, others;
+		if (recoveredCopyOnMachine(p, path, copy, upTo, crashSaid, crashNote, others))
 		{
 			if (pendingOpenM_.project != nullptr) ce_project_free(pendingOpenM_.project);
 			freeProjectOnMachine();
 			pendingOpenM_ = PendingOpen{p, path, packageGiven, keepInputs, reuse, kept, keptRerecords};
-			later([this, copy, upTo, crashSaid, crashNote] {
+			later([this, copy, upTo, crashSaid, crashNote, others] {
 				isOpen.set(false);
 				running.set(false);
 				projectPath.set("");
@@ -6836,6 +6935,7 @@ void SessionViewModel::openProjectOnMachine(const std::string &path, const std::
 				recoveredUpTo.set(upTo);
 				recoveredCrash.set(crashSaid);
 				recoveredCrashNote.set(crashNote);
+				recoveredOthers.set(others);
 				recoveredCopy.set(copy);
 				status.set(tr("session.recovered_kept"));
 			});
@@ -6895,6 +6995,7 @@ void SessionViewModel::waitForFilesOnMachine(PendingOpen open, const std::string
 		unsavedWaiting_ = changes;
 		recoveredCopy.set("");
 		recoveredUpTo.set("");
+		recoveredOthers.set("");
 		resolvingFiles.set(true);
 		status.set(said);
 	});
@@ -6915,6 +7016,7 @@ void SessionViewModel::dropPendingOpenOnMachine()
 		projectFileRows_.reset.emit();
 		recoveredCopy.set("");
 		recoveredUpTo.set("");
+		recoveredOthers.set("");
 	});
 }
 
@@ -6928,6 +7030,39 @@ std::vector<std::string> &restartArgumentsKept()
 
 void SessionViewModel::setRestartArguments(std::vector<std::string> args) { restartArgumentsKept() = std::move(args); }
 std::vector<std::string> SessionViewModel::restartArguments() { return restartArgumentsKept(); }
+
+namespace {
+/* What a save records of the build that made it (docs/project.md): the
+ * Chimera build, the first build that recorded itself, and the savestate
+ * format the project's cached states are in and the build that wrote them.
+ * The format is the engine's own number, never one written here. */
+void buildHeaders(ce_project *p)
+{
+	const char *build = ce_state_writer_id();
+	if (const char *first = ce_project_header_get(p, "OriginalEmuVersion"); first == nullptr || *first == '\0')
+		ce_project_header_set(p, "OriginalEmuVersion", build);
+	ce_project_header_set(p, "EmuVersion", build);
+	ce_project_header_set(p, "StateFormat", std::to_string(ce_state_format()).c_str());
+	ce_project_header_set(p, "StateWrittenBy", build);
+}
+
+/* Said once when a project opens: its cached states are of a savestate
+ * format this build cannot read, so they are made again by playing. Each
+ * state is still checked by itself when it is loaded; this says it at once,
+ * for the whole cache. Nothing is said for a project with no such header,
+ * or one that cannot be read. */
+std::string stateFormatNote(const ce_project *p)
+{
+	const char *text = ce_project_header_get(p, "StateFormat");
+	if (text == nullptr || *text == '\0') return {};
+	uint32_t format = 0;
+	const char *end = text + std::strlen(text);
+	const auto [at, failed] = std::from_chars(text, end, format);
+	if (failed != std::errc() || at != end) return {};
+	if (format >= ce_state_format_oldest() && format <= ce_state_format()) return {};
+	return tr("session.state_format_note", {std::to_string(format), std::to_string(ce_state_format())});
+}
+} // namespace
 
 void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &path, const std::string &packageGiven, bool keepInputs,
 	ce_project *reuse, const std::string &kept, uint64_t keptRerecords, uint32_t extraFlags)
@@ -7006,6 +7141,8 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 			ce_package_free(pk);
 		}
 	}
+	/* once, when the project opens; not at a restart of the same project */
+	if (!keepInputs) note += stateFormatNote(p);
 	/* the firmware it needs, by the hashes it pins */
 	Firmware fw;
 	{
@@ -7265,6 +7402,7 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		if (!path.empty()) addRecent(path);
 		recoveredCopy.set("");
 		recoveredUpTo.set("");
+		recoveredOthers.set("");
 	});
 	/* the recovered work is not in the project's file until it is saved */
 	if (recovered)
@@ -7846,6 +7984,7 @@ bool SessionViewModel::saveProjectOnMachine(const std::string &to, bool backup, 
 	}
 	const int64_t n = ce_session_movie_length(s_);
 	prepareProjectOnMachine();
+	buildHeaders(projectM_);
 	/* Saved under another name, the project becomes a project of its own
 	 * (owner, 2026-10-29). The two files used to share one id and so one
 	 * cache folder: the one opened next took the history the other's save

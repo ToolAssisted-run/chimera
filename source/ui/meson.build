@@ -401,7 +401,10 @@ test(
 # the copy kept against a crash, every so many seconds (0 none) and only what
 # changed since the last, recovered after frames put on the end, after writes
 # cut short and from a copy kept before (user-decided, 2026-12-07, issue 746);
-# a test of its own, as the view models' test is most of its time limit already
+# two windows on one project, each keeping its own folder, one running and one
+# ended beside this one's; and a crash's work compared with the project whatever
+# the file times say (user-decided, 2026-12-15); a test of its own, as the view
+# models' test is most of its time limit already
 test(
   'view models, crash copy',
   test_vm,

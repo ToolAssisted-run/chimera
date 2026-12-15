@@ -2424,6 +2424,9 @@ moved on first use.
 One slip worth a line: a hand-typed separator went into the source as a raw
 control character, six times over. It compiled and ran; it is now an escape.
 
+2026-12-15: each window now keeps its own folder inside `<data>/recovery/<id>`;
+see "Each window keeps its own crash copy" below.
+
 ## A crash no handler sees still says what it was (user-decided, 2026-09-13)
 
 The crash that started the recovery work was a graphics driver's fast fail:
@@ -2798,6 +2801,10 @@ the pin alone, which is what keeps a project openable at all.
 The Chimera version was already rewritten by every save, with the version that
 created the project kept as `OriginalEmuVersion`; the core now follows the same
 rule.
+
+2026-12-15: those headers went with the C# window on 2026-10-27 and are written
+again; see "A saved project records the Chimera build and savestate format
+again" below.
 
 ## A game's compiled code is filed under the game (user-decided, 2026-09-17)
 
@@ -22755,6 +22762,9 @@ with changes not saved, a copy of the project as opened is kept once more
 in the recovery folder before the window marks it saved; the record names
 this window, and the folder goes when the project closes.
 
+2026-12-15: whose folder it is is now told by the folder's name, one folder
+for each window; see "Each window keeps its own crash copy" below.
+
 ## A frame advanced by hand is drawn at any speed (2026-12-10, issue 794)
 
 **What was reported.** With a core whose picture a graphics card draws,
@@ -26189,3 +26199,173 @@ OpenGL tests failed at the line that expects the refusal.
 The full round on this change: meson test 134 of 134 passed, the end-to-end
 test 133 passed, 0 failed, 1 known, and the engine and miniBox compile for
 Windows. Not run on Windows or macOS, and not on a graphics card.
+
+## A crash's unsaved work is no longer deleted because the project file is newer (2026-12-15)
+
+**What was wrong.** When a project opens, Chimera first looks in its
+recovery folder for unsaved work that a crash left (the copy kept against a
+crash: a journal of every change, and copies of the project). If the
+project file had been written after that work was last kept, the folder was
+deleted at once, on the grounds that the file "holds that work already".
+That is true after a save by the same window, but that save removes the
+folder itself, so the rule only ever ran in the other cases, where it is
+wrong: another window had the same project open and saved it after this
+one crashed, the file was copied (a copy has a new time and the same id),
+a sync program rewrote it, or the file lives on a share whose clock is
+ahead. In each, the crash's inputs, markers and branches were deleted
+without a question.
+
+**What changed.** For the movie, the markers and the branches, the file's
+time no longer decides anything alone. The work is rebuilt as before (on
+the newer of the copy and the file, with the journal's movie, markers and
+branches), and it is compared with the project being opened: the movie, the
+markers, and each branch with its movie and markers. Only when all of them
+are the same is the folder removed, with no copy written among the backups
+and nothing asked. Otherwise the copy is written and offered, as for any
+crash. The two movies are compared as the engine writes them, so two texts
+of one movie compare equal. Everything else of the project (the settings
+the movie plays with, the rerecord count, TAStudio's part of the file, the
+title) is still taken from the file when it is newer than the copy, so a
+crash's session that changed only those is still dropped unasked; that is
+older than this change and was left as it is.
+
+Corrected the same day, after review: when the journal was missing or did
+not read, the work was rebuilt on the project file whenever that file was
+newer than the snapshot, so the file was compared with itself and the
+folder was removed: the snapshot's work was compared with nothing. Now,
+with no journal that reads, the work is rebuilt on the snapshot whatever
+the file times say, and compared like any other; with no snapshot either,
+nothing can be rebuilt and the folder is kept. A new test of the view
+models makes ended windows' folders with no journal, or one that does not
+read, their files an hour older than the project file: a snapshot with one
+marker's text changed, one branch's input changed, or one frame more is
+offered (each of these failed before the correction: nothing was offered),
+and one holding the same work goes unoffered.
+
+**How it was tested.** The crash-recovery test of the view models keeps a
+crash's copy holding 35 frames, sets the times of its files an hour before
+the project file, which holds 32, and opens the project: the copy of 35
+frames is offered. On the code before this change that check failed (the
+folder was deleted and nothing was offered). A copy holding the same work
+as the project, with the same times, goes, and no file is added among the
+backups. That case was in the test before, but its copy held three frames
+the project did not, so it was testing the wrong rule; it now uses a copy
+that holds the same work.
+
+## Each window keeps its own crash copy, and the work of every window that ended is offered (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** The copy Chimera keeps against a crash (a journal of
+every change, and copies of the project) was one folder per project,
+`<data>/recovery/<id>/`, written by whichever window had the project open
+first. A second window on the same project kept nothing while the first
+ran, so its unsaved work died with it. And when the first window crashed,
+the second window's next copy took the folder over: it started a fresh
+journal over the crashed window's and wrote its own project over the
+crashed window's snapshot, so the crashed window's inputs, markers and
+branches were gone before anyone opened the project again. This was shown
+on the code before this change with a test written for it and not kept:
+the crashed window's journal held 10 frames, and after the second window's
+next copy it held that window's 7.
+
+**What was decided.** The question put to the owner: should each window
+keep its own folder, with every folder whose window has ended offered at
+the next open; should a second window refuse to open a project already
+open in another Chimera; or should it stay as it was and be written down?
+The owner accepted the first, the recommended answer, with the others.
+
+**What changed.**
+- Each window keeps its work in `<data>/recovery/<id>/<process>-<start>/`,
+  named for its process id and the time that process started (a later
+  process given the same id has another start). No window writes into
+  another's folder, so nothing needs to be moved aside before a window
+  writes: a crashed window's folder is never written by anybody.
+- Whether a folder's window still runs is told by the folder's name, not by
+  its record (`session.json`), so a folder whose record was not written yet
+  (a crash in the moment between the journal and the record) is told apart
+  too. The record still says which project file it was.
+- Opening a project rebuilds the work of every folder whose window has
+  ended, each into a copy of its own among the backups. The newest is
+  offered, as before, and when there are more the question names the other
+  copies, so that none is lost whatever is answered (chosen by the
+  maintainer, 2026-12-15). The view model says them in a new property,
+  `recoveredOthers`, one a line, and a headless run prints them. Folders of
+  windows that still run, this window's own among them when a project is
+  opened over itself, are left alone.
+- A folder whose name has no start time (its window could not read its own
+  start time, so the name ends in "-1") cannot be told running or ended,
+  and is left alone like a running window's (corrected the same day: it was
+  taken for an ended window's, and rebuilt and removed under a running
+  window).
+- A folder that could not be rebuilt (its snapshot does not open) stays
+  where it is and is named in the question too, with why, beside the copy
+  offered (added the same day: before, the status line said so, and the
+  question then wrote over it).
+- A window removes only its own folder (on a save, a clean close, or when
+  the copy is turned off), and the project's folder once it is empty.
+- The cache manager lists each window's folder as an entry of its own, in
+  use while its window runs, and removing one removes the project's folder
+  once it is empty.
+- Work kept by a build from before this change lies straight in
+  `<data>/recovery/<id>/`. It is not read, by the rule against code for old
+  formats, and opening the project says nothing of it: it stays, and the
+  cache manager lists those files as an entry of their own, beside any
+  window's folder (corrected the same day: they were listed only while no
+  window's folder was there). Opening the project in the build that kept it
+  recovers it, but only before the project is saved in a newer build: that
+  build deletes the copy when the project file is newer, and removes the
+  whole `<data>/recovery/<id>/`, the new windows' folders with it.
+
+**How it was tested.** A new test of the view models, run with the crash
+copy's test, keeps this window's work while two other windows' folders lie
+beside it: one named for a process that is running (the one that started
+the test) and one for a process that has ended. After this window has kept
+its own work several times, neither folder has changed by a byte. Then
+this window's folder is left as a crash leaves it and the project is
+opened again: both ended windows' work is rebuilt, the newest (20 frames)
+is offered and the other (12 frames) is named beside it, and the running
+window's folder is still there, unchanged, after this window closes. The
+crash tests and the cache manager's test were moved to the new folders;
+the cache manager's test checks that a window's folder is in use by its
+name before it has a record, and that a project's folder goes with its
+last window's.
+
+## A saved project records the Chimera build and savestate format again (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was wrong.** `docs/project.md` and `docs/state-manager.md` (issue 115,
+2026-09-20) say that every save records the Chimera build in the project's
+headers (`EmuVersion`, with the first build kept as `OriginalEmuVersion`)
+and the savestate format its cached states are in (`StateFormat`, with
+`StateWrittenBy`), and that opening a project whose states are of a format
+this build cannot read says so once. The C# window wrote those headers, and
+they went with it on 2026-10-27 (commit c1ac3562). Since then no Chimera code
+wrote them, and the note at open never came. Each state file still carried
+its own format, so nothing unreadable was ever loaded.
+
+**What was decided.** The question put to the owner: write the headers
+again, as the documents describe, or drop them from the documents? The owner
+accepted the recommended answer with the others: write them again in the
+window's Save path, with the one-time note at open.
+
+**What changed.**
+- Every save from the window (Save, Save As, a backup) sets `EmuVersion` and
+  `StateWrittenBy` to this build (`ce_state_writer_id`), `StateFormat` to
+  the engine's own savestate format number (`ce_state_format`, never a
+  number written in the window), and `OriginalEmuVersion` to this build
+  only when the project has none. They are set in the view model, not in
+  the engine's `ce_project_save`, so a project written by chimera-run alone
+  carries none, as before.
+- When a project opens (not when the same project restarts), a
+  `StateFormat` outside the range this build reads (from
+  `ce_state_format_oldest` to `ce_state_format`) adds a sentence to the line
+  that says the project opened: its states cannot be read and are made
+  again by playing. No header, or one that is not a number, says nothing,
+  and a project is never refused for it. A new text, in all 26 languages.
+- The comment in `engine.h` on `ce_state_format` says where the window
+  records it. No engine function was added, changed or removed.
+
+**How it was tested.** A new test of the view models saves a project from
+the window and reads the four headers back; saves again after the file was
+given an older `OriginalEmuVersion` and `EmuVersion`, and checks the first is
+kept and the second written again; and opens the project with `StateFormat`
+99 (the sentence is said), with the oldest format this build reads, and with
+a value that is not a number (nothing is said).

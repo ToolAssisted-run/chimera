@@ -2787,10 +2787,12 @@ the two dates and shows what comes back.
 
 Every state file the engine writes carries the build that wrote it
 (`ce_state_writer_id`, the engine's commit - which is the frontend's, since the
-two come out of one repository at one commit). A project records the same beside
-the format number it was last saved under, in its `StateFormat` and
-`StateWrittenBy` headers, so a whole cache can be explained at open rather than
-one refusal at a time.
+two come out of one repository at one commit). A project saved from the window
+records the same beside the format number it was last saved under, in its
+`StateFormat` and `StateWrittenBy` headers, so a whole cache can be explained at
+open rather than one refusal at a time (docs/project.md, "What a project is").
+These headers went with the C# window on 2026-10-27 and were written again
+from 2026-12-15.
 
 ### 3. The format number, which is the one that decides
 

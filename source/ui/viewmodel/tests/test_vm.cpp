@@ -4063,6 +4063,50 @@ static bool recordIsMine(const std::filesystem::path &dir)
 	return readFile(dir / "session.json").find("\"processId\": " + std::to_string(currentProcessId())) != std::string::npos;
 }
 
+/* The folder this window keeps a project's unsaved work in against a
+ * crash: inside the project's folder, one for each window, named for the
+ * window's process and when that started (user-decided, 2026-12-15) */
+static std::filesystem::path ownKept(const std::filesystem::path &recovery, const std::string &id)
+{
+	return recovery / id / (std::to_string(currentProcessId()) + "-" + std::to_string(processStarted(currentProcessId())));
+}
+
+/* the folder of a window whose process has ended, beside this window's own */
+static std::filesystem::path endedKept(const std::filesystem::path &own, int n = 0)
+{
+	return own.parent_path() / (std::to_string(2147483000 + n) + "-5");
+}
+
+/* A window's folder as a crash leaves it: the folder `from` put where a
+ * window that has ended keeps its work, its record naming that window */
+static bool putAsEnded(const std::filesystem::path &from, const std::filesystem::path &ended)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	fs::remove_all(ended, ec);
+	fs::create_directories(ended.parent_path(), ec);
+	fs::copy(from, ended, fs::copy_options::recursive, ec);
+	if (ec) return false;
+	std::string record = readFile(ended / "session.json");
+	const std::string own = "\"processId\": " + std::to_string(currentProcessId());
+	const size_t at = record.find(own);
+	if (at == std::string::npos) return false;
+	const auto t = fs::last_write_time(ended / "session.json", ec);
+	record.replace(at, own.size(), "\"processId\": " + ended.filename().string().substr(0, ended.filename().string().find('-')));
+	std::ofstream(ended / "session.json", std::ios::binary | std::ios::trunc) << record;
+	if (!ec) fs::last_write_time(ended / "session.json", t, ec);
+	return true;
+}
+
+/* a process that is running and is not this one (the one that started this
+ * test), and when it started: what another window's folder is named for */
+int64_t parentProcessId();
+static std::string anotherWindow()
+{
+	const int64_t pid = parentProcessId();
+	return std::to_string(pid) + "-" + std::to_string(processStarted(pid));
+}
+
 bool crashRecovery(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -4097,7 +4141,8 @@ bool crashRecovery(const char *package, const char *rom)
 	const fs::path project = dir / "walker.chimeraProject";
 	CHECK(session.run("saveProject", {project.string()}, error).has_value());
 	CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20));
-	const fs::path kept = dir / "recovery" / session.projectId.get();
+	/* this window's own folder, and where a window that ended kept its work */
+	const fs::path kept = ownKept(dir / "recovery", session.projectId.get()), ended = endedKept(kept);
 	CHECK(!session.projectId.get().empty());
 	auto advance = [&](int64_t to) {
 		while (session.frame.get() < to)
@@ -4182,8 +4227,9 @@ bool crashRecovery(const char *package, const char *rom)
 	d.until([] { return false; }, 0.5);
 	CHECK(!held && !fs::exists(kept) && lines(project) == 27);
 	/* more work, and a crash: the folder as it stood, put back after a clean
-	 * close took it, its writer a process that has ended. What was done after
-	 * the last snapshot - two frames and a marker - is in the journal */
+	 * close took it, where a window whose process has ended keeps its work.
+	 * What was done after the last snapshot - two frames and a marker - is in
+	 * the journal */
 	CHECK(advance(30));
 	CHECK(d.until([&] { return journaled(kept) == 30 && fs::exists(kept / "details.chimeraProject"); }, 10));
 	CHECK(advance(32) && roll.run("addMarker", {int64_t{31}, std::string("late")}, error).has_value());
@@ -4214,21 +4260,14 @@ bool crashRecovery(const char *package, const char *rom)
 		session.run("close", {}, error);
 		const bool closed = d.until([&] { return !session.isOpen.get(); }, 20);
 		const bool letGo = !fs::exists(kept);
-		fs::copy(aside, kept, fs::copy_options::recursive);
-		std::string record = readFile(kept / "session.json");
-		const std::string own = "\"processId\": " + std::to_string(currentProcessId());
-		const size_t at = record.find(own);
-		if (at == std::string::npos) return false;
-		record.replace(at, own.size(), "\"processId\": 2147483000");
-		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << record;
-		return whole && closed && letGo;
+		return putAsEnded(aside, ended) && whole && closed && letGo;
 	};
 	CHECK(crashed(dir / "aside"));
 	/* the project opened again: the work rebuilt among the backups, offered, the open waiting */
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 20));
 	const fs::path copy = session.recoveredCopy.get();
-	CHECK(!session.isOpen.get() && !session.hasProject.get() && !fs::exists(kept));
+	CHECK(!session.isOpen.get() && !session.hasProject.get() && !fs::exists(ended) && !fs::exists(kept));
 	CHECK(copy.parent_path() == dir / "backup" && fs::exists(copy) && lines(copy) == 32);
 	CHECK(markers(copy) == "31:late;");
 	CHECK(std::regex_match(copy.filename().string(), std::regex("walker\\.recovered \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\.\\d\\d\\.chimeraProject")));
@@ -4266,48 +4305,71 @@ bool crashRecovery(const char *package, const char *rom)
 	CHECK(session.run("recoverWork", {false}, error).has_value());
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
 	CHECK(d.until([&] { return roll.frameCount.get() == 32; }, 20));
-	CHECK(!session.unsaved.get() && fs::exists(second) && !fs::exists(kept));
-	/* a folder whose writer still runs is another window's work: not offered, not taken */
+	CHECK(!session.unsaved.get() && fs::exists(second) && !fs::exists(ended) && !fs::exists(kept));
+	/* a folder whose writer still runs is another window's work: not
+	 * offered, not taken, and still there after this window closed */
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-	fs::copy(dir / "aside", kept, fs::copy_options::recursive);
+	/* (a lookup that failed would name a folder no window has, and prove nothing) */
+	CHECK(parentProcessId() > 0 && processStarted(parentProcessId()) >= 0);
+	const fs::path other = kept.parent_path() / anotherWindow();
+	/* (the project's folder went with the last window's work in it) */
+	fs::create_directories(other.parent_path());
+	fs::copy(dir / "aside", other, fs::copy_options::recursive);
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
-	CHECK(session.recoveredCopy.get().empty() && fs::exists(kept / "snapshot.chimeraProject"));
+	CHECK(session.recoveredCopy.get().empty() && fs::exists(other / "snapshot.chimeraProject"));
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-	/* kept before the project was last saved: nothing in it the project lacks, so it goes */
-	fs::remove_all(kept);
-	fs::copy(dir / "aside", kept, fs::copy_options::recursive);
-	{
-		std::string record = readFile(kept / "session.json");
-		const std::string own = "\"processId\": " + std::to_string(currentProcessId());
-		const size_t at = record.find(own);
-		CHECK(at != std::string::npos);
-		if (at != std::string::npos) record.replace(at, own.size(), "\"processId\": 2147483000");
-		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << record;
-	}
-	{
+	CHECK(fs::exists(other / "snapshot.chimeraProject") && fs::exists(other / "work.journal"));
+	fs::remove_all(other);
+	/* Kept before the project was last saved, as when another window saved
+	 * the project after this one crashed, or the file was copied or synced
+	 * since: the file's time says nothing of what it holds. The crash's copy
+	 * of 35 frames holds three the project lacks, and is offered; a copy that
+	 * holds nothing the project lacks goes, with no copy written. */
+	auto anHourBeforeSave = [&] {
 		/* a missing file fails the check here instead of throwing */
 		std::error_code saved, snapshotSet, journalSet, detailsSet;
 		const fs::file_time_type savedAt = fs::last_write_time(project, saved);
-		fs::last_write_time(kept / "snapshot.chimeraProject", savedAt - std::chrono::hours(1), snapshotSet);
-		fs::last_write_time(kept / "work.journal", savedAt - std::chrono::hours(1), journalSet);
-		if (fs::exists(kept / "details.chimeraProject"))
-			fs::last_write_time(kept / "details.chimeraProject", savedAt - std::chrono::minutes(59), detailsSet);
-		CHECK(!saved && !snapshotSet && !journalSet && !detailsSet);
-	}
+		fs::last_write_time(ended / "snapshot.chimeraProject", savedAt - std::chrono::hours(1), snapshotSet);
+		fs::last_write_time(ended / "work.journal", savedAt - std::chrono::hours(1), journalSet);
+		if (fs::exists(ended / "details.chimeraProject"))
+			fs::last_write_time(ended / "details.chimeraProject", savedAt - std::chrono::minutes(59), detailsSet);
+		return !saved && !snapshotSet && !journalSet && !detailsSet;
+	};
+	CHECK(putAsEnded(dir / "aside", ended));
+	CHECK(anHourBeforeSave());
 	session.run("openProject", {project.string(), std::string(package)}, error);
+	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 20));
+	{
+		const fs::path third = session.recoveredCopy.get();
+		CHECK(third != copy && third != second && lines(third) == 35 && markers(third) == "31:late;" && !fs::exists(ended));
+	}
+	CHECK(session.run("recoverWork", {false}, error).has_value());
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
-	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
+	CHECK(d.until([&] { return roll.frameCount.get() == 32; }, 20) && lines(project) == 32);
+	/* the same work as the project's: changes marked, nothing changed */
+	session.markChanged();
+	CHECK(d.until([&] { return journaled(kept) == 32 && fs::exists(kept / "snapshot.chimeraProject"); }, 10));
+	CHECK(crashed(dir / "same"));
+	CHECK(anHourBeforeSave());
+	{
+		std::error_code ec;
+		const size_t backupsBefore = static_cast<size_t>(std::distance(fs::directory_iterator(dir / "backup", ec), fs::directory_iterator()));
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
+		const size_t backupsAfter = static_cast<size_t>(std::distance(fs::directory_iterator(dir / "backup", ec), fs::directory_iterator()));
+		CHECK(session.recoveredCopy.get().empty() && !fs::exists(ended) && backupsAfter == backupsBefore);
+	}
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	/* a folder with no snapshot is the remains of a clean end: it goes */
-	fs::create_directories(kept);
-	std::ofstream(kept / "session.json") << "{}";
+	fs::create_directories(ended);
+	std::ofstream(ended / "session.json") << "{}";
 	session.run("openProject", {project.string(), std::string(package)}, error);
 	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
-	CHECK(session.recoveredCopy.get().empty() && !fs::exists(kept));
+	CHECK(session.recoveredCopy.get().empty() && !fs::exists(ended));
 	/* Opened again over itself while its own copy is being written: the
 	 * open waits for that write, and the window's own unsaved work is not
 	 * taken for a crash's. The write puts a new record (session.json) in
@@ -4483,7 +4545,7 @@ bool crashCopy(const char *package, const char *rom)
 		const fs::path project = dir / "walker.chimeraProject";
 		CHECK(session.run("saveProject", {project.string()}, error).has_value());
 		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 60));
-		const fs::path kept = dir / "recovery" / session.projectId.get(), snapshot = kept / "snapshot.chimeraProject",
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get()), snapshot = kept / "snapshot.chimeraProject",
 					   details = kept / "details.chimeraProject", journal = kept / "work.journal";
 		/* 0: changes not saved, and nothing kept */
 		session.markChanged();
@@ -4551,10 +4613,12 @@ bool crashCopy(const char *package, const char *rom)
 		CHECK(!fs::exists(kept));
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
-		/* The folder put back, spoilt as `spoil` says, and the project opened:
-		 * the copy the work was rebuilt into, the project then opened as saved */
+		/* The folder put back where a window that has ended keeps its work,
+		 * spoilt as `spoil` says, and the project opened: the copy the work
+		 * was rebuilt into, the project then opened as saved */
+		const fs::path ended = endedKept(kept);
 		auto recovered = [&](const std::function<void()> &spoil) {
-			CHECK(copyKeepingTimes(aside, kept));
+			CHECK(copyKeepingTimes(aside, ended));
 			spoil();
 			session.run("openProject", {project.string(), std::string(package)}, error);
 			fs::path copy;
@@ -4564,7 +4628,7 @@ bool crashCopy(const char *package, const char *rom)
 			session.run("close", {}, error);
 			d.until([&] { return !session.isOpen.get(); }, 20);
 			std::error_code ec;
-			fs::remove_all(kept, ec);
+			fs::remove_all(ended, ec);
 			return copy;
 		};
 		auto says = [&](const char *what, const fs::path &copy) {
@@ -4587,12 +4651,12 @@ bool crashCopy(const char *package, const char *rom)
 					const std::string bytes = readFile(from);
 					std::ofstream(to, std::ios::binary | std::ios::trunc) << bytes.substr(0, bytes.size() / 2);
 				};
-				half(kept / "snapshot.chimeraProject", kept / "snapshot.chimeraProject.new");
-				half(kept / "details.chimeraProject", kept / "details.chimeraProject.new");
-				half(kept / "work.journal", kept / "work.journal.new");
-				const auto t = fs::last_write_time(kept / "work.journal");
-				std::ofstream(kept / "work.journal", std::ios::binary | std::ios::app) << "A |..U";
-				fs::last_write_time(kept / "work.journal", t);
+				half(ended / "snapshot.chimeraProject", ended / "snapshot.chimeraProject.new");
+				half(ended / "details.chimeraProject", ended / "details.chimeraProject.new");
+				half(ended / "work.journal", ended / "work.journal.new");
+				const auto t = fs::last_write_time(ended / "work.journal");
+				std::ofstream(ended / "work.journal", std::ios::binary | std::ios::app) << "A |..U";
+				fs::last_write_time(ended / "work.journal", t);
 			});
 			says("writes cut short", copy);
 			CHECK(lines(copy) == total && branchCount(copy) == 2 && markers(copy) == "100:late;" && period(copy) == 7);
@@ -4600,9 +4664,9 @@ bool crashCopy(const char *package, const char *rom)
 		/* a journal that does not read: the last whole copy, movie, branches and all */
 		{
 			const fs::path copy = recovered([&] {
-				const auto t = fs::last_write_time(kept / "work.journal");
-				std::ofstream(kept / "work.journal", std::ios::binary | std::ios::trunc) << "not a journal\n";
-				fs::last_write_time(kept / "work.journal", t);
+				const auto t = fs::last_write_time(ended / "work.journal");
+				std::ofstream(ended / "work.journal", std::ios::binary | std::ios::trunc) << "not a journal\n";
+				fs::last_write_time(ended / "work.journal", t);
 			});
 			says("journal unreadable", copy);
 			CHECK(lines(copy) == kLength && branchCount(copy) == 2 && period(copy) == 1);
@@ -4611,23 +4675,372 @@ bool crashCopy(const char *package, const char *rom)
 		 * and no rest. With its journal, the journal's work; without, its own */
 		{
 			const fs::path copy = recovered([&] {
-				fs::remove(kept / "details.chimeraProject");
-				keptBefore(project, kept / "snapshot.chimeraProject");
-				fs::last_write_time(kept / "snapshot.chimeraProject", fs::file_time_type::clock::now());
+				fs::remove(ended / "details.chimeraProject");
+				keptBefore(project, ended / "snapshot.chimeraProject");
+				fs::last_write_time(ended / "snapshot.chimeraProject", fs::file_time_type::clock::now());
 			});
 			says("kept before, with its journal", copy);
 			CHECK(lines(copy) == total && branchCount(copy) == 2 && markers(copy) == "100:late;" && title(copy) == "Kept before");
 		}
 		{
 			const fs::path copy = recovered([&] {
-				fs::remove(kept / "details.chimeraProject");
-				fs::remove(kept / "work.journal");
-				keptBefore(project, kept / "snapshot.chimeraProject");
-				fs::last_write_time(kept / "snapshot.chimeraProject", fs::file_time_type::clock::now());
+				fs::remove(ended / "details.chimeraProject");
+				fs::remove(ended / "work.journal");
+				keptBefore(project, ended / "snapshot.chimeraProject");
+				fs::last_write_time(ended / "snapshot.chimeraProject", fs::file_time_type::clock::now());
 			});
 			says("kept before, no journal", copy);
 			CHECK(lines(copy) == kLength && branchCount(copy) == 2 && title(copy) == "Kept before");
 		}
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
+/* Two windows on one project (user-decided, 2026-12-15): each keeps its
+ * unsaved work against a crash in a folder of its own, so that none writes
+ * over another's, nor over the work of a window that has ended; and the work
+ * of every window that ended is offered at the next open: each rebuilt into
+ * a copy of its own among the backups, the newest asked about, the others
+ * named beside it. The other windows are folders named for other processes:
+ * one still running (the one that started this test) and one that has
+ * ended. Run with the crash copy's test (CHIMERA_TEST_ONLY=crashCopy). */
+bool windowsKeepTheirOwn(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-windows-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	auto lines = [](const fs::path &file) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		uint64_t len = 0;
+		const char *log = p != nullptr ? ce_project_log_text(p, &len) : nullptr;
+		int64_t n = 0;
+		for (uint64_t i = 0; log != nullptr && i < len; i++) n += log[i] == '|' && (i == 0 || log[i - 1] == '\n') ? 1 : 0;
+		if (p != nullptr) ce_project_free(p);
+		return p != nullptr ? n : int64_t{-1};
+	};
+	auto journaled = [](const fs::path &kept) {
+		ce_movie_log *log = ce_movie_log_new();
+		const int64_t n = ce_movie_log_journal_replay(log, (kept / "work.journal").string().c_str()) >= 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		return n;
+	};
+	/* every file in a folder and its bytes, to see that nothing was written over */
+	auto contents = [](const fs::path &folder) {
+		std::map<std::string, std::string> files;
+		std::error_code ec;
+		for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+			if (it->is_regular_file(ec)) files[fs::relative(it->path(), folder, ec).generic_string()] = readFile(it->path());
+		return files;
+	};
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		/* the copy's write held open while `hold` is set, 60 s at the most */
+		std::atomic<bool> hold{false}, held{false};
+		SessionViewModel session(d, inputs);
+		session.beforeRecoveryWrite = [&hold, &held] {
+			for (int i = 0; hold && i < 6000; i++)
+			{
+				held = true;
+				std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			}
+			held = false;
+		};
+		session.turboSeek.set(true);
+		PianoRollViewModel roll(d, inputs, session);
+		std::string error;
+		session.backupFolder.set((dir / "backup").string());
+		session.recoveryFolder.set((dir / "recovery").string());
+		session.crashCopySeconds.set(1);
+		openGame(session, package, (dir / "walker.testrom").string(), error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		auto advance = [&](int64_t to) {
+			while (session.frame.get() < to)
+			{
+				const int64_t was = session.frame.get();
+				session.run("frameAdvance", {}, error);
+				if (!d.until([&] { return session.frame.get() > was; }, 20)) return false;
+			}
+			return true;
+		};
+		/* a copy of this window's folder taken between two writes of it, as a crash would leave it */
+		auto between = [&](const fs::path &from, const fs::path &to) {
+			fs::remove_all(to);
+			held = false;
+			hold = true;
+			const bool waited = d.until([&] { return held.load(); }, 10);
+			const bool copied = copyAsCrashed(from, to);
+			hold = false;
+			return waited && copied && fs::exists(to / "snapshot.chimeraProject") && recordIsMine(to);
+		};
+		session.recordingMode.set(true);
+		session.key("Down", true);
+		CHECK(advance(5));
+		const fs::path project = dir / "walker.chimeraProject";
+		CHECK(session.run("saveProject", {project.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20));
+		CHECK(parentProcessId() > 0 && processStarted(parentProcessId()) >= 0);
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get()), other = kept.parent_path() / anotherWindow(),
+					   ended = endedKept(kept), thisEnded = endedKept(kept, 1), aside = dir / "aside";
+		/* The two other windows' work: this window's as it stands at twelve
+		 * frames, one window still running, the other ended an hour ago */
+		CHECK(advance(12));
+		CHECK(d.until([&] { return journaled(kept) == 12 && fs::exists(kept / "snapshot.chimeraProject") && recordIsMine(kept); }, 10));
+		CHECK(between(kept, aside));
+		fs::copy(aside, other, fs::copy_options::recursive);
+		CHECK(putAsEnded(aside, ended));
+		for (const char *name : {"snapshot.chimeraProject", "details.chimeraProject", "work.journal"})
+		{
+			std::error_code ec;
+			if (fs::exists(ended / name)) fs::last_write_time(ended / name, fs::file_time_type::clock::now() - std::chrono::hours(1), ec);
+			CHECK(!ec);
+		}
+		const auto otherWas = contents(other), endedWas = contents(ended);
+		CHECK(otherWas.count("work.journal") == 1 && endedWas.count("work.journal") == 1 && journaled(other) == 12);
+		/* this window works on, and keeps its own work, several times over:
+		 * neither the running window's folder nor the ended one's is written */
+		CHECK(advance(20));
+		const int64_t copiesThen = session.keptCopyCostForTests().copies;
+		CHECK(d.until([&] { return journaled(kept) == 20 && session.keptCopyCostForTests().copies >= copiesThen + 2; }, 20));
+		CHECK(contents(other) == otherWas && contents(ended) == endedWas);
+		/* this window ends too: its folder as it stands, put where a window that has ended keeps its work */
+		CHECK(between(kept, aside));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		CHECK(!fs::exists(kept) && putAsEnded(aside, thisEnded));
+		CHECK(contents(other) == otherWas && contents(ended) == endedWas);
+		/* opened again: the work of both windows that ended is rebuilt among
+		 * the backups, the newest (this window's twenty frames) asked about
+		 * and the other named; the running window's work is left alone */
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 30));
+		const fs::path copy = session.recoveredCopy.get();
+		const std::string others = session.recoveredOthers.get();
+		CHECK(copy.parent_path() == dir / "backup" && lines(copy) == 20);
+		CHECK(!others.empty() && others.find('\n') == std::string::npos && fs::path(others) != copy && lines(others) == 12);
+		CHECK(!fs::exists(ended) && !fs::exists(thisEnded) && contents(other) == otherWas);
+		CHECK(session.run("recoverWork", {true}, error).has_value());
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
+		CHECK(d.until([&] { return roll.frameCount.get() == 20 && session.unsaved.get(); }, 20));
+		CHECK(session.recoveredOthers.get().empty() && fs::exists(others));
+		/* closed: this window's folder goes, the running window's stays */
+		CHECK(d.until([&] { return fs::exists(kept / "snapshot.chimeraProject"); }, 10));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		CHECK(d.until([&] { return !fs::exists(kept); }, 10) && contents(other) == otherWas);
+		if (failures != before)
+			std::fprintf(stderr, "windows keep their own: the other window's folder %s, others offered [%s]\n", other.string().c_str(), others.c_str());
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
+/* A crash's work is compared with the project, whatever the file times say
+ * (user-decided, 2026-12-15): each folder below is an ended window's, its
+ * files an hour older than the project file, with no journal or one that
+ * does not read, so that the snapshot is all the work there is. Only a
+ * snapshot that holds the same movie, markers and branches as the project
+ * goes unoffered; one marker's text, one branch's input or a longer movie
+ * is offered. And what is not a window's to read is left as it is: files
+ * of the layout before 2026-12-15, straight in the project's folder, and a
+ * folder whose window's start time could not be read; a folder that cannot
+ * be rebuilt is named in the question beside the copy offered. Run with the
+ * crash copy's test (CHIMERA_TEST_ONLY=crashCopy). */
+bool crashWorkComparedWhole(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-compared-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	auto contents = [](const fs::path &folder) {
+		std::map<std::string, std::string> files;
+		std::error_code ec;
+		for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+			if (it->is_regular_file(ec)) files[fs::relative(it->path(), folder, ec).generic_string()] = readFile(it->path());
+		return files;
+	};
+	auto backups = [&] {
+		int n = 0;
+		std::error_code ec;
+		for (fs::directory_iterator it(dir / "backup", ec), end; !ec && it != end; it.increment(ec)) n++;
+		return n;
+	};
+	/* a window's name whose start time could not be read is not one */
+	{
+		int64_t pid = 7, started = 7;
+		CHECK(!workFolderWriterRunning(std::to_string(currentProcessId()) + "--1", pid, started) && pid == 0);
+		CHECK(workFolderWriterRunning(ownWorkFolderName(), pid, started) && pid == currentProcessId());
+	}
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	std::string error;
+	session.backupFolder.set((dir / "backup").string());
+	session.recoveryFolder.set((dir / "recovery").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	session.recordingMode.set(true);
+	session.key("Down", true);
+	while (session.frame.get() < 5)
+	{
+		const int64_t was = session.frame.get();
+		session.run("frameAdvance", {}, error);
+		if (!d.until([&] { return session.frame.get() > was; }, 20)) break;
+	}
+	const fs::path project = dir / "walker.chimeraProject";
+	CHECK(session.run("saveProject", {project.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20));
+	const std::string id = session.projectId.get();
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	/* the project with a marker and a branch, as the file holds them */
+	auto change = [](const fs::path &file, const std::function<void(ce_project *)> &how) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		if (p == nullptr) return false;
+		how(p);
+		const bool saved = ce_project_save(p, file.string().c_str(), &err) == 0;
+		ce_project_free(p);
+		return saved;
+	};
+	auto movieOf = [](ce_project *p) {
+		uint64_t len = 0;
+		const char *t = ce_project_log_text(p, &len);
+		return std::string(t != nullptr ? t : "", static_cast<size_t>(len));
+	};
+	CHECK(change(project, [&](ce_project *p) {
+		ce_project_marker_add(p, 3, "here", 0);
+		const std::string movie = movieOf(p);
+		ce_project_branch_add(p, "one", 5, "2026-12-15 08:00:00", movie.c_str(), movie.size());
+	}));
+	const fs::path folder = dir / "recovery" / id;
+	/* an ended window's folder holding the project as `how` changes it, an
+	 * hour older than the project file; its journal none, or one that does not read */
+	auto ended = [&](int n, const std::function<void(ce_project *)> &how, bool journal) {
+		const fs::path at = folder / (std::to_string(2147483100 + n) + "-5");
+		fs::create_directories(at);
+		fs::copy_file(project, at / "snapshot.chimeraProject", fs::copy_options::overwrite_existing);
+		bool made = change(at / "snapshot.chimeraProject", how);
+		if (journal) std::ofstream(at / "work.journal", std::ios::binary) << "this is not a journal";
+		std::error_code saved, set;
+		const fs::file_time_type savedAt = fs::last_write_time(project, saved);
+		for (const char *name : {"snapshot.chimeraProject", "work.journal"})
+			if (fs::exists(at / name)) fs::last_write_time(at / name, savedAt - std::chrono::hours(1), set);
+		return made && !saved && !set ? at : fs::path();
+	};
+	/* opened: what is offered ("" for nothing), the project then open as saved */
+	auto open = [&](std::string &others) {
+		const int64_t was = session.opens.get();
+		session.run("openProject", {project.string(), std::string(package)}, error);
+		d.until([&] { return !session.recoveredCopy.get().empty() || (session.opens.get() > was && session.isOpen.get()); }, 30);
+		const std::string copy = session.recoveredCopy.get();
+		others = session.recoveredOthers.get();
+		if (!copy.empty())
+		{
+			CHECK(session.run("recoverWork", {false}, error).has_value());
+			CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 30));
+		}
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		return copy;
+	};
+	auto offered = [&](const char *what, const std::function<void(ce_project *)> &how, bool journal) {
+		const fs::path at = ended(0, how, journal);
+		std::string others;
+		const int had = backups();
+		const std::string copy = at.empty() ? std::string() : open(others);
+		std::printf("crash work compared, %s: %s\n", what, copy.empty() ? "not offered" : "offered");
+		const bool ok = !at.empty() && !copy.empty() && fs::exists(copy) && backups() == had + 1 && !fs::exists(at) && others.empty();
+		return std::make_pair(ok, copy);
+	};
+	auto nothing = [](ce_project *) {};
+	/* a movie with its last frame twice */
+	auto oneMore = [](std::string movie) {
+		const size_t close = movie.rfind("[/Input]");
+		const size_t start = close == std::string::npos ? std::string::npos : movie.rfind("\n|", close);
+		if (start != std::string::npos) movie.insert(close, movie.substr(start + 1, close - start - 1));
+		return movie;
+	};
+	/* the same work: goes, unoffered, no copy written */
+	{
+		const fs::path at = ended(0, nothing, false);
+		std::string others;
+		const int had = backups();
+		CHECK(!at.empty() && open(others).empty() && !fs::exists(at) && backups() == had);
+	}
+	/* one marker's text */
+	CHECK(offered("a marker's text", [](ce_project *p) {
+		ce_project_marker_remove(p, 0);
+		ce_project_marker_add(p, 3, "there", 0);
+	}, false).first);
+	/* one branch's input */
+	CHECK(offered("a branch's input", [&](ce_project *p) {
+		const std::string movie = oneMore(movieOf(p));
+		ce_project_branch_remove(p, 0);
+		ce_project_branch_add(p, "one", 5, "2026-12-15 08:00:00", movie.c_str(), movie.size());
+	}, false).first);
+	/* a longer movie, its journal unreadable, then with none: the snapshot's movie is what is offered */
+	auto longer = [&](ce_project *p) {
+		const std::string movie = oneMore(movieOf(p));
+		ce_project_set_log_text(p, movie.c_str(), movie.size());
+	};
+	int64_t projectFrames = 0, copyFrames = -1;
+	auto frames = [&](const std::string &file) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.c_str(), &err);
+		ce_movie_log *log = ce_movie_log_new();
+		const std::string movie = p != nullptr ? movieOf(p) : std::string();
+		const int64_t n = p != nullptr && ce_movie_log_parse(log, movie.c_str(), movie.size()) == 0 ? ce_movie_log_count(log) : -1;
+		ce_movie_log_free(log);
+		if (p != nullptr) ce_project_free(p);
+		return n;
+	};
+	projectFrames = frames(project.string());
+	{
+		const auto [ok, copy] = offered("a longer movie, its journal unreadable", longer, true);
+		copyFrames = frames(copy);
+		CHECK(ok && projectFrames > 0 && copyFrames == projectFrames + 1);
+	}
+	{
+		const auto [ok, copy] = offered("a longer movie, no journal", longer, false);
+		copyFrames = frames(copy);
+		CHECK(ok && copyFrames == projectFrames + 1);
+	}
+	/* Files of the layout before 2026-12-15, straight in the project's
+	 * folder, and a folder whose window's start could not be read: not
+	 * read, not removed, not changed */
+	{
+		fs::create_directories(folder);
+		fs::copy_file(project, folder / "snapshot.chimeraProject", fs::copy_options::overwrite_existing);
+		CHECK(change(folder / "snapshot.chimeraProject", longer));
+		std::ofstream(folder / "session.json", std::ios::binary) << R"({"processId": 2147483000, "processStarted": 5, "projectPath": ")"
+			<< project.generic_string() << R"("})";
+		const fs::path unknown = folder / (std::to_string(parentProcessId()) + "--1");
+		fs::create_directories(unknown);
+		fs::copy_file(folder / "snapshot.chimeraProject", unknown / "snapshot.chimeraProject");
+		const auto was = contents(folder);
+		std::string others;
+		const int had = backups();
+		CHECK(open(others).empty() && backups() == had && contents(folder) == was);
+		fs::remove_all(unknown);
+		for (const char *name : {"snapshot.chimeraProject", "session.json"}) fs::remove(folder / name);
+	}
+	/* two ended windows: one rebuilds and is offered, the other's snapshot
+	 * does not open; that one is named in the question and stays */
+	{
+		const fs::path good = ended(0, longer, false), bad = ended(1, nothing, false);
+		std::ofstream(bad / "snapshot.chimeraProject", std::ios::binary | std::ios::trunc) << "not a project";
+		std::string others;
+		const std::string copy = open(others);
+		CHECK(!good.empty() && !bad.empty() && !copy.empty() && !fs::exists(good) && fs::exists(bad / "snapshot.chimeraProject"));
+		CHECK(others.find(bad.string()) == 0 && others.find('\n') == std::string::npos && others.find("could not be rebuilt") != std::string::npos);
+		if (others.find(bad.string()) != 0) std::fprintf(stderr, "crash work compared: the others named were [%s]\n", others.c_str());
 	}
 	removeTree(dir);
 	return failures == before;
@@ -4724,7 +5137,7 @@ bool projectIdNamesNoFolder(const char *package, const char *rom)
 			}
 			session.key("Down", false);
 			CHECK(session.frame.get() == 3 && session.unsaved.get());
-			const fs::path kept = sandbox / "recovery" / session.projectId.get();
+			const fs::path kept = ownKept(sandbox / "recovery", session.projectId.get());
 			CHECK(d.until([&] { return fs::exists(kept / "work.journal"); }, 10));
 			session.run("close", {}, error);
 			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
@@ -4801,7 +5214,7 @@ bool recoveryWaits(const char *package, const char *rom)
 			const fs::path project = dir / "walker.chimeraProject";
 			CHECK(session.run("saveProject", {project.string()}, error).has_value());
 			CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 20));
-			const fs::path kept = dir / "recovery" / session.projectId.get(), snapshot = kept / "snapshot.chimeraProject";
+			const fs::path kept = ownKept(dir / "recovery", session.projectId.get()), snapshot = kept / "snapshot.chimeraProject";
 			auto advance = [&](int64_t to) {
 				while (session.frame.get() < to)
 				{
@@ -4994,7 +5407,7 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 		/* The copy kept against a crash: there after a reboot, and what is
 		 * recorded from then on goes in it. A write from before the reboot,
 		 * ending after it, is followed by newer ones and replaces none */
-		const fs::path kept = dir / "recovery" / session.projectId.get();
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get());
 		hold = true;
 		CHECK(record(15) && d.until([&] { return held.load(); }, 10));
 		reboot();
@@ -5340,7 +5753,7 @@ bool restartKeepsWork(const char *package, const char *rom)
 		CHECK(d.until([&] { return roll.frameCount.get() == 10; }, 20));
 		session.run("saveProject", {}, error);
 		CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
-		const fs::path kept = dir / "recovery" / session.projectId.get();
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get());
 		d.until([] { return false; }, 0.3);
 		CHECK(!fs::exists(kept));
 		/* five frames put in, and the restart asked for at once; its core is gone, so it fails */
@@ -5475,7 +5888,7 @@ bool anotherOpenEndsWait(const char *package, const char *rom, const char *hashe
 		if (!open(A, "a") || !record(5)) return fs::path();
 		session.run("saveProject", {}, error);
 		if (!d.until([&] { return !session.unsaved.get(); }, 20) || !record(10)) return fs::path();
-		const fs::path kept = dir / "recovery" / session.projectId.get();
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get());
 		if (!d.until([&] { return journaled(kept) == 10; }, 20)) return fs::path();
 		move(logo, away);
 		session.run("restart", {}, error);
@@ -5519,18 +5932,12 @@ bool anotherOpenEndsWait(const char *package, const char *rom, const char *hashe
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 
-	/* A's work left as a crash would leave it (its writer a process that has
-	 * ended), A opened again: the question about it is asked, and B opened
-	 * meanwhile closes it; A does not start over B, and the copy of A's work
-	 * made among the backups stays */
-	{
-		std::string writer = readFile(kept / "session.json");
-		const std::string own = "\"processId\": " + std::to_string(currentProcessId());
-		const size_t at = writer.find(own);
-		CHECK(at != std::string::npos);
-		if (at != std::string::npos) writer.replace(at, own.size(), "\"processId\": 2147483000");
-		std::ofstream(kept / "session.json", std::ios::binary | std::ios::trunc) << writer;
-	}
+	/* A's work left as a crash would leave it (where a window whose process
+	 * has ended keeps its work), A opened again: the question about it is
+	 * asked, and B opened meanwhile closes it; A does not start over B, and
+	 * the copy of A's work made among the backups stays */
+	CHECK(putAsEnded(kept, endedKept(kept)));
+	fs::remove_all(kept);
 	session.run("openProject", {A.string()}, error);
 	CHECK(d.until([&] { return !session.recoveredCopy.get().empty(); }, 30));
 	const fs::path copy = session.recoveredCopy.get();
@@ -6618,6 +7025,56 @@ bool cacheManager(const char *package, const char *rom)
 		CHECK(!limits.run("remove", {rowOf("Unsaved work")}, error) && error == "could not remove: Unsaved work (in use)" && fs::exists(kept / "R2"));
 		std::string named;
 		CHECK(fromValue(limits.run("titles", {rowOf("Unsaved work")}, error).value_or(Value()), named) && named.rfind("- Unsaved work (", 0) == 0);
+		/* Each window keeps its own folder inside its project's (user-decided,
+		 * 2026-12-15), and each is an entry: this window's, in use by its
+		 * name before it has a record, and one of a window that has ended,
+		 * which goes alone when removed */
+		const fs::path windows = kept / "R3", mine = ownKept(kept, "R3"), gone = endedKept(mine);
+		entry(mine, 10, 1);
+		entry(gone, 20, 1);
+		std::ofstream(gone / "session.json") << R"({"processId": 2147483000, "processStarted": 5, "projectPath": "/no/such/gone3.chimeraProject"})";
+		limits.run("refresh", {}, error);
+		const std::string goneRow = rowOf("Unsaved work: gone3");
+		std::string mineRow = "-1";
+		for (int64_t i = 0; i < lr->rowCount(); i++)
+			if (cellText(std::to_string(i), 8) == mine.string()) mineRow = std::to_string(i);
+		CHECK(goneRow != "-1" && mineRow != "-1" && cellFlag(mineRow, 9) && !cellFlag(goneRow, 9) && cellText(goneRow, 8) == gone.string());
+		CHECK(!limits.run("remove", {mineRow}, error) && fs::exists(mine));
+		CHECK(limits.run("remove", {goneRow}, error).has_value() && !fs::exists(gone) && fs::exists(mine));
+		/* the project's folder goes with its last window's */
+		limits.run("refresh", {}, error);
+		mineRow = "-1";
+		for (int64_t i = 0; i < lr->rowCount(); i++)
+			if (cellText(std::to_string(i), 8) == mine.string()) mineRow = std::to_string(i);
+		fs::rename(mine, endedKept(mine, 1));
+		limits.run("refresh", {}, error);
+		std::string endedRow = "-1";
+		for (int64_t i = 0; i < lr->rowCount(); i++)
+			if (cellText(std::to_string(i), 8) == endedKept(mine, 1).string()) endedRow = std::to_string(i);
+		CHECK(mineRow != "-1" && endedRow != "-1" && limits.run("remove", {endedRow}, error).has_value() && !fs::exists(windows));
+		/* Files kept by a build before 2026-12-15, straight in a project's
+		 * folder, are an entry of their own while a window's folder sits
+		 * beside them; removing them leaves that window's folder, and its
+		 * removal then takes the project's folder */
+		const fs::path old = kept / "R4", window = endedKept(ownKept(kept, "R4"));
+		entry(old, 40, 1);
+		std::ofstream(old / "session.json") << R"({"processId": 2147483000, "processStarted": 5, "projectPath": "/no/such/old4.chimeraProject"})";
+		entry(window, 30, 1);
+		limits.run("refresh", {}, error);
+		std::string oldRow = "-1", windowRow = "-1";
+		for (int64_t i = 0; i < lr->rowCount(); i++)
+		{
+			if (cellText(std::to_string(i), 8) == old.string()) oldRow = std::to_string(i);
+			if (cellText(std::to_string(i), 8) == window.string()) windowRow = std::to_string(i);
+		}
+		CHECK(oldRow != "-1" && windowRow != "-1" && cellText(oldRow, 0) == "Unsaved work: old4");
+		CHECK(limits.run("remove", {oldRow}, error).has_value() && !fs::exists(old / "data.bin") && !fs::exists(old / "session.json") &&
+			fs::exists(window / "data.bin"));
+		limits.run("refresh", {}, error);
+		windowRow = "-1";
+		for (int64_t i = 0; i < lr->rowCount(); i++)
+			if (cellText(std::to_string(i), 8) == window.string()) windowRow = std::to_string(i);
+		CHECK(windowRow != "-1" && limits.run("remove", {windowRow}, error).has_value() && !fs::exists(old));
 	}
 	removeTree(dir);
 	return true;
@@ -8382,6 +8839,94 @@ static std::string projectText(const std::filesystem::path &file)
  * and version, another SHA1. Saving the project names the build it runs on,
  * so the next open says nothing; a branch made on the first build is replayed
  * once on the second, and loaded from its own state after that. */
+/* What a save records of the build that made it (docs/project.md): the
+ * Chimera build that saved it (EmuVersion), the first that recorded itself
+ * (OriginalEmuVersion, kept), the savestate format its cached states are in
+ * (StateFormat, the engine's number) and the build that wrote them
+ * (StateWrittenBy). Opening a project whose states are of a format this
+ * build cannot read says so once, in the line that says it opened; the
+ * current format and no format at all say nothing. */
+bool projectBuildHeaders(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-build-headers-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path file = gameProject(package, rom, dir / "headers.chimeraProject");
+	auto header = [&](const char *key) {
+		std::string value = "(none)";
+		if (ce_project *p = ce_project_open(file.string().c_str(), nullptr))
+		{
+			if (const char *v = ce_project_header_get(p, key)) value = v;
+			ce_project_free(p);
+		}
+		return value;
+	};
+	/* the file changed while no window has it open */
+	auto setHeader = [&](const char *key, const char *value) {
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		if (p == nullptr) return false;
+		ce_project_header_set(p, key, value);
+		const bool saved = ce_project_save(p, file.string().c_str(), &err) == 0;
+		ce_project_free(p);
+		return saved;
+	};
+	const std::string build = ce_state_writer_id(), format = std::to_string(ce_state_format());
+	CHECK(header("EmuVersion") == "(none)" && header("StateFormat") == "(none)");
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		std::string error;
+		session.cacheFolder.set((dir / "cache").string());
+		auto open = [&] {
+			const int64_t was = session.opens.get();
+			session.run("openProject", {file.string(), std::string(package)}, error);
+			const bool ok = d.until([&] { return session.opens.get() > was && session.isOpen.get(); }, 60);
+			d.until([] { return false; }, 0.1);
+			return ok;
+		};
+		auto save = [&] {
+			const std::string was = readFile(file);
+			session.run("saveProject", {std::string()}, error);
+			return d.until([&] {
+				const std::string now = readFile(file);
+				return !now.empty() && now != was;
+			}, 20);
+		};
+		auto close = [&] {
+			session.run("close", {}, error);
+			return d.until([&] { return !session.isOpen.get(); }, 20);
+		};
+		const std::string note = "which this build (format " + format + ") cannot read";
+		/* no headers: nothing said; saved, all four written */
+		CHECK(open() && session.status.get().find(note) == std::string::npos);
+		session.markChanged();
+		CHECK(save() && close());
+		CHECK(header("EmuVersion") == build && header("OriginalEmuVersion") == build && header("StateFormat") == format &&
+			header("StateWrittenBy") == build);
+		/* the first build kept, the rest written again */
+		CHECK(setHeader("OriginalEmuVersion", "an older build") && setHeader("EmuVersion", "an older build"));
+		CHECK(open() && session.status.get().find(note) == std::string::npos);
+		session.markChanged();
+		CHECK(save() && close());
+		CHECK(header("OriginalEmuVersion") == "an older build" && header("EmuVersion") == build && header("StateFormat") == format);
+		/* states of a format this build cannot read: said once, at the open */
+		CHECK(setHeader("StateFormat", "99"));
+		CHECK(open());
+		CHECK(session.status.get().find("savestate format 99, " + note) != std::string::npos);
+		std::printf("build headers: the open said: %s\n", session.status.get().c_str());
+		CHECK(close());
+		/* one it reads, and one that is not a number: nothing said */
+		CHECK(setHeader("StateFormat", std::to_string(ce_state_format_oldest()).c_str()));
+		CHECK(open() && session.status.get().find(note) == std::string::npos && close());
+		CHECK(setHeader("StateFormat", "two"));
+		CHECK(open() && session.status.get().find(note) == std::string::npos && close());
+	}
+	removeTree(dir);
+	return failures == before;
+}
+
 bool otherBuild(const char *package, const char *rom, const std::string &movies)
 {
 	namespace fs = std::filesystem;
@@ -19390,7 +19935,7 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		const int64_t copiesBefore = b.session.keptCopyCostForTests().copies;
 		CHECK(flip(b, 20) && b.seek(N));
 		const std::string unsaved = b.input();
-		const fs::path kept = b.dir / "recovery" / b.id, aside = b.dir / "aside";
+		const fs::path kept = ownKept(b.dir / "recovery", b.id), aside = b.dir / "aside";
 		/* The first copy kept after the edit starts the journal and the record
 		 * (session.json), then writes the whole project on a thread of its own
 		 * and the record again after it, renamed over the first. Windows can
@@ -19414,7 +19959,8 @@ bool historyOfItsMovie(const char *package, const char *rom, const char *slotsPa
 		if (at != std::string::npos) put(aside / "session.json", record.replace(at, mine.size(), "\"processId\": 999999999"));
 		fs::remove(b.history());
 		fs::remove_all(kept);
-		copyAsCrashed(aside, kept);
+		/* where a window that has ended keeps its work */
+		copyAsCrashed(aside, endedKept(kept));
 		b.session.run("openProject", {b.project.string(), b.package}, error);
 		CHECK(b.d.until([&] { return !b.session.recoveredCopy.get().empty(); }, 30));
 		const int64_t was = b.session.opens.get();
@@ -20190,7 +20736,7 @@ bool longMovieKept(const char *package, const char *rom)
 		const fs::path project = dir / "walker.chimeraProject";
 		CHECK(session.run("saveProject", {project.string()}, error).has_value());
 		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 60));
-		const fs::path snapshot = dir / "recovery" / session.projectId.get() / "snapshot.chimeraProject";
+		const fs::path snapshot = ownKept(dir / "recovery", session.projectId.get()) / "snapshot.chimeraProject";
 		session.markChanged();
 		CHECK(d.until([&] { return writes.load() >= 1; }, 20));
 		const int64_t fills = session.projectFillsForTests();
@@ -20284,7 +20830,7 @@ bool crashCopyCost(const char *package, const char *rom)
 		const fs::path project = dir / "walker.chimeraProject";
 		CHECK(session.run("saveProject", {project.string()}, error).has_value());
 		CHECK(d.until([&] { return session.projectPath.get() == project.string() && !session.unsaved.get(); }, 120));
-		const fs::path journal = dir / "recovery" / session.projectId.get() / "work.journal";
+		const fs::path journal = ownKept(dir / "recovery", session.projectId.get()) / "work.journal";
 		auto sizeOf = [](const fs::path &f) {
 			std::error_code ec;
 			const uintmax_t n = fs::file_size(f, ec);
@@ -20749,9 +21295,15 @@ int main(int argc, char **argv)
 		else if (name == "heldMemory") ran = heldMemory(argv[1], argv[2]);
 		else if (name == "seekPastEndRows") ran = seekPastEndRows(argv[1], argv[2]);
 		else if (name == "dragGoesBackOnce") ran = dragGoesBackOnce(argv[1], argv[2]);
+		else if (name == "projectBuildHeaders") ran = projectBuildHeaders(argv[1], argv[2]);
 		else if (name == "crashRecovery") ran = crashRecovery(argv[1], argv[2]);
 		else if (name == "projectIdNamesNoFolder") ran = projectIdNamesNoFolder(argv[1], argv[2]);
-		else if (name == "crashCopy") ran = crashCopy(argv[1], argv[2]);
+		else if (name == "crashCopy")
+		{
+			ran = crashCopy(argv[1], argv[2]);
+			ran = windowsKeepTheirOwn(argv[1], argv[2]) && ran;
+			ran = crashWorkComparedWhole(argv[1], argv[2]) && ran;
+		}
 		else if (name == "recoveryWaits") ran = recoveryWaits(argv[1], argv[2]);
 		else if (name == "rebootKeepsUnsaved") ran = rebootKeepsUnsaved(argv[1], argv[2]);
 		else if (name == "historyOfItsMovie") ran = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr);
@@ -20772,6 +21324,7 @@ int main(int argc, char **argv)
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "crashCopyCost") ran = crashCopyCost(argv[1], argv[2]);
+		else if (name == "cacheManager") ran = cacheManager(argv[1], argv[2]);
 		else if (name == "wideButtons" && argc >= 16) ran = wideButtons(argv[15], argv[2]);
 		else if (name == "pictureHandover") ran = pictureHandover();
 		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
@@ -20893,6 +21446,7 @@ int main(int argc, char **argv)
 			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
 			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
 			else std::printf("SKIP the project tests: no movies and goldens folders given\n");
+			ranMachine = projectBuildHeaders(argv[1], argv[2]) && ranMachine;
 			if (argc >= 6) ranMachine = openByKind(argv[1], argv[2], argv[5]) && ranMachine;
 			else std::printf("SKIP choosing between cores: no second package given\n");
 			if (argc >= 7) ranMachine = newProjectWizard(argv[1], argv[2], argv[6]) && ranMachine;
@@ -20966,7 +21520,31 @@ int main(int argc, char **argv)
 #endif
 #include <windows.h>
 #include <winioctl.h>
+#include <tlhelp32.h>
+#else
+#include <unistd.h>
 #endif
+
+namespace {
+/* the process that started this one (see its declaration) */
+int64_t parentProcessId()
+{
+#ifdef _WIN32
+	const DWORD self = GetCurrentProcessId();
+	int64_t parent = 0;
+	HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (all == INVALID_HANDLE_VALUE) return 0;
+	PROCESSENTRY32W one{};
+	one.dwSize = sizeof one;
+	for (BOOL more = Process32FirstW(all, &one); more; more = Process32NextW(all, &one))
+		if (one.th32ProcessID == self) parent = static_cast<int64_t>(one.th32ParentProcessID);
+	CloseHandle(all);
+	return parent;
+#else
+	return static_cast<int64_t>(getppid());
+#endif
+}
+} // namespace
 
 namespace {
 bool makeLargeFile(const std::string &path, uint64_t size)

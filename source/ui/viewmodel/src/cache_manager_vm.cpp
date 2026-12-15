@@ -487,8 +487,11 @@ int64_t CacheManagerViewModel::removeAll(const std::vector<size_t> &picked, std:
 		/* only ever a folder inside the cache folder or the recovery folder */
 		const fs::path folder = item.folder;
 		const fs::path root = item.unsavedWork ? fs::path(recoveryFolder.get()) : fs::path(cacheFolder.get());
-		/* the same folder written another way (a slash at its end) is still it */
-		if (root.empty() || plainPath(folder).parent_path() != plainPath(root))
+		/* the same folder written another way (a slash at its end) is still it;
+		 * a window's unsaved work is a folder inside its project's */
+		const bool inRoot = !root.empty() && (plainPath(folder).parent_path() == plainPath(root) ||
+			(item.unsavedWork && plainPath(folder).parent_path().parent_path() == plainPath(root)));
+		if (!inRoot)
 		{
 			/* said, not skipped in silence */
 			failed += (failed.empty() ? "" : ", ") + tr("cache.not_in_folder", {item.title});
@@ -500,9 +503,25 @@ int64_t CacheManagerViewModel::removeAll(const std::vector<size_t> &picked, std:
 			failed += (failed.empty() ? "" : ", ") + tr("cache.in_use_item", {item.title});
 			continue;
 		}
-		fs::remove_all(folder, ec);
+		if (item.filesOnly)
+		{
+			/* the files straight in the project's folder, and the folder
+			 * only once nothing else is in it */
+			for (fs::directory_iterator f(folder, ec), fend; !ec && f != fend; f.increment(ec))
+			{
+				std::error_code kind, gone;
+				if (!f->is_directory(kind)) fs::remove(f->path(), gone);
+				if (gone && !ec) ec = gone;
+			}
+			std::error_code empty;
+			if (!ec) fs::remove(folder, empty);
+		}
+		else fs::remove_all(folder, ec);
 		if (ec) failed += (failed.empty() ? "" : ", ") + item.title;
 		else removed++;
+		/* and its project's folder, once no window has work in it */
+		std::error_code empty;
+		if (!ec && item.unsavedWork && plainPath(folder).parent_path() != plainPath(root)) fs::remove(plainPath(folder).parent_path(), empty);
 	}
 	return removed;
 }
@@ -561,13 +580,18 @@ void CacheManagerViewModel::survey()
 	auto measure = [&](Item &item, const fs::path &dir) {
 		/* the file clock's zero is not the past (libstdc++ counts today as below it): start at its least */
 		fs::file_time_type newest = fs::file_time_type::min();
-		for (fs::recursive_directory_iterator f(dir, ec), fend; !ec && f != fend; f.increment(ec))
-			if (f->is_regular_file(ec))
+		auto count = [&](const fs::directory_entry &f) {
+			if (f.is_regular_file(ec))
 			{
-				item.bytes += f->file_size(ec);
-				const fs::file_time_type t = f->last_write_time(ec);
+				item.bytes += f.file_size(ec);
+				const fs::file_time_type t = f.last_write_time(ec);
 				if (!ec && t > newest) newest = t;
 			}
+		};
+		if (item.filesOnly)
+			for (fs::directory_iterator f(dir, ec), fend; !ec && f != fend; f.increment(ec)) count(*f);
+		else
+			for (fs::recursive_directory_iterator f(dir, ec), fend; !ec && f != fend; f.increment(ec)) count(*f);
 		ec.clear();
 		/* a folder with no files keeps the least time: older than any used (0 is not -
 		 * this clock counts today below it); not given to the clocks, which overflow on it.
@@ -604,34 +628,56 @@ void CacheManagerViewModel::survey()
 			measure(item, it->path());
 			items_.push_back(std::move(item));
 		}
-	/* unsaved work: a folder per project, by its id, while it has work not
-	 * saved, or after a crash until that project opens again */
+	/* Unsaved work: a folder per project, by its id, and in it a folder for
+	 * each window, named for its process, while it has work not saved, or
+	 * after a crash until that project opens again. Each window's folder is
+	 * an entry of its own. Files straight in a project's folder (as a build
+	 * before 2026-12-15 kept them) are an entry of their own too, whatever
+	 * windows' folders sit beside them. */
 	const fs::path kept = recoveryFolder.get();
 	ec.clear();
+	auto unsaved = [&](const fs::path &dir, bool filesOnly) {
+		Item item;
+		item.kind = kUnsavedWork;
+		item.unsavedWork = true;
+		item.filesOnly = filesOnly;
+		item.folder = dir.string();
+		json::Json record;
+		std::string err;
+		int64_t pid = 0, started = -1;
+		if (json::parse(readProcessRecord(dir / "session.json"), record, err))
+		{
+			if (const json::Json *p = record.find("projectPath")) item.projectPath = p->text;
+			pid = whole(record.find("processId"), 0);
+			started = whole(record.find("processStarted"), -1);
+		}
+		item.title = item.projectPath.empty() ? tr("cache.unsaved_work") : tr("cache.unsaved_work_of", {fs::path(item.projectPath).stem().string()});
+		/* a window still writing it has it open: the one its name says, or,
+		 * before its record is written, the one its record says */
+		int64_t namedPid = 0, namedStart = -1;
+		item.open = workFolderWriterRunning(dir.filename().string(), namedPid, namedStart) ||
+			(pid > 0 && started >= 0 && processStarted(pid) == started);
+		std::error_code there;
+		item.orphan = !item.open && !item.projectPath.empty() && !fs::exists(item.projectPath, there);
+		measure(item, dir);
+		items_.push_back(std::move(item));
+	};
 	if (!kept.empty() && fs::is_directory(kept, ec))
 		for (fs::directory_iterator it(kept, ec), end; !ec && it != end; it.increment(ec))
 		{
 			/* "recovered" holds rebuilt copies when there is no backup folder: work, not a cache */
-			if (!it->is_directory(ec) || it->path().filename() == "recovered") continue;
-			Item item;
-			item.kind = kUnsavedWork;
-			item.unsavedWork = true;
-			item.folder = it->path().string();
-			json::Json record;
-			std::string err;
-			int64_t pid = 0, started = -1;
-			if (json::parse(readProcessRecord(it->path() / "session.json"), record, err))
+			std::error_code inner;
+			if (!it->is_directory(inner) || it->path().filename() == "recovered") continue;
+			std::vector<fs::path> windows;
+			bool files = false;
+			for (fs::directory_iterator w(it->path(), inner), wend; !inner && w != wend; w.increment(inner))
 			{
-				if (const json::Json *p = record.find("projectPath")) item.projectPath = p->text;
-				pid = whole(record.find("processId"), 0);
-				started = whole(record.find("processStarted"), -1);
+				std::error_code kind;
+				if (w->is_directory(kind)) windows.push_back(w->path());
+				else files = true;
 			}
-			item.title = item.projectPath.empty() ? tr("cache.unsaved_work") : tr("cache.unsaved_work_of", {fs::path(item.projectPath).stem().string()});
-			/* a window still writing it has it open */
-			item.open = pid > 0 && started >= 0 && processStarted(pid) == started;
-			item.orphan = !item.open && !item.projectPath.empty() && !fs::exists(item.projectPath, ec);
-			measure(item, it->path());
-			items_.push_back(std::move(item));
+			if (files) unsaved(it->path(), true);
+			for (const fs::path &dir : windows) unsaved(dir, false);
 		}
 	sortItems();
 	uint64_t all = 0;

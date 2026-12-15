@@ -42,18 +42,24 @@ Chimera refuses it with a sentence saying so and keeps no reader for it
   opened and not again at each save, so a file put in its place meanwhile is
   not what a save names; the core's name stays), so the
   question is asked once rather than at every open (issue 614: the save did
-  not do this before, and the note came back at every open). The Chimera version is rewritten by
-  every save the same way, with the one that created the project kept beside it
-  (`OriginalEmuVersion`).
+  not do this before, and the note came back at every open). The Chimera build
+  is recorded by every save from the window the same way, in the header
+  `EmuVersion`, with the first build that recorded itself kept beside it
+  (`OriginalEmuVersion`, written only when the project has none).
 - **What the cached states are** (issue #115): `StateFormat`, the savestate
-  format number the engine was on when this project was last saved, and
-  `StateWrittenBy`, the build that wrote them. Read at the next open: when the
-  number has moved, the person is told once that those states cannot be loaded
-  and why, instead of finding out one refused branch at a time. The engine still
-  checks every state file for itself - this is the same news, said earlier and
-  about the whole cache (docs/state-manager.md, "The savestate format number").
-  A project saved before these existed says nothing, and silence is not a
-  disagreement.
+  format number the engine was on when this project was last saved from the
+  window, and `StateWrittenBy`, the build that wrote them. Read at the next
+  open: when the number is one this build cannot read (outside the range from
+  the oldest format it reads to its own), the line that says the project
+  opened says once that those states cannot be loaded and are made again by
+  playing, instead of the person finding out one refused branch at a time. A
+  restart of the same project does not say it again. The engine still checks
+  every state file for itself - this is the same news, said earlier and about
+  the whole cache (docs/state-manager.md, "The savestate format number"). A
+  project saved before these headers were written again (2026-12-15), one made
+  by `chimera-run --new-project` and not yet saved from the window, and one
+  whose number does not read, say nothing: silence is not a disagreement, and
+  the project is never refused for them.
 - **File manifest**: names + SHA1 + the core-defined slot id each file
   fills (cdrom, floppy, hdd, config, ...), order within a slot = swap
   order, cue-referenced bins auto-added as support, cue closure enforced.
@@ -719,10 +725,16 @@ The work in a project survives any end of the process - a GPU driver that
 fast-fails, a kill, a power cut - because none of it waits for a crash to be
 saved (docs/design-principles.md, "A crash takes nothing that was entered").
 
-While a project is open, its recovery folder is `<data>/recovery/<id>/` - its
-own root, never inside the project's cache, so removing a greenzone cannot take
-it (the id is hex digits only, so this is always a folder inside
-`<data>/recovery`; see "Where this machine last found the files"):
+A project's recovery folder is `<data>/recovery/<id>/` - its own root, never
+inside the project's cache, so removing a greenzone cannot take it (the id is
+hex digits only, so this is always a folder inside `<data>/recovery`; see
+"Where this machine last found the files"). In it, each window that has the
+project open keeps its work in a folder of its own,
+`<data>/recovery/<id>/<process>-<start>/`, named for the window's process id
+and the time that process started, so that a later process given the same id
+is told apart (user-decided, 2026-12-15). Two windows on one project each
+keep their own work, and no window writes into another's folder or into the
+folder of a window that has ended. A window's folder holds:
 
 - `work.journal` - one journal for all of the work. The engine writes the
   movie's input log into it (`ce_movie_log_journal_open_with`), and the frontend
@@ -765,17 +777,19 @@ it (the id is hex digits only, so this is always a folder inside
   folder go, starting a journal, saving the project, keeping the work after
   the core stopped, and opening a project (which looks for a crash's work)
   wait for a write that is still going.
-- `session.json` - the process that owns the folder and the project's title, so
-  a project open in another running Chimera is never mistaken for a crash.
-  Each write puts a new one in place by renaming it over the old one. On
+- `session.json` - the process that writes the folder and the project file's
+  path, which the cache manager shows. Whether the window still runs is told
+  by the folder's name, so a folder whose record is not written yet is told
+  apart too. Each write puts a new one in place by renaming it over the old one. On
   Windows a reader can be refused at that moment, so there a record that is
   there but will not open is tried again for up to about 50 ms before it is
   taken for no record (2026-12-10).
 
-The folder is a cache entry of its own ("Unsaved work" in the cache manager),
-locked by default: the auto-clean never takes it, it is in use while its
-session runs, and removing it by hand is a person's decision. Closing the
-project removes it. Starting the same project again (System > Reboot Core, a
+Each window's folder is a cache entry of its own ("Unsaved work" in the cache
+manager), locked by default: the auto-clean never takes it, it is in use while
+its window runs, and removing it by hand is a person's decision. Closing the
+project removes the window's own folder, and the project's folder once no
+window has work in it. Starting the same project again (System > Reboot Core, a
 script's reboot, a setting that restarts the core) does not: changes not
 saved stay marked as not saved, so closing still asks to save them, the
 autosave still saves them, and what is recorded next is kept too. A restart
@@ -807,21 +821,51 @@ as before. Before any restart with changes not saved, the copy's journal is
 begun if it was not yet, so changes made the moment before a restart that
 fails are kept too.
 
-Opening a project whose folder outlived its process rebuilds the work first: the
-newer of the copy's rest of the project (`details.chimeraProject` when it is newer
-than the snapshot, else the snapshot) and the saved file, with the journal's
-inputs, markers and branches, written to the backups folder as
-`<name>.recovered <time>.chimeraProject`. A journal that does not read leaves the
-last whole state: the snapshot, movie and branches and all, or the saved file when
-that is newer. A journal's last line cut short by the crash is not read back.
-The person is then asked whether to open that work in place of the file's (it
+Opening a project first rebuilds the work of every window of that project
+that ended: each folder in the project's recovery folder whose process is no
+longer running. A folder whose process still runs is another window's work
+in progress, or this window's own when the project is opened over itself,
+and is left alone. So is a folder whose name has no start time (its window
+could not read its own; whether it runs cannot be told). Each folder is
+rebuilt from the newer of the copy's rest of the project
+(`details.chimeraProject` when it is newer than the snapshot, else the
+snapshot) and the saved file, with the journal's inputs, markers and branches,
+written to the backups folder as `<name>.recovered <time>.chimeraProject`. A
+journal that does not read, or none, leaves the snapshot, movie and branches
+and all, whatever the file times say; with no snapshot either the folder is
+kept and the status line says why. A journal's last line cut short by the
+crash is not read back. A project file saved after the work was last kept is
+not taken to hold its movie, markers and branches: another window may have
+saved it, or the file may have been copied or synced since. The work is
+rebuilt all the same, and only when the file holds the same movie, markers
+and branches (each branch with its movie and markers) is the folder removed,
+with no copy written and nothing asked. Before 2026-12-15 the folder was
+removed whenever the file was newer. Everything else of the project (the
+settings the movie plays with, the rerecord count, TAStudio's part, the title)
+is still taken from the file when it is newer than the copy, so a crash's
+session that changed only those is dropped unasked.
+Each folder is rebuilt into a copy of its own among the backups. The person is
+then asked about the newest whether to open that work in place of the file's (it
 opens unsaved; saving writes it to the project) or the project as last saved
-(the copy stays). Either way the folder is removed once the copy is written,
+(the copy stays); when more than one window ended, the question also names the
+other copies, and any window's folder that could not be rebuilt, with why (it
+stays where it is) (chosen by the maintainer, 2026-12-15). Each folder is removed
+once its copy is written,
 and the boot that follows still treats the greenzone and branch states the
 crashed session saved as not trusted: the crash is remembered until the
 project's next session begins. A recovered copy never overwrites a project. Headless runs do
-not ask; they report the copy's path. A folder left where an earlier build kept
-it (`Projects/<id>/recovery`) is moved to the new root the first time.
+not ask; they report the copies' paths.
+
+Work kept by a build from before 2026-12-15, whose files lie straight in
+`<data>/recovery/<id>/`, is not read (no code reads old formats): opening the
+project says nothing of it. It stays where it is, and the cache manager lists
+those files as an unsaved-work entry of their own, beside any window's folder,
+so they can be removed there. To get such work back, open the project in the
+build that kept it before saving the project in a newer one (that build
+deletes the copy when the project file is newer, and removes the whole
+`<data>/recovery/<id>/`); or copy its `snapshot.chimeraProject` beside the
+project file and open that: it holds the work as last copied, without the
+journal's later changes.
 
 ## Crash notes
 
