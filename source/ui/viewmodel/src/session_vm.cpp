@@ -4295,7 +4295,7 @@ void SessionViewModel::mcpOnMachine()
 	uint64_t id = 0;
 	const char *tool = nullptr, *arguments = nullptr;
 	const uint64_t frozeBefore = s_ != nullptr ? ce_session_freeze_changes(s_) : 0;
-	const int32_t served = ce_mcp_service(s_, s_ != nullptr ? ce_session_movie_log(s_) : nullptr, -1, status.c_str(), &id, &tool, &arguments);
+	const int32_t served = ce_mcp_service(s_, s_ != nullptr ? ce_session_movie_log(s_) : nullptr, status.c_str(), &id, &tool, &arguments);
 	/* the agent's freeze and unfreeze change the engine's list: the Cheats
 	 * window's is read back from it, so the person sees them (issue 571) */
 	if (s_ != nullptr && ce_session_freeze_changes(s_) != frozeBefore) readFreezesOnMachine();

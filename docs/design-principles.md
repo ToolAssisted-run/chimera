@@ -25001,3 +25001,19 @@ Kept, though nothing outside the engine calls them:
 - `ce_gl_available` and `ce_keep_address_range`: their own files call them.
 - The functions only tests call, for example `ce_compile_session_begins`,
   `ce_movie_log_insert` or `ce_project_file_remove`: a test is a caller.
+
+## `ce_mcp_service` takes no frame (chosen by the maintainer, 2026-12-15)
+
+`ce_mcp_service`, which runs the calls an AI agent made to Chimera's MCP
+server, took a `frame` argument: the frame the machine is on as the program
+calling it counts, or -1 for the session's own count (`ce_session_frame`).
+Every caller passed -1: the window, chimera-run and the engine's tests. The
+argument was carried through the code of the status, screenshot, pixel and
+memory-write tools and of the edits, captures and drawings an agent asks
+for, and a comment there said the window might pass TAStudio's frame, which
+it never did.
+
+Because `engine.h` is the engine's own interface (user-decided, 2026-12-15,
+above), reshaping one of its functions was the maintainer's to decide: the
+argument is removed with everything that carried it, and every tool counts
+from `ce_session_frame`, as it already did. Nothing an agent sees changes.

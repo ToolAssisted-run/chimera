@@ -2454,8 +2454,8 @@ CE_API int32_t ce_mcp_pending(void);
 CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
 /* Runs the waiting calls, on the thread that runs the machine. `s` is the
  * open machine and `log` its movie's input, either NULL when there is none.
- * `frame` is the frame the machine is on as the frontend counts it, or -1 to
- * use ce_session_frame. `host_status_json`, when given, is a JSON object of
+ * The frame a tool counts from is the session's own, ce_session_frame.
+ * `host_status_json`, when given, is a JSON object of
  * what only the frontend knows (the project's title, whether it is paused);
  * the status tool adds its own facts to it.
  * Returns 0 when nothing waits any more, or 1 with a call for the frontend:
@@ -2463,7 +2463,7 @@ CE_API void ce_mcp_on_call(void (*wake)(void *context), void *context);
  * object. Both strings are borrowed until this thread's next call. The id is
  * the engine's own, never given to another call, not the number the agent's
  * program gave the call (issue 808). */
-CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, int64_t frame, const char *host_status_json,
+CE_API int32_t ce_mcp_service(ce_session *s, const ce_movie_log *log, const char *host_status_json,
 	uint64_t *id_out, const char **tool_out, const char **arguments_out);
 /* The frontend's answer to a call ce_mcp_service handed it: text for the
  * agent (JSON by convention), and whether it is a refusal. An id that is not

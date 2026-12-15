@@ -2773,7 +2773,7 @@ int main(int argc, char **argv)
 			uint64_t callId = 0;
 			const char *tool = nullptr, *arguments = nullptr;
 			while (ce_mcp_pending() != 0
-				&& ce_mcp_service(session, ce_session_movie_log(session), -1, "{\"frontend\":\"chimera-run\"}", &callId, &tool, &arguments) != 0)
+				&& ce_mcp_service(session, ce_session_movie_log(session), "{\"frontend\":\"chimera-run\"}", &callId, &tool, &arguments) != 0)
 			{
 				/* "keep_work" is the engine asking, before the agent's first
 				 * change, for the person's work to be kept: there is none here */
