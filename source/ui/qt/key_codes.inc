@@ -1,7 +1,13 @@
 /* Chimera's key names by a key's place on the keyboard, as its host input
  * reads them on each system, named as the key at that place on a US
  * keyboard. For Linux, the evdev rules' key codes
- * (/usr/share/X11/xkb/keycodes/evdev). Included by key_names.cpp. */
+ * (/usr/share/X11/xkb/keycodes/evdev). Included by key_names.cpp.
+ *
+ * A key has the same name on every system, the one it has on a PC, so that
+ * a binding means the same key wherever it was made: a Mac's Backspace key
+ * (labelled "delete") is "Backspace" and its forward delete key "Delete",
+ * and the key beside the left Shift on a European keyboard is "OEM102".
+ * test_key_names.cpp holds the three tables against each other. */
 
 /* Windows: the scan code, 0x80 added for an E0 one */
 constexpr KeyCode windowsKeys[] = {
@@ -388,7 +394,7 @@ constexpr KeyCode linuxKeys[] = {
 	{0x5A, "Keypad0"},
 	{0x5B, "KeypadDecimal"},
 	{0x5C, "RightAlt"},
-	{0x5E, "Backslash"},
+	{0x5E, "OEM102"},
 	{0x5F, "F11"},
 	{0x60, "F12"},
 	{0x68, "KeypadEnter"},
@@ -437,6 +443,7 @@ constexpr KeyCode macKeys[] = {
 	{0x7, "X"},
 	{0x8, "C"},
 	{0x9, "V"},
+	{0xA, "OEM102"},
 	{0xB, "B"},
 	{0xC, "Q"},
 	{0xD, "W"},
@@ -468,7 +475,7 @@ constexpr KeyCode macKeys[] = {
 	{0x27, "Apostrophe"},
 	{0x28, "K"},
 	{0x29, "Semicolon"},
-	{0x2A, "OEM102"},
+	{0x2A, "Backslash"},
 	{0x2B, "Comma"},
 	{0x2C, "Slash"},
 	{0x2D, "N"},
@@ -477,7 +484,7 @@ constexpr KeyCode macKeys[] = {
 	{0x30, "Tab"},
 	{0x31, "Space"},
 	{0x32, "Backtick"},
-	{0x33, "Delete"},
+	{0x33, "Backspace"},
 	{0x35, "Escape"},
 	{0x36, "RightWin"},
 	{0x37, "LeftWin"},
