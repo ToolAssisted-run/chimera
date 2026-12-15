@@ -25198,3 +25198,66 @@ ten frames, larger than the budget, is kept alone and undoes; a recording run
 whose step grows past a budget a little larger than the two steps before it
 pushes both out and stays one step that undoes. With the check of the budget
 taken out of the history's trimming, these checks fail.
+
+## One movie line is read, and many frames are written, in one go (user-decided, 2026-12-15)
+
+Two costs grew with the movie. Reading one line of the movie, which a
+script's `movie.getinputasmnemonic` does (often once a frame, in input
+display scripts) and which TAStudio's Copy, Cut and Save Selection to Macro do
+for the frames picked, wrote out the whole movie as text under the movie's
+lock and read it all back to find the line. And an edit of many frames, such
+as a paste of 100,000 frames, wrote each frame on its own: one take of the
+movie's lock, one line written to the journal kept against a crash, and one
+flush of that journal for every frame.
+
+The fix needed two new functions of the engine. Adding an engine function is
+no longer the owner's to decide: that was settled by the owner's decision on
+`engine.h` ("`engine.h` is the engine's own interface, not a stable one for
+other programs", user-decided, 2026-12-15). The two functions:
+
+- `ce_session_movie_lines(s, first, last, len_out)` gives the movie's lines
+  from `first` to `last`, each as the movie holds it, read under the movie's
+  lock without writing out the rest. `InputLog::lines`, which every caller
+  above goes through, now uses it.
+- `ce_session_movie_set_range(s, first, count, states, axes)` writes `count`
+  frames as that many calls of `ce_session_movie_set` would, with every side
+  effect of it (the movie's columns named and widened, empty frames added up
+  to `first`, the frames after the edit run again, the rerecord counted), under
+  one take of the lock, and with the journal's lines for all of them in one
+  write and one flush. The flush is made before the call returns, so "A crash
+  takes nothing that was entered" (user-decided, 2026-09-13) holds. Inside the
+  engine, `chimera::movieLogSetRange` sets the log's lines and writes their
+  journal lines together.
+
+TAStudio writes the frames of Paste, Paste Insert, Clone, the MCP server's
+`set_input`, a macro placed and the edits of the shown columns alone through
+the new range write (`InputLog::setRows`, `PianoRollViewModel::writeRows`).
+Nothing in the journal's format changed: it holds the same lines as before,
+so a journal written by an older build replays as it did.
+
+Measured on Linux (x86_64, the synthetic core, the build machine), before and
+after, in the new `view models, movie reads and writes` test:
+- 200 reads of one line (`movieLine`, what `movie.getinputasmnemonic`
+  calls): on a 1,000-frame movie 0.011 s before; on a 400,000-frame movie
+  10.2 s before, about 51 ms a read. After: 0.000029 s and 0.000026 s, the
+  same on both.
+- A paste of 100,000 frames with the journal open: put in (Paste Insert)
+  0.384 s and 100,002 write calls before, 0.042 s and 0.090 s in two runs
+  after, with 5 write calls; written over (Paste) 0.397 s and 100,000 write
+  calls before, 0.066 s and 0.121 s after, with 3. Without a journal the
+  same pastes took 0.038 s and 0.054 s before, and 0.039 to 0.042 s and 0.057
+  to 0.079 s after; the machine was shared with other work, so times vary
+  by about two. The write calls are the system's own count
+  (`syscw` in `/proc/self/io`). Linux's flush is cheap; on Windows, where a
+  journal write was measured at about 35 microseconds ("The input journal's
+  flush on Windows: measured, left as it is", 2026-10-18), the 100,000
+  flushes were about 3.5 s by that measure. Not measured on Windows.
+
+Tested: that test checks that a line read through the engine is the line the
+whole movie written out has, that 200 reads on a 400,000-frame movie take
+less than four times what they take on a 1,000-frame one (plus half a
+second), that a paste of 100,000 frames, put in and written over, makes fewer
+than 1,000 write calls with the journal open (counted by Linux; the check is
+skipped where the system does not count them), and that the journal read
+back is the movie. With the old whole-movie read and the old frame-by-frame
+writes, it fails.

@@ -41,6 +41,9 @@ public:
 	void remove(int64_t frame, int64_t count);
 	/* a whole frame: its buttons and its analog values (nullptr: as they are) */
 	bool setRow(int64_t frame, const Buttons &buttons, const int32_t *axes);
+	/* frames from `first` on, as setRow writes each (axes[i] empty: as they
+	 * are), in one edit of the movie: one write to its journal, not one a frame */
+	bool setRows(int64_t first, const std::vector<Buttons> &buttons, const std::vector<std::vector<int32_t>> &axes);
 	/* an analog control's value when nothing is held */
 	void neutralAxes(int32_t *out) const;
 	/* whether the edits made from now on count as rerecords (off for the
@@ -61,7 +64,8 @@ public:
 	std::string text() const;
 	/* the movie's columns (its LogKey), without writing out the whole movie */
 	std::string key() const;
-	/* frames first to last, a line each, as the movie has them */
+	/* frames first to last, a line each, as the movie has them, read without
+	 * writing out the whole movie */
 	std::vector<std::string> lines(int64_t first, int64_t last) const;
 
 	/* true when the frame's lag flag changed */

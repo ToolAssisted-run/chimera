@@ -398,6 +398,18 @@ test(
   timeout: 300,
 )
 
+# a line of a long movie read, and a paste of many frames written, at a cost
+# that does not grow with the movie: one write to the journal for a paste
+# (2026-12-15); a test of its own, as the view models' test is most of its
+# time limit already
+test(
+  'view models, movie reads and writes',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=movieReadsAndWrites'],
+  timeout: 300,
+)
+
 # the copy kept against a crash, every so many seconds (0 none) and only what
 # changed since the last, recovered after frames put on the end, after writes
 # cut short and from a copy kept before (user-decided, 2026-12-07, issue 746);

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
 #include <mutex>
+#include <string_view>
 
 #include "chimera/engine.h"
 
@@ -131,6 +133,29 @@ bool InputLog::setRow(int64_t frame, const Buttons &buttons, const int32_t *axes
 	return ce_session_movie_set(s_, frame, states.data(), was.empty() ? nullptr : was.data()) == 0;
 }
 
+bool InputLog::setRows(int64_t first, const std::vector<Buttons> &buttons, const std::vector<std::vector<int32_t>> &axes)
+{
+	std::shared_lock lock(m_);
+	if (s_ == nullptr || buttons.size() != axes.size()) return false;
+	if (buttons.empty()) return true;
+	const size_t count = buttons.size(), width = static_cast<size_t>(ce_session_button_count(s_)),
+				 axisCount = static_cast<size_t>(ce_session_axis_count(s_));
+	std::vector<uint8_t> states(count * width);
+	for (size_t i = 0; i < count; i++) buttons[i].each([&](size_t b) {
+		if (b < width) states[i * width + b] = 1;
+	});
+	/* the frames read, then written back with their analog values kept where
+	 * none were given: one edit at a time, as setRow */
+	std::lock_guard edit(edit_);
+	std::vector<int32_t> values(count * axisCount);
+	for (size_t i = 0; i < count && axisCount > 0; i++)
+	{
+		if (axes[i].size() >= axisCount) std::copy(axes[i].begin(), axes[i].begin() + static_cast<std::ptrdiff_t>(axisCount), values.begin() + static_cast<std::ptrdiff_t>(i * axisCount));
+		else ce_session_movie_get(s_, first + static_cast<int64_t>(i), nullptr, values.data() + i * axisCount);
+	}
+	return ce_session_movie_set_range(s_, first, static_cast<int64_t>(count), states.data(), values.empty() ? nullptr : values.data()) == 0;
+}
+
 void InputLog::insert(int64_t frame, int64_t count)
 {
 	std::unique_lock lock(m_);
@@ -222,12 +247,17 @@ std::string InputLog::key() const
 std::vector<std::string> InputLog::lines(int64_t first, int64_t last) const
 {
 	std::vector<std::string> out;
-	const std::string all = text();
-	ce_movie_log *log = ce_movie_log_new();
-	if (ce_movie_log_parse(log, all.data(), all.size()) == 0)
-		for (int64_t f = std::max<int64_t>(first, 0); f <= last; f++)
-			if (const char *entry = ce_movie_log_entry(log, f)) out.emplace_back(entry);
-	ce_movie_log_free(log);
+	std::shared_lock lock(m_);
+	if (s_ == nullptr) return out;
+	uint64_t len = 0;
+	const char *text = ce_session_movie_lines(s_, first, last, &len);
+	for (size_t at = 0; text != nullptr && at < len;)
+	{
+		const size_t end = std::string_view(text, static_cast<size_t>(len)).find('\n', at);
+		if (end == std::string_view::npos) break;
+		out.emplace_back(text + at, end - at);
+		at = end + 1;
+	}
 	return out;
 }
 

@@ -8,6 +8,7 @@
 #include "chimera/engine.h"
 #include "language.hpp"
 #include "file_io.hpp"
+#include "mcp.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -699,3 +700,29 @@ const char *ce_movie_log_serialize(ce_movie_log *log, int32_t crlf, uint64_t *le
 }
 
 } // extern "C"
+
+/* (mcp.hpp) Many entries set at once, as ce_movie_log_set and _add each would,
+ * with their records written to the journal together: one write and one flush
+ * for a paste of any length, not one for each frame. */
+void chimera::movieLogSetRange(ce_movie_log *log, int64_t index, const std::vector<std::string> &entries)
+{
+	log->changed();
+	if (index < 0 || index > static_cast<int64_t>(log->entries.size()) || entries.empty()) return;
+	const size_t had = log->entries.size(), from = static_cast<size_t>(index);
+	std::string records;
+	for (size_t i = 0; i < entries.size(); i++)
+	{
+		const size_t at = from + i;
+		if (at < had)
+		{
+			log->entries[at] = entries[i];
+			if (log->journal != nullptr) records.append("S ").append(std::to_string(at)).append(" ").append(oneLine(entries[i].c_str())).append("\n");
+		}
+		else
+		{
+			log->entries.push_back(entries[i]);
+			if (log->journal != nullptr) records.append("A ").append(oneLine(entries[i].c_str())).append("\n");
+		}
+	}
+	if (log->journal != nullptr) journalAppend(log, records);
+}

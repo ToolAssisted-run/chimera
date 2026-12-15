@@ -5099,6 +5099,39 @@ int32_t ce_session_movie_set(ce_session *s, int64_t frame, const uint8_t *presse
 	return 0;
 }
 
+int32_t ce_session_movie_set_range(ce_session *s, int64_t first, int64_t count, const uint8_t *pressed, const int32_t *axes)
+{
+	if (first < 0 || count < 0) return -1;
+	if (count == 0) return 0;
+	std::lock_guard<std::mutex> movieLocked(s->movieLock);
+	if (s->movie == nullptr) s->movie = ce_movie_log_new();
+	if (s->movieMode == 0) s->movieMode = 1;
+	s->nameColumns();
+	const size_t buttons = s->cfg.buttons.size(), axisCount = s->cfg.axes.size();
+	std::vector<uint8_t> states(buttons * static_cast<size_t>(count), 0);
+	if (pressed != nullptr)
+		for (size_t i = 0; i < states.size(); i++) states[i] = pressed[i] != 0 ? 1 : 0;
+	auto axesOf = [&](int64_t i) { return axes != nullptr ? axes + static_cast<size_t>(i) * axisCount : nullptr; };
+	/* every control the key lacks joins it first, so that every line is made
+	 * in the same, widest columns */
+	for (int64_t i = 0; i < count; i++) s->coverInKey(states.data() + static_cast<size_t>(i) * buttons, axesOf(i));
+	std::vector<std::string> lines(static_cast<size_t>(count));
+	for (int64_t i = 0; i < count; i++)
+		lines[static_cast<size_t>(i)] = s->entries().generate(states.data() + static_cast<size_t>(i) * buttons, axesOf(i), s->cfg.mnemonics);
+	const int64_t had = ce_movie_log_count(s->movie);
+	/* past the end: the frames up to it first, as _set does */
+	if (first > had)
+	{
+		const std::string blank = s->entries().generate(nullptr, nullptr, s->cfg.mnemonics);
+		ce_movie_log_insert_n(s->movie, had, blank.c_str(), first - had);
+	}
+	chimera::movieLogSetRange(s->movie, first, lines);
+	const int64_t from = std::min(first, had);
+	s->editedFrom = s->editedFrom < 0 ? from : std::min(s->editedFrom, from);
+	if (s->countingRerecords) s->countedEdit = true;
+	return 0;
+}
+
 void ce_session_movie_insert(ce_session *s, int64_t frame, int64_t count)
 {
 	if (frame < 0 || count <= 0) return;
@@ -5164,6 +5197,22 @@ const char *ce_session_movie_text(ce_session *s, uint64_t *len_out)
 	}
 	if (len_out != nullptr) *len_out = text.size();
 	return text.c_str();
+}
+
+const char *ce_session_movie_lines(ce_session *s, int64_t first, int64_t last, uint64_t *len_out)
+{
+	static thread_local std::string lines;
+	lines.clear();
+	std::lock_guard<std::mutex> movieLocked(s->movieLock);
+	if (s->movie != nullptr)
+		for (int64_t f = std::max<int64_t>(first, 0); f <= last; f++)
+		{
+			const char *entry = ce_movie_log_entry(s->movie, f);
+			if (entry == nullptr) break;
+			lines.append(entry).push_back('\n');
+		}
+	if (len_out != nullptr) *len_out = lines.size();
+	return lines.c_str();
 }
 
 const char *ce_session_movie_key(ce_session *s)
