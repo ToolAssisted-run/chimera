@@ -2006,14 +2006,6 @@ CE_API void ce_session_greenzone_unpin_all(ce_session *s);
  * removed by it; changing the directory throws away what was already out there.
  * A project's cache directory is what this is for. */
 CE_API void ce_session_greenzone_spill(ce_session *s, const char *dir);
-/* Whether putting the far band on disk has failed since the directory was set;
- * a full disk, near enough always. Setting a new directory clears it.
- *
- * The history carries on when it happens - it thins in memory instead, which
- * is the right fallback and completely silent. From a piano roll that looks
- * like the greenzone mysteriously going sparse, so somebody has to be told.
- * The engine knows; saying it is the frontend's job, which is why this is a
- * question to ask rather than a message to print. */
 /* What the spill file may weigh, or 0 for no limit.
  *
  * ce_session_greenzone_enable bounds MEMORY, and the history meets that budget

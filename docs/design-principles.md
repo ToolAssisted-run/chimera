@@ -25443,7 +25443,10 @@ Kept, though nothing outside the engine calls them:
   other work of the same day.
 - `ce_project_core_cache_text`: the list of compiled code a project keeps is
   other work of the same day.
-- `ce_gl_available` and `ce_keep_address_range`: their own files call them.
+- `ce_keep_address_range`: its own file calls it.
+- `ce_gl_available`: nothing calls it. It stays for now only because the file
+  it is in, the OpenGL bridge, is being changed by other work of the same
+  day; it can go once that work is in.
 - The functions only tests call, for example `ce_compile_session_begins`,
   `ce_movie_log_insert` or `ce_project_file_remove`: a test is a caller.
 
