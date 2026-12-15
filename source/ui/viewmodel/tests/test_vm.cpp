@@ -17637,12 +17637,119 @@ bool movieReadsAndWrites(const char *package, const char *rom)
 				static_cast<long long>(writes[journaled][1]));
 		if (writeCallsSoFar() < 0) std::printf("SKIP the count of writes: the system does not give it\n");
 		else CHECK(writes[1][0] < 1000 && writes[1][1] < 1000);
-		/* the journal read back is the movie */
 		CHECK(inputs.lines(1000, 1001) == two && inputs.lines(0, 1) == two && inputs.size() == 201000);
+		/* more edits of 100,000 frames with the journal open, each fewer than
+		 * 1,000 writes: the paste over taken back and done again; Paste Insert
+		 * with Edit Hidden Columns off and a column hidden, which lengthens the
+		 * movie first; and the MCP server's set_input past the movie's end */
+		auto counted = [&](const char *what, auto edit) {
+			const int64_t w0 = writeCallsSoFar();
+			const auto t0 = std::chrono::steady_clock::now();
+			edit();
+			const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+			const int64_t w = writeCallsSoFar() - w0;
+			std::printf("%s with the journal: %.3f s, %lld writes\n", what, secs, static_cast<long long>(w));
+			checks++;
+			if (w0 >= 0 && w >= 1000)
+			{
+				std::fprintf(stderr, "FAIL %s:%d: %s made %lld writes, 1,000 or more\n", __FILE__, __LINE__, what, static_cast<long long>(w));
+				failures++;
+			}
+		};
+		counted("the paste over undone", [&] { CHECK(roll.run("undo", {}, error).has_value() && roll.canRedo.get()); });
+		counted("and done again", [&] { CHECK(roll.run("redo", {}, error).has_value() && inputs.lines(0, 1) == two); });
+		roll.editHiddenColumns.set(false);
+		CHECK(roll.run("hideColumn", {std::string("P1 B")}, error).has_value());
+		counted("Paste Insert of 100,000 frames, a column hidden", [&] {
+			CHECK(roll.run("pasteText", {inputs.size(), text, true}, error).has_value() && inputs.size() == 301000);
+		});
+		std::string agentText;
+		for (int n = 0; n < 100000; n++) agentText += (n > 0 ? "\n" : "") + two[static_cast<size_t>(n % 2)];
+		counted("set_input of 100,000 frames past the end", [&] {
+			CHECK(roll.run("agentLines", {inputs.size(), agentText, std::string("set_input")}, error).has_value() && inputs.size() == 401000);
+		});
+		CHECK(inputs.lines(301000, 301001) == two && inputs.lines(400998, 400999) == two);
+		/* the journal read back is the movie */
 		const std::string movie = inputs.text();
 		session.onMachineWait([&](ce_session *s) {
 			if (s != nullptr) ce_session_movie_journal_close(s, 0);
 		});
+		ce_movie_log *back = ce_movie_log_new();
+		CHECK(ce_movie_log_journal_replay(back, journal.string().c_str()) >= 0);
+		uint64_t len = 0;
+		const char *replayed = ce_movie_log_serialize(back, 0, &len);
+		CHECK(replayed != nullptr && std::string(replayed, static_cast<size_t>(len)) == movie);
+		ce_movie_log_free(back);
+		std::error_code ec;
+		fs::remove(journal, ec);
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	}
+	/* one range written through the engine, as the window writes a paste: the
+	 * last 3 frames of a movie whose key names only Up and Down written over,
+	 * and 3 more added, one of them pressing Start; with the journal open.
+	 * The key gains Start, the frames are added, the states after the edit
+	 * go and one rerecord is counted when the machine moves, and the journal
+	 * read back is the movie */
+	{
+		ManualDispatcher d;
+		InputLog inputs;
+		SessionViewModel session(d, inputs);
+		PianoRollViewModel roll(d, inputs, session);
+		std::string error;
+		openGame(session, package, std::string(rom), error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		const fs::path journal = fs::temp_directory_path() / ("chimera-test-range-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".journal");
+		bool loaded = false;
+		session.onMachineWait([&](ce_session *s) {
+			std::string log = "[Input]\nLogKey:#P1 Up|P1 Down|\n";
+			for (int f = 0; f < 10; f++) log += "|..|\n";
+			log += "[/Input]\n";
+			ce_movie_log *m = ce_movie_log_new();
+			loaded = s != nullptr && ce_movie_log_parse(m, log.data(), log.size()) == 0 && ce_session_movie_load(s, m) == 0;
+			ce_movie_log_free(m);
+		});
+		CHECK(loaded && inputs.size() == 10);
+		for (int64_t f = 1; f <= 10; f++)
+		{
+			session.run("frameAdvance", {}, error);
+			CHECK(d.until([&] { return session.frame.get() == f; }, 30));
+		}
+		uint64_t rerecords = 0;
+		int64_t nearBefore = -1;
+		bool wrote = false;
+		session.onMachineWait([&](ce_session *s) {
+			if (s == nullptr) return;
+			ce_session_rerecord_counting(s, 1);
+			rerecords = ce_session_rerecords(s);
+			nearBefore = ce_session_greenzone_nearest(s, 10);
+			CHECK(ce_session_movie_journal_open(s, journal.string().c_str(), nullptr) == 0);
+			const size_t width = static_cast<size_t>(ce_session_button_count(s));
+			std::vector<uint8_t> states(6 * width, 0);
+			states[0 * width + 1] = 1; /* frame 7: Down, which the key names */
+			states[4 * width + 7] = 1; /* frame 11: Start, which it does not */
+			wrote = width == 8 && ce_session_movie_set_range(s, 7, 6, states.data(), nullptr) == 0;
+		});
+		CHECK(wrote && nearBefore > 7 && inputs.size() == 13);
+		const std::vector<std::string> edited = inputs.lines(6, 12);
+		CHECK(edited.size() == 7 && edited[1] != edited[0] && edited[5] != edited[0] && edited[5] != edited[1] && edited[6] == edited[0]);
+		const std::string movie = inputs.text();
+		CHECK(movie.find("P1 Start") != std::string::npos);
+		session.run("seek", {int64_t{3}}, error);
+		CHECK(d.until([&] { return session.frame.get() == 3; }, 30));
+		uint64_t rerecordsAfter = 0;
+		int64_t nearAfter = -1;
+		session.onMachineWait([&](ce_session *s) {
+			if (s == nullptr) return;
+			rerecordsAfter = ce_session_rerecords(s);
+			nearAfter = ce_session_greenzone_nearest(s, 10);
+			ce_session_movie_journal_close(s, 0);
+		});
+		std::printf("a range past the end: rerecords %llu then %llu, the nearest state to frame 10 %lld then %lld\n",
+			static_cast<unsigned long long>(rerecords), static_cast<unsigned long long>(rerecordsAfter), static_cast<long long>(nearBefore),
+			static_cast<long long>(nearAfter));
+		CHECK(rerecordsAfter == rerecords + 1);
+		CHECK(nearAfter >= 0 && nearAfter <= 7);
 		ce_movie_log *back = ce_movie_log_new();
 		CHECK(ce_movie_log_journal_replay(back, journal.string().c_str()) >= 0);
 		uint64_t len = 0;

@@ -137,23 +137,32 @@ bool InputLog::setRows(int64_t first, const std::vector<Buttons> &buttons, const
 {
 	std::shared_lock lock(m_);
 	if (s_ == nullptr || buttons.size() != axes.size()) return false;
-	if (buttons.empty()) return true;
-	const size_t count = buttons.size(), width = static_cast<size_t>(ce_session_button_count(s_)),
-				 axisCount = static_cast<size_t>(ce_session_axis_count(s_));
-	std::vector<uint8_t> states(count * width);
-	for (size_t i = 0; i < count; i++) buttons[i].each([&](size_t b) {
-		if (b < width) states[i * width + b] = 1;
-	});
-	/* the frames read, then written back with their analog values kept where
-	 * none were given: one edit at a time, as setRow */
-	std::lock_guard edit(edit_);
-	std::vector<int32_t> values(count * axisCount);
-	for (size_t i = 0; i < count && axisCount > 0; i++)
+	const size_t width = static_cast<size_t>(ce_session_button_count(s_)), axisCount = static_cast<size_t>(ce_session_axis_count(s_));
+	/* in pieces of 65,536 frames: one journal write a piece, and the movie's
+	 * lock, which the machine waits for before each frame, let go between them */
+	constexpr size_t piece = 65536;
+	bool ok = true;
+	for (size_t from = 0; from < buttons.size(); from += piece)
 	{
-		if (axes[i].size() >= axisCount) std::copy(axes[i].begin(), axes[i].begin() + static_cast<std::ptrdiff_t>(axisCount), values.begin() + static_cast<std::ptrdiff_t>(i * axisCount));
-		else ce_session_movie_get(s_, first + static_cast<int64_t>(i), nullptr, values.data() + i * axisCount);
+		const size_t count = std::min(piece, buttons.size() - from);
+		const int64_t at = first + static_cast<int64_t>(from);
+		std::vector<uint8_t> states(count * width);
+		for (size_t i = 0; i < count; i++) buttons[from + i].each([&](size_t b) {
+			if (b < width) states[i * width + b] = 1;
+		});
+		/* the frames read, then written back with their analog values kept
+		 * where none were given: one edit at a time, as setRow */
+		std::lock_guard edit(edit_);
+		std::vector<int32_t> values(count * axisCount);
+		for (size_t i = 0; i < count && axisCount > 0; i++)
+		{
+			const std::vector<int32_t> &given = axes[from + i];
+			if (given.size() >= axisCount) std::copy(given.begin(), given.begin() + static_cast<std::ptrdiff_t>(axisCount), values.begin() + static_cast<std::ptrdiff_t>(i * axisCount));
+			else ce_session_movie_get(s_, at + static_cast<int64_t>(i), nullptr, values.data() + i * axisCount);
+		}
+		ok = ce_session_movie_set_range(s_, at, static_cast<int64_t>(count), states.data(), values.empty() ? nullptr : values.data()) == 0 && ok;
 	}
-	return ce_session_movie_set_range(s_, first, static_cast<int64_t>(count), states.data(), values.empty() ? nullptr : values.data()) == 0;
+	return ok;
 }
 
 void InputLog::insert(int64_t frame, int64_t count)

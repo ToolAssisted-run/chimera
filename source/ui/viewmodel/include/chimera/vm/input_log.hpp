@@ -42,7 +42,8 @@ public:
 	/* a whole frame: its buttons and its analog values (nullptr: as they are) */
 	bool setRow(int64_t frame, const Buttons &buttons, const int32_t *axes);
 	/* frames from `first` on, as setRow writes each (axes[i] empty: as they
-	 * are), in one edit of the movie: one write to its journal, not one a frame */
+	 * are), in one edit of the movie for every 65,536 frames: one write to its
+	 * journal a piece, not one a frame */
 	bool setRows(int64_t first, const std::vector<Buttons> &buttons, const std::vector<std::vector<int32_t>> &axes);
 	/* an analog control's value when nothing is held */
 	void neutralAxes(int32_t *out) const;

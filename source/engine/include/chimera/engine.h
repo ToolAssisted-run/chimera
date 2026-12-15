@@ -1901,9 +1901,15 @@ CE_API int32_t ce_session_movie_set(ce_session *s, int64_t frame, const uint8_t 
  * journal, so a paste of many frames is not a flush of the journal for each
  * one: states, count * ce_session_button_count bytes, frame after frame (NULL
  * for none pressed); axes, count * ce_session_axis_count values (NULL for
- * neutral). 0, or -1 for a frame before 0 or a count below 0. */
+ * neutral). 0, or -1 for a frame before 0, a count below 0, or a count or a
+ * gap before `first` past the movie's end of more than 2^31 frames.
+ * The movie's lock is held for the whole call, and the machine's thread waits
+ * for it before each frame it plays; the call also makes a copy of every
+ * frame's line. So a caller writes a very large range in pieces: the window
+ * writes 65,536 frames a call, one journal write and flush a piece. */
 CE_API int32_t ce_session_movie_set_range(ce_session *s, int64_t first, int64_t count, const uint8_t *states, const int32_t *axes);
-/* Shortens the movie, or lengthens it with empty frames. */
+/* Shortens the movie, or lengthens it with empty frames (their journal lines
+ * in one write and flush for every 65,536 frames). */
 CE_API void ce_session_movie_resize(ce_session *s, int64_t frames);
 /* `count` empty frames put in at `frame` (the frames from it move later),
  * and `count` frames taken out from `frame` (the ones after move earlier).
