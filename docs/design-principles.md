@@ -8938,6 +8938,10 @@ Tested:
 Not tried: clicking through the window by hand in the Windows build. The
 harness opens it, picks and accepts in code.
 
+2026-12-15: the 29 colour roles that painted nothing were taken out of the
+sixty files, no other colour changed; see "Theme roles that paint nothing are
+taken out of the themes".
+
 ## A package's picture size is room, not a buffer held (2026-10-19)
 
 The owner decided DuckStation offers internal resolutions up to 16x (#316's
@@ -25633,3 +25637,112 @@ machine with its own default the firmware entry that default names. All 134
 meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
 the engine compiles for Windows, and the package tests pass on all 83
 published packages.
+
+## RAM Watch, RAM Search, the Lua Console and column headings take the theme's list colours (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A theme gives colours by role, and the Theme window's drawing shows each role
+on the part it is meant for. Some roles had that part in Chimera but nothing
+asked for them: the lists of RAM Watch, RAM Search and the Lua Console drew
+their lines in the piano roll's `RollGridLines` rather than the lists'
+`GridLines`, the Lua Console drew its plain rows of scripts in the field
+colour rather than `RowDefault` as the two RAM windows do, and no heading of a
+list's columns used `HeaderBackground` or `HeaderText`. A theme author who
+changed one of these saw the drawing change and nothing else.
+
+Decided with the question of the roles that paint nothing (the next
+section): a role whose part exists is wired to it. Now:
+
+- RAM Watch, RAM Search and the Lua Console draw their lists' lines in
+  `GridLines`. In the built-in Dark theme that is #3C3C3C where it was
+  #3A3A3A; in Light both are the desktop's.
+- The Lua Console's plain rows are `RowDefault`, as in the RAM windows. In
+  Dark it is the same colour as before (#1E1E1E); in Light it is white where
+  the desktop's field colour was used.
+- The headings of the lists' columns (RAM Watch, RAM Search, the Lua
+  Console, New Project's firmware list and Locate Project Files) have their
+  text in `HeaderText` and are drawn on `HeaderBackground`. In Dark that is
+  #E0E0E0 on #333333, where it was the button's #E8E8E8 on the window's
+  #2B2B2B (or the button's #3A3A3A in the two windows whose headings are
+  boxed); in Light both are the desktop's control colours, as before.
+
+The menus' own roles (`MenuSelectedBackground`, `MenuSelectedText`,
+`MenuBorder`) are not wired: the menus are drawn by Chimera's style, which
+takes the window's palette and has no way to ask for a role by name, and the
+row under the pointer shares the palette's selection colour with every list.
+They are taken out with the roles that paint nothing.
+
+Tested by a new test, `theme roles` (`source/ui/qt/tests/theme-roles.py`):
+every role the built-in Dark theme names must be asked for by name somewhere
+in the window's code other than the Theme window's drawing. Until the roles
+that paint nothing are taken out in the next commit, it carries their list.
+Putting `RollGridLines` back in RAM Watch, RAM Search and the Lua Console made
+it fail naming `GridLines`.
+
+## Theme roles that paint nothing are taken out of the themes (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The two built-in themes named 107 colour roles, and the sixty shipped themes
+gave all 107. After the roles whose part exists were wired (the section
+before this one), 29 were still asked for by nothing in Chimera:
+`ShadedBackground`, `GlyphForeground`, `ReadOnlyBackground`,
+`MenuSelectedBackground`, `MenuSelectedText`, `MenuBorder`,
+`ToolStripBackground`, `ToolStripText`, `StatusBarBackground`,
+`StatusBarText`, `InactiveSelection`, `InactiveSelectionText`,
+`HoverBackground`, `AccentReady`, `AccentWarningBackground`, the five
+`AnalogRange` roles, the six `Meter` roles, `EmulatorViewport`,
+`OsdStickyInput` and `OsdCurrentAndPreviousInput`. Chimera has no tool strip,
+level meter or analog-range widget; its status bar is drawn in the window's
+colours, its menus' chosen row in the selection's (the style that draws them
+cannot ask for a role by name), and the area around the game is black. The
+Theme window's drawing and docs/theming.md showed each of these on a part, so
+a theme author who changed one saw the drawing change and nothing in Chimera.
+
+The question put to the owner: take them out, keep them listed as retired, or
+keep them as reserved for later?
+
+Decided: take them out of the two built-in themes, the Theme window's
+drawing, docs/theming.md and the sixty shipped files, with no colour that
+paints anything changed. The shipped themes were otherwise taken as given on
+2026-10-19 (the section "Chimera ships sixty themes"); only the 29 lines were
+removed from each file, by a script that checked each file's other colours
+were unchanged.
+
+- The built-in themes and every shipped file now give 78 roles.
+- The Theme window's drawing no longer shows the tool strip, the read-only
+  field, the drop-down's arrow, the "ready" word, the warning box, the level
+  meter, the analog-range box, the shaded box, or the list rows under the
+  pointer and chosen without the focus. Its status bar is drawn as the main
+  window's is (the window's colours with a `Border` line above it), and its
+  menu's chosen rows in `Selection` and `SelectionText`, as the menus are.
+  The nine texts only those parts used are taken out of the 26 language
+  tables.
+- A theme file that still gives the old roles loads as before: a role the
+  window does not know is ignored, as it always was, so nothing reads them.
+
+Tested:
+
+- `theme roles` now has no list of roles waiting: every role Dark names must
+  be asked for by the window's code, Light must name the same, and no shipped
+  theme may give a role Dark does not have. Adding a made-up role to
+  dark.json made it fail naming the role; a shipped file that still gave the
+  old roles made it fail naming the file.
+- A new window test, `theme old roles`, runs the window three times with one
+  theme in the same folder, a script choosing it and opening fourteen tool
+  and Config windows besides the main one, the Theme window among them:
+  twice with Dark's colours, which must give the same pictures (so that the
+  comparison can tell), and once with Dark's colours plus every role taken
+  out given a loud magenta, as an old file would give them, which must give
+  the same pictures again and load with no file refused. Before the drawing
+  was changed, the Theme window's picture differed in that run.
+- Measured once, not kept as a test: the main window and thirteen tool and
+  Config windows were shot under each of the 62 themes before and after the
+  roles were taken out (the Theme window left out, as its drawing changed on
+  purpose). All 806 pictures of the thirteen windows other than TAStudio
+  were the same, byte for byte. Of the 62 pictures of TAStudio, 25 were the
+  same; the other 37 differed only inside the piano roll, and 25 of those
+  also differed between two runs of the same build before the change: the
+  roll sometimes keeps the colours of the theme that was on when it was
+  first drawn (Dark, at first), whatever theme is chosen after it. Of the 12
+  that were steady before the change and differed after it, every one had
+  the roll in exactly Dark's colours in one of the two pictures and in the
+  theme's own in the other. That is an older fault of the roll, not of this
+  change, and it is left as it is.

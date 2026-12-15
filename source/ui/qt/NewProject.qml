@@ -533,7 +533,8 @@ ApplicationWindow {
                                         objectName: "firmwareHeading" + index
                                         text: modelData
                                         width: firmwareTable.shownWidth(index, firmwareList.width)
-                                        background: Rectangle { color: palette.button; border.color: palette.mid }
+                                        textColour: win.themeColor("HeaderText", String(palette.buttonText))
+                                        background: Rectangle { color: win.themeColor("HeaderBackground", String(palette.button)); border.color: palette.mid }
                                         onResizing: (w) => { const all = firmwareTable.widths.slice(); all[index] = w; firmwareTable.widths = all }
                                     }
                                 }

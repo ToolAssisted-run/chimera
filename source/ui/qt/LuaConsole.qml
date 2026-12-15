@@ -19,7 +19,7 @@ ApplicationWindow {
     property QtObject clipboard: null
     property var themeColor: (role, fallback) => fallback
     // the lines between the scripts' rows and columns, as the theme gives Chimera's lists
-    readonly property color gridColour: win.themeColor("RollGridLines", String(Qt.darker(palette.base, 1.25)))
+    readonly property color gridColour: win.themeColor("GridLines", String(Qt.darker(palette.base, 1.25)))
     property QtObject customize: null
     property QtObject toolWindows: null
     property Window mainWindow: null
@@ -338,10 +338,14 @@ ApplicationWindow {
                     padding: 2
                     Layout.preferredWidth: 24
                     onClicked: win.vm.run("sort", ["Path"])
+                    // drawn on the theme's heading colour, as the Script heading is
+                    Rectangle { z: -2; anchors.fill: parent; color: win.themeColor("HeaderBackground", String(win.palette.window)) }
                 }
                 ColumnHeading {
                     objectName: "luaScriptHeading"
                     text: qsTrId("lua_console.script")
+                    textColour: win.themeColor("HeaderText", String(palette.buttonText))
+                    fill: win.themeColor("HeaderBackground", String(palette.window))
                     minimum: 40
                     Layout.preferredWidth: win.scriptWidth
                     onClicked: win.vm.run("sort", ["Script"])
@@ -353,7 +357,9 @@ ApplicationWindow {
                     flat: true
                     padding: 2
                     Layout.fillWidth: true
+                    palette.buttonText: win.themeColor("HeaderText", String(win.palette.buttonText))
                     onClicked: win.vm.run("sort", ["Path"])
+                    Rectangle { z: -2; anchors.fill: parent; color: win.themeColor("HeaderBackground", String(win.palette.window)) }
                 }
             }
             ListView {
@@ -382,7 +388,7 @@ ApplicationWindow {
                          : row.model.separator ? palette.window
                          : row.model.state === "paused" ? win.themeColor("RowPaused", "#FFB6C1")
                          : row.model.state === "running" ? win.themeColor("RowActive", "#E0FFFF")
-                         : palette.base
+                         : win.themeColor("RowDefault", palette.base)
                     // the grid, as Chimera's list draws it: a line under every row and between the columns
                     Repeater {
                         model: [24, 24 + win.scriptWidth]
