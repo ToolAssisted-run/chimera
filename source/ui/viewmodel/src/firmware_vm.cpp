@@ -107,7 +107,10 @@ std::string FirmwareViewModel::Row::statusText() const
 	case Unrecognised: return tr("firmware.unrecognised");
 	case Custom: return tr("firmware.custom", {std::to_string(size)});
 	case Unreadable: return tr("firmware.gone");
-	default: return candidates >= 2 ? tr("firmware.candidates", {std::to_string(candidates)}) : tr("project_files.not_found");
+	default:
+		if (candidates >= 2) return tr("firmware.candidates", {std::to_string(candidates)});
+		/* one the core starts without, as New Project says it */
+		return tr(required ? "project_files.not_found" : "new_project.firmware_optional");
 	}
 }
 
@@ -149,7 +152,7 @@ std::string FirmwareViewModel::keyOf(const Row &r) { return r.sha1.empty() ? r.i
 FirmwareViewModel::FirmwareViewModel(Dispatcher &dispatcher, CoresViewModel &cores) : ViewModel("firmware", dispatcher), cores_(cores)
 {
 	expose("status", "what the firmware window last had to say", status);
-	expose("missing", "declarations with nothing on hand", missing);
+	expose("missing", "required declarations with nothing on hand (an optional one is not counted)", missing);
 	expose("shows", "which cores' files are listed: 0 all, 1 the emulators', 2 the game cores'", shows, true);
 	expose("showAll", "every release of an id declared many times, not only the dumps on hand", showAll, true);
 	expose("picked", "the line picked in the list (-1: none)", picked, true);
@@ -354,9 +357,13 @@ void FirmwareViewModel::survey()
 			{
 				if (field(cfg, "kind") == "game") g.gameCore = true;
 				if (const json::Json *list = cfg.find("firmware"); list != nullptr && list->kind == json::Json::Kind::Array)
-					for (const json::Json &decl : list->items)
+				{
+					const std::vector<bool> required = firmwareRequired(*list);
+					for (size_t at = 0; at < list->items.size(); at++)
 					{
+						const json::Json &decl = list->items[at];
 						Row r;
+						r.required = required[at];
 						r.core = g.core;
 						r.id = field(decl, "id");
 						r.display = field(decl, "display").empty() ? r.id : field(decl, "display");
@@ -407,6 +414,7 @@ void FirmwareViewModel::survey()
 						g.rows.push_back(rows_.size());
 						rows_.push_back(std::move(r));
 					}
+				}
 			}
 			ce_package_free(pk);
 		}
@@ -421,7 +429,7 @@ void FirmwareViewModel::survey()
 		return lower(a.core) < lower(b.core);
 	});
 	int64_t none = 0;
-	for (const Row &r : rows_) none += r.onHand() ? 0 : 1;
+	for (const Row &r : rows_) none += r.onHand() || !r.required ? 0 : 1;
 	missing.set(none);
 	render();
 }

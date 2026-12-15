@@ -442,13 +442,14 @@ CE_API const char *ce_firmware_record_line(const char *pairs, uint64_t *len_out)
  *   {"setting": name, "is": v}      the setting has that value
  *   {"setting": name, "in": [v..]}  ...one of those values
  *   {"all": [c..]} {"any": [c..]} {"not": c}
- * Every applying entry is REQUIRED - the decisions nail each requirement
- * to one exact file or to nothing; variants of one id are separate
- * entries with disjoint conditions (a sync setting picks between them),
- * and optional firmware does not exist. An entry without a condition
- * always applies. Malformed conditions evaluate false. Returns a JSON
- * array [{"id":..,"index":n}] in declaration order, n being the
- * position in decl_json (thread-local; invalidated by the next call). */
+ * Variants of one id are separate entries with disjoint conditions (a
+ * sync setting picks between them). An entry without a condition always
+ * applies. Malformed conditions evaluate false. An applying entry is
+ * required unless it says "required": false (the JSON value false, nothing
+ * else): such an entry is optional, and the core starts without it.
+ * Returns a JSON array [{"id":..,"index":n,"required":b}] in declaration
+ * order, n being the position in decl_json (thread-local; invalidated by
+ * the next call). */
 CE_API const char *ce_firmware_evaluate(
 	const char *decl_json, uint64_t decl_len,
 	const char *slots_json, uint64_t slots_len,

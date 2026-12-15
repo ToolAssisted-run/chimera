@@ -105,10 +105,17 @@ struct FirmwareNeed
 	size_t declIndex = 0;
 	/* the file found, empty when none, and its hash */
 	std::string path, how, sha1;
-	/* false: the package says the core starts without it (an optional
-	 * identity file), so none found is no reason to refuse, as Chimera's */
+	/* false: the package says the core starts without it ("required":
+	 * false, an optional file), so none found is no reason to refuse; the
+	 * engine's answer (ce_firmware_evaluate) */
 	bool required = true;
 };
+
+/* Whether each entry of a package's "firmware" array is required when it
+ * applies, by the engine's rule (ce_firmware_evaluate): false for an entry
+ * that says "required": false, which the core starts without. For the
+ * Firmware window, which lists every entry whatever its condition. */
+std::vector<bool> firmwareRequired(const json::Json &firmwareDecl);
 
 /* What a machine with this package, these game files and these settings
  * needs, each with the file found for it. firmwareDecl: the package's

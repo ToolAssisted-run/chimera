@@ -2514,6 +2514,7 @@ void NewProjectViewModel::evaluate()
 	{
 		Need need{n.id, n.display.empty() ? n.id : n.display, n.path, n.how, n.sha1};
 		need.declIndex = n.declIndex;
+		need.required = n.required;
 		std::string declared;
 		const Json *entry = nullptr;
 		/* the entry the engine chose: entries may share an id, one for each
@@ -2527,7 +2528,6 @@ void NewProjectViewModel::evaluate()
 			need.name = text("name");
 			need.label = text("label");
 			need.description = text("description");
-			if (const Json *r = f.find("required")) need.required = r->boolean;
 			need.acceptAny = acceptsAnyFile(f);
 		}
 		need.declSha1 = declared;

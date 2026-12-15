@@ -215,6 +215,32 @@ std::vector<const FirmwareFile *> hintCandidates(const Json &decl, const std::ve
 	return candidates;
 }
 
+std::vector<bool> firmwareRequired(const Json &firmwareDecl)
+{
+	std::vector<bool> required(firmwareDecl.items.size(), true);
+	/* every entry, its condition left out, so each applies: the engine says
+	 * of each whether it is required when it applies */
+	Json all = firmwareDecl;
+	for (Json &entry : all.items)
+		entry.members.erase(std::remove_if(entry.members.begin(), entry.members.end(),
+								[](const auto &m) { return m.first == "requiredWhen"; }),
+			entry.members.end());
+	const std::string declText = json::write(all);
+	uint64_t len = 0;
+	const char *out = ce_firmware_evaluate(declText.data(), declText.size(), "{}", 2, "{}", 2, &len);
+	Json list;
+	std::string error;
+	if (out == nullptr || !json::parse(std::string_view(out, static_cast<size_t>(len)), list, error)) return required;
+	for (const Json &e : list.items)
+	{
+		const Json *i = e.find("index");
+		const Json *r = e.find("required");
+		if (i != nullptr && r != nullptr && r->kind == Json::Kind::Bool && i->number() >= 0 && i->number() < required.size())
+			required[static_cast<size_t>(i->number())] = r->boolean;
+	}
+	return required;
+}
+
 std::vector<FirmwareNeed> neededFirmware(const Json &firmwareDecl, const Json &settingsDecl, const std::string &slotsJson,
 	const Json &settings, const Json &pins, const std::vector<FirmwareFile> &index)
 {
@@ -249,7 +275,8 @@ std::vector<FirmwareNeed> neededFirmware(const Json &firmwareDecl, const Json &s
 		if (i == nullptr || i->number() < 0 || i->number() >= firmwareDecl.items.size()) continue;
 		const Json &decl = firmwareDecl.items[static_cast<size_t>(i->number())];
 		FirmwareNeed need{text(decl, "id"), text(decl, "display"), static_cast<size_t>(i->number()), {}, {}};
-		if (const Json *r = decl.find("required"); r != nullptr && r->kind == Json::Kind::Bool) need.required = r->boolean;
+		/* whether it is required is the engine's answer, as whether it applies */
+		if (const Json *r = e.find("required"); r != nullptr && r->kind == Json::Kind::Bool) need.required = r->boolean;
 		std::string pinned;
 		for (const Json &p : pins.items)
 			if (text(p, "id") == need.id) pinned = text(p, "sha1");
