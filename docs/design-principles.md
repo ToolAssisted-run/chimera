@@ -14018,6 +14018,10 @@ CI, and `cfc7e46a` and `d8a2c68e`, which had no CI run of their own (pushed
 together with a later commit). The workflow's YAML parses. The release itself runs
 only on GitHub; the next nightly is its test.
 
+Changed on 2026-12-15: a nightly now also waits for the macOS workflow. See
+"A nightly waits for the macOS tests too, which run every day (user-decided,
+2026-12-15)" at the end of this log.
+
 ## Scripts can change memory values, and keep userdata with branches (user-decided, 2026-11-06)
 
 Issue 534 asked for four things scripts written for other emulators need,
@@ -24883,3 +24887,59 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## A nightly waits for the macOS tests too, which run every day (user-decided, 2026-12-15)
+
+Since 2026-11-06 a nightly was the newest commit of `main` that passed the CI
+workflow (`ci.yml`). The tests on the two Macs are a separate workflow
+(`macos.yml`), which the release did not look at, and which had no daily run.
+So a commit whose Mac tests failed could still be published, Mac apps
+included. Nightlies are never deleted, so such a build would have stayed in
+the archive.
+
+The question put to the owner: should a nightly wait for the macOS tests as
+well as for CI? The choices were: wait for both, and run the macOS tests every
+day as CI is; wait for both, with no daily run; or keep CI alone and say so.
+
+Decided by the owner: wait for both, with the macOS tests run every day.
+
+- `release.yml` releases the newest commit on main's own line that has a
+  passing run of `ci.yml` and a passing run of `macos.yml`. The macOS
+  workflow is named by its file, because its display name is easy to change
+  by accident. When main's head is not released, the log says which of the
+  two it has not passed.
+- `macos.yml` runs every day at 04:00 UTC, as `ci.yml` does, an hour before
+  the release. Its concurrency group already holds the event, so the daily run
+  and a push do not cancel each other.
+- The rest of the 2026-11-06 decision is unchanged: the search still stops at
+  the newest commit that changed the workflows, and a scheduled run still
+  publishes nothing when the commit it would release is the last nightly's.
+
+The cost, which the owner was told: the Intel Mac runner sometimes fails for
+reasons outside Chimera (a download that does not answer, a timing check a
+slow machine misses). On such a day the nightly is of an older commit, or
+there is none, until the failed job is run again and passes. A run that
+passes on a second attempt counts.
+
+Measured on 2026-12-15, with GitHub's records of the runs on `main` (read
+only): the new choice was tried on the 31 runs of the release from 2026-11-16
+to 2026-12-15, each from main's head at the time and with the test runs
+started by then. It would have picked the same commit 28 times, and an older
+one 3 times: on
+2026-12-01 and 2026-12-08 the Intel Mac's unit tests had failed on main's
+head (on 2026-12-01 the Apple silicon Mac's too), and on 2026-12-09 the
+Mac tests of main's head had not passed. No day would have been left without
+a nightly. Of the last 200 runs of `macos.yml` on `main`, 129 passed, 23
+failed and 47 were cancelled by a newer push; a passing run took 31 minutes
+at the median and 58 at the 90th percentile.
+
+Tested: the step that picks the commit was taken out of `release.yml` and run
+in a copy of `main` with a stand-in for `gh` that answered from those
+records. For main's head of 2026-12-09 it picked the commit before it and
+said the head had not passed the macOS workflow; with the macOS condition
+taken out it picked the head, so the check is what makes the difference.
+With no passing runs at all it stopped with the error. Both workflows' YAML
+parses. The release itself runs only on GitHub: a pull request's trial of it
+never runs this step (it builds the pull request's own commit), so only the
+first scheduled nightly after the merge shows the choice working, and the
+first daily run of `macos.yml` shows the schedule.

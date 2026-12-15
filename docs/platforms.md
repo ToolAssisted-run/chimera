@@ -29,7 +29,9 @@ them, and fused multiply-adds round floating point differently (owner,
 there before that was noticed, and need such a processor.
 
 The names in the last two columns are GitHub's machines (runners). The release
-builds all six and publishes them together, or none. Each is started once
+builds all six and publishes them together, or none, from the newest commit of
+`main` that passed both the CI workflow and the macOS workflow (user-decided,
+2026-12-15). Each is started once
 before it is published (`--version`, which must name the commit). A Windows
 build cannot start on the Linux machine that makes it, so it is started on a
 Windows machine of its CPU.
