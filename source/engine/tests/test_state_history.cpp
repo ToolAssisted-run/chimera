@@ -713,6 +713,138 @@ int main(void)
 			assert(std::memcmp(g_machine.cell, truth[60].data(), Machine::kCells) == 0);
 		}
 	}
+	{ // A marker behind the history's end (user-decided, 2026-12-15). The
+	  // history only grows at its end, so a pinned frame the machine stands on
+	  // behind it, after a seek back, had no state: it is kept beside the
+	  // history as a whole state. Three ways to be behind the end: a period
+	  // of 20, the greenzone off (with 90 pinned and stored first), and every
+	  // frame with the near band's stride skipping 45. Each time: pinned on
+	  // the machine's frame, 45 is offered and restores as itself; pinned
+	  // again it takes no second copy; a frame pinned ahead and then played
+	  // through (47) is kept too; it comes back from a saved history; an edit
+	  // at 45 keeps it and one before drops both.
+		const chimera::HostApi api = fakeHost();
+		for (int pass = 0; pass < 3; pass++)
+		{
+			g_machine = Machine{};
+			History h;
+			h.helpers(false);
+			h.configure(&api, nullptr, 64ull << 20);
+			if (pass == 0) h.capturePeriod(20);
+			if (pass == 2) { h.capturePeriod(1); h.fixNearStride(8); }
+			std::vector<std::array<uint8_t, Machine::kCells>> truth(1);
+			std::memcpy(truth[0].data(), g_machine.cell, Machine::kCells);
+			auto step = [&](int64_t f) {
+				h.beforeAdvance();
+				advance(f);
+				std::array<uint8_t, Machine::kCells> at{};
+				std::memcpy(at.data(), g_machine.cell, Machine::kCells);
+				if (truth.size() <= static_cast<size_t>(f)) truth.resize(static_cast<size_t>(f) + 1);
+				truth[static_cast<size_t>(f)] = at;
+				const uint8_t note[2] = { static_cast<uint8_t>(f & 0xFF), 0x5A };
+				h.capture(f, note, sizeof note);
+			};
+			h.capture(0);
+			if (pass == 1)
+			{
+				h.capturePeriod(0);
+				h.pin(90, true);
+			}
+			for (int64_t f = 1; f <= 100; f++) step(f);
+			if (pass == 1) assert(h.nearest(100) == 90);
+			assert(h.nearest(45) != 45 && h.nearest(47) != 47);
+			/* back to the stored frame before 45, and played to it: a replay */
+			const int64_t from = h.nearest(44);
+			assert(from >= 0 && from < 44);
+			assert(h.restore(from, error));
+			for (int64_t f = from + 1; f <= 45; f++) step(f);
+			assert(h.nearest(45) != 45);
+			const uint64_t before = h.bytes();
+			const int64_t counted = h.count();
+			h.pin(45, true);
+			assert(h.nearest(45) == 45);
+			assert(h.count() == counted + 1);
+			assert(h.bytes() > before);             /* counted in what the history holds */
+			const uint64_t once = h.bytes();
+			h.unpinAll();                            /* the window pins every marker again */
+			h.pin(45, true);
+			assert(h.bytes() == once && h.count() == counted + 1);
+			/* pinned ahead, then played through */
+			h.pin(47, true);
+			assert(h.nearest(47) != 47);
+			step(46);
+			step(47);
+			assert(h.nearest(47) == 47);
+			/* each restores as itself, and plays on as the movie */
+			for (int64_t f : { int64_t{45}, int64_t{47} })
+			{
+				assert(h.restore(f, error));
+				assert(std::memcmp(g_machine.cell, truth[static_cast<size_t>(f)].data(), Machine::kCells) == 0);
+				/* the note the capture was given rides along (a pin gives none) */
+				size_t len = 0;
+				const uint8_t *note = h.noteFor(f, len);
+				if (f == 47) assert(note != nullptr && len == 2 && note[0] == 47 && note[1] == 0x5A);
+				else assert(note == nullptr);
+			}
+			assert(h.restore(45, error));
+			step(46);
+			assert(std::memcmp(g_machine.cell, truth[46].data(), Machine::kCells) == 0);
+			/* saved with the history, and read back */
+			assert(h.saveTo("work-history-kept.bin", "fake", error));
+			History back;
+			back.helpers(false);
+			back.configure(&api, nullptr, 64ull << 20);
+			assert(back.loadFrom("work-history-kept.bin", "fake", error));
+			assert(back.nearest(45) == 45 && back.nearest(47) == 47 && back.count() == h.count());
+			assert(back.restore(45, error));
+			assert(std::memcmp(g_machine.cell, truth[45].data(), Machine::kCells) == 0);
+			{
+				size_t len = 0;
+				const uint8_t *note = back.noteFor(47, len);
+				assert(note != nullptr && len == 2 && note[0] == 47);
+			}
+			/* a file cut inside those states is damage */
+			{
+				std::ifstream in("work-history-kept.bin", std::ios::binary);
+				std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+				all.resize(all.size() - 3);
+				std::ofstream out("work-history-kept.bin", std::ios::binary | std::ios::trunc);
+				out.write(all.data(), static_cast<std::streamsize>(all.size()));
+			}
+			History cut;
+			cut.configure(&api, nullptr, 64ull << 20);
+			assert(!cut.loadFrom("work-history-kept.bin", "fake", error) && cut.count() == 0);
+			std::remove("work-history-kept.bin");
+			/* an edit at 45 keeps it, and drops 47; one before 45 drops it */
+			h.invalidateAfter(45);
+			assert(h.nearest(45) == 45 && h.nearest(47) == 45);
+			h.invalidateAfter(44);
+			assert(h.nearest(45) != 45);
+			if (pass == 1) assert(h.nearest(100) == from);
+		}
+	}
+	{ // Clear Greenzone keeps a pinned frame's kept state, and gives back one
+	  // whose frame is no longer pinned (user-decided, 2026-12-15)
+		const chimera::HostApi api = fakeHost();
+		g_machine = Machine{};
+		History h;
+		h.helpers(false);
+		h.configure(&api, nullptr, 64ull << 20);
+		h.capturePeriod(20);
+		h.capture(0);
+		for (int64_t f = 1; f <= 60; f++) { h.beforeAdvance(); advance(f); h.capture(f); }
+		assert(h.restore(20, error));
+		for (int64_t f = 21; f <= 25; f++) { h.beforeAdvance(); advance(f); h.capture(f); }
+		h.pin(25, true);
+		for (int64_t f = 26; f <= 30; f++) { h.beforeAdvance(); advance(f); h.capture(f); }
+		h.pin(30, true);
+		assert(h.nearest(25) == 25 && h.nearest(30) == 30);
+		h.pin(30, false);
+		h.clearKeeping(60);
+		assert(h.nearest(25) == 25 && h.nearest(30) == 25);
+		h.clear();
+		assert(h.nearest(25) == -1 && h.count() == 0 && h.bytes() == 0);
+	}
 	{ // Off, a pinned frame is stored when the machine plays it, and nothing else
 	  // is (issue 660): an edit far behind the machine goes back to the nearest
 	  // pinned frame instead of frame 0. An edit before it drops it as it drops

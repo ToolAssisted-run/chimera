@@ -17031,6 +17031,10 @@ lastSeekFrames, which now covers only the first part of a seek (1 frame, from
 the state, then the rest is played), so it counts the frames the machine runs
 too (14 and 1; it was 20 and 1).
 
+2026-12-15: for markers, the rule that a state kept outside the history is
+used only while the greenzone is off no longer holds; see "A marker behind the
+end of the state history keeps its state beside it" at the end of this log.
+
 ## The frame counter's second figure, reviewed and kept (2026-11-27, issue 661)
 
 A Vita3K project was played ahead, a branch saved, the project saved,
@@ -25246,3 +25250,72 @@ version 3 and of version 4, keeps one of format 2 (`#f2`), and does not load
 one of format 1 (`#f1`). The branch test turns a branch's state into a
 format-1 file and checks that loading the branch replays to its frame and
 writes a state of today's format again.
+
+## A marker behind the end of the state history keeps its state beside it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A marker that keeps its state is a frame the state history (the stored
+states a seek goes back to, also called the greenzone) holds on to. Since
+issue 578 a marker set on the frame the machine stands on is stored at once,
+and since issue 660 a marker's frame is stored with the greenzone off too.
+Neither worked behind the end of the history. The history only grows at its
+end (2026-10-10, issue 238), so a frame at or before the last stored frame
+counts as one played again, and nothing is stored for it. A person who
+seeked back to frame 513 in a history that ended at 1000, and set a marker
+there, got no state for it: not then, not when the frame was played again,
+and not with "Keep every marker's frame" ticked. The same held for a frame
+the greenzone's period or the near band's stride had skipped.
+
+The question put to the owner: which earlier rule may give way? (1) Keep
+such a marker's state beside the history, as a branch's state is kept, used
+with the greenzone on or off and saved with the history; (2) store it in the
+middle of the history as a stretch of its own, against the rule that the
+history grows only at its end; or (3) change nothing and write the limit
+down. Decided: (1).
+
+This amends, for markers, the rule of issue 660 that a state kept outside
+the history is used only while the greenzone is off. A branch's state, kept
+in its own file, is still used only while the greenzone is off. A marker's
+state kept beside the history is used either way.
+
+What changed, in the engine (`StateHistory`, state_history.cpp):
+
+- When a pinned frame (a marker that keeps its state) is reached at or behind
+  the history's end, by being pinned while the machine stands on it or by
+  being played through, the machine's whole state is taken and kept beside
+  the history, packed, in memory. It is taken once: the window pins every
+  marker again on many changes, and a frame that already has a state is not
+  taken twice.
+- `nearest` offers such a frame and `restore` puts the machine on it, so a
+  seek, the piano roll's green cells and everything that goes through
+  `ce_session_greenzone_nearest` and `ce_session_greenzone_restore` use it,
+  with the greenzone on or off. Its bytes are counted in what the history
+  holds, and its note rides along as a stored frame's does.
+- It is dropped by an edit at or before its frame (`invalidateAfter`), with
+  the other states past the edit; so the states a save leaves out for a
+  machine changed outside its movie leave it out too. Clear Greenzone keeps
+  it while its frame is still a marker's. A state for the frame stored later
+  in the history itself replaces it.
+- A saved history (`history.bin`) holds these states after its stretches. A
+  history saved before this ends after its stretches and is read as holding
+  none. This is part of savestate format 3, the same raise of the format
+  number as "Savestate format 3" above: there is one raise for both changes.
+  A build from before format 3 does not load a history saved by this one.
+
+Nothing in the window changed: it already pins each marker and asks the
+engine which frames have a state.
+
+`docs/state-manager.md` ("A marker's frame is always in the greenzone", the
+Greenzone box and the format sections) and the comments in `engine.h` say the
+same.
+
+Tested: a new engine test (`test_state_history`) goes back behind the end
+three ways (every 20 frames, the greenzone off with a later marker stored
+first, and every frame with the near band skipping the frame), sets a marker
+on the machine's frame and another ahead that is then played through, and
+checks that both are offered and restore as themselves, that pinning again
+takes no second copy, that they come back from a saved history, that a file
+cut inside them is refused as damaged, and that an edit at the frame keeps
+the state and one before it drops it. Another checks Clear Greenzone. With
+the new keeping taken out, the first test failed. The view-model test of the
+Greenzone box now also seeks back, sets a marker there, sees its state at
+once, and seeks back to it.

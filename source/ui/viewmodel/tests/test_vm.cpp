@@ -10792,6 +10792,24 @@ bool greenzoneChoice(const char *package, const char *rom)
 		session.setMarkers({Marker{here, "here", true}});
 		session.watchStates(here - 1, 2);
 		CHECK(d.until([&] { return session.hasState(here); }, 10));
+		/* and so does one set after a seek back, on a frame behind the end
+		 * of the history, which only grows at its end: its state is kept
+		 * beside the history (user-decided, 2026-12-15) */
+		advance(10);
+		const int64_t back = (here + 3) % 5 != 0 ? here + 3 : here + 4;
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
+		session.watchStates(back, 1);
+		d.until([] { return false; }, 0.2);
+		CHECK(!session.hasState(back));
+		session.setMarkers({Marker{here, "here", true}, Marker{back, "back", true}});
+		session.watchStates(back - 1, 2);
+		CHECK(d.until([&] { return session.hasState(back); }, 10));
+		/* a seek away and back lands on it */
+		session.run("seek", {here + 10}, error);
+		CHECK(d.until([&] { return session.frame.get() == here + 10; }, 30));
+		session.run("seek", {back}, error);
+		CHECK(d.until([&] { return session.frame.get() == back; }, 30));
 	}
 	/* one in five: twenty frames store few states; every frame: many more */
 	const int64_t s0 = session.greenzoneStates.get();

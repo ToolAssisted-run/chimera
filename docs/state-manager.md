@@ -395,7 +395,23 @@ another way is the same one (`ce_session_input_divergent_point`). A
 seek or an edit then goes back to the nearest of these at or before its target,
 or to frame 0. An edit before such a frame drops it, as it drops a stored
 state. A branch's state file is used only while the greenzone is off; with it
-on, the history's own states serve.
+on, the history's own states serve. A marker's state kept beside the history
+(below) is used either way.
+
+A marker behind the end of the history keeps its state beside it
+(user-decided, 2026-12-15). The history only grows at its end (2026-10-10),
+so a frame at or before its last stored frame counts as played again and is
+not stored: a marker set there after a seek back, or played through there,
+had no state. Now the machine's whole state is taken for such a pinned frame
+when the machine stands on it (`StateHistory::keepPinned`), packed and kept in
+memory beside the stretches, once: pinning the frame again takes no second
+copy. `nearest` offers it and `restore` loads it, with the greenzone on or
+off; the frames played on from it past the history's end leave a hole
+behind them, as after a branch's load. Its bytes count in what the history
+holds. An edit at or before its frame drops it, Clear Greenzone keeps it while
+its frame is still pinned, and a state stored for the frame in the history
+itself later replaces it. A saved history holds these states after its
+stretches (savestate format 3, "Format 3" below).
 
 ## The policy: everything until the budget is full, then a doubling shape (user-decided, 2026-09-15)
 
@@ -1219,7 +1235,10 @@ same code whatever the period.
   greenzone's and stays.
 - **Leaving Off stores a whole state at once**, at the frame the machine stands
   on, whatever the new period: the machine is not the stored copy of any frame,
-  so there is nothing to measure a delta from. The session does it inside
+  so there is nothing to measure a delta from. That is when the machine stands
+  past the history's end; at or behind it the frame counts as played again and
+  nothing is stored, unless it is a marker's, whose state is kept beside the
+  history (2026-12-15). The session does it inside
   `ce_session_greenzone_capture_period`, so the frontend only names the period.
 - **Edits made while Off are still honoured**: a frame after an edit the
   machine has not gone back to is refused when storing resumes.
@@ -2853,6 +2872,11 @@ answer, accepted with the others):
 - **The oldest readable format is 2.** A format-2 state file still loads, and
   a history saved under format 2 (`#f2` in its id) is still kept, so the
   histories and branch states people have today keep working.
+- **A saved history holds the markers' states kept beside it** (user-decided,
+  2026-12-15; see "A marker's frame is always in the greenzone"): after its
+  stretches, a count, then for each its frame, in order, its body and its
+  note, as a stretch's anchor is written. A history saved under format 2 ends
+  after its stretches and is read as holding none.
 
 Older builds read only up to their own number, so a build from before this
 refuses a state saved by this one, by its number, before it touches the

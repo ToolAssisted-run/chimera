@@ -268,6 +268,7 @@ void StateHistory::clear()
 	m_segments.clear();
 	m_holes.clear();
 	m_external.clear();
+	m_kept.clear();
 	m_loadedOutside = false;
 	m_bytes = 0;
 	m_epochOpen = false;
@@ -1388,7 +1389,7 @@ int64_t StateHistory::Segment::stepsTo(int64_t f) const
 
 int64_t StateHistory::count() const
 {
-	int64_t n = 0;
+	int64_t n = static_cast<int64_t>(m_kept.size());
 	for (const Segment &s : m_segments) n += 1 + static_cast<int64_t>(s.links.size());
 	return n;
 }
@@ -1410,10 +1411,20 @@ const uint8_t *StateHistory::noteFor(int64_t frame, size_t &lenOut) const
 		lenOut = l.note.size();
 		return l.note.empty() ? nullptr : l.note.data();
 	}
-	return nullptr;
+	const auto kept = m_kept.find(frame);
+	if (kept == m_kept.end() || kept->second.note.empty()) return nullptr;
+	lenOut = kept->second.note.size();
+	return kept->second.note.data();
 }
 
 int64_t StateHistory::nearest(int64_t frame) const
+{
+	const int64_t stored = storedNearest(frame);
+	const auto kept = m_kept.upper_bound(frame);
+	return kept == m_kept.begin() ? stored : std::max(stored, std::prev(kept)->first);
+}
+
+int64_t StateHistory::storedNearest(int64_t frame) const
 {
 	/* Stretches are ordered and never overlap, so the answer is in the last one
 	 * that starts at or before `frame` - found by searching rather than walking,
@@ -1636,6 +1647,13 @@ void StateHistory::capture(int64_t frame, const uint8_t *note, size_t noteLen)
 		try
 		{
 			captureOnce(frame, note, noteLen);
+			/* stored in a stretch now (played again after an edit cut the
+			 * history back to before it): the copy kept beside goes */
+			if (m_machineStored)
+			{
+				const auto kept = m_kept.find(frame);
+				if (kept != m_kept.end()) forgetKept(kept);
+			}
 			/* The disk budget is met on what has LANDED: a stretch costs the
 			 * disk when the writer reports it, which can be any capture after
 			 * it was spilled. So once a frame, whatever that frame did, what
@@ -2170,6 +2188,11 @@ void StateHistory::captureOnce(int64_t frame, const uint8_t *note, size_t noteLe
 		{
 			m_loadedOutside = false;
 			m_epochOpen = false;
+			/* A pinned frame is kept all the same, beside the history: a
+			 * marker set here after a seek back, or played through here
+			 * (user-decided, 2026-12-15). The history itself only grows at
+			 * its end (2026-10-10). */
+			keepPinned(frame, carried);
 			return;
 		}
 		/* Not a replay after all: this frame is in a hole a branch load left,
@@ -2413,6 +2436,7 @@ void StateHistory::invalidateAfter(int64_t frame)
 {
 	/* a state kept outside the history is as much a lie past an edit */
 	m_external.erase(m_external.upper_bound(frame), m_external.end());
+	for (auto it = m_kept.upper_bound(frame); it != m_kept.end();) forgetKept(it++);
 	/* the stretch being filled may be one of the ones about to go */
 	if (m_planPending && m_planFrame > frame) finishPlan();
 	/* The machine itself past the edit: what it plays from here is the old
@@ -2502,8 +2526,14 @@ void StateHistory::clearKeeping(int64_t keep)
 			li++;
 		}
 	}
+	/* a state kept beside the history stays as its frame does */
+	for (auto it = m_kept.begin(); it != m_kept.end();)
+	{
+		if (wanted(it->first)) ++it;
+		else forgetKept(it++);
+	}
 	/* the machine's own frame gone (it was not stored): nothing to measure the next frame from */
-	if (nearest(m_machineFrame) != m_machineFrame)
+	if (storedNearest(m_machineFrame) != m_machineFrame)
 	{
 		m_epochOpen = false;
 		m_machineStored = false;
@@ -2544,7 +2574,10 @@ void StateHistory::pin(int64_t frame, bool isPinned)
 	 * machine played that frame again, with a period ("every N frames")
 	 * between its multiples (issue 578): the machine is there now, so the
 	 * frame is stored now, as a capture with no frame run stores one (a
-	 * branch made). Off, nothing is stored, pins included. */
+	 * branch made). Off too (issue 660). Past the history's end it goes into
+	 * a stretch; at or behind it, captureOnce keeps it beside the history
+	 * (user-decided, 2026-12-15). A frame either holds already is not taken
+	 * again, which is what a caller that pins every marker again relies on. */
 	if (isPinned && enabled() && frame == m_machineFrame && nearest(frame) != frame) capture(frame);
 }
 
@@ -2573,6 +2606,42 @@ const std::string *StateHistory::externalAt(int64_t frame) const
 void StateHistory::forgetExternal(int64_t frame)
 {
 	m_external.erase(frame);
+}
+
+/* A pinned frame the history cannot store, because it is at or behind its
+ * end, kept as a whole state beside it (user-decided, 2026-12-15). Taken
+ * while the machine stands on the frame, as captureOnce's anchor is, and
+ * packed at once: a marker's state may wait for a long time. */
+void StateHistory::keepPinned(int64_t frame, const std::vector<uint8_t> &note)
+{
+	if (m_pinned.count(frame) == 0 || m_machineFrame != frame || m_kept.count(frame) != 0) return;
+	if (storedNearest(frame) == frame) return;
+	finishPlan();   /* one whole machine read at a time */
+	if (m_beforeState && !m_beforeState()) return;
+	Bytes bytes;
+	ByteSink sink{ &bytes };
+	WbxReturn r{};
+	if (m_lastAnchorBytes != 0) bytes.reserve(m_lastAnchorBytes + (m_lastAnchorBytes >> 4));
+	m_host->wbx_save_state(m_obj, sinkWrite, reinterpret_cast<uintptr_t>(&sink), &r);
+	raiseIfOut(sink);
+	if (!r.ok()) return;   /* not kept: reaching the frame costs a replay, as before */
+	Body state = packBody(Body::make(std::move(bytes)));
+	const uint64_t held = state.held();
+	m_kept.emplace(frame, Kept{ std::move(state), note });
+	m_bytes += held;
+	if (historyTrace())
+	{
+		fprintf(stderr, "[history] frame %lld: kept beside the history, %llu bytes\n",
+			(long long)frame, (unsigned long long)held);
+		fflush(stderr);
+	}
+	evict();
+}
+
+void StateHistory::forgetKept(std::map<int64_t, Kept>::iterator it)
+{
+	releaseBytes(it->second.state.held(), "kept");
+	m_kept.erase(it);
 }
 
 bool StateHistory::pinned(int64_t frame) const
@@ -3955,26 +4024,14 @@ bool StateHistory::restoreFailed(const Segment *seg, std::string &error, int64_t
 	 * worst; the owner's decision, 2026-10-18). Only when none loads is the
 	 * machine not to be trusted - miniBox then has it dead, as a load that
 	 * failed after replacing memory leaves it, and the frontend reloads. */
-	auto loadAnchor = [this](const Segment &g) {
-		if (!g.spilled)
-		{
-			WbxReturn r{};
-			MemBodyReader in(g.anchor);
-			BodySource anchor{ &in, g.anchor.size() };
-			m_host->wbx_load_state(m_obj, bodyRead, reinterpret_cast<uintptr_t>(&anchor), &r);
-			return r.ok() && in.verifyEnd();
-		}
-		std::string ignored;
-		return restoreSpilled(g, 0, ignored);
-	};
-	int64_t landed = loadAnchor(*seg) ? anchorFrame : -1;
+	int64_t landed = loadAnchorOf(*seg) ? anchorFrame : -1;
 	if (landed < 0)
 	{
 		for (size_t i = m_segments.size(); i-- > 0;)
 		{
 			const Segment &g = m_segments[i];
 			if (g.anchorFrame >= anchorFrame) continue;
-			if (loadAnchor(g)) { landed = g.anchorFrame; break; }
+			if (loadAnchorOf(g)) { landed = g.anchorFrame; break; }
 		}
 	}
 	const bool consistent = landed >= 0;
@@ -4002,6 +4059,65 @@ bool StateHistory::restoreFailed(const Segment *seg, std::string &error, int64_t
 	return false;
 }
 
+bool StateHistory::loadAnchorOf(const Segment &g)
+{
+	if (!g.spilled)
+	{
+		WbxReturn r{};
+		MemBodyReader in(g.anchor);
+		BodySource anchor{ &in, g.anchor.size() };
+		m_host->wbx_load_state(m_obj, bodyRead, reinterpret_cast<uintptr_t>(&anchor), &r);
+		return r.ok() && in.verifyEnd();
+	}
+	std::string ignored;
+	return restoreSpilled(g, 0, ignored);
+}
+
+/* The machine put on a pinned frame's state kept beside the history. It is
+ * not a stretch's frame, so no delta is measured from it, and it is taken as
+ * a load from outside is: frames played on from it past the history's end
+ * leave a hole behind them, as after a branch's load. One that will not load
+ * is given up, and the machine goes back on the nearest anchor before it that
+ * does, as restoreFailed does. */
+bool StateHistory::restoreKept(int64_t frame, std::string &error, int64_t *landedOn)
+{
+	const auto it = m_kept.find(frame);
+	WbxReturn r{};
+	{
+		MemBodyReader in(it->second.state);
+		BodySource src{ &in, it->second.state.size() };
+		m_host->wbx_load_state(m_obj, bodyRead, reinterpret_cast<uintptr_t>(&src), &r);
+		if (r.ok() && !in.verifyEnd())
+			std::snprintf(r.errorMessage, sizeof r.errorMessage, "%s", chimera::lang::tr("history.anchor_damaged", {std::to_string(frame)}).c_str());
+	}
+	m_epochOpen = false;
+	m_pastEditAt = -1;
+	m_editWhileUnknown = -1;
+	m_advanced = false;
+	if (r.ok())
+	{
+		m_machineFrame = frame;
+		m_machineStored = false;
+		m_loadedOutside = true;
+		return true;
+	}
+	error = r.errorMessage;
+	forgetKept(it);
+	int64_t landed = -1;
+	for (size_t i = m_segments.size(); i-- > 0;)
+	{
+		if (m_segments[i].anchorFrame > frame) continue;
+		if (loadAnchorOf(m_segments[i])) { landed = m_segments[i].anchorFrame; break; }
+	}
+	fprintf(stderr, "[history] the state kept for frame %lld could not be loaded (%s); the machine is %s\n",
+		(long long)frame, error.c_str(), landed >= 0 ? "back on an earlier anchor" : "NOT to be trusted - reload it");
+	fflush(stderr);
+	if (landedOn != nullptr) *landedOn = landed;
+	m_machineFrame = landed;
+	m_machineStored = landed >= 0;
+	return false;
+}
+
 bool StateHistory::restore(int64_t frame, std::string &error, int64_t *landedOn)
 {
 	/* a half-filled anchor is not a state; and a load replaces the machine the
@@ -4020,6 +4136,7 @@ bool StateHistory::restore(int64_t frame, std::string &error, int64_t *landedOn)
 	}
 	if (seg == nullptr)
 	{
+		if (m_kept.count(frame) != 0) return restoreKept(frame, error, landedOn);
 		error = chimera::lang::tr("history.no_state_at");
 		return false;   /* nothing was touched: the machine is where it was */
 	}
@@ -4211,7 +4328,7 @@ bool StateHistory::copySpilledBodyV5(std::FILE *spill, const std::function<bool(
  * are shared and immutable, the metadata is a copy taken the moment the save
  * was asked for, and the spill file belongs to the thread doing the writing. */
 bool StateHistory::writeHistoryFile(std::FILE *spill, const char *path, const std::string &id,
-	const std::vector<Segment> &segments, std::string &error)
+	const std::vector<Segment> &segments, const std::map<int64_t, Kept> &kept, std::string &error)
 {
 	/* Written under a name of its own and moved over the old file only when it
 	 * is whole: a save is tens of seconds on a heavy core, and one cut off by a
@@ -4259,6 +4376,16 @@ bool StateHistory::writeHistoryFile(std::FILE *spill, const char *path, const st
 		}
 		ok = writeSegmentBodyV5(put, seg);
 	}
+	/* then the pinned frames' states kept beside the stretches (format 3) */
+	ok = ok && u64(kept.size());
+	for (const auto &[frame, k] : kept)
+	{
+		if (!ok) break;
+		ok = u64(static_cast<uint64_t>(frame))
+			&& putBodyV5(put, packBody(k.state))
+			&& u64(k.note.size())
+			&& put(k.note.data(), k.note.size());
+	}
 	/* half a history is worse than none: not committed, the temporary file
 	 * goes and the old one stays */
 	if (!ok || !writer.commit())
@@ -4274,7 +4401,7 @@ bool StateHistory::saveTo(const char *path, const char *machineId, std::string &
 	finishPlan();
 	drainWriter();   /* spilled bodies are copied from the file, so it must be whole */
 	return writeHistoryFile(m_spillRead != nullptr ? m_spillRead : m_spill, path,
-		machineId != nullptr ? machineId : "", m_segments, error);
+		machineId != nullptr ? machineId : "", m_segments, m_kept, error);
 }
 
 /* The same save, handed to the writer.
@@ -4339,13 +4466,14 @@ bool StateHistory::saveToLater(const char *path, const char *machineId, std::str
 	const std::string id = machineId != nullptr ? machineId : "";
 	const std::string where = path;
 	std::vector<Segment> snapshot = m_segments;   /* shared bodies; copied metadata */
+	std::map<int64_t, Kept> kept = m_kept;        /* the same */
 	std::FILE *const spill = m_spill;
-	m_writer.post([this, spill, where, id, snapshot = std::move(snapshot)]() mutable {
+	m_writer.post([this, spill, where, id, snapshot = std::move(snapshot), kept = std::move(kept)]() mutable {
 		std::string why;
 		bool ok = false;
 		try
 		{
-			ok = writeHistoryFile(spill, where.c_str(), id, snapshot, why);
+			ok = writeHistoryFile(spill, where.c_str(), id, snapshot, kept, why);
 		}
 		catch (const std::bad_alloc &)
 		{
@@ -4534,6 +4662,31 @@ bool StateHistory::loadFrom(const char *path, const char *machineId, std::string
 		 * - that is what spilling is for - and holding all of it at once while
 		 * deciding what to keep would be the very thing this design removed. */
 		if (enabled()) evict();
+	}
+	/* Then the pinned frames' states kept beside the stretches, from format 3
+	 * on. A history saved under format 2 ends after its stretches and keeps
+	 * none; one of format 3 says how many, none being 0. */
+	const uint64_t bodyLength = shape.length - (sizeof kMagic - 1);
+	if (in.pos() < bodyLength)
+	{
+		uint64_t keptCount = 0;
+		if (!in.readU64(keptCount)) return give_up(chimera::lang::tr("history.damaged"));
+		int64_t previous = -1;
+		for (uint64_t i = 0; i < keptCount; i++)
+		{
+			uint64_t frame = 0, noteLen = 0;
+			/* in order, each once, and never negative */
+			if (!in.readU64(frame) || static_cast<int64_t>(frame) <= previous) return give_up(chimera::lang::tr("history.damaged"));
+			previous = static_cast<int64_t>(frame);
+			Kept k;
+			if (!readBody(k.state)) return give_up(chimera::lang::tr("history.damaged"));
+			if (!in.readU64(noteLen) || noteLen > kMaxNote) return give_up(chimera::lang::tr("history.damaged"));
+			k.note.resize(static_cast<size_t>(noteLen));
+			if (!in.read(k.note.data(), k.note.size())) return give_up(chimera::lang::tr("history.damaged"));
+			m_bytes += k.state.held();
+			m_kept.emplace(previous, std::move(k));
+		}
+		if (in.pos() != bodyLength) return give_up(chimera::lang::tr("history.damaged"));
 	}
 	std::fclose(f);
 	if (enabled()) evict();

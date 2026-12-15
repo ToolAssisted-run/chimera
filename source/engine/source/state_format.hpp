@@ -77,7 +77,10 @@ namespace chimera
  *    "ChimeraHistory4" are no longer read either: they are dropped as a
  *    history of a version no longer read is, and rebuilt by playing. No code
  *    for old formats (user-decided, 2026-12-15). A build before this refuses
- *    format 3's states by their number. */
+ *    format 3's states by their number. And a saved history keeps, after its
+ *    stretches, the states of pinned frames (markers) kept beside the history
+ *    (user-decided, 2026-12-15); a history saved under format 2 ends after its
+ *    stretches, and is read as keeping none. */
 constexpr uint32_t kStateFormat = 3;
 
 /* The oldest format this build still reads. A change that only adds to a state,
@@ -100,7 +103,9 @@ constexpr char kStateLayout[] =
 	"history: \"" CE_HISTORY_MAGIC "\" u64 idLen, id, u64 segCount,"
 	" per segment u64 anchorFrame, body, u64 noteLen, note, u64 linkCount,"
 	" per link u64 endFrame, u64 noteLen, note, body;"
-	" body = u64 rawLen, u64 heldLen, bytes (held < raw means a zstd frame)\n"
+	" body = u64 rawLen, u64 heldLen, bytes (held < raw means a zstd frame);"
+	" then u64 keptCount, per kept state u64 frame (ascending), body, u64 noteLen, note,"
+	" absent in a history of format 2\n"
 	"history id: <caller's machine id>@<32-byte machine hash, lowercase hex>#f<format>;"
 	" a history of any readable format is read\n"
 	"readable formats: oldest to current, each named by its number\n"
@@ -113,7 +118,7 @@ constexpr char kStateLayout[] =
 /* SHA1 of kStateLayout, recorded the last time kStateFormat was set. When the
  * engine gate says this no longer matches, the layout moved: bump kStateFormat
  * and paste the digest the test printed. */
-constexpr char kStateLayoutDigest[] = "611F9ED3C92D1CC518310BAA9C144A9F5836AF46";
+constexpr char kStateLayoutDigest[] = "CF8B67818080633A2209BC22F0F18A79CD4A1779";
 
 /* ---- the state file's header ---- */
 
