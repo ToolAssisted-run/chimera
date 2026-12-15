@@ -20,7 +20,10 @@
 #include <filesystem>
 #include <string>
 #include <system_error>
+#include <algorithm>
 #include <atomic>
+#include <memory>
+#include <new>
 #include <vector>
 
 #ifdef _WIN32
@@ -87,20 +90,35 @@ std::string safe_path(const char *name, uint64_t len)
 		if (!segment_ok(rel.substr(start, end - start))) return {};
 		start = end + 1;
 	}
+	/* the name a checked copy is kept under is the cache's own (see kChecked) */
+	if (rel.size() >= sizeof ".chimera" - 1)
+	{
+		std::string end = rel.substr(rel.size() - (sizeof ".chimera" - 1));
+		for (char &c : end) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		if (end == ".chimera") return {};
+	}
 	s_rel = rel;
 	return s_dir + "/" + rel;
 }
 
-/* A stored object ends with a trailer of 16 bytes, so that a damaged file
- * (a bad sector, a data folder copied in part) is compiled again rather than
- * run as code (user-decided, 2026-12-15):
+/* A stored object is kept under the name the core gave with ".chimera"
+ * after it, and ends with a trailer of 16 bytes, so that a damaged file is
+ * compiled again rather than run as code (user-decided, 2026-12-15):
  *   the object's length in bytes, 8 bytes, little-endian
  *   the object's CRC-32C, 4 bytes, little-endian
  *   the four letters "CEc1"
- * A file that does not end with a trailer naming its own length was stored
- * before the trailer was added, and is taken whole, as it was then. */
+ * Every file under that name was stored with its trailer, so one whose
+ * trailer is gone or wrong (a file cut short, an end that reads back as
+ * zeros, a changed byte anywhere) is damaged, like one whose bytes do not
+ * match the checksum. A file under the core's own name was stored before the
+ * trailer was added, and is taken whole and unchecked, as it was then: the
+ * owner chose to keep such caches working, an exception to having no code
+ * for old formats. An older Chimera never looks for the new name, so it
+ * never hands a core a trailer as code; it compiles the object again. */
 constexpr int64_t kTrailer = 16;
 constexpr char kTrailerMagic[4] = {'C', 'E', 'c', '1'};
+constexpr char kChecked[] = ".chimera";
+constexpr int64_t kPiece = 1 << 20;
 
 /* CRC-32C (the Castagnoli polynomial, reflected 0x82F63B78), eight bytes a
  * step. It is defined bit by bit, so it gives the same answer on every
@@ -121,11 +139,11 @@ struct Crc32cTables
 	}
 };
 
-uint32_t crc32c(const uint8_t *p, uint64_t n)
+/* the running state: start at 0xFFFFFFFF, end by flipping every bit */
+uint32_t crc32c_more(uint32_t c, const uint8_t *p, uint64_t n)
 {
 	static const Crc32cTables tables;
 	const auto &t = tables.t;
-	uint32_t c = 0xFFFFFFFFu;
 	while (n >= 8)
 	{
 		const uint32_t lo = c ^ (uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24);
@@ -135,8 +153,10 @@ uint32_t crc32c(const uint8_t *p, uint64_t n)
 		n -= 8;
 	}
 	while (n-- > 0) c = (c >> 8) ^ t[0][(c ^ *p++) & 0xFF];
-	return c ^ 0xFFFFFFFFu;
+	return c;
 }
+
+uint32_t crc32c(const uint8_t *p, uint64_t n) { return crc32c_more(0xFFFFFFFFu, p, n) ^ 0xFFFFFFFFu; }
 
 void trailer_of(const uint8_t *data, uint64_t size, uint8_t out[kTrailer])
 {
@@ -146,31 +166,60 @@ void trailer_of(const uint8_t *data, uint64_t size, uint8_t out[kTrailer])
 	std::memcpy(out + 12, kTrailerMagic, 4);
 }
 
-/* What a stored file holds: how many bytes of it are the object, and, for a
- * file with a trailer, the checksum they must have */
-struct Stored
+int64_t size_of(FILE *f)
 {
-	int64_t payload = 0;
-	bool checked = false;
-	uint32_t crc = 0;
-};
+	if (!chimera::seekFile(f, 0, SEEK_END)) return -1;
+#ifdef _WIN32
+	return _ftelli64(f);
+#else
+	return ftello(f);
+#endif
+}
 
-/* the file open in f, `size` bytes long */
-Stored stored_in(FILE *f, int64_t size)
+/* The trailer of a file stored with one, `size` bytes long: false when it is
+ * not a whole, well-formed trailer naming the file's own length */
+bool trailer_in(FILE *f, int64_t size, int64_t &payload, uint32_t &crc)
 {
-	Stored s;
-	s.payload = size;
 	uint8_t t[kTrailer];
 	if (size < kTrailer || !chimera::seekFile(f, size - kTrailer, SEEK_SET) || fread(t, 1, kTrailer, f) != static_cast<size_t>(kTrailer))
-		return s;
-	if (std::memcmp(t + 12, kTrailerMagic, 4) != 0) return s;
+		return false;
+	if (std::memcmp(t + 12, kTrailerMagic, 4) != 0) return false;
 	uint64_t length = 0;
 	for (int i = 7; i >= 0; i--) length = length << 8 | t[i];
-	if (length != static_cast<uint64_t>(size - kTrailer)) return s;
-	s.payload = static_cast<int64_t>(length);
-	s.checked = true;
-	s.crc = uint32_t(t[8]) | uint32_t(t[9]) << 8 | uint32_t(t[10]) << 16 | uint32_t(t[11]) << 24;
-	return s;
+	if (length != static_cast<uint64_t>(size - kTrailer)) return false;
+	payload = static_cast<int64_t>(length);
+	crc = uint32_t(t[8]) | uint32_t(t[9]) << 8 | uint32_t(t[10]) << 16 | uint32_t(t[11]) << 24;
+	return true;
+}
+
+/* A piece of a megabyte for reading a file through, made once a thread and
+ * without throwing: the core entered this callback, and an exception here
+ * would end its session. Never the size of an object. */
+uint8_t *piece_buffer()
+{
+	thread_local std::unique_ptr<uint8_t[]> piece;
+	if (!piece) piece.reset(new (std::nothrow) uint8_t[kPiece]);
+	return piece.get();
+}
+
+/* The payload of the file open in f read from its start a piece at a time,
+ * into dst when one is given, and its CRC-32C compared with crc: true only
+ * when every byte was read and they match */
+bool read_checked(FILE *f, int64_t payload, uint32_t crc, uint8_t *dst)
+{
+	uint8_t *piece = dst != nullptr ? nullptr : piece_buffer();
+	if (dst == nullptr && piece == nullptr) return false;
+	rewind(f);
+	uint32_t c = 0xFFFFFFFFu;
+	for (int64_t done = 0; done < payload;)
+	{
+		const size_t want = static_cast<size_t>(std::min<int64_t>(payload - done, kPiece));
+		uint8_t *to = dst != nullptr ? dst + done : piece;
+		if (fread(to, 1, want, f) != want) return false;
+		c = crc32c_more(c, to, want);
+		done += static_cast<int64_t>(want);
+	}
+	return (c ^ 0xFFFFFFFFu) == crc;
 }
 
 /* a damaged object is said once a process: the core compiles it again */
@@ -224,56 +273,60 @@ static __attribute__((noinline)) uintptr_t dispatch_impl(uintptr_t op, uintptr_t
 		const std::string full = safe_path(reinterpret_cast<const char *>(static_cast<uintptr_t>(args->name)), args->name_len);
 		if (full.empty()) return 0;
 		const std::string rel = s_rel;
-		FILE *f = chimera::openFile(full.c_str(), "rb");
-		if (!f) return 0;
-		/* the 64-bit calls: Windows' long is 32 bits */
-#ifdef _WIN32
-		_fseeki64(f, 0, SEEK_END);
-		const int64_t size = _ftelli64(f);
-#else
-		fseeko(f, 0, SEEK_END);
-		const int64_t size = ftello(f);
-#endif
-		if (size <= 0) { fclose(f); return 0; }
-		/* the object without its trailer: what the core asks the size of, and gets */
-		const Stored st = stored_in(f, size);
-		const int64_t payload = st.payload;
-		if (payload <= 0) { fclose(f); return 0; }
-		if (args->dst && args->cap >= static_cast<uint64_t>(payload))
+		uint8_t *dst = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(args->dst));
+		int64_t payload = 0;
+		bool filled = false;
+		if (FILE *f = chimera::openFile((full + kChecked).c_str(), "rb"))
 		{
-			uint8_t *dst = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(args->dst));
-			rewind(f);
-			if (!st.checked)
+			/* kept with a trailer: the size is said, and the bytes given, only
+			 * for an object whose every byte matches it. The size question
+			 * reads the whole object through to check it, so a core that takes
+			 * the size and does not look at what the fetch after it answers
+			 * still never runs a buffer nobody filled; the second read comes
+			 * from the system's page cache. A damaged object is a miss: the
+			 * core compiles it again, and its store replaces the file. */
+			uint32_t crc = 0;
+			const int64_t size = size_of(f);
+			const bool whole = trailer_in(f, size, payload, crc) && payload > 0;
+			const bool fill = whole && dst != nullptr && args->cap >= static_cast<uint64_t>(payload);
+			const bool good = whole && read_checked(f, payload, crc, fill ? dst : nullptr);
+			fclose(f);
+			if (!good)
 			{
+				if (!s_saidDamaged.exchange(true))
+					std::fprintf(stderr, "compiled code cache: %s is damaged (it does not match its checksum), so it is compiled again\n", rel.c_str());
+				return 0;
+			}
+			filled = fill;
+		}
+		else
+		{
+			/* kept before the trailer was added: taken whole, as then */
+			f = chimera::openFile(full.c_str(), "rb");
+			if (!f) return 0;
+			payload = size_of(f);
+			if (payload <= 0) { fclose(f); return 0; }
+			if (dst != nullptr && args->cap >= static_cast<uint64_t>(payload))
+			{
+				rewind(f);
 				if (fread(dst, 1, static_cast<size_t>(payload), f) != static_cast<size_t>(payload)) { fclose(f); return 0; }
+				filled = true;
 			}
-			else
-			{
-				/* read and checked beside the core's buffer, so a damaged
-				 * object leaves the buffer as it was and counts as not kept */
-				std::vector<uint8_t> bytes(static_cast<size_t>(payload));
-				if (fread(bytes.data(), 1, bytes.size(), f) != bytes.size()) { fclose(f); return 0; }
-				if (crc32c(bytes.data(), bytes.size()) != st.crc)
-				{
-					fclose(f);
-					if (!s_saidDamaged.exchange(true))
-						std::fprintf(stderr, "compiled code cache: %s is damaged (its checksum does not match), so it is compiled again\n", rel.c_str());
-					return 0;
-				}
-				std::memcpy(dst, bytes.data(), bytes.size());
-			}
+			fclose(f);
+		}
+		if (filled)
+		{
 			s_fetched++;
 			chimera::progress(chimera::lang::tr("cache.progress_loading").c_str(), s_fetched, 0);
 			/* one line per object, for whoever is watching this process fill a
-			 * cache (the wizard's precompile step reads exactly these) */
+			 * cache (the wizard's precompile step reads exactly these): the
+			 * SHA1 of the object, never of its trailer */
 			if (s_announce)
 			{
-				printf("[cache] fetched %s %s\n", rel.c_str(),
-					chimera::sha1Hex(reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(args->dst)), static_cast<uint64_t>(payload)).c_str());
+				printf("[cache] fetched %s %s\n", rel.c_str(), chimera::sha1Hex(dst, static_cast<uint64_t>(payload)).c_str());
 				fflush(stdout);
 			}
 		}
-		fclose(f);
 		return static_cast<uintptr_t>(payload);
 	}
 	case CACHE_OP_PROGRESS:
@@ -307,7 +360,8 @@ static __attribute__((noinline)) uintptr_t dispatch_impl(uintptr_t op, uintptr_t
 #else
 		const unsigned long pid = static_cast<unsigned long>(getpid());
 #endif
-		const std::string tmp = full + ".part." + std::to_string(pid) + "." + std::to_string(made++);
+		const std::string kept = full + kChecked;
+		const std::string tmp = kept + ".part." + std::to_string(pid) + "." + std::to_string(made++);
 		FILE *f = chimera::openFile(tmp.c_str(), "wb");
 		if (!f) return 0;
 		const uint8_t *data = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(args->data));
@@ -321,7 +375,9 @@ static __attribute__((noinline)) uintptr_t dispatch_impl(uintptr_t op, uintptr_t
 		ok = ok && fflush(f) == 0 && fsync(fileno(f)) == 0;
 #endif
 		ok = fclose(f) == 0 && ok;
-		if (!ok || !chimera::replaceFile(tmp.c_str(), full.c_str())) { chimera::removeFile(tmp.c_str()); return 0; }
+		if (!ok || !chimera::replaceFile(tmp.c_str(), kept.c_str())) { chimera::removeFile(tmp.c_str()); return 0; }
+		/* the same object kept before the trailer was added, if any: no longer read */
+		chimera::removeFile(full.c_str());
 		s_stored++;
 		chimera::progress(chimera::lang::tr("cache.progress_keeping").c_str(), s_stored, 0);
 		if (s_announce)
@@ -352,24 +408,28 @@ extern "C" int32_t ce_cache_object_sha1(const char *path, char out_hex[41])
 {
 	if (out_hex != nullptr) out_hex[0] = '\0';
 	if (path == nullptr || out_hex == nullptr) return 0;
-	FILE *f = chimera::openFile(path, "rb");
-	if (!f) return 0;
-	int64_t size = -1;
-	if (chimera::seekFile(f, 0, SEEK_END))
+	std::string hex;
+	const std::string kept = std::string(path) + kChecked;
+	if (FILE *f = chimera::openFile(kept.c_str(), "rb"))
 	{
-#ifdef _WIN32
-		size = _ftelli64(f);
-#else
-		size = ftello(f);
-#endif
+		int64_t payload = 0;
+		uint32_t crc = 0;
+		const bool whole = trailer_in(f, size_of(f), payload, crc) && payload > 0;
+		fclose(f);
+		if (!whole) return 0;
+		/* hashed a megabyte at a time, checked on the way, and remembered by
+		 * the file's identity, so a second look at a compiled game reads
+		 * nothing (sha1.hpp) */
+		uint32_t c = 0xFFFFFFFFu;
+		const auto each = [&c, crc](const uint8_t *piece, uint64_t size) {
+			if (piece == nullptr) return (c ^ 0xFFFFFFFFu) == crc;
+			c = crc32c_more(c, piece, size);
+			return true;
+		};
+		if (chimera::sha1HexOfFileHead(kept.c_str(), static_cast<uint64_t>(payload), hex, each) != chimera::Sha1FileResult::Done) return 0;
 	}
-	const Stored st = size > 0 ? stored_in(f, size) : Stored();
-	std::vector<uint8_t> bytes(static_cast<size_t>(st.payload > 0 ? st.payload : 0));
-	rewind(f);
-	const bool read = size >= 0 && fread(bytes.data(), 1, bytes.size(), f) == bytes.size();
-	fclose(f);
-	if (!read || (st.checked && crc32c(bytes.data(), bytes.size()) != st.crc)) return 0;
-	const std::string hex = chimera::sha1Hex(bytes.data(), bytes.size());
+	else if (!chimera::sha1HexOfFile(path, nullptr, hex))
+		return 0;
 	std::memcpy(out_hex, hex.c_str(), 41);
 	return 1;
 }

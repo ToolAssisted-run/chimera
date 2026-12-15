@@ -567,7 +567,7 @@ endif
 # them where it is made: tools/export-tests.py lists them with their files,
 # and tools/run-tests.py runs that list on a machine of that system (the
 # Windows CI jobs, x64 and arm64).
-foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_format', 'package', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'performance_cores', 'utf8_paths', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
+foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'state_format', 'package', 'project', 'firmware', 'state_history', 'media', 'gl_flight', 'gl_sync', 'gl_buffer_pool', 'stride_tuner', 'plain_numbers', 'greenzone_shape', 'ram_search', 'kept_pictures', 'game_properties', 'mcp', 'average_fps', 'compile_sessions', 'host_machine', 'performance_cores', 'utf8_paths', 'compile_cache', 'work_thread', 'guest_calls', 'gl_session', 'gl_profile', 'resampler', 'language', 'core_functions']
   engine_test_exe = executable(
     'test_' + engine_test,
     ['source/engine/tests/test_' + engine_test + '.cpp'],

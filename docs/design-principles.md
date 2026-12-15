@@ -25428,6 +25428,10 @@ and computes the same checksum; its cost was not measured against the old
 store. A game's cache of a few hundred megabytes costs a fraction of a
 second more at its fetches, where a SHA1 of the same bytes took seconds.
 
+A file that lost its trailer was still taken unchecked, and the size was
+answered unchecked: see "A compiled-code file that lost its checksum is
+damaged too" (2026-12-15) below.
+
 ## A firmware row is optional only when every declaration it stands for is (2026-12-15)
 
 A follow-up to "A firmware entry that says "required": false is optional"
@@ -25498,3 +25502,72 @@ keep today's and write it down as a choice? Decided: keep it.
 - To be looked at again if a reader that depends on the order turns up.
 - `docs/media-maker.md` says so under the ISO shape, and a test in
   `test_media.cpp` holds the order of a folder's records in both trees.
+
+## A compiled-code file that lost its checksum is damaged too (2026-12-15: the owner's decision above, carried out; the way chosen by the contributor)
+
+The first version of "A stored compiled-code file is checked before the core
+runs it" above kept each object under the core's own name and took any file
+that did not end with a whole trailer for one stored before the trailer was
+added, unchecked. So a file cut short (a data folder copied in part, the very
+case named as caught), an end that reads back as zeros after a power cut, or a
+changed byte in the trailer's length or mark was handed to the core as code.
+And the size a core asks first was answered without any check: only the fetch
+after it could answer 0, so a core that did not look at that answer would run
+a buffer nobody filled.
+
+What was required: a file this build stores is a miss whenever it is cut,
+overwritten at its end or damaged anywhere; a file stored before still loads,
+unchecked, as the owner decided; what an older Chimera does with the new files
+is known; and an existing cache is not compiled again because Chimera was
+updated.
+
+Two ways were put by the maintainer: a mark in a game's folder saying that
+every object there carries a trailer, or a name of its own for an object
+stored with one. The name was chosen, because it also keeps an older Chimera
+from reading the new files.
+
+- An object is stored under the core's name with `.chimera` after it. Every
+  file under such a name was stored with a trailer, so one without a whole
+  trailer naming its own length is damaged. A core may not name an object
+  `.chimera` itself, so the two names never meet.
+- A fetch looks for the `.chimera` file first and checks it; without one it
+  takes the file under the core's own name whole, unchecked, as before. A
+  store removes that older file. Where both are there, the `.chimera` one
+  decides.
+- An older Chimera never looks for the new name: it finds nothing, compiles
+  the object again and stores it its own way. It never hands a core a trailer
+  as code. A mark in the folder would not have given that: an older Chimera
+  would read the new files with their trailers on their ends.
+- The size question reads the object through a megabyte at a time and checks
+  it before it answers; the fetch after it reads into the core's buffer,
+  checking again. No copy of an object is made on the host (a copy the size of
+  an object could fail for memory in a compile session short of it and end the
+  session). The RPCS3 core takes the fetch's answer as it should: it fetches
+  into a buffer of the size it was told and uses the bytes only when the
+  answer equals that size (`waterbox/rpcs3-driver.cpp`, `Chimera_CacheFetch`).
+- New Project's compile step reads each module a megabyte at a time and
+  remembers its SHA1 by the file's identity, as game hashes are remembered,
+  so a second look at a compiled game reads nothing, as before the checksum.
+  A module damaged later with the same identity is then caught by the fetch.
+- The first damaged file of a process is said on standard error, once. A disk
+  that damages files again and again makes the core compile them at every
+  session, with one line a run and nothing in the window.
+- Keeping a reader for files without a trailer is an exception to having no
+  code for old formats, chosen by the owner with the checksum.
+
+Measured on 2026-12-15 on the build machine (an AMD processor; files in the
+page cache; a fetch is the size question and the fetch, as a core asks; best
+of five rounds):
+
+- 300 objects of 1 MiB (315 MB): fetched checked in 0.306 s, files stored
+  before (unchecked) in 0.028 s: about 88 ms per 100 MB, twice the earlier
+  version's 45, since the object is now read and checked at the size question
+  and again at the fetch. Run twice: 0.306 and 0.307 s.
+- 2000 objects of 64 KiB (131 MB): 0.180 s against 0.066 s, 87 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.329 s against 0.020 s, 92 ms per 100 MB.
+- New Project's look at a compiled game of 315 MB (300 modules of 1 MiB, made
+  for the measure: no compiled RPCS3 game is on the build machine): the first
+  look 0.347 s, a second look 0.005 s, as remembered. With the earlier version
+  every look cost the first one's reading. Files stored before, through
+  `ce_sha1_file` as before the checksum: 0.208 s and 0.002 s. 2000 modules of
+  64 KiB: 0.207 s and 0.036 s.

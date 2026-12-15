@@ -24,7 +24,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 
 #ifndef _WIN32
@@ -135,50 +134,7 @@ int main()
 		assert(store(name, "again") == 1);
 		assert(fetch(name) == "again");
 
-		// Each object is kept with a trailer: its length, its CRC-32C and
-		// "CEc1", all little-endian, so the same file on every computer. The
-		// CRC-32C of "123456789" is E3069283.
-		const std::string file = cache + "/ppu/check.obj";
-		auto onDisk = [&file]() {
-			std::ifstream in(fs::u8path(file), std::ios::binary);
-			return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		};
-		auto rewrite = [&file](const std::string &bytes) {
-			std::ofstream out(fs::u8path(file), std::ios::binary | std::ios::trunc);
-			out << bytes;
-		};
-		assert(store("ppu/check.obj", "123456789") == 1);
-		const std::string kept = onDisk();
-		assert(kept == std::string("123456789" "\x09\0\0\0\0\0\0\0" "\x83\x92\x06\xe3" "CEc1", 25));
-		// the core is told the size of the object, not of the file
-		{
-			const std::string n = "ppu/check.obj";
-			CacheFetchArgs a{ (uint64_t)(uintptr_t)n.data(), n.size(), 0, 0 };
-			assert(ce_cache_dispatch(CACHE_OP_FETCH, (uintptr_t)&a, 0, 0, 0, 0) == 9);
-		}
-		assert(fetch("ppu/check.obj") == "123456789");
-		char hex[41];
-		assert(ce_cache_object_sha1(file.c_str(), hex) == 1 && std::string(hex) == "F7C3BC1D808E04732ADF679965CCC34CA7AE3441");
-
-		// One byte of the object changed on the disk: a miss, the core's
-		// buffer left as it was, and its SHA1 not given
-		std::string damaged = kept;
-		damaged[4] ^= 0x01;
-		rewrite(damaged);
-		{
-			const std::string n = "ppu/check.obj";
-			std::string buffer(9, '#');
-			CacheFetchArgs a{ (uint64_t)(uintptr_t)n.data(), n.size(), (uint64_t)(uintptr_t)&buffer[0], buffer.size() };
-			assert(ce_cache_dispatch(CACHE_OP_FETCH, (uintptr_t)&a, 0, 0, 0, 0) == 0);
-			assert(buffer == std::string(9, '#'));
-		}
-		assert(fetch("ppu/check.obj").empty());
-		assert(ce_cache_object_sha1(file.c_str(), hex) == 0);
-
-		// A file kept before the trailer is taken whole, as before
-		rewrite("compiled before");
-		assert(fetch("ppu/check.obj") == "compiled before");
-		assert(ce_cache_object_sha1(file.c_str(), hex) == 1 && std::string(hex) == "3827E88AA397C5C25D2FDDEE79DBEA3A53267BF9");
+		// (how each object is kept and checked: test_compile_cache.cpp)
 
 		// Names that would reach outside the cache, or a device, are refused.
 		// On Windows a backslash separates folders, so the first two would

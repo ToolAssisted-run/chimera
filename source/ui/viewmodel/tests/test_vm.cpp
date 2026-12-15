@@ -11941,21 +11941,26 @@ bool compileStep(const char *compilePackage, const char *rom)
 	const std::string manifest = readFile(folder / "manifest.json");
 	CHECK(manifest.find("\"rom\": \"walker.testrom\"") != std::string::npos && manifest.find("synth/module5.bin") != std::string::npos &&
 		manifest.find("\"core\": \"Synth Compile\"") != std::string::npos);
-	/* each module is kept with a trailer (its length and checksum), and a
-	 * module whose bytes no longer match it is counted as not there */
+	/* each module is kept under its name with ".chimera" after it, with a
+	 * trailer (its length and checksum), and a module whose bytes no longer
+	 * match it, or that is cut short, is counted as not there */
 	{
-		const std::string kept = readFile(folder / "synth" / "module2.bin");
-		CHECK(kept.size() == 8 + 16 && kept.compare(kept.size() - 4, 4, "CEc1") == 0);
+		const std::string kept = readFile(folder / "synth" / "module2.bin.chimera");
+		CHECK(kept.size() == 8 + 16 && kept.compare(kept.size() - 4, 4, "CEc1") == 0 && !fs::exists(folder / "synth" / "module2.bin"));
 		std::string damaged = kept;
 		damaged[0] = static_cast<char>(damaged[0] ^ 0x40);
-		std::ofstream(folder / "synth" / "module2.bin", std::ios::binary | std::ios::trunc) << damaged;
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << damaged;
 		CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
 		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
 		CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
-		std::ofstream(folder / "synth" / "module2.bin", std::ios::binary | std::ios::trunc) << kept;
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << kept.substr(0, kept.size() - 3);
+		CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
+		CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+		CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
+		std::ofstream(folder / "synth" / "module2.bin.chimera", std::ios::binary | std::ios::trunc) << kept;
 	}
 	/* a module gone: said, and Create waits again */
-	fs::remove(folder / "synth" / "module3.bin");
+	fs::remove(folder / "synth" / "module3.bin.chimera");
 	CHECK(wizard.run("removeFile", {std::string("rom"), int64_t{0}}, error).has_value());
 	CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
 	CHECK(!wizard.compileReady.get() && wizard.compileStatus.get() == "5 of 6 modules are there: Compile does the rest.");
@@ -11991,7 +11996,7 @@ bool compileStep(const char *compilePackage, const char *rom)
 		session.compileCacheRoot.set((dir / "compiled").string());
 		session.run("openProject", {made.string(), (dir / "Cores" / "synth-compile.chimeraCore").string()}, error);
 		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
-		CHECK(!fs::exists(folder / "synth" / "stale.bin") && !fs::exists(folder / "synth" / "module3.bin"));
+		CHECK(!fs::exists(folder / "synth" / "stale.bin") && !fs::exists(folder / "synth" / "module3.bin.chimera"));
 		session.run("close", {}, error);
 		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 		/* files no manifest names a build for go too; this build's stay */

@@ -65,22 +65,46 @@ lines in any session. The SHA1 in those lines, and in a game's
 `manifest.json`, is of the object the core stored, without the trailer below.
 
 **Each object is checked when it is fetched** (user-decided, 2026-12-15). A
-store writes the object and then a trailer of 16 bytes: the object's length
-(8 bytes), its CRC-32C (4 bytes), both little-endian, and the four letters
-`CEc1`. A fetch tells the core the object's size without the trailer, reads
-the object beside the core's buffer, and compares its CRC-32C with the
-trailer's. When they differ (a bad sector, a data folder copied in part) the
-fetch answers 0, as for an object never stored: the core's buffer is left as
-it was, the core compiles that object again, and the first such file in a
-process is named on standard error. A damaged object was handed to the core
-as code before, which could crash it or make it run differently. A file
-without a trailer, stored before it was added, is taken whole as before, so a
-cache made earlier is not compiled again. CRC-32C is defined bit by bit, so a
-cache folder copied to another computer checks the same there. New Project's
-compile step checks each module the same way (`ce_cache_object_sha1`): a
-module whose bytes do not match its trailer is shown as missing. The check costs
-about 45 ms per 100 MB fetched (CRC-32C in portable code, about 2 GB/s on
-the build machine; the design log has the measurements, 2026-12-15).
+store writes the object under the name the core gave with `.chimera` after it
+(`synth/module0.bin.chimera`), followed by a trailer of 16 bytes: the
+object's length (8 bytes), its CRC-32C (4 bytes), both little-endian, and the
+four letters `CEc1`. When a core asks for an object, the host reads the file
+through, a megabyte at a time, and compares its CRC-32C with the trailer's
+before it answers even the size; the fetch that follows reads the bytes into
+the core's buffer and checks them again as they come (the second read comes
+from the system's memory of the file). Every file under the `.chimera` name
+was stored with a trailer, so one that does not end with a whole trailer
+naming its own length is damaged too: a file cut short (a data folder copied
+in part), one whose end reads back as zeros after a power cut, a changed byte
+in the trailer. A damaged object is answered as one never stored: the core
+compiles it again, and its store replaces the file (a damaged file is not
+deleted otherwise). Without this a damaged object was handed to the core as
+code, which could crash it or make it run differently. A core may not name an
+object `.chimera` itself.
+
+The first damaged file in a process is named on standard error, once: a disk
+that damages files again and again makes the core compile them at every
+session, with one line on standard error a run and nothing in the window.
+
+A file under the core's own name, without `.chimera`, was stored before the
+trailer was added, and is taken whole and unchecked, as it was then, so a
+cache made earlier is not compiled again when Chimera is updated. That is an
+exception to having no code for old formats, chosen by the owner. Where both
+files are there, the `.chimera` one decides, and a store removes the old one.
+An older Chimera never looks for the `.chimera` name: it compiles such
+objects again and stores them its own way, and never hands a core a trailer
+as code.
+
+CRC-32C is defined bit by bit, so a cache folder copied to another computer
+checks the same there. New Project's compile step checks each module the same
+way (`ce_cache_object_sha1`): a module whose bytes do not match its trailer,
+or that has lost it, is shown as missing. It reads a module a megabyte at a
+time and remembers the answer by the file's identity, as the hashes of games
+are remembered, so a second look at a compiled game reads nothing; a file
+damaged since, keeping its identity, is then caught by the fetch, not by New
+Project. The check costs about 90 ms per 100 MB fetched, since the object is read
+and checked twice (CRC-32C in portable code; the design log has the
+measurements, 2026-12-15).
 
 One directory per package version, because a different build of the package
 generates different code and must not read the old one's objects.

@@ -985,7 +985,7 @@ TOOLPROJPY
 			prc="$prc$?"
 		done
 		pstored="$(cat "$pdir"/session*.log | grep -c '^\[cache\] stored synth/module[0-5].bin [0-9A-Fa-f]\{40\}')"
-		pfiles="$(find "$pdir/cache" -type f -name 'module*.bin' | wc -l | tr -d ' ')"
+		pfiles="$(find "$pdir/cache" -type f -name 'module*.bin.chimera' | wc -l | tr -d ' ')"
 		if [ "$prc" = "00" ] && [ "$pstored" = 6 ] && [ "$pfiles" = 6 ] \
 			&& grep -q '^Precompiled 3/6 modules' "$pdir/session0.log" && grep -q '^Precompiled 3/6 modules' "$pdir/session1.log"; then
 			report "E:precompile" PASS "two compile sessions of a project each compile their 3 of 6 modules into the cache, and say so"
