@@ -24883,3 +24883,42 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## Two file formats nothing uses are removed from the engine (user-decided, 2026-12-15)
+
+The engine still held the code of two file formats that nothing in Chimera
+reads or writes any more, each with an engine test of its own and nothing
+else calling it.
+
+- The `.chimeraMultiFile` descriptor: a JSON list of the files a game of
+  several files is made of. A project replaced it in 2026-08, and since "A
+  game runs only in a project (user-decided, 2026-10-26)" nothing loads one.
+  Its 15 functions (`ce_multifile_*`), `multifile.cpp` (375 lines) and
+  `test_multifile.cpp` were kept only for that test.
+
+Removing them follows from the owner's decision of 2026-12-15 that
+`engine.h` is the engine's own interface ("`engine.h` is the engine's own
+interface, not a stable one for other programs", above): an engine function
+nothing calls may go, named here, and `CE_ABI_VERSION` stays as it is.
+
+Removed with the descriptor:
+
+- the engine functions `ce_multifile_open`, `ce_multifile_free`,
+  `ce_multifile_count`, `ce_multifile_name`, `ce_multifile_role`,
+  `ce_multifile_sha1`, `ce_multifile_actual_sha1`, `ce_multifile_status`,
+  `ce_multifile_ok`, `ce_multifile_data`, `ce_multifile_image_count`,
+  `ce_multifile_image_index`, `ce_multifile_savedata_index`,
+  `ce_multifile_record_line` and `ce_multifile_save`;
+- two helpers only it used, `manifest::hashInto` and `manifest::encodeName`
+  (the name encoding of the descriptor's movie line, which no movie writes);
+- its 11 texts (`multifile.*`) in every language table;
+- `docs/multi-file.md`. What it said that is still true (bare names, cue
+  closure, the order of files in a slot is the order they are swapped in)
+  is in `docs/project.md`, and `AGENTS.md` and `docs/new-core.md` now send
+  a core's author there.
+
+Kept: chimera-run still refuses a `.chimeraMultiFile` by name, and the
+end-to-end test still checks it, as "No code for old formats (user-decided,
+2026-10-28)" asks. The one part of `test_multifile.cpp` that tested live
+code, how a cue sheet's file lines are read (after a byte-order mark, in any
+case), moved to `test_project.cpp` through `ce_cue_references`.

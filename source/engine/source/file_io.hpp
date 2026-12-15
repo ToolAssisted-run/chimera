@@ -109,7 +109,7 @@ int64_t fileTimeNow();
 /* how many of those units make a second */
 int64_t fileTimeUnitsPerSecond();
 
-/* Whole-file write (projects, multifile descriptors); false on any failure.
+/* Whole-file write (a project, for one); false on any failure.
  * Written beside the file and moved over it, so a save that fails part way
  * (a full disk, the process dying, the power going) leaves the last good copy. */
 bool writeFile(const char *utf8Path, const uint8_t *data, uint64_t len);
