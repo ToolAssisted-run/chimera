@@ -761,7 +761,9 @@ folder of a window that has ended. A window's folder holds:
   writes its markers and branches in the same fresh file; then every change is
   appended as it happens - an input by the engine, a marker or branch by the
   frontend (`ce_movie_log_journal_note`: `M` the markers, `B` one branch whole,
-  `O` the branch order) - flushed to the OS at once and synced to the disk by
+  `O` the branch order) - flushed to the OS at once (an edit of many frames,
+  a paste or an insert, is one write and one flush for all of them, made
+  before the edit returns: 2026-12-15) and synced to the disk by
   a thread of its own, at most once a second and never more than a second
   after a change, the last one before a pause included (the sync used to wait
   for the next change, on TAStudio's thread). It is rewritten only when it has

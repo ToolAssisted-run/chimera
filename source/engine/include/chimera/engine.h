@@ -1875,9 +1875,10 @@ CE_API int32_t ce_session_movie_entry_decode(
  * key for a control it does not name yet, as recording does (owner,
  * 2026-10-22: the engine owns the movie).
  *
- * These four, ce_session_movie_length and ce_session_movie_text may be called
- * from any thread while another runs the machine: the movie has a lock of its
- * own. Every other session call stays on one thread.
+ * The calls below, ce_session_movie_length, ce_session_movie_text and
+ * ce_session_movie_lines may be called from any thread while another runs the
+ * machine: the movie has a lock of its own. Every other session call stays on
+ * one thread.
  *
  * An edit is honoured before the machine moves again: the next
  * ce_session_movie_advance or ce_session_seek drops the stored states after
@@ -1895,6 +1896,13 @@ CE_API int32_t ce_session_movie_get(const ce_session *s, int64_t frame, uint8_t 
  * movie with empty frames up to it. A session with no movie gets one, in play
  * mode, naming its columns as a recording does. 0, or -1 for a frame before 0. */
 CE_API int32_t ce_session_movie_set(ce_session *s, int64_t frame, const uint8_t *states, const int32_t *axes);
+/* `count` frames' input from `first` on, as `count` calls of _set would write
+ * them, but under one take of the movie's lock and in one write to its
+ * journal, so a paste of many frames is not a flush of the journal for each
+ * one: states, count * ce_session_button_count bytes, frame after frame (NULL
+ * for none pressed); axes, count * ce_session_axis_count values (NULL for
+ * neutral). 0, or -1 for a frame before 0 or a count below 0. */
+CE_API int32_t ce_session_movie_set_range(ce_session *s, int64_t first, int64_t count, const uint8_t *states, const int32_t *axes);
 /* Shortens the movie, or lengthens it with empty frames. */
 CE_API void ce_session_movie_resize(ce_session *s, int64_t frames);
 /* `count` empty frames put in at `frame` (the frames from it move later),
@@ -1906,6 +1914,12 @@ CE_API void ce_session_movie_remove(ce_session *s, int64_t frame, int64_t count)
  * save or to keep as a branch; ce_session_movie_load takes it back. Belongs to
  * the calling thread until its next call of this. */
 CE_API const char *ce_session_movie_text(ce_session *s, uint64_t *len_out);
+/* The movie's lines from `first` to `last` (those of them it has), each as
+ * ce_movie_log_entry gives it and followed by a line end, read under the
+ * movie's lock without writing out the whole movie, so one line costs the same
+ * however long the movie is. Any thread; belongs to the calling thread until
+ * its next call of this. */
+CE_API const char *ce_session_movie_lines(ce_session *s, int64_t first, int64_t last, uint64_t *len_out);
 /* The movie's columns (its LogKey, "#P1 Up|P1 Down|...|"), "" when it has
  * none: what ce_movie_log_key gives for ce_session_movie_text parsed back,
  * without writing out the whole movie, so it costs the same however long the
