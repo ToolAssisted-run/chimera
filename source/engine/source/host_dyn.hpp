@@ -61,10 +61,11 @@ struct HostApi
 	 * never runs the guest's own fault handler (data, or an error); optional -
 	 * an older host is read through the guest's pointer, as before */
 	void (*wbx_guest_read_view)(void *obj, uintptr_t addr, uintptr_t len, WbxReturn *ret);
-	/* the same bytes COPIED into a buffer, keeping nothing: on Windows a big
-	 * core's memory keeps no piece back from the OS for a copy, as it does
-	 * for a read view's pointer (2026-12-15); optional - with an older host
-	 * the bytes are copied out of a read view */
+	/* the same bytes COPIED into a buffer of the caller's own (never the
+	 * guest's memory), keeping nothing: on Windows a big core's memory keeps
+	 * no piece back from the OS for a copy, unlike a read view's pointer,
+	 * which keeps the pieces under it (2026-12-15); optional - with an older
+	 * host the bytes are copied out of a read view */
 	void (*wbx_guest_read_copy)(void *obj, uintptr_t addr, uintptr_t len, void *dest, WbxReturn *ret);
 	/* Whether the guest has died - aborted, halted, faulted, exited - and why.
 	 * A dead guest returns from the call it died in, runs nothing until a state

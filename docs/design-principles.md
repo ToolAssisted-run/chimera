@@ -8093,6 +8093,10 @@ interface tests 1108 with none failed (23 skipped, as before), the Windows
 build compiles, and the PCSX2 core's test script 44 passed, 0 failed, 6
 skipped.
 
+(2026-12-15: reads that only copy now use miniBox's copy call and keep no
+memory back; see "A read that only copies a core's memory keeps nothing
+back from the system".)
+
 ## Opening a session keeps no copies of its files, and two threads may open at once (2026-10-18)
 
 **What was found.** Opening a session copied the core out of its package, all
@@ -19232,6 +19236,9 @@ kit `waterbox_functions.h` is both. Scripts call `core.<name>(...)`.
   and each answer too (its length, every value's type, an answer over 16
   MiB, an address outside the core's memory). The answer is copied out
   through miniBox's read view, which never runs the core's fault handler.
+  (2026-12-15: through miniBox's copy call now, which keeps no memory back;
+  see "A read that only copies a core's memory keeps nothing back from the
+  system".)
 - Nothing of Chimera's is put in `core`, so no name of a core's can clash
   with one of Chimera's. A name the open core lacks is nil.
 - A call is refused part way through a frame (in a callback of the core's,
@@ -25425,9 +25432,10 @@ them. A read view, the pointer through which the engine reads a core's
 memory without running the core's own fault handler, keeps every piece
 under it from going back for the rest of the machine's life: the engine may
 still hold the pointer. Every memory read the engine makes went through one,
-so the reads of Lua, RAM Watch, RAM Search, the hex editor and the MCP
-server, each over in a moment, kept memory a large core had freed, and each new address read added an
-entry to a list that every free walked in full.
+so the reads of Lua, RAM Watch, the hex editor, the MCP server and
+chimera-run's dumps, each over in a moment, kept memory a large core had
+freed, and each new address read added an entry to a list that every free
+walked in full.
 
 **What was decided.** The owner's question was whether a read that only
 copies bytes should keep anything back. Accepted with the other recommended
@@ -25441,11 +25449,15 @@ caller's buffer, from the same always-readable view of the core's memory,
 so a page the core protected is read without a fault. It remembers nothing
 and gives memory to nothing: a page with no memory behind it reads as
 zeros and stays without any. The engine uses it for every read that copies
-(`ce_session_domain_read`, which all of those use, and
-the answer a core's own function leaves in its memory), and falls back to a
-read view with a miniBox that predates it. What keeps a pointer still uses
-a read view: `ce_session_domain_read_ptr`, the base the game properties read
-through, and the memory digest, which reads each domain whole. The list of
+(`ce_session_domain_read`, which all of those use, and the answer a core's
+own function leaves in its memory), and falls back to a read view with a
+miniBox that predates it. What keeps a pointer still uses a read view, and
+so still keeps the memory under it: RAM Search and the MCP server's search
+while they are open (on a domain with a pointer, both search through
+`ce_session_domain_read_ptr`, a view of the whole domain), the base the
+game properties read through, and the memory digest, which reads each
+domain whole. (Corrected 2026-12-15: this section first listed RAM Search
+among the reads that keep nothing.) The list of
 read views now merges a range with every range it overlaps or touches, so a
 tool reading page after page leaves one entry, not one a page.
 
@@ -25459,6 +25471,12 @@ which only CI runs. The threads test reads a no-access page through the
 copy and sees the core's fault handler not run. With the merge and the
 copy taken out, 9 of `test_memblock`'s 16593 checks and the threads test's
 copy check failed. `tools/check-machine-changes.py` now lists the new
-engine helper among those that may read a domain's pointer. Not run on
+engine helper among those that may read a domain's pointer. The engine's
+test `engine_guest_calls` loads miniBox's library and checks that the copy
+call is bound, so a library without it does not lose the copy unnoticed;
+it runs in every build's checks, Windows' included, and failed with the
+bind taken out. On Windows the large-block test also copies across the
+border of two pieces from an odd address, and pages of a piece never given
+memory. Not run on
 Windows or macOS (it compiles for Windows); the engine's use of the call
 has no test of its own beyond Chimera's tests passing with it.
