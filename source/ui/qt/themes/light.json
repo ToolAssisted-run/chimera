@@ -11,13 +11,10 @@
 		"MutedText": "system:ControlDarkDark",
 		"Border": "system:ControlDark",
 		"LinkText": "system:HotTrack",
-		"ShadedBackground": "system:ControlDarkDark",
-		"GlyphForeground": "system:ControlText",
 		"GlyphShadow": "system:ButtonShadow",
 
 		"InputBackground": "system:Window",
 		"InputText": "system:WindowText",
-		"ReadOnlyBackground": "system:Control",
 		"InputAwaitingBackground": "#C0FFFF",
 
 		"ButtonBackground": "system:Control",
@@ -26,20 +23,10 @@
 
 		"MenuBackground": "system:Menu",
 		"MenuText": "system:MenuText",
-		"MenuSelectedBackground": "system:Highlight",
-		"MenuSelectedText": "system:HighlightText",
-		"MenuBorder": "system:ControlDark",
 		"MenuSeparator": "system:ControlDark",
-		"ToolStripBackground": "system:Control",
-		"ToolStripText": "system:ControlText",
-		"StatusBarBackground": "system:Control",
-		"StatusBarText": "system:ControlText",
 
 		"Selection": "system:Highlight",
 		"SelectionText": "system:HighlightText",
-		"InactiveSelection": "system:Control",
-		"InactiveSelectionText": "system:ControlText",
-		"HoverBackground": "system:ControlLight",
 
 		"GridLines": "system:ControlLight",
 		"HeaderBackground": "system:Control",
@@ -47,10 +34,8 @@
 		"AlternateRowBackground": "system:Window",
 
 		"AccentGood": "#006400",
-		"AccentReady": "#228B22",
 		"AccentWarning": "#B8860B",
 		"AccentError": "#B22222",
-		"AccentWarningBackground": "#FFDEAD",
 		"GlyphGood": "#008C00",
 		"GlyphWarning": "#F0AD28",
 		"GlyphWarningInk": "#3C2800",
@@ -103,27 +88,13 @@
 		"HexHighlight": "#FFC0CB",
 		"HexHighlightFreeze": "#EE82EE",
 
-		"AnalogRangeBackground": "#808080",
-		"AnalogRangeField": "system:Control",
-		"AnalogRangeDot": "#FFFFFF",
-		"AnalogRangeAxis": "#000000",
-		"AnalogRangeLimit": "#00FFFF",
 
-		"MeterTrough": "system:ControlDark",
-		"MeterLow": "#228B22",
-		"MeterMid": "#DAA520",
-		"MeterHigh": "#B22222",
-		"MeterPeak": "#FFFFFF",
-		"MeterText": "system:ControlLightLight",
 
-		"EmulatorViewport": "#000000",
 
 		"OsdMessage": "#FFFFFF",
 		"OsdAlert": "#FF0000",
 		"OsdLastInput": "#FFA500",
 		"OsdMovieInput": "#808080",
-		"OsdStickyInput": "#FFC0CB",
-		"OsdCurrentAndPreviousInput": "#FFDAB9",
 		"OsdAutoHold": "#FFFFFF"
 	}
 }

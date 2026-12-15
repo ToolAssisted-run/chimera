@@ -40,13 +40,7 @@ for root, _, names in os.walk(os.path.join(repo, "source")):
             with open(os.path.join(root, name), encoding="utf-8", errors="replace") as f:
                 code.append(f.read())
 code = "\n".join(code)
-# the roles nothing paints, which the next change takes out of the themes
-WAITING = {"ShadedBackground", "GlyphForeground", "ReadOnlyBackground", "MenuSelectedBackground", "MenuSelectedText",
-           "MenuBorder", "ToolStripBackground", "ToolStripText", "StatusBarBackground", "StatusBarText", "InactiveSelection",
-           "InactiveSelectionText", "HoverBackground", "AccentReady", "AccentWarningBackground", "AnalogRangeBackground",
-           "AnalogRangeField", "AnalogRangeDot", "AnalogRangeAxis", "AnalogRangeLimit", "MeterTrough", "MeterLow", "MeterMid",
-           "MeterHigh", "MeterPeak", "MeterText", "EmulatorViewport", "OsdStickyInput", "OsdCurrentAndPreviousInput"}
-unread = [r for r in dark if '"%s"' % r not in code and r not in WAITING]
+unread = [r for r in dark if '"%s"' % r not in code]
 check(len(dark) > 0 and not unread, "each of the %d roles is asked for by the window's code" % len(dark),
       "asked for by nothing: " + ", ".join(unread))
 

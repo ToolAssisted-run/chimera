@@ -726,6 +726,16 @@ if qt_dep.found()
     env: ['CHIMERA_QT_STRICT_QML=1'],
     timeout: 300,
   )
+  # a theme file that still gives the roles taken out of the themes on
+  # 2026-12-15 loads, and those roles change no window's picture
+  test(
+    'theme old roles',
+    find_program('python3'),
+    args: [files('qt/tests/theme-old-roles.py'), chimera_qt, meson.current_build_dir() / 'theme-old-roles-test', window_game[0],
+      repo_root / 'build/Cores/synth-box.chimeraCore', meson.current_source_dir() / 'qt/themes/dark.json'],
+    env: ['CHIMERA_QT_STRICT_QML=1'],
+    timeout: 300,
+  )
   # a branch loaded from a reopened project shows its picture at the size the
   # machine's frames are, and the window keeps the size Window Size gives it (issue 688)
   test(
