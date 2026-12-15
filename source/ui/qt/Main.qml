@@ -238,7 +238,9 @@ ApplicationWindow {
     // opened, the program quit - and saves it first when told to
     property var afterAsk: null
     property var afterSave: null
-    property bool leaving: false
+    // set once the program is on its way out, so that no window asks again
+    // as it closes (QuitQuestions.qml)
+    property alias leaving: quitQuestions.leaving
     // asked from a window that is modal over this one (New Project), the
     // question and the Save As picker are shown over that window, which
     // takes the clicks while it is open (issue 392)
@@ -269,7 +271,18 @@ ApplicationWindow {
     // not saved are asked about first. A script's reboot is not asked about
     function restartAsking(then, over, title) { root.leaveProject(then, over, title || qsTrId("hotkey.reboot_core")) }
     function rebootCore() { root.restartAsking(() => root.session.run("restart")) }
-    function quitProgram() { root.leaveProject(() => { root.leaving = true; Qt.quit() }) }
+    // the project's question, then the tool windows' (user-decided, 2026-12-15), then the program quits
+    function quitProgram() { quitQuestions.ask() }
+    QuitQuestions {
+        id: quitQuestions
+        window: root
+        askProject: (then) => root.leaveProject(then)
+        projectAsks: root.session.unsaved && !root.customize.neverAskSave
+        tools: [ramWatchWindow, luaConsoleWindow, macroToolWindow]
+        skip: root.customize.neverAskSave
+        bring: (w) => root.bring(w)
+        blocked: headlessRun.enabled ? (w, question) => headlessRun.blocked(w.title, question) : null
+    }
     // a project started: the open one's changes asked about, then Chimera's
     // question when freezes are on (Yes keeps them, No switches them off,
     // Cancel opens nothing), then the project
@@ -337,7 +350,7 @@ ApplicationWindow {
         }
     }
     onClosing: (close) => {
-        if (root.session.unsaved && !root.leaving && !root.customize.neverAskSave) {
+        if (!root.leaving && quitQuestions.anything()) {
             close.accepted = false
             root.quitProgram()
             return
@@ -886,7 +899,7 @@ ApplicationWindow {
         viewInHexEditor: root.viewInHexEditor
     }
     RamWatch {
-        id: ramWatchWindow; vm: root.ramWatch; folderOf: root.folderOf; visible: false
+        id: ramWatchWindow; vm: root.ramWatch; folderOf: root.folderOf; visible: false; quitting: root.leaving
         clipboard: root.clipboard; customize: root.customize; themeColor: root.osdColor
         toolWindows: root.toolWindows; mainWindow: root; gameProperties: root.gameProperties
         viewInHexEditor: root.viewInHexEditor
@@ -960,7 +973,7 @@ ApplicationWindow {
         mainWindow: root; themeColor: root.osdColor; visible: false
     }
     LuaConsole {
-        id: luaConsoleWindow; vm: root.luaConsole; folderOf: root.folderOf; visible: false
+        id: luaConsoleWindow; vm: root.luaConsole; folderOf: root.folderOf; visible: false; quitting: root.leaving
         fileUrl: (path) => root.pictureFiles.folderUrl(path); localPath: (url) => root.pictureFiles.localPath(url)
         clipboard: root.clipboard; customize: root.customize; themeColor: root.osdColor
         toolWindows: root.toolWindows; mainWindow: root
@@ -1206,8 +1219,9 @@ ApplicationWindow {
                 enabled: root.session.hasProject
                 onClicked: {
                     coreStoppedDialog.choose("")
-                    // the machine died: the session keeps no state history of it
-                    const quit = () => { root.leaving = true; Qt.quit() }
+                    // the machine died: the session keeps no state history of it.
+                    // The tool windows are asked about before the program quits
+                    const quit = () => quitQuestions.askToolsThenQuit()
                     if (!root.session.unsaved && root.session.projectPath !== "") { quit(); return }
                     root.afterSave = quit
                     if (root.session.projectPath === "") root.askSaveAs()
@@ -1227,11 +1241,8 @@ ApplicationWindow {
         title: qsTrId("main.close_without_saving")
         text: qsTrId("main.close_chimera_without_saving_the_project")
         standardButtons: Dialog.Yes | Dialog.No
-        onAccepted: {
-            coreStoppedDialog.choose("keepWork")
-            root.leaving = true
-            Qt.quit()
-        }
+        // the tool windows are asked about first; Cancel there leaves the choice open
+        onAccepted: quitQuestions.askTools(() => { coreStoppedDialog.choose("keepWork"); quitQuestions.now() })
     }
     MessageBox {
         id: cheatsDialog
@@ -1722,7 +1733,7 @@ ApplicationWindow {
     DataFolderConfig { id: dataFolderWindow; vm: root.dataFolder; themeColor: root.osdColor; mainWindow: root; visible: false }
     PrecompiledModules { id: precompiledWindow; vm: root.precompiled; themeColor: root.osdColor; visible: false }
     MacroTool {
-        id: macroToolWindow; vm: root.macroTool; pianoRoll: root.pianoRoll; folderOf: root.folderOf; visible: false
+        id: macroToolWindow; vm: root.macroTool; pianoRoll: root.pianoRoll; folderOf: root.folderOf; visible: false; quitting: root.leaving
         customize: root.customize; toolWindows: root.toolWindows; mainWindow: root; themeColor: root.osdColor
     }
     // Help > About, as Chimera's About box (issue #193): the logo, the name,

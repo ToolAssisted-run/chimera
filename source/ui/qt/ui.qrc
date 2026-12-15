@@ -73,6 +73,7 @@
     <file>TextPrompt.qml</file>
     <file>NumberPrompt.qml</file>
     <file>LongSeek.qml</file>
+    <file>QuitQuestions.qml</file>
     <file>EncodeVideo.qml</file>
     <file>LuaForms.qml</file>
     <file>Shapes.js</file>

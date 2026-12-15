@@ -69,11 +69,28 @@ ApplicationWindow {
     property bool leaving: false
     property var toSave: []
     onClosing: (close) => {
-        if (win.vm.unsavedCount > 0 && !win.leaving) { close.accepted = false; unsavedDialog.open() }
+        if (win.vm.unsavedCount > 0 && !win.leaving && !win.quitting) { win.afterLeave = null; close.accepted = false; unsavedDialog.open() }
         win.leaving = false
     }
+    // the program quitting asks the same question first (QuitQuestions.qml),
+    // and goes on to `afterLeave` where closing the window would close it;
+    // once every question is answered, the window closes with the program
+    // without asking again
+    property bool quitting: false
+    property var afterLeave: null
+    readonly property bool asksOnQuit: win.vm.unsavedCount > 0
+    readonly property string quitQuestion: unsavedDialog.text
+    function askOnQuit(then) { win.afterLeave = then; unsavedDialog.open() }
+    // every macro answered for: the window closes, or the quit goes on
+    function done() {
+        const then = win.afterLeave
+        win.afterLeave = null
+        if (then) { then(); return }
+        win.leaving = true
+        win.close()
+    }
     function saveNext() {
-        if (win.toSave.length === 0) { win.leaving = true; win.close(); return }
+        if (win.toSave.length === 0) { win.done(); return }
         const z = win.toSave[0]
         win.toSave = win.toSave.slice(1)
         saveDialog.zone = z
@@ -85,8 +102,8 @@ ApplicationWindow {
         text: qsTrId("macro_tool.you_have_unsaved_macro_s_do")
         buttons: MessageDialog.Yes | MessageDialog.No | MessageDialog.Cancel
         onButtonClicked: (button) => {
-            if (button === MessageDialog.Cancel) return
-            if (button === MessageDialog.No) { win.leaving = true; win.close(); return }
+            if (button === MessageDialog.Cancel) { win.afterLeave = null; return }
+            if (button === MessageDialog.No) { win.done(); return }
             const list = []
             for (let i = 0; i < zones.count; i++) if (!zones.itemAtIndex(i) || zones.itemAtIndex(i).saved === false) list.push(i)
             win.toSave = list
@@ -106,7 +123,11 @@ ApplicationWindow {
         onAccepted: {
             win.vm.run("saveAs", [saveDialog.zone, selectedFile])
             if (win.toSave.length > 0 || win.vm.unsavedCount === 0) win.saveNext()
+            // a save that failed on the way out of the program stops the quit
+            else win.afterLeave = null
         }
+        // and so does a save cancelled
+        onRejected: win.afterLeave = null
     }
     // a macro's name as its file's first answer, in the Macros folder
     function saveZone(zone) {

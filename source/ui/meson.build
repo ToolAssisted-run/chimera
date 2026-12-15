@@ -811,6 +811,17 @@ if qt_dep.found()
       meson.current_source_dir() / 'qt'],
     timeout: 300,
   )
+  # quitting asks what closing RAM Watch, the Lua Console and Macro Input
+  # asks, after the project's question; Customize's box skips them all
+  # (user-decided, 2026-12-15)
+  test(
+    'quit questions headless',
+    find_program('python3'),
+    args: [files('qt/tests/quit-questions.py'), chimera_qt, meson.current_build_dir() / 'quit-questions-headless-test',
+      repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
+      meson.current_source_dir() / 'qt'],
+    timeout: 300,
+  )
   # New Project's window waits for the project it makes, and says why one
   # is refused (issue 422); no page waits on a change Qt never sends
   test(
@@ -1343,6 +1354,19 @@ endif
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
     test('ram watch window', test_ram_watch_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # the questions asked before the program quits: the project's, then RAM
+    # Watch's and the Lua Console's, answered; a save that fails stops the
+    # quit and keeps the window and its changes (user-decided, 2026-12-15)
+    test_quit_questions = executable(
+      'test-quit-questions',
+      ['qt/tests/test_quit_questions.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('quit questions', test_quit_questions, args: [meson.current_build_dir() / 'quit-questions-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # the Sound Configuration window: a change heard at once, kept by OK and
     # put back by Cancel or by closing the window (issue 813)
