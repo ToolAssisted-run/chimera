@@ -552,9 +552,12 @@ CE_API int32_t ce_project_set_settings_text(ce_project *p, const char *json, con
 /* The firmware pins, as a JSON array carried verbatim (the firmware
  * channel's record: id + SHA1 entries). Borrowed as above; the setter
  * rejects anything that does not parse as a JSON array. */
-/* What the core compiled for this game: a JSON array of {name, sha1}, one per
- * cached object (docs/compile-cache.md). Regenerable from the same rom and
- * package, recorded so a later open can check it is the same compiled code. */
+/* What the core compiled for this game when the project was made: a JSON
+ * array of {name, sha1}, one per cached object (docs/compile-cache.md). It is
+ * kept for information only: nothing compares it with the cache when a
+ * project opens (user-decided, 2026-12-15). Each session already removes code
+ * that another build of the core compiled. Older projects have the field, so
+ * it is still read and written back. */
 CE_API const char *ce_project_core_cache_text(ce_project *p, uint64_t *len_out);
 CE_API int32_t ce_project_set_core_cache_text(ce_project *p, const char *json, const char **error_out);
 /* TAStudio's layout of the piano roll (columns, order, widths, orientation, lag
@@ -1018,6 +1021,24 @@ CE_API const char *ce_cache_dir_get(void);
 /* Objects stored into and fetched from the cache by this session's core. */
 CE_API uint64_t ce_session_cache_stored(const ce_session *s);
 CE_API uint64_t ce_session_cache_fetched(const ce_session *s);
+/* Each object the cache keeps is under the name the core gave with ".chimera"
+ * after it, and ends with a small trailer: its length and a CRC-32C of its
+ * bytes. The size a core asks for, and the bytes it fetches, are given only
+ * for an object whose every byte matches; a file cut short, overwritten or
+ * changed counts as not kept, so the core compiles that object again, and
+ * the first such file is said on standard error. A file under the core's own
+ * name was stored before the trailer, and is taken whole and unchecked, as
+ * before (docs/compile-cache.md). */
+/* The SHA1 of the object kept under a name (the path of the name the core
+ * gave, in a cache directory), without its trailer: what the "[cache]
+ * stored" lines and a game's manifest.json name. Read a megabyte at a time
+ * and remembered by the file's identity, as ce_sha1_file's are; a remembered
+ * answer is given without reading the object again, so a module damaged in
+ * place since, keeping its identity, may still answer here (the fetch checks
+ * it before a core gets it). 1 with
+ * out_hex set (40 hex digits and a NUL), 0 when there is no such object,
+ * it cannot be read, or its bytes do not match its trailer. */
+CE_API int32_t ce_cache_object_sha1(const char *path, char out_hex[41]);
 
 /* ---------------------------------------------------------------------------
  * Precompile sessions. A core that can fill its compile cache without running

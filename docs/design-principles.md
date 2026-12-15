@@ -27254,3 +27254,275 @@ removed lets its state and its bytes go at the next frame, that a save writes
 only pinned ones, that unpinning every marker and pinning them again loses
 none, and that a kept restore behind the end leaves no hole; each failed once
 with its part taken out.
+
+## A project's list of compiled code is for information only (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When New Project makes a project for a core that compiles a game's code
+before it runs (RPCS3), the project records what was compiled under
+`coreCache`: a name and a SHA1 for each compiled object. `engine.h`, a comment
+in `project.cpp` and `docs/compile-cache.md` said that a later open could
+check this list against the compiled code in the cache. Nothing ever did, in
+this window or in the earlier C# one. Since "Compiled code belongs to the core
+build that made it" (2026-10-27), each session already removes code that
+another build of the core compiled before the core sees the folder, so such a
+check would add little.
+
+The question put to the owner: should opening a project compare the list with
+the cache and say when they differ, or is the list kept for information only?
+Decided: for information only.
+
+- The words in `engine.h` (`ce_project_core_cache_text`), `project.cpp` and
+  `docs/compile-cache.md` now say that the list records what was compiled when
+  the project was made, and that nothing compares it.
+- The field is still read and written back, because projects made before have
+  it and the project reader refuses keys it does not know. A test in
+  `test_project.cpp` now opens a saved project and reads the list back.
+- No engine function was added, changed or removed.
+
+## A stored compiled-code file is checked before the core runs it (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+A core that compiles a game's code (RPCS3) keeps the compiled objects in
+Chimera's compile cache between sessions, and a session hands a stored object
+back to the core as machine code. Nothing checked that the file was the one
+stored: a bad sector, a data folder copied in part or another program writing
+there could give the core damaged code, which could crash it or make it run
+differently from the session that recorded a movie. `docs/compile-cache.md`
+had chosen not to hash objects in ordinary sessions, because SHA1 cost seconds
+at boot on a processor without the SHA instructions.
+
+The question put to the owner: should a fast checksum be stored with each
+object and checked when it is fetched, with a mismatch treated as an object
+that is not there? Decided: yes.
+
+- A store writes the object and then a trailer of 16 bytes: the object's
+  length (8 bytes), its CRC-32C (4 bytes), both little-endian, and the four
+  letters `CEc1`. CRC-32C is defined bit by bit, so the same file checks the
+  same on every computer.
+- A fetch tells the core the object's size without the trailer, reads the
+  object beside the core's buffer and checks it. A mismatch answers 0, as an
+  object never stored does: the core's buffer is left as it was and the core
+  compiles that object again. The first such file in a process is named on
+  standard error.
+- A file without a trailer, stored before this change, is taken whole as
+  before, so caches people have now are not compiled again. Such a file is
+  not checked; it gets a trailer when the core stores it again.
+- The SHA1 in the `[cache]` lines and in a game's `manifest.json` is of the
+  object without its trailer, as before. New Project's compile step, which
+  compares each module on the disk with the manifest, reads the object
+  through a new engine function, `ce_cache_object_sha1`, which leaves the
+  trailer out and refuses a file whose bytes do not match it. Without that,
+  every module stored with a trailer would have looked missing.
+
+Engine functions: `ce_cache_object_sha1` is added. The bridge between a core
+and the cache (miniBox's `cache-bridge.h`) is unchanged: the core still gets
+back exactly the bytes it stored.
+
+What the check costs, measured on 2026-12-15 on the build machine (an AMD
+processor; the files in memory, so only the check and the copy are timed;
+the best of five rounds):
+
+- 200 objects of 1 MiB (210 MB): fetched with the check in 0.111 s, without
+  it (files stored before) in 0.018 s: 93 ms more, about 45 ms per 100 MB.
+  Run twice, the same to the millisecond.
+- 2000 objects of 64 KiB (131 MB): 0.117 s against 0.061 s, 42 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.180 s against 0.020 s, 48 ms per 100 MB.
+
+The CRC-32C is computed in portable code, eight bytes at a step, at about
+2 GB/s; the processor's own CRC instruction was not used, so the same code
+runs on every machine Chimera is built for. A store writes 16 bytes more
+and computes the same checksum; its cost was not measured against the old
+store. A game's cache of a few hundred megabytes costs a fraction of a
+second more at its fetches, where a SHA1 of the same bytes took seconds.
+
+A file that lost its trailer was still taken unchecked, and the size was
+answered unchecked: see "A compiled-code file that lost its checksum is
+damaged too" (2026-12-15) below.
+
+(2026-12-15, later) Since that change each object is read and checked twice,
+about 90 ms per 100 MB: a game with 2 GB of compiled code takes about 1.8 s
+more at every session's start. And on a mismatch the core's buffer may hold
+the damaged bytes when 0 is answered; it is no longer left as it was. See the
+two sections below.
+
+## A firmware row is optional only when every declaration it stands for is (chosen by the maintainer, 2026-12-15)
+
+A follow-up to "A firmware entry that says "required": false is optional"
+above, found when that change was reviewed. Config > Firmware shows the
+declarations of one id and one dump as a single row, and the first of them
+decided whether the row was optional. A core that declares a file optional in
+one case and required in another (two entries of one id with different
+`requiredWhen` conditions) got an optional row, left out of the count of
+missing files, while New Project asked for the file in the second case: the
+two windows disagreed, which that decision set out to end. Now a row is
+optional only when every declaration it stands for is, in one package and
+across two installed versions of a core. No published core declares such a
+pair (xemu's `eeprom`, the only optional file, is declared once).
+
+The same change corrects two sentences of `docs/project.md` and
+`docs/porting-a-core.md`: a project's open does not show an optional entry, it
+only does not ask for it, and only the window asks for missing firmware when a
+project opens (`chimera-run` and the MCP server without a window ask for
+none).
+
+A row made required this way showed the condition of the first declaration,
+which could be the optional one: a "card" optional with a disk and required
+with a tape showed "required, when a disk is given", the one case where it is
+not needed. Since a later change the same day, such a row shows the condition
+of the required declaration, and none when two required declarations of the
+row give different conditions.
+
+## An empty folder is packed into the image (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The Reproducible Media Maker packs a dumped game's folder into one file (a
+stored zip, an ISO or a floppy image). An empty folder inside that folder, a
+DOS game's SAVE folder for example, was left out of the image without a word:
+only files were collected, and the writers made a folder only on the way to a
+file. A game that expects the folder to be there then fails or behaves
+differently, and the image looks complete. The section on the media maker
+says "Refusing is a feature" and that nothing is quietly left out; this case
+had been missed.
+
+The question put to the owner: pack such folders, or refuse to pack a folder
+that holds one, naming it? Decided: pack them, as they are on the dump.
+
+- `mediaCollect` now also returns each folder with nothing below it: no file
+  at any depth and no folder inside it. A folder that holds only empty folders
+  is made on the way to them, and a folder that holds only links, which are
+  not packed, counts as empty.
+- The zip gets a member named `<folder>/` with nothing in it, marked as a
+  directory (`040755` and MS-DOS's directory bit); the ISO a folder record in
+  both trees; the floppy a directory entry with its cluster, which the check
+  that the files fit counts.
+- A folder with no file anywhere in it is still refused.
+- Only images of folders that hold an empty folder change. Any other folder
+  packs to the same bytes, and so the same SHA1, as before: a test holds the
+  three hashes the test's tree had before this change. An image made before
+  from a folder with an empty folder keeps working with the projects that pin
+  it; packing that folder again now gives another SHA1, which those projects
+  do not take.
+
+## The order of records inside an ISO folder stays as it is (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Inside each folder of an ISO image, the Media Maker writes the records folders
+first, then files, each in the byte order of its name on the disk (so `B.TXT`
+comes before `a.txt`), in the primary tree and the Joliet tree alike. The disc
+standard, ECMA-119 section 9.3, asks for another order: by the name written in
+the image, with files and folders together. The path tables were brought to the
+standard's order on 2026-10-15; the records inside folders were not, and no
+section said why.
+
+The question put to the owner: change the records to the standard's order, or
+keep today's and write it down as a choice? Decided: keep it.
+
+- Why: changing the order changes the bytes, and so the SHA1, of almost every
+  image made so far, every PlayStation 3 image among them, and projects pin
+  those hashes. No reader in use is known to need the standard's order, and
+  no problem with the order has been reported.
+- To be looked at again if a reader that depends on the order turns up.
+- `docs/media-maker.md` says so under the ISO shape, and a test in
+  `test_media.cpp` holds the order of a folder's records in both trees.
+
+## A compiled-code file that lost its checksum is damaged too (2026-12-15: the owner's decision above, carried out; the way chosen by the contributor)
+
+The first version of "A stored compiled-code file is checked before the core
+runs it" above kept each object under the core's own name and took any file
+that did not end with a whole trailer for one stored before the trailer was
+added, unchecked. So a file cut short (a data folder copied in part, the very
+case named as caught), an end that reads back as zeros after a power cut, or a
+changed byte in the trailer's length or mark was handed to the core as code.
+And the size a core asks first was answered without any check: only the fetch
+after it could answer 0, so a core that did not look at that answer would run
+a buffer nobody filled.
+
+What was required: a file this build stores is a miss whenever it is cut,
+overwritten at its end or damaged anywhere; a file stored before still loads,
+unchecked, as the owner decided; what an older Chimera does with the new files
+is known; and an existing cache is not compiled again because Chimera was
+updated.
+
+Two ways were put by the maintainer: a mark in a game's folder saying that
+every object there carries a trailer, or a name of its own for an object
+stored with one. The name was chosen, because it also keeps an older Chimera
+from reading the new files.
+
+- An object is stored under the core's name with `.chimera` after it. Every
+  file under such a name was stored with a trailer, so one without a whole
+  trailer naming its own length is damaged. A core may not name an object
+  `.chimera` itself, so the two names never meet.
+- A fetch looks for the `.chimera` file first and checks it; without one it
+  takes the file under the core's own name whole, unchecked, as before. A
+  store removes that older file. Where both are there, the `.chimera` one
+  decides.
+- An older Chimera never looks for the new name: it finds nothing, compiles
+  the object again and stores it its own way. It never hands a core a trailer
+  as code. A mark in the folder would not have given that: an older Chimera
+  would read the new files with their trailers on their ends.
+- The size question reads the object through a megabyte at a time and checks
+  it before it answers; the fetch after it reads into the core's buffer,
+  checking again. No copy of an object is made on the host (a copy the size of
+  an object could fail for memory in a compile session short of it and end the
+  session). The RPCS3 core takes the fetch's answer as it should: it fetches
+  into a buffer of the size it was told and uses the bytes only when the
+  answer equals that size (`waterbox/rpcs3-driver.cpp`, `Chimera_CacheFetch`).
+- New Project's compile step reads each module a megabyte at a time and
+  remembers its SHA1 by the file's identity, as game hashes are remembered,
+  so a second look at a compiled game reads nothing, as before the checksum.
+  A module damaged later with the same identity is then caught by the fetch.
+- The first damaged file of a process is said on standard error, once. A disk
+  that damages files again and again makes the core compile them at every
+  session, with one line a run and nothing in the window.
+- Keeping a reader for files without a trailer is an exception to having no
+  code for old formats, chosen by the owner with the checksum.
+
+Measured on 2026-12-15 on the build machine (an AMD processor; files in the
+page cache; a fetch is the size question and the fetch, as a core asks; best
+of five rounds):
+
+- 300 objects of 1 MiB (315 MB): fetched checked in 0.306 s, files stored
+  before (unchecked) in 0.028 s: about 88 ms per 100 MB, twice the earlier
+  version's 45, since the object is now read and checked at the size question
+  and again at the fetch. Run twice: 0.306 and 0.307 s.
+- 2000 objects of 64 KiB (131 MB): 0.180 s against 0.066 s, 87 ms per 100 MB.
+- 20 objects of 16 MiB (336 MB): 0.329 s against 0.020 s, 92 ms per 100 MB.
+- New Project's look at a compiled game of 315 MB (300 modules of 1 MiB, made
+  for the measure: no compiled RPCS3 game is on the build machine): the first
+  look 0.347 s, a second look 0.005 s, as remembered. With the earlier version
+  every look cost the first one's reading. Files stored before, through
+  `ce_sha1_file` as before the checksum: 0.208 s and 0.002 s. 2000 modules of
+  64 KiB: 0.207 s and 0.036 s.
+
+## The compile cache's check, put right around it (2026-12-15)
+
+A review of "A compiled-code file that lost its checksum is damaged too"
+above found two faults around the design and some words that claimed more
+than is known. Changed:
+
+- Tools > Pre-Compiled Modules counted a module as there only under the
+  core's own name. This build keeps a module only under the `.chimera` name,
+  so every game it compiled was shown in the error colour as missing objects.
+  The window now looks by the fetch's own rule, the `.chimera` name and else
+  the old one, kept in one function of the window (`compiled::moduleThere`)
+  whose comment and the engine's name each other: the window reaches the
+  engine's rule through no engine function, and adding one for a file test
+  was not worth it.
+- The megabyte the host reads an object through was a `thread_local` with a
+  destructor, which the engine forbids (thread_string.hpp: in a Windows DLL
+  built with mingw-w64 it is freed twice at exit). It is made for each call
+  now, without throwing; one allocation an object costs nothing beside
+  reading it.
+- What a person waits is said with a figure: a game with 2 GB of compiled
+  code takes about 1.8 s more at every session's start, and in every compile
+  session that finds its objects, against about 0.2 s unchecked. Two ways to
+  halve it (not checking a second time a file whose identity was just
+  checked; the processor's CRC instruction) are put to the owner, not built.
+- Code compiled before the checksum is not checked until its game is
+  compiled again; `docs/compile-cache.md` says how (remove the game in
+  Pre-Compiled Modules).
+- A file that cannot be read whole is said as that, not as a checksum that
+  does not match; the answer to the core is 0 either way.
+- A core's name that holds `.chimera.part.`, the cache's files half written,
+  is refused too, and a refused name is said once a process on standard error.
+- The engine test of the cache now leaves a line in the log for a check that
+  fails while it captures standard error, holds an object of more than 3 MiB
+  (the megabyte borders), a buffer too small, a remembered SHA1 and the
+  refused names; the non-ASCII folder test hashes a kept object again.

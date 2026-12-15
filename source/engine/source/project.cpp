@@ -1013,9 +1013,9 @@ int32_t ce_project_save(ce_project *p, const char *path, const char **error_out)
 	}
 	cJSON_AddItemToObject(root, "settings", cJSON_Duplicate(p->settings, 1));
 	cJSON_AddItemToObject(root, "firmware", cJSON_Duplicate(p->firmware, 1));
-	/* What the core compiled for this game, by name and hash: regenerable from
-	 * the same inputs, recorded so a later run can be told it is running the
-	 * same compiled code (docs/compile-cache.md). */
+	/* What the core compiled for this game when the project was made, by name
+	 * and hash: for information only, nothing compares it when the project
+	 * opens (docs/compile-cache.md). */
 	cJSON_AddItemToObject(root, "coreCache", cJSON_Duplicate(p->coreCache, 1));
 	/* only when there is one: a project that never met TAStudio stays exactly
 	 * what an older build can open */

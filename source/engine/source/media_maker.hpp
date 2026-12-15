@@ -41,6 +41,10 @@ struct MediaEntry
 	std::string rel;
 	std::string abs;
 	uint64_t size = 0;
+	/* an empty folder: one with nothing packed anywhere below it, written into
+	 * the image as a folder so the image holds it as the dump does
+	 * (user-decided, 2026-12-15). rel is its path, with no '/' at the end */
+	bool dir = false;
 };
 
 /* WHAT A CORE SAYS ITS MEDIA NEEDS beyond the files (one object of the "media"

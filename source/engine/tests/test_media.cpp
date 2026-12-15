@@ -238,7 +238,8 @@ static uint32_t rd32le(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 
  * decodes, and collects every file as path -> bytes. Small on purpose: enough
  * to prove the image says what the folder said, without a library. */
 static void readIsoJoliet(const std::vector<uint8_t> &iso, uint32_t lba, uint32_t len,
-	const std::string &prefix, std::map<std::string, std::vector<uint8_t>> &out)
+	const std::string &prefix, std::map<std::string, std::vector<uint8_t>> &out,
+	std::set<std::string> *folders = nullptr)
 {
 	const uint8_t *dir = iso.data() + size_t(lba) * 2048;
 	uint32_t at = 0;
@@ -263,7 +264,11 @@ static void readIsoJoliet(const std::vector<uint8_t> &iso, uint32_t lba, uint32_
 			name.push_back(static_cast<char>(r[33 + i + 1])); /* UCS-2BE, ASCII here */
 		at += recLen;
 		if (idLen == 1 && (r[33] == 0 || r[33] == 1)) continue; /* . and .. */
-		if (isDir) readIsoJoliet(iso, childLba, childLen, prefix + name + "/", out);
+		if (isDir)
+		{
+			if (folders != nullptr) folders->insert(prefix + name);
+			readIsoJoliet(iso, childLba, childLen, prefix + name + "/", out, folders);
+		}
 		else
 		{
 			const uint8_t *data = iso.data() + size_t(childLba) * 2048;
@@ -746,6 +751,206 @@ static void earlierImagesAreFoundAtAnyDepth()
 	assert(chimera::mediaEarlierImages((workRoot() / "nothing-here").string()).empty());
 }
 
+/* An empty folder inside the folder is packed, as it is on the dump
+ * (user-decided, 2026-12-15): a game's empty save folder was left out without
+ * a word. Only a folder with nothing below it is written as one; a folder
+ * that holds only empty folders is made on the way to them, and a folder that
+ * holds only a link (links are not packed) is empty. */
+static void anEmptyFolderIsPacked()
+{
+	const fs::path t = workRoot() / "hollow";
+	fs::remove_all(t);
+	put(t / "GAME.EXE", "game");
+	fs::create_directories(t / "SAVE");
+	fs::create_directories(t / "DATA" / "LEVELS");
+	put(t / "MUSIC" / "TRACK.BIN", "track");
+	fs::create_directories(t / "MUSIC" / "EMPTY");
+#if !defined(_WIN32)
+	fs::create_directories(t / "LINKS");
+	fs::create_symlink("../GAME.EXE", t / "LINKS" / "game.lnk");
+#endif
+
+	std::vector<chimera::MediaEntry> entries;
+	std::string err;
+	assert(chimera::mediaCollect(t.string(), entries, err));
+	std::vector<std::string> folders, files;
+	for (const auto &e : entries) (e.dir ? folders : files).push_back(e.rel);
+#if !defined(_WIN32)
+	assert((folders == std::vector<std::string>{ "DATA/LEVELS", "LINKS", "MUSIC/EMPTY", "SAVE" }));
+#else
+	assert((folders == std::vector<std::string>{ "DATA/LEVELS", "MUSIC/EMPTY", "SAVE" }));
+#endif
+	assert((files == std::vector<std::string>{ "GAME.EXE", "MUSIC/TRACK.BIN" }));
+
+	/* a zip: a member of each empty folder's name and a '/', and none for DATA */
+	std::string sha;
+	const fs::path zip = workRoot() / "hollow.zip";
+	assert(chimera::mediaMake(t.string(), zip.string(), chimera::MediaFormat::ZipStored, nullptr, sha, err));
+	{
+		mz_zip_archive z{};
+		assert(mz_zip_reader_init_file(&z, zip.string().c_str(), 0) == MZ_TRUE);
+		std::set<std::string> names, dirs;
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&z); i++)
+		{
+			mz_zip_archive_file_stat st{};
+			assert(mz_zip_reader_file_stat(&z, i, &st) == MZ_TRUE);
+			names.insert(st.m_filename);
+			if (mz_zip_reader_is_file_a_directory(&z, i)) dirs.insert(st.m_filename);
+		}
+		mz_zip_reader_end(&z);
+		assert(dirs.count("SAVE/") == 1 && dirs.count("DATA/LEVELS/") == 1 && dirs.count("MUSIC/EMPTY/") == 1);
+		assert(names.count("DATA/") == 0 && names.count("MUSIC/") == 0);
+		assert(names.count("GAME.EXE") == 1 && names.count("MUSIC/TRACK.BIN") == 1);
+	}
+
+	/* a disc image: the folders are there, under their names */
+	const fs::path iso = workRoot() / "hollow.iso";
+	assert(chimera::mediaMake(t.string(), iso.string(), chimera::MediaFormat::Iso9660, nullptr, sha, err));
+	{
+		const std::vector<uint8_t> image = slurp(iso);
+		const uint8_t *rootRec = &image[17 * 2048 + 156];
+		std::map<std::string, std::vector<uint8_t>> got;
+		std::set<std::string> dirs;
+		/* the primary tree: the folders of a folder, by their records' names
+		 * and the folder flag */
+		auto primaryFolders = [&image](uint32_t lba, uint32_t len) {
+			std::set<std::string> out;
+			for (uint32_t off = 0; off < len;)
+			{
+				const uint8_t *r = &image[size_t(lba) * 2048 + off];
+				if (r[0] == 0) { off = (off / 2048 + 1) * 2048; continue; }
+				const std::string id(reinterpret_cast<const char *>(r + 33), r[32]);
+				if ((r[25] & 0x02) != 0 && id != std::string(1, '\0') && id != std::string(1, '\1')) out.insert(id);
+				off += r[0];
+			}
+			return out;
+		};
+		auto recordOf = [&image](uint32_t lba, uint32_t len, const std::string &name) -> const uint8_t * {
+			for (uint32_t off = 0; off < len;)
+			{
+				const uint8_t *r = &image[size_t(lba) * 2048 + off];
+				if (r[0] == 0) { off = (off / 2048 + 1) * 2048; continue; }
+				if (std::string(reinterpret_cast<const char *>(r + 33), r[32]) == name) return r;
+				off += r[0];
+			}
+			return nullptr;
+		};
+		const uint8_t *primaryRoot = &image[16 * 2048 + 156];
+		const uint32_t pl = rd32le(primaryRoot + 2), pn = rd32le(primaryRoot + 10);
+		assert((primaryFolders(pl, pn) == std::set<std::string>{ "DATA", "LINKS", "MUSIC", "SAVE" }) ||
+			(primaryFolders(pl, pn) == std::set<std::string>{ "DATA", "MUSIC", "SAVE" }));
+		const uint8_t *data = recordOf(pl, pn, "DATA"), *music = recordOf(pl, pn, "MUSIC");
+		assert(data != nullptr && music != nullptr);
+		assert((primaryFolders(rd32le(data + 2), rd32le(data + 10)) == std::set<std::string>{ "LEVELS" }));
+		assert((primaryFolders(rd32le(music + 2), rd32le(music + 10)) == std::set<std::string>{ "EMPTY" }));
+		/* and in the Joliet tree, by their names on the disk */
+		readIsoJoliet(image, rd32le(rootRec + 2), rd32le(rootRec + 10), "", got, &dirs);
+		assert(dirs.count("SAVE") == 1 && dirs.count("DATA") == 1 && dirs.count("DATA/LEVELS") == 1 && dirs.count("MUSIC/EMPTY") == 1);
+		assert(got.size() == 2 && got.count("GAME.EXE") == 1);
+	}
+
+	/* a floppy: the empty folders are folders, each with a cluster of its own
+	 * taken in the FAT (the cluster the check of the floppy's room counts) */
+	const fs::path img = workRoot() / "hollow.img";
+	assert(chimera::mediaMake(t.string(), img.string(), chimera::MediaFormat::Fat12, nullptr, sha, err));
+	{
+		const std::vector<uint8_t> disk = slurp(img);
+		const uint32_t fatOff = 512u, firstData = 1u + 2u * 9u + 14u;
+		auto fat = [&disk, fatOff](uint32_t cluster) {
+			const uint32_t o = fatOff + cluster * 3 / 2;
+			const uint32_t v = disk[o] | (disk[o + 1] << 8);
+			return cluster % 2 == 0 ? v & 0xFFF : v >> 4;
+		};
+		/* the folders of a directory of `entries` entries at a byte offset */
+		auto folders = [&disk](uint32_t at, uint32_t entries) {
+			std::map<std::string, uint32_t> out;
+			for (uint32_t i = 0; i < entries; i++)
+			{
+				const uint8_t *e = &disk[at + i * 32];
+				if (e[0] == 0) break;
+				if (e[0] == '.' || e[0] == 0xE5 || (e[11] & 0x10) == 0) continue;
+				std::string n(reinterpret_cast<const char *>(e), 11);
+				while (!n.empty() && n.back() == ' ') n.pop_back();
+				out[n] = uint32_t(e[26] | (e[27] << 8));
+			}
+			return out;
+		};
+		auto clusterAt = [firstData](uint32_t c) { return (firstData + (c - 2)) * 512u; };
+		const std::map<std::string, uint32_t> root = folders((1u + 2u * 9u) * 512u, 224);
+		assert(root.count("SAVE") == 1 && root.count("DATA") == 1 && root.count("MUSIC") == 1);
+		const uint32_t save = root.at("SAVE");
+		assert(save >= 2 && fat(save) >= 0xFF8);
+		const std::map<std::string, uint32_t> inData = folders(clusterAt(root.at("DATA")), 16), inMusic = folders(clusterAt(root.at("MUSIC")), 16);
+		assert(inData.count("LEVELS") == 1 && fat(inData.at("LEVELS")) >= 0xFF8);
+		assert(inMusic.count("EMPTY") == 1 && fat(inMusic.at("EMPTY")) >= 0xFF8);
+		assert(inData.at("LEVELS") != save && inMusic.at("EMPTY") != save && inData.at("LEVELS") != inMusic.at("EMPTY"));
+	}
+
+	/* a folder with folders and no file anywhere is still refused */
+	const fs::path none = workRoot() / "only-folders";
+	fs::remove_all(none);
+	fs::create_directories(none / "A" / "B");
+	assert(!chimera::mediaMake(none.string(), (workRoot() / "none.zip").string(), chimera::MediaFormat::ZipStored, nullptr, sha, err));
+	assert(err.find("no files") != std::string::npos);
+}
+
+/* A folder with no empty folder in it packs to the same bytes as before empty
+ * folders were packed: the images people have made of such folders keep
+ * their SHA1 */
+static void aFolderWithoutEmptyFoldersPacksAsBefore()
+{
+	const fs::path a = workRoot() / "plain";
+	makeTree(a);
+	std::string zip, iso, img, err;
+	assert(chimera::mediaMake(a.string(), (workRoot() / "same.zip").string(), chimera::MediaFormat::ZipStored, nullptr, zip, err));
+	assert(chimera::mediaMake(a.string(), (workRoot() / "same.iso").string(), chimera::MediaFormat::Iso9660, nullptr, iso, err));
+	assert(chimera::mediaMake(a.string(), (workRoot() / "same.img").string(), chimera::MediaFormat::Fat12, nullptr, img, err));
+	std::printf("test_media: the tree packs to zip %s, iso %s, floppy %s\n", zip.c_str(), iso.c_str(), img.c_str());
+	assert(zip == "832B55FFFDEE0E112A6FF4D12D9CF0CC5BF0B0D5");
+	assert(iso == "264D3BDA74686A50D27F0741BE390E2E953E720D");
+	assert(img == "9D3CC10FB4D85B230DD3E9A9D7D81A6B9BB3169F");
+}
+
+/* The records of an ISO folder go folders first, then files, each by its name
+ * on the disk, byte by byte (so "B.TXT" before "a.txt"). ECMA-119 9.3 asks
+ * for the order of the names written in the image, files and folders
+ * together; this order is kept on purpose (user-decided, 2026-12-15), because
+ * changing it would change the SHA1 of almost every image made so far, and no
+ * reader in use is known to need the other. docs/media-maker.md says so. */
+static void isoRecordsGoFoldersFirstThenByName()
+{
+	const fs::path t = workRoot() / "order";
+	fs::remove_all(t);
+	put(t / "B.TXT", "b");
+	put(t / "a.txt", "a");
+	put(t / "ZDIR" / "inside.txt", "z");
+	put(t / "ADIR" / "inside.txt", "a");
+	const fs::path out = workRoot() / "order.iso";
+	std::string sha, err;
+	assert(chimera::mediaMake(t.string(), out.string(), chimera::MediaFormat::Iso9660, nullptr, sha, err));
+	const std::vector<uint8_t> iso = slurp(out);
+	/* the identifiers of the root's records, in the order they are written,
+	 * in the primary tree (sector 16) and the Joliet tree (sector 17) */
+	auto rootNames = [&](uint32_t descriptor, bool joliet) {
+		const uint8_t *rootRec = &iso[descriptor * 2048 + 156];
+		const uint8_t *dir = iso.data() + size_t(rd32le(rootRec + 2)) * 2048;
+		const uint32_t len = rd32le(rootRec + 10);
+		std::vector<std::string> names;
+		for (uint32_t at = 0; at < len && dir[at] != 0; at += dir[at])
+		{
+			const uint8_t *r = dir + at;
+			const uint32_t idLen = r[32];
+			if (idLen == 1 && (r[33] == 0 || r[33] == 1)) continue;
+			std::string name;
+			for (uint32_t i = joliet ? 1 : 0; i < idLen; i += joliet ? 2 : 1) name.push_back(static_cast<char>(r[33 + i]));
+			names.push_back(name);
+		}
+		return names;
+	};
+	assert((rootNames(16, false) == std::vector<std::string>{ "ADIR", "ZDIR", "B.TXT;1", "A.TXT;1" }));
+	assert((rootNames(17, true) == std::vector<std::string>{ "ADIR", "ZDIR", "B.TXT", "a.txt" }));
+}
+
 int main()
 {
 	fs::remove_all(workRoot());
@@ -764,6 +969,9 @@ int main()
 	aCancelledPackLeavesNothing();
 	aFailedPackKeepsTheImageThatWasThere();
 	anEmptyFolderIsRefused();
+	isoRecordsGoFoldersFirstThenByName();
+	anEmptyFolderIsPacked();
+	aFolderWithoutEmptyFoldersPacksAsBefore();
 	namesThatShortenAlikeStayApart();
 	aCounterIsNeverALaterFilesOwnName();
 	pathTablesGoByParent();

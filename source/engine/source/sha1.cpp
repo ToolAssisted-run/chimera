@@ -8,6 +8,7 @@
 
 #include "chimera/engine.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -490,6 +491,60 @@ Sha1FileResult sha1HexOfFileEx(const char *utf8Path, uint64_t *lenOut, std::stri
 bool sha1HexOfFile(const char *utf8Path, uint64_t *lenOut, std::string &out)
 {
 	return sha1HexOfFileEx(utf8Path, lenOut, out, nullptr, false) == Sha1FileResult::Done;
+}
+
+Sha1FileResult sha1HexOfFileHead(const char *utf8Path, uint64_t len, std::string &out,
+	const std::function<bool(const uint8_t *piece, uint64_t size)> &each)
+{
+	if (utf8Path == nullptr) return Sha1FileResult::Unreadable;
+	CacheKey key;
+	const int64_t lookedAt = nowForCache();
+	const bool stamped = identityOf(utf8Path, key.id);
+	if (stamped)
+	{
+		key.path = std::string(utf8Path) + "#head";
+		std::lock_guard<std::mutex> lock(g_cacheLock);
+		auto it = g_cache.find(key);
+		if (it != g_cache.end() && it->second.second == len)
+		{
+			out = it->second.first;
+			return Sha1FileResult::Done;
+		}
+	}
+	FileReader reader;
+	if (!reader.open(utf8Path)) return Sha1FileResult::Unreadable;
+	Sha1 sha;
+	std::vector<uint8_t> chunk(static_cast<size_t>(std::min<uint64_t>(len, 1u << 20)));
+	uint64_t total = 0;
+	while (total < len)
+	{
+		const uint64_t got = reader.read(chunk.data(), std::min<uint64_t>(chunk.size(), len - total));
+		if (got == 0) break;
+		sha.update(chunk.data(), got);
+		if (each && !each(chunk.data(), got)) return Sha1FileResult::Unreadable;
+		total += got;
+	}
+	if (total != len || !reader.ok()) return Sha1FileResult::Unreadable;
+	if (each && !each(nullptr, 0)) return Sha1FileResult::Unreadable;
+	uint8_t digest[20];
+	sha.finish(digest);
+	static const char *hex = "0123456789ABCDEF";
+	out.assign(40, '0');
+	for (int i = 0; i < 20; i++)
+	{
+		out[i * 2] = hex[digest[i] >> 4];
+		out[i * 2 + 1] = hex[digest[i] & 0xF];
+	}
+	FileIdentity after;
+	if (stamped && oldEnough(key.id, lookedAt) && identityOf(utf8Path, after) && after == key.id)
+	{
+		{
+			std::lock_guard<std::mutex> lock(g_cacheLock);
+			g_cache[key] = { out, len };
+		}
+		keepHash(key, out, len);
+	}
+	return Sha1FileResult::Done;
 }
 
 int32_t sha1KeepIn(const char *utf8Path)

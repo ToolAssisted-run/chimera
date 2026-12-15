@@ -8,6 +8,7 @@
  * it, and code no build is named for (files with no manifest) goes the same
  * way. */
 
+#include <filesystem>
 #include <optional>
 #include <string>
 
@@ -33,5 +34,10 @@ bool belongsTo(const std::string &dir, const Build &build);
  * one naming this build (no modules: a compile lists them). True when
  * anything was removed. */
 bool claim(const std::string &dir, const Build &build);
+/* Whether a module a game's manifest names is in its folder: kept under the
+ * name with ".chimera" after it (with its checksum), or, stored before the
+ * checksum, under the name alone. The same rule as the engine's fetch
+ * (cache_bridge.cpp, kChecked): a change to one is a change to the other. */
+bool moduleThere(const std::filesystem::path &dir, const std::string &name);
 
 } // namespace chimera::vm::compiled

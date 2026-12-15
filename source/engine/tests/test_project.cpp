@@ -930,6 +930,16 @@ int main(int argc, char **argv)
 		ce_project_free(p);
 		assert(ce_project_save(c, to.c_str(), &err) == 0 && parts(to) == was);
 		ce_project_free(c);
+		/* the list of what the core compiled is read back from the file and
+		 * kept, though nothing compares it (it is for information): projects
+		 * made before have it, and a reader that dropped it would lose it */
+		ce_project *back = ce_project_open(to.c_str(), &err);
+		assert(back != nullptr);
+		uint64_t cacheLen = 0;
+		const char *cache = ce_project_core_cache_text(back, &cacheLen);
+		assert(cache != nullptr);
+		assert(std::string(cache) == "[{\"name\":\"a.o\",\"sha1\":\"0123456789ABCDEF0123456789ABCDEF01234567\"}]");
+		ce_project_free(back);
 	}
 
 	std::printf("project: all assertions passed\n");
