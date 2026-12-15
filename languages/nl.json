@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 is beschadigd (het kan niet worden gedecodeerd, of de controlesom klopt niet)",
 		"engine.state_damaged_load_another": "%1 is beschadigd (de controlesom klopt niet); laad een andere toestand",
 		"engine.stopped_starting": "de core is gestopt tijdens het opstarten: %1",
-		"engine.surface": "Oppervlak %1",
 		"engine.the_domain": "het domein",
 		"engine.tool_host_too_old": "Deze miniBox kan de hulpmiddelen van een core niet uitvoeren: hij is ouder dan zij.",
 		"engine.tool_no_answer": "De core heeft geen hulpmiddel %1, of gaf geen antwoord.",

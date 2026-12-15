@@ -678,7 +678,6 @@
 		"engine.state_damaged": "%1이(가) 손상되었습니다 (해석되지 않거나 체크섬이 맞지 않습니다)",
 		"engine.state_damaged_load_another": "%1이(가) 손상되었습니다 (체크섬이 맞지 않습니다). 다른 상태를 불러오세요",
 		"engine.stopped_starting": "코어가 시작 중에 중지되었습니다: %1",
-		"engine.surface": "표면 %1",
 		"engine.the_domain": "도메인",
 		"engine.tool_host_too_old": "이 miniBox는 코어의 도구를 실행할 수 없습니다: 도구보다 오래되었습니다.",
 		"engine.tool_no_answer": "코어에 도구 %1이(가) 없거나 답하지 않았습니다.",

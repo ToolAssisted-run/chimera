@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 is damaged (it does not decode, or its checksum does not match)",
 		"engine.state_damaged_load_another": "%1 is damaged (its checksum does not match); load another state",
 		"engine.stopped_starting": "the core stopped while starting: %1",
-		"engine.surface": "Surface %1",
 		"engine.the_domain": "the domain",
 		"engine.tool_host_too_old": "This miniBox cannot run a core's tools: it is older than they are.",
 		"engine.tool_no_answer": "The core has no tool %1, or it did not answer.",

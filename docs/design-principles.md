@@ -24950,3 +24950,22 @@ code for old formats (user-decided, 2026-10-28)" asks. The one part of
 `test_multifile.cpp` that tested live code, how a cue sheet's file lines are
 read (after a byte-order mark, in any case), moved to `test_project.cpp`
 through `ce_cue_references`.
+
+## Engine functions that nothing called are removed (user-decided, 2026-12-15)
+
+The owner decided on 2026-12-15 that `engine.h` is not a stable interface for
+programs outside this repository ("`engine.h` is the engine's own interface,
+not a stable one for other programs", above), and that the engine functions
+nothing calls are deleted, each one named here. Before each group below was
+removed, the engine, the window, chimera-run, the tests, `tools/`, the
+end-to-end test's scripts and miniBox were searched again for a caller, and
+none was found. `CE_ABI_VERSION` is not raised.
+
+- The core's surfaces: `ce_session_surface_count`, `ce_session_surface_name`,
+  `ce_session_surface_width`, `ce_session_surface_height` and
+  `ce_session_surface_render`. The Surface Viewer became the core's own
+  window on 2026-11-17 ("Chimera knows no core tool", issue 610), drawn by
+  miniBox's kit inside the core, but the engine still asked every core for
+  its surfaces when it opened and kept a buffer of each one's size. It no
+  longer asks, and the text `engine.surface` is gone from every language
+  table. A core still exports its surfaces for its own window.

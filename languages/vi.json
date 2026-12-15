@@ -678,7 +678,6 @@
 		"engine.state_damaged": "%1 bị hỏng (không giải mã được, hoặc tổng kiểm tra không khớp)",
 		"engine.state_damaged_load_another": "%1 bị hỏng (tổng kiểm tra không khớp); hãy tải một trạng thái khác",
 		"engine.stopped_starting": "core đã dừng khi đang khởi động: %1",
-		"engine.surface": "Bề mặt %1",
 		"engine.the_domain": "miền",
 		"engine.tool_host_too_old": "miniBox này không chạy được công cụ của lõi: nó cũ hơn các công cụ đó.",
 		"engine.tool_no_answer": "Lõi không có công cụ %1, hoặc không trả lời.",

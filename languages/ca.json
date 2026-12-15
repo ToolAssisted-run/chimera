@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 està malmès (no es pot descodificar, o la seva suma de control no coincideix)",
 		"engine.state_damaged_load_another": "%1 està malmès (la seva suma de control no coincideix); carregueu un altre estat",
 		"engine.stopped_starting": "el nucli s'ha aturat en iniciar-se: %1",
-		"engine.surface": "Superfície %1",
 		"engine.the_domain": "el domini",
 		"engine.tool_host_too_old": "Aquest miniBox no pot executar les eines d'un nucli: és més antic que elles.",
 		"engine.tool_no_answer": "El nucli no té l'eina %1, o no ha respost.",

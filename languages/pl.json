@@ -712,7 +712,6 @@
 		"engine.state_damaged": "%1 jest uszkodzony (nie daje się odkodować albo jego suma kontrolna się nie zgadza)",
 		"engine.state_damaged_load_another": "%1 jest uszkodzony (suma kontrolna się nie zgadza); wczytaj inny stan",
 		"engine.stopped_starting": "rdzeń zatrzymał się podczas uruchamiania: %1",
-		"engine.surface": "Powierzchnia %1",
 		"engine.the_domain": "domena",
 		"engine.tool_host_too_old": "Ten miniBox nie może uruchamiać narzędzi rdzenia: jest od nich starszy.",
 		"engine.tool_no_answer": "Rdzeń nie ma narzędzia %1 albo nie odpowiedział.",

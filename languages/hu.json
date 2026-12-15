@@ -695,7 +695,6 @@
 		"engine.state_damaged": "A(z) %1 sérült (nem dekódolható, vagy az ellenőrzőösszege nem egyezik)",
 		"engine.state_damaged_load_another": "A(z) %1 sérült (az ellenőrzőösszege nem egyezik); töltsön be másik állapotot",
 		"engine.stopped_starting": "a mag leállt indítás közben: %1",
-		"engine.surface": "Felület %1",
 		"engine.the_domain": "a tartomány",
 		"engine.tool_host_too_old": "Ez a miniBox nem tudja futtatni egy mag eszközeit: régebbi náluk.",
 		"engine.tool_no_answer": "A magnak nincs %1 eszköze, vagy nem válaszolt.",

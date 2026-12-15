@@ -99,7 +99,6 @@ ce_session_game_time_ms
 ce_session_last_error
 ce_session_guest_death
 ce_session_apply_settings
-ce_session_surface_render
 ce_session_savedata_count
 ce_session_savedata_read
 ce_session_trace_enable

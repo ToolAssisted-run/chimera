@@ -1704,20 +1704,14 @@ CE_API int32_t ce_session_apply_settings(ce_session *s, const char *overrides_js
 
 /* ---- the optional guest ABI groups ----
  *
- * A core may export any subset of four independent tooling groups (surfaces,
- * registers, buses, trace). The session probes them once, post-Init (names and counts may depend on the rom and
- * settings). An absent group answers with a zero count / zero flag, and the
- * frontend simply does not offer the tool.
+ * A core may export any subset of three independent tooling groups that the
+ * engine itself reads (registers, for Lua and the MCP server; buses, for RAM
+ * Search, the MCP server and chimera-run; trace, for the MCP server's
+ * trace_cpu). The session probes them once, post-Init (names and counts may
+ * depend on the rom and settings). An absent group answers with a zero count /
+ * zero flag, and nothing offers what it would have served. A core's other
+ * tools, its Surface Viewer among them, are its own windows (issue 610).
  */
-
-/* surfaces: core-rendered viewer windows */
-CE_API int32_t ce_session_surface_count(const ce_session *s);
-CE_API const char *ce_session_surface_name(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_surface_width(const ce_session *s, int32_t index);
-CE_API int32_t ce_session_surface_height(const ce_session *s, int32_t index);
-/* BGRA, width*height pixels. Borrowed; invalidated by the next render of the
- * same surface. NULL when the guest gave nothing. */
-CE_API const uint32_t *ce_session_surface_render(ce_session *s, int32_t index);
 
 /* registers: the generic debugger's register box */
 CE_API int32_t ce_session_register_count(const ce_session *s);

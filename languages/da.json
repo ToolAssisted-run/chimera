@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 er beskadiget (den kan ikke afkodes, eller dens kontrolsum passer ikke)",
 		"engine.state_damaged_load_another": "%1 er beskadiget (dens kontrolsum passer ikke); indlæs en anden tilstand",
 		"engine.stopped_starting": "kernen stoppede under opstart: %1",
-		"engine.surface": "Overflade %1",
 		"engine.the_domain": "domænet",
 		"engine.tool_host_too_old": "Denne miniBox kan ikke køre en kernes værktøjer: den er ældre end dem.",
 		"engine.tool_no_answer": "Kernen har intet værktøj %1, eller den svarede ikke.",

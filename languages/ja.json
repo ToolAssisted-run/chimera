@@ -678,7 +678,6 @@
 		"engine.state_damaged": "%1 は壊れています (デコードできないか、チェックサムが一致しません)",
 		"engine.state_damaged_load_another": "%1 は壊れています (チェックサムが一致しません)。別のステートを読み込んでください",
 		"engine.stopped_starting": "コアは起動中に停止しました: %1",
-		"engine.surface": "サーフェス %1",
 		"engine.the_domain": "そのドメイン",
 		"engine.tool_host_too_old": "この miniBox ではコアのツールを実行できません: ツールより古いためです。",
 		"engine.tool_no_answer": "コアにツール %1 がないか、答えがありませんでした。",

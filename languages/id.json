@@ -678,7 +678,6 @@
 		"engine.state_damaged": "%1 rusak (tidak bisa didekode, atau checksum-nya tidak cocok)",
 		"engine.state_damaged_load_another": "%1 rusak (checksum-nya tidak cocok); muat status lain",
 		"engine.stopped_starting": "core berhenti saat memulai: %1",
-		"engine.surface": "Permukaan %1",
 		"engine.the_domain": "domain itu",
 		"engine.tool_host_too_old": "miniBox ini tidak dapat menjalankan alat sebuah core: ia lebih tua daripada alat itu.",
 		"engine.tool_no_answer": "Core tidak punya alat %1, atau tidak menjawab.",

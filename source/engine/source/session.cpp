@@ -1110,11 +1110,6 @@ struct ce_session
 	std::string error;
 
 	// ---- the optional guest ABI groups, probed once post-Init ----
-	// surfaces
-	uintptr_t (*renderSurface)(int32_t) = nullptr;
-	std::vector<std::string> surfaceNames;
-	std::vector<int32_t> surfaceWidths, surfaceHeights;
-	std::vector<std::vector<uint32_t>> surfaceBufs;
 	// registers
 	int64_t (*regValue)(int32_t) = nullptr;
 	void (*regSet)(int32_t, int64_t) = nullptr;
@@ -1445,28 +1440,6 @@ void ce_session::probeOptionalGroups()
 	stateLoaded = reinterpret_cast<void (*)(void)>(opt("StateLoaded", 0));
 	stateSavingExport = reinterpret_cast<void (*)(void)>(opt("StateSaving", 0));
 	history.beforeState([this] { return stateSaving(); });
-
-	// surfaces: all five or nothing
-	{
-		auto count = reinterpret_cast<int32_t (*)()>(opt("GetSurfaceCount", 0));
-		auto name = reinterpret_cast<uintptr_t (*)(int32_t)>(opt("GetSurfaceName", 1));
-		auto width = reinterpret_cast<int32_t (*)(int32_t)>(opt("GetSurfaceWidth", 1));
-		auto height = reinterpret_cast<int32_t (*)(int32_t)>(opt("GetSurfaceHeight", 1));
-		auto render = reinterpret_cast<uintptr_t (*)(int32_t)>(opt("RenderSurface", 1));
-		if (count != nullptr && name != nullptr && width != nullptr && height != nullptr && render != nullptr)
-		{
-			int32_t n = count();
-			for (int32_t i = 0; i < n; i++)
-			{
-				const char *sn = cstr(name(i));
-				surfaceNames.emplace_back(sn != nullptr ? sn : tr("engine.surface", {std::to_string(i)}));
-				surfaceWidths.push_back(width(i));
-				surfaceHeights.push_back(height(i));
-				surfaceBufs.emplace_back(static_cast<size_t>(width(i)) * height(i), 0);
-			}
-			if (n > 0) renderSurface = render;
-		}
-	}
 
 	// registers: count/name/value required; bits, set and cycles optional
 	{
@@ -4452,37 +4425,6 @@ int32_t ce_session_apply_settings(ce_session *s, const char *overrides_json)
 	std::memcpy(reinterpret_cast<void *>(dest), json.data(), json.size());
 	apply(static_cast<int32_t>(json.size()));
 	return 0;
-}
-
-int32_t ce_session_surface_count(const ce_session *s)
-{
-	return static_cast<int32_t>(s->surfaceNames.size());
-}
-
-const char *ce_session_surface_name(const ce_session *s, int32_t index)
-{
-	if (index < 0 || index >= static_cast<int32_t>(s->surfaceNames.size())) return nullptr;
-	return s->surfaceNames[static_cast<size_t>(index)].c_str();
-}
-
-int32_t ce_session_surface_width(const ce_session *s, int32_t index)
-{
-	return index >= 0 && index < static_cast<int32_t>(s->surfaceWidths.size()) ? s->surfaceWidths[static_cast<size_t>(index)] : 0;
-}
-
-int32_t ce_session_surface_height(const ce_session *s, int32_t index)
-{
-	return index >= 0 && index < static_cast<int32_t>(s->surfaceHeights.size()) ? s->surfaceHeights[static_cast<size_t>(index)] : 0;
-}
-
-const uint32_t *ce_session_surface_render(ce_session *s, int32_t index)
-{
-	if (s->renderSurface == nullptr || index < 0 || index >= static_cast<int32_t>(s->surfaceBufs.size())) return nullptr;
-	uintptr_t p = s->renderSurface(index);
-	if (p == 0) return nullptr;
-	auto &buf = s->surfaceBufs[static_cast<size_t>(index)];
-	std::memcpy(buf.data(), reinterpret_cast<const void *>(p), buf.size() * sizeof(uint32_t));
-	return buf.data();
 }
 
 int32_t ce_session_register_role(const ce_session *s, const char *role, int32_t *segment_out, int32_t *base_out)

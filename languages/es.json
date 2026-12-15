@@ -695,7 +695,6 @@
 		"engine.state_damaged": "%1 está dañado (no se puede decodificar, o su suma de control no coincide)",
 		"engine.state_damaged_load_another": "%1 está dañado (su suma de control no coincide); cargue otro estado",
 		"engine.stopped_starting": "el núcleo se detuvo al iniciarse: %1",
-		"engine.surface": "Superficie %1",
 		"engine.the_domain": "el dominio",
 		"engine.tool_host_too_old": "Este miniBox no puede ejecutar las herramientas de un núcleo: es más antiguo que ellas.",
 		"engine.tool_no_answer": "El núcleo no tiene la herramienta %1, o no respondió.",

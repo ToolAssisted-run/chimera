@@ -712,7 +712,6 @@
 		"engine.state_damaged": "%1 este deteriorat (nu se decodifică sau suma de control nu se potrivește)",
 		"engine.state_damaged_load_another": "%1 este deteriorat (suma de control nu se potrivește); încarcă o altă stare",
 		"engine.stopped_starting": "core-ul s-a oprit la pornire: %1",
-		"engine.surface": "Suprafața %1",
 		"engine.the_domain": "domeniul",
 		"engine.tool_host_too_old": "Acest miniBox nu poate rula uneltele unui nucleu: este mai vechi decât ele.",
 		"engine.tool_no_answer": "Nucleul nu are unealta %1 sau nu a răspuns.",
