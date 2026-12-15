@@ -1344,6 +1344,23 @@ bool mcpLetGo(const std::string &chimeraMcp)
 		last.program.closeInput();
 		CHECK(last.program.wait(5000) == 0);
 	}
+	{
+		/* what the server sends an agent is English whatever the window's
+		 * language, while the MCP Server window's own words are in that
+		 * language (user-decided, 2026-12-15). No Lua Console is given here,
+		 * so the window itself refuses lua_functions */
+		AgentProgram german;
+		CHECK(connect(german));
+		CHECK(ce_language_use("de") != 0);
+		mcp.run("refresh", {}, error);
+		CHECK_TEXT(mcp.stateText.get().substr(0, 10), "Gestartet.");
+		german.send(agentCall(2, "lua_functions", "{}"));
+		const std::string got = timed(german, 2, "lua_functions with the window in German");
+		CHECK(got.find("Lua cannot run in this Chimera: its library could not be loaded.") != std::string::npos);
+		ce_language_use("en");
+		german.program.closeInput();
+		CHECK(german.program.wait(5000) == 0);
+	}
 	CHECK(mcp.run("toggle", {}, error).has_value() && !mcp.started.get());
 	mcp.run("refresh", {}, error);
 	std::printf("mcp let go: the server's log:\n%s", mcp.log.get().c_str());

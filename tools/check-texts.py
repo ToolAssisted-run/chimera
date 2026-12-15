@@ -7,6 +7,7 @@ are none of what the rules leave English:
 - what a developer reads: logs (standard error, the core log, traces) and
   the output of the command line (chimera-run, the window's --measure);
 - the descriptions of Lua functions, MCP tools and view-model properties;
+- what the MCP server sends an agent, its answers and refusals;
 - identifiers that are English words: hotkey names, the on-screen
   elements, key names, config names (tools/check-texts-identifiers.txt);
 - tests.
@@ -142,9 +143,14 @@ def literals(text):
         i += 1
     return out
 
-def left_english(calls):
+# a file's calls whose every literal is left English: what the MCP server
+# sends an agent is English, as its tools' descriptions are (user-decided,
+# 2026-12-15), while the MCP Server window's own texts there are keys
+AGENT_CALLS = {"source/ui/viewmodel/src/mcp_vm.cpp": {"refuse", "answer", "string"}}
+
+def left_english(calls, agent_calls=frozenset()):
     for name, _ in calls:
-        if name in LOG_CALLS:
+        if name in LOG_CALLS or name in agent_calls:
             return True
     if calls and calls[-1][0] in DOC_CALLS and calls[-1][1] == 1:
         return True
@@ -152,13 +158,13 @@ def left_english(calls):
         return True
     return False
 
-def scan(path, qml, known):
+def scan(path, qml, known, agent_calls=frozenset()):
     found = []
     text = open(path, encoding="utf-8", errors="replace").read()
     for line, s, calls in literals(text):
         if qml and calls and calls[-1][0] == "qsTrId":
             continue
-        if left_english(calls) or not is_text(s, known):
+        if left_english(calls, agent_calls) or not is_text(s, known):
             continue
         found.append((line, s))
     return found
@@ -193,7 +199,7 @@ def main():
     for rel, qml in files():
         if rel in WHOLE_FILES_LEFT:
             continue
-        for n, s in scan(os.path.join(root, rel), qml, known):
+        for n, s in scan(os.path.join(root, rel), qml, known, AGENT_CALLS.get(rel, frozenset())):
             print("%s:%d: %s" % (rel, n, s[:100]))
             total += 1
     print("%d texts in the code" % total, file=sys.stderr)

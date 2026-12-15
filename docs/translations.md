@@ -25,6 +25,18 @@ for tests), control names such as `P1 Up` (identifiers that movies, key
 bindings and scripts use), and names that are data rather than writing:
 game titles, MAME's machine names, the community's patch and cheat names.
 
+What the MCP server sends an agent is English, as the descriptions of its
+tools are (user-decided, 2026-12-15): its answers and refusals are the same
+words whatever language the window is in, with or without a window. The
+MCP Server window's own texts are still translated, as are the branch and
+the undo step an agent's change makes, which a person reads in TAStudio.
+`tools/check-texts.py` leaves English what `mcp_vm.cpp` hands to `refuse`,
+`answer` and `Json::string`. Three kinds of text still reach an agent in
+the window's language: an error a window's own command gave, which the
+server passes on as it is; a Lua error, which the Lua Console shows a person
+too; and the refusals of `create_project` that the New Project window's
+code words (the `agent.*` keys).
+
 Proper nouns are never translated (owner, 2026-10-31): Chimera is always
 Chimera, and the names of other programs and services (TAStudio, GitHub,
 Lua, Windows, OpenGL, ffmpeg) are written as they are. A language whose

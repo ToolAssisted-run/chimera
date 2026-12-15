@@ -647,8 +647,10 @@ nothing else in the message; caveats go to the owner beside it.
   languages, in the same commit, errors raised from Lua inside the view
   models included; `tools/check-texts.py` fails on a bare English text. Logs,
   chimera-run and `--measure` output, the descriptions of Lua functions, MCP
-  tools and view-model properties, control names and the engine's `mcp.cpp`
-  texts stay English ([docs/translations.md](docs/translations.md)).
+  tools and view-model properties, control names, and everything the MCP
+  server sends an agent (the engine's `mcp.cpp` texts and the window's
+  answers in `mcp_vm.cpp`, user-decided, 2026-12-15) stay English
+  ([docs/translations.md](docs/translations.md)).
 
 ### Lua, the MCP server, TAStudio and projects
 

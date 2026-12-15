@@ -27160,3 +27160,43 @@ waiting script with no error, and checks `hooksLeft() == 0` right after
 Stop before any frame advances); verified to fail when `armWhileAsked` skips
 `lua_sethook` and when `disarm()` does nothing. Full meson and witness
 suite and Windows cross-compile pass on Linux.
+
+## What the MCP server sends an agent is English (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+An agent that drove Chimera through the MCP server got its answers in two
+languages at once. The refusals the window wrote (`mcp_vm.cpp`, 51 places)
+were keys of the language tables, so with the window in German an agent read
+"Lua kann in diesem Chimera nicht laufen", while the engine's refusals and
+those of the server without a window were English. The descriptions of the
+tools were English already.
+
+The question put to the owner: should everything the server sends an agent
+be English, as the tool descriptions are, or in the window's language? The
+choices were English; the window's language, with the engine's refusals
+translated too; or leaving the split and writing it down.
+
+Decided: English. What changed:
+
+- The answers and refusals `mcp_vm.cpp` sends an agent are English text in
+  the code, the same words the English table had, so an agent or a program
+  that reads them sees no change in English.
+- The 33 keys that only those answers used are gone from all 26 language
+  tables. Three keys they shared with the window stay
+  (`session.no_project_in_chimera`, `piano_roll.unknown_step`,
+  `agent.no_file`).
+- The MCP Server window's own texts stay translated: its state line, the
+  count of tools allowed, the note under the log. So do the default text of
+  the branch kept before an agent's first change and the name of an agent's
+  step in the undo history, which a person reads in TAStudio.
+- `tools/check-texts.py` leaves English what `mcp_vm.cpp` hands to `refuse`,
+  `answer` and `Json::string`, and still fails on a bare English text
+  anywhere else in that file.
+- `docs/translations.md` says so, and names what still reaches an agent in
+  the window's language: an error a window's own command gave, passed on as
+  it is; a Lua error, which the Lua Console shows a person too; and the
+  refusals of `create_project` that New Project words (the `agent.*` keys).
+
+Tested: a new check in the view models' MCP test (`mcpLetGo`) connects the
+real `chimera-mcp`, puts the window in German and calls `lua_functions` where
+no Lua Console is given: the window's state line reads "Gestartet. ..." and
+the refusal comes back in English.
