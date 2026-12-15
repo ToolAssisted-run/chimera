@@ -371,6 +371,8 @@ private:
 	void keep(Step step, bool join);
 	/* frames in and out, and rows written, as one undoable step */
 	Row readRow(int64_t frame) const;
+	/* rows from `first` on, written in one edit of the movie (one write to its journal) */
+	void writeRows(int64_t first, const std::vector<Row> &rows);
 	/* the patterns, a button's then an analog control's, in the machine's
 	 * order; Chimera's defaults (on one frame, off one; an axis at its
 	 * most) for a machine just opened */

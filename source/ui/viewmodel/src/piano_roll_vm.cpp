@@ -970,10 +970,10 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 			for (int64_t i = 0; i < n; i++)
 			{
 				const Row was = readRow(frame + i);
-				writeRow(frame + i, rows[static_cast<size_t>(i)]);
 				step.frames[frame + i] = {was.buttons, rows[static_cast<size_t>(i)].buttons};
 				if (!was.axes.empty()) step.axes[frame + i] = {was.axes, rows[static_cast<size_t>(i)].axes};
 			}
+			writeRows(frame, rows);
 			step.sizeAfter = inputs_.size();
 			step.name = label;
 			keep(std::move(step), false);
@@ -1626,14 +1626,29 @@ void PianoRollViewModel::undoOrRedo(bool back)
 		std::map<int64_t, bool> touched;
 		for (const auto &[f, change] : step.frames) touched[f] = true;
 		for (const auto &[f, change] : step.axes) touched[f] = true;
+		/* each run of frames one after another in one edit of the movie: a
+		 * paste undone is one write to the journal, not one a frame */
+		int64_t runFirst = -1;
+		std::vector<Buttons> buttons;
+		std::vector<std::vector<int32_t>> axes;
+		auto flush = [&] {
+			if (!buttons.empty()) inputs_.setRows(runFirst, buttons, axes);
+			buttons.clear();
+			axes.clear();
+		};
 		for (const auto &[f, unused] : touched)
 		{
+			if (buttons.empty() || f != runFirst + static_cast<int64_t>(buttons.size()))
+			{
+				flush();
+				runFirst = f;
+			}
 			const auto b = step.frames.find(f);
 			const auto x = step.axes.find(f);
-			const Buttons buttons = b != step.frames.end() ? (asBefore ? b->second.first : b->second.second) : inputs_.at(f);
-			const std::vector<int32_t> *axes = x != step.axes.end() ? (asBefore ? &x->second.first : &x->second.second) : nullptr;
-			inputs_.setRow(f, buttons, axes != nullptr && !axes->empty() ? axes->data() : nullptr);
+			buttons.push_back(b != step.frames.end() ? (asBefore ? b->second.first : b->second.second) : inputs_.at(f));
+			axes.push_back(x != step.axes.end() ? (asBefore ? x->second.first : x->second.second) : std::vector<int32_t>());
 		}
+		flush();
 	};
 	if (back)
 	{
@@ -1784,6 +1799,21 @@ void PianoRollViewModel::writeRow(int64_t frame, const Row &row)
 	inputs_.setRow(frame, row.buttons, row.axes.empty() ? nullptr : row.axes.data());
 }
 
+void PianoRollViewModel::writeRows(int64_t first, const std::vector<Row> &rows)
+{
+	/* in one edit of the movie: one write to its journal, not one a frame */
+	std::vector<Buttons> buttons;
+	std::vector<std::vector<int32_t>> axes;
+	buttons.reserve(rows.size());
+	axes.reserve(rows.size());
+	for (const Row &r : rows)
+	{
+		buttons.push_back(r.buttons);
+		axes.push_back(r.axes);
+	}
+	inputs_.setRows(first, buttons, axes);
+}
+
 void PianoRollViewModel::moveMarkers(Step &step, int64_t at, int64_t by)
 {
 	if (!bindMarkers.get() || markers_.empty()) return;
@@ -1818,9 +1848,9 @@ void PianoRollViewModel::putIn(int64_t at, const std::vector<Row> &rows)
 	if (!neutral.empty()) inputs_.neutralAxes(neutral.data());
 	moveMarkers(step, at, n);
 	inputs_.insert(at, n);
+	writeRows(at, rows);
 	for (int64_t i = 0; i < n; i++)
 	{
-		writeRow(at + i, rows[static_cast<size_t>(i)]);
 		step.frames[at + i] = {Buttons(), rows[static_cast<size_t>(i)].buttons};
 		if (!neutral.empty()) step.axes[at + i] = {neutral, rows[static_cast<size_t>(i)].axes};
 	}
@@ -1872,15 +1902,16 @@ void PianoRollViewModel::overwrite(int64_t at, const std::vector<Row> &rows)
 	const bool shownOnly = limited() || (!agentEditing_ && !inactive_.empty());
 	Step step;
 	step.sizeBefore = before;
+	std::vector<Row> written(rows.size());
 	for (size_t i = 0; i < rows.size(); i++)
 	{
 		const int64_t f = at + static_cast<int64_t>(i);
 		const Row was = readRow(f);
-		const Row now = shownOnly ? mixShown(was, rows[i]) : rows[i];
-		writeRow(f, now);
+		const Row &now = written[i] = shownOnly ? mixShown(was, rows[i]) : rows[i];
 		step.frames[f] = {was.buttons, now.buttons};
 		if (!was.axes.empty()) step.axes[f] = {was.axes, now.axes};
 	}
+	writeRows(at, written);
 	step.sizeAfter = inputs_.size();
 	keep(std::move(step), false);
 	frames_.forget();
@@ -2602,19 +2633,29 @@ void PianoRollViewModel::putInShown(int64_t at, const std::vector<Row> &rows)
 	 * the end, the shown columns moved later by as many, the new frames'
 	 * shown columns written; the hidden ones stay on their frames */
 	const int64_t before = inputs_.size(), n = static_cast<int64_t>(rows.size());
+	if (at < 0 || at > before)
+	{
+		/* every caller checks this; `written` below counts from it */
+		naming_.clear();
+		return;
+	}
 	if (naming_.empty()) naming_ = tr("piano_roll.step_insert", n, {std::to_string(at)});
 	Step step;
 	step.sizeBefore = before;
 	moveMarkers(step, at, n);
 	inputs_.resize(before + n);
+	/* every row from `at` to the new end worked out first from the movie as it
+	 * was, then written at once */
+	std::vector<Row> written(static_cast<size_t>(before + n - at));
 	auto set = [&](int64_t f, const Row &now) {
 		const Row was = f < before ? readRow(f) : emptyRow();
-		writeRow(f, now);
+		written[static_cast<size_t>(f - at)] = now;
 		step.frames[f] = {was.buttons, now.buttons};
 		if (!was.axes.empty()) step.axes[f] = {was.axes, now.axes};
 	};
 	for (int64_t f = before + n - 1; f >= at + n; f--) set(f, mixShown(readRow(f), readRow(f - n)));
 	for (int64_t i = 0; i < n; i++) set(at + i, mixShown(readRow(at + i), rows[static_cast<size_t>(i)]));
+	writeRows(at, written);
 	step.sizeAfter = inputs_.size();
 	keep(std::move(step), false);
 	if (bindMarkers.get()) markersEdited(0);
@@ -2637,14 +2678,15 @@ void PianoRollViewModel::takeOutShown(int64_t first, int64_t last)
 	step.sizeBefore = size;
 	moveMarkers(step, first, -n);
 	const Row blank = emptyRow();
+	std::vector<Row> written;
 	for (int64_t f = first; f < size; f++)
 	{
 		const Row was = readRow(f);
-		const Row now = mixShown(was, f + n < size ? readRow(f + n) : blank);
-		writeRow(f, now);
+		const Row &now = written.emplace_back(mixShown(was, f + n < size ? readRow(f + n) : blank));
 		step.frames[f] = {was.buttons, now.buttons};
 		if (!was.axes.empty()) step.axes[f] = {was.axes, now.axes};
 	}
+	writeRows(first, written);
 	step.sizeAfter = size;
 	keep(std::move(step), false);
 	if (bindMarkers.get()) markersEdited(0);
@@ -2662,14 +2704,15 @@ void PianoRollViewModel::truncateShown(int64_t frame)
 	Step step;
 	step.sizeBefore = size;
 	const Row blank = emptyRow();
+	std::vector<Row> written;
 	for (int64_t f = frame; f < size; f++)
 	{
 		const Row was = readRow(f);
-		const Row now = mixShown(was, blank);
-		writeRow(f, now);
+		const Row &now = written.emplace_back(mixShown(was, blank));
 		step.frames[f] = {was.buttons, now.buttons};
 		if (!was.axes.empty()) step.axes[f] = {was.axes, now.axes};
 	}
+	writeRows(frame, written);
 	int64_t end = size;
 	while (end > frame)
 	{

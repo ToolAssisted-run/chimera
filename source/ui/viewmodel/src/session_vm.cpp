@@ -30,6 +30,7 @@
 #include "chimera/vm/compiled_code.hpp"
 #include "chimera/vm/crash_notes.hpp"
 #include "chimera/vm/process_stamp.hpp"
+#include "chimera/vm/recovery_folder.hpp"
 #include "chimera/vm/settings_vm.hpp"
 #include "chimera/vm/suggestion.hpp"
 
@@ -4943,248 +4944,12 @@ std::filesystem::path SessionViewModel::recoveryDirOf(ce_project *p) const
 }
 
 namespace {
-/* who wrote a recovery folder: enough to tell a crash from another window
- * that has the project open now */
-struct RecoveryRecord
-{
-	int64_t processId = 0, processStarted = -1, lastWork = 0;
-	std::string projectPath;
-};
-
-bool readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
-{
-	const std::string text = readProcessRecord(dir / "session.json");
-	json::Json j;
-	std::string err;
-	if (text.empty() || !json::parse(text, j, err) || j.kind != json::Json::Kind::Object) return false;
-	/* read as written: a start time does not fit a double */
-	auto whole = [](const json::Json *v, int64_t otherwise) -> int64_t {
-		if (v == nullptr || v->kind != json::Json::Kind::Number) return otherwise;
-		try
-		{
-			return static_cast<int64_t>(std::stoll(v->text));
-		}
-		catch (...)
-		{
-			return otherwise;
-		}
-	};
-	r.processId = whole(j.find("processId"), 0);
-	r.processStarted = whole(j.find("processStarted"), -1);
-	r.lastWork = whole(j.find("lastWork"), 0);
-	if (const json::Json *v = j.find("projectPath")) r.projectPath = v->text;
-	return true;
-}
-
 std::string localTime(int64_t utc, const char *format)
 {
 	const std::time_t t = static_cast<std::time_t>(utc);
 	char out[48] = {};
 	if (const std::tm *tm = std::localtime(&t)) std::strftime(out, sizeof out, format, tm);
 	return out;
-}
-} // namespace
-
-namespace {
-/* Chimera's records for the markers and branches in the journal:
- * "M [[frame, keepsState, "message"], ...]" every
- * marker a person placed, "B {...}" one branch whole, "O [ids]" the
- * branches in order - the list is these */
-json::Json markersJson(const std::vector<Marker> &markers)
-{
-	json::Json a;
-	a.kind = json::Json::Kind::Array;
-	for (const Marker &m : markers)
-	{
-		json::Json one;
-		one.kind = json::Json::Kind::Array;
-		one.items = {json::Json::integer(m.frame), json::Json::boolean_(m.keepState), json::Json::string(m.text)};
-		a.items.push_back(std::move(one));
-	}
-	return a;
-}
-
-std::string markersRecord(const std::vector<Marker> &markers)
-{
-	return "M " + json::write(markersJson(markers));
-}
-
-/* a branch's id in the records: the window's own for it, or, for the
- * branches a project opened with until the window has given them theirs, its
- * place in that list */
-std::string recordIdOf(const SessionViewModel::Branch &b, size_t at)
-{
-	return b.id != 0 ? std::to_string(b.id) : "p" + std::to_string(at);
-}
-
-std::string branchRecord(const SessionViewModel::Branch &b, const std::string &id)
-{
-	json::Json r;
-	r.kind = json::Json::Kind::Object;
-	r.members.emplace_back("id", json::Json::string(id));
-	r.members.emplace_back("text", json::Json::string(b.name));
-	r.members.emplace_back("frame", json::Json::integer(b.frame));
-	r.members.emplace_back("time", json::Json::string(b.time));
-	r.members.emplace_back("log", json::Json::string(b.text));
-	r.members.emplace_back("markers", markersJson(b.markers));
-	if (b.userdata) r.members.emplace_back("userdata", json::Json::string(*b.userdata));
-	return "B " + json::write(r);
-}
-
-std::string orderRecord(const std::vector<SessionViewModel::Branch> &branches)
-{
-	json::Json a;
-	a.kind = json::Json::Kind::Array;
-	for (size_t i = 0; i < branches.size(); i++) a.items.push_back(json::Json::string(recordIdOf(branches[i], i)));
-	return "O " + json::write(a);
-}
-
-int64_t wholeOf(const json::Json &v)
-{
-	if (v.kind != json::Json::Kind::Number) return 0;
-	try
-	{
-		return static_cast<int64_t>(std::stoll(v.text));
-	}
-	catch (...)
-	{
-		return 0;
-	}
-}
-
-/* the markers and branches a journal's records end on, written into the
- * project, as Chimera does: a journal with no
- * marker record, or no order record, leaves the project's own, and a record
- * that does not read ends the reading, as the engine's replay ends at a line
- * it cannot read */
-void applyMarkRecords(ce_project *p, const ce_movie_log *log)
-{
-	std::optional<json::Json> markers, order;
-	std::map<std::string, json::Json> branches;
-	const int64_t n = ce_movie_log_journal_note_count(log);
-	for (int64_t i = 0; i < n; i++)
-	{
-		const char *note = ce_movie_log_journal_note_at(log, i);
-		if (note == nullptr || note[0] == '\0' || note[1] != ' ') continue;
-		json::Json j;
-		std::string err;
-		if (!json::parse(note + 2, j, err)) break;
-		if (note[0] == 'M' && j.kind == json::Json::Kind::Array) markers = std::move(j);
-		else if (note[0] == 'O' && j.kind == json::Json::Kind::Array) order = std::move(j);
-		else if (note[0] == 'B' && j.kind == json::Json::Kind::Object)
-		{
-			const json::Json *id = j.find("id");
-			if (id != nullptr && id->kind == json::Json::Kind::String) branches[id->text] = std::move(j);
-		}
-	}
-	auto marker = [](const json::Json &m, auto add) {
-		if (m.kind == json::Json::Kind::Array && m.items.size() >= 3) add(wholeOf(m.items[0]), m.items[2].text, m.items[1].boolean);
-	};
-	if (markers)
-	{
-		for (int32_t i = ce_project_marker_count(p) - 1; i >= 0; i--) ce_project_marker_remove(p, i);
-		for (const json::Json &m : markers->items)
-			marker(m, [p](int64_t frame, const std::string &text, bool keep) { ce_project_marker_add(p, frame, text.c_str(), keep ? 1 : 0); });
-	}
-	if (!order) return;
-	for (int32_t i = ce_project_branch_count(p) - 1; i >= 0; i--) ce_project_branch_remove(p, i);
-	for (const json::Json &id : order->items)
-	{
-		const auto it = branches.find(id.text);
-		if (it == branches.end()) continue;
-		const json::Json &b = it->second;
-		auto text = [&b](const char *name) {
-			const json::Json *v = b.find(name);
-			return v != nullptr ? v->text : std::string();
-		};
-		const json::Json *frame = b.find("frame");
-		const std::string movie = text("log");
-		ce_project_branch_add(p, text("text").c_str(), frame != nullptr ? wholeOf(*frame) : 0, text("time").c_str(), movie.data(), movie.size());
-		const int32_t at = ce_project_branch_count(p) - 1;
-		if (const json::Json *u = b.find("userdata"); u != nullptr && u->kind == json::Json::Kind::String)
-			ce_project_branch_set_userdata(p, at, u->text.c_str());
-		if (const json::Json *ms = b.find("markers"); ms != nullptr && ms->kind == json::Json::Kind::Array)
-			for (const json::Json &m : ms->items)
-				marker(m, [p, at](int64_t f, const std::string &t, bool keep) { ce_project_branch_marker_add(p, at, f, t.c_str(), keep ? 1 : 0); });
-	}
-}
-
-void writeRecoveryRecord(const std::filesystem::path &dir, const std::string &projectPath)
-{
-	json::Json r;
-	r.kind = json::Json::Kind::Object;
-	r.members.emplace_back("processId", json::Json::integer(currentProcessId()));
-	r.members.emplace_back("processStarted", json::Json::integer(processStarted(currentProcessId())));
-	r.members.emplace_back("projectPath", json::Json::string(projectPath));
-	r.members.emplace_back("lastWork", json::Json::integer(static_cast<int64_t>(std::time(nullptr))));
-	/* written beside, then put in place, as the snapshot is: a crash (or a
-	 * copy) while it is written finds the last whole one, never an empty one */
-	const std::filesystem::path fresh = dir / "session.json.new";
-	{
-		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-		out << json::write(r);
-		if (!out) return;
-	}
-	std::error_code ec;
-	std::filesystem::rename(fresh, dir / "session.json", ec);
-}
-
-/* when a file was last written, as the clock here reads it; 0 when it is not there */
-int64_t writtenAt(const std::filesystem::path &file)
-{
-	std::error_code ec;
-	const auto t = std::filesystem::last_write_time(file, ec);
-	if (ec) return 0;
-	/* the file clock's reading as the system clock's, by the two clocks' difference now
-	 * (std::chrono::clock_cast, which Apple's C++ library does not have) */
-	const auto sinceThen = std::chrono::file_clock::now() - t;
-	return static_cast<int64_t>(std::chrono::system_clock::to_time_t(
-		std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::system_clock::now() - sinceThen)));
-}
-
-/* a movie as the engine writes it, so that two texts of one movie compare equal */
-std::string movieAsWritten(const char *text, uint64_t len)
-{
-	if (text == nullptr) return {};
-	ce_movie_log *log = ce_movie_log_new();
-	std::string out(text, static_cast<size_t>(len));
-	uint64_t n = 0;
-	if (ce_movie_log_parse(log, text, len) == 0)
-		if (const char *written = ce_movie_log_serialize(log, 0, &n)) out.assign(written, static_cast<size_t>(n));
-	ce_movie_log_free(log);
-	return out;
-}
-
-/* whether two projects hold the same work a person entered: the movie, the
- * markers, and the branches with their movies and markers */
-bool sameWork(const ce_project *a, const ce_project *b)
-{
-	uint64_t la = 0, lb = 0;
-	const char *ta = ce_project_log_text(a, &la), *tb = ce_project_log_text(b, &lb);
-	if (movieAsWritten(ta, la) != movieAsWritten(tb, lb)) return false;
-	auto text = [](const char *t) { return std::string(t != nullptr ? t : ""); };
-	if (ce_project_marker_count(a) != ce_project_marker_count(b)) return false;
-	for (int32_t i = 0; i < ce_project_marker_count(a); i++)
-		if (ce_project_marker_frame(a, i) != ce_project_marker_frame(b, i) || text(ce_project_marker_text(a, i)) != text(ce_project_marker_text(b, i)) ||
-			ce_project_marker_keep_state(a, i) != ce_project_marker_keep_state(b, i))
-			return false;
-	if (ce_project_branch_count(a) != ce_project_branch_count(b)) return false;
-	for (int32_t i = 0; i < ce_project_branch_count(a); i++)
-	{
-		ta = ce_project_branch_log_text(a, i, &la);
-		tb = ce_project_branch_log_text(b, i, &lb);
-		if (text(ce_project_branch_name(a, i)) != text(ce_project_branch_name(b, i)) ||
-			ce_project_branch_frame(a, i) != ce_project_branch_frame(b, i) || movieAsWritten(ta, la) != movieAsWritten(tb, lb) ||
-			text(ce_project_branch_userdata(a, i)) != text(ce_project_branch_userdata(b, i)) ||
-			ce_project_branch_marker_count(a, i) != ce_project_branch_marker_count(b, i))
-			return false;
-		for (int32_t m = 0; m < ce_project_branch_marker_count(a, i); m++)
-			if (ce_project_branch_marker_frame(a, i, m) != ce_project_branch_marker_frame(b, i, m) ||
-				text(ce_project_branch_marker_text(a, i, m)) != text(ce_project_branch_marker_text(b, i, m)) ||
-				ce_project_branch_marker_keep_state(a, i, m) != ce_project_branch_marker_keep_state(b, i, m))
-				return false;
-	}
-	return true;
 }
 } // namespace
 
@@ -5200,14 +4965,14 @@ void SessionViewModel::journalOnMachine()
 	fs::create_directories(dir, ec);
 	/* the markers and branches go into the same fresh file as the movie, so
 	 * that no rewrite can part them */
-	journaledMarkers_ = markersRecord(markersM_);
-	journaledOrder_ = orderRecord(branchesM_);
+	journaledMarkers_ = RecoveryFolder::markersRecord(markersM_);
+	journaledOrder_ = RecoveryFolder::orderRecord(branchesM_);
 	journaledBranches_.clear();
 	std::string image = journaledMarkers_ + "\n";
 	for (size_t i = 0; i < branchesM_.size(); i++)
 	{
-		const std::string id = recordIdOf(branchesM_[i], i);
-		std::string record = branchRecord(branchesM_[i], id);
+		const std::string id = RecoveryFolder::recordIdOf(branchesM_[i], i);
+		std::string record = RecoveryFolder::branchRecord(branchesM_[i], id);
 		image += record + "\n";
 		journaledBranches_[id] = std::move(record);
 	}
@@ -5220,13 +4985,13 @@ void SessionViewModel::journalOnMachine()
 	fullCopyDueM_.store(true);
 	journalImageBytes_ = fs::file_size(journal, ec);
 	if (ec) journalImageBytes_ = 0;
-	if (RecoveryRecord was; !readRecoveryRecord(dir, was)) writeRecoveryRecord(dir, projectPathM_);
+	if (RecoveryFolder::RecoveryRecord was; !RecoveryFolder::readRecoveryRecord(dir, was)) RecoveryFolder::writeRecoveryRecord(dir, projectPathM_);
 }
 
 void SessionViewModel::journalMarksOnMachine()
 {
 	if (s_ == nullptr || ce_session_movie_journaling(s_) == 0) return;
-	if (std::string m = markersRecord(markersM_); m != journaledMarkers_)
+	if (std::string m = RecoveryFolder::markersRecord(markersM_); m != journaledMarkers_)
 	{
 		ce_session_movie_journal_note(s_, m.c_str());
 		journaledMarkers_ = std::move(m);
@@ -5234,14 +4999,14 @@ void SessionViewModel::journalMarksOnMachine()
 	std::vector<std::string> ids;
 	for (size_t i = 0; i < branchesM_.size(); i++)
 	{
-		ids.push_back(recordIdOf(branchesM_[i], i));
-		std::string record = branchRecord(branchesM_[i], ids.back());
+		ids.push_back(RecoveryFolder::recordIdOf(branchesM_[i], i));
+		std::string record = RecoveryFolder::branchRecord(branchesM_[i], ids.back());
 		const auto it = journaledBranches_.find(ids.back());
 		if (it != journaledBranches_.end() && it->second == record) continue;
 		ce_session_movie_journal_note(s_, record.c_str());
 		journaledBranches_[ids.back()] = std::move(record);
 	}
-	if (std::string o = orderRecord(branchesM_); o != journaledOrder_)
+	if (std::string o = RecoveryFolder::orderRecord(branchesM_); o != journaledOrder_)
 	{
 		ce_session_movie_journal_note(s_, o.c_str());
 		journaledOrder_ = std::move(o);
@@ -5341,7 +5106,7 @@ void SessionViewModel::keepRecoveryOnMachine(bool whole)
 					/* the whole one holds all the rest has, and is the newer */
 					std::error_code removed;
 					if (full) fs::remove(dir / "details.chimeraProject", removed);
-					writeRecoveryRecord(dir, path);
+					RecoveryFolder::writeRecoveryRecord(dir, path);
 				}
 				if (!sized) keptBytesM_ += static_cast<int64_t>(bytes);
 			}
@@ -5474,10 +5239,10 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 	 * have been copied or synced since. Its time alone decides nothing; the
 	 * work is rebuilt, and goes unoffered only when the file holds all of it
 	 * (below). */
-	const int64_t when = std::max({hasSnapshot ? writtenAt(snapshot) : int64_t{0}, hasDetails ? writtenAt(details) : int64_t{0},
-		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
+	const int64_t when = std::max({hasSnapshot ? RecoveryFolder::writtenAt(snapshot) : int64_t{0}, hasDetails ? RecoveryFolder::writtenAt(details) : int64_t{0},
+		hasJournal ? RecoveryFolder::writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
-	const bool projectNewer = hasProject && writtenAt(projectPath) > when;
+	const bool projectNewer = hasProject && RecoveryFolder::writtenAt(projectPath) > when;
 	auto kept = [this, dir, &out](const std::string &why) {
 		out.notRebuilt = why;
 		later([this, why, kept = dir.string()] {
@@ -5507,7 +5272,7 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 	}
 	const fs::path copyBase = log != nullptr && hasDetails ? details : hasSnapshot ? snapshot : fs::path();
 	const fs::path base = log == nullptr ? copyBase
-		: !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
+		: !copyBase.empty() && !(hasProject && RecoveryFolder::writtenAt(projectPath) > RecoveryFolder::writtenAt(copyBase)) ? copyBase
 		: hasProject ? fs::path(projectPath) : fs::path();
 	if (base.empty())
 	{
@@ -5540,12 +5305,12 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 		uint64_t len = 0;
 		const char *text = ce_movie_log_serialize(log, 0, &len);
 		ce_project_set_log_text(rebuilt, text, len);
-		applyMarkRecords(rebuilt, log);
+		RecoveryFolder::applyMarkRecords(rebuilt, log);
 		ce_movie_log_free(log);
 	}
 	/* the project saved since holds every input, marker and branch of it:
 	 * nothing to offer, and no copy is written */
-	if (projectNewer && sameWork(rebuilt, p))
+	if (projectNewer && RecoveryFolder::sameWork(rebuilt, p))
 	{
 		ce_project_free(rebuilt);
 		fs::remove_all(dir, ec);
@@ -7260,52 +7025,7 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 	ce_session_set_rerecords(s, keepInputs ? keptRerecords : ce_project_rerecords(p));
 	/* the Greenzone box's choice, from TAStudio's part of the project */
 	std::function<void()> columnsLater;
-	if (!keepInputs)
-	{
-		int64_t period = 1;
-		uint64_t tlen = 0;
-		json::Json tastudio;
-		std::string terr;
-		if (const char *t = ce_project_tastudio_text(p, &tlen);
-			t != nullptr && tlen > 0 && json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr))
-			if (const json::Json *o = tastudio.find("o"))
-				if (const json::Json *g = o->find("GreenzonePeriod")) period = std::max<int64_t>(0, static_cast<int64_t>(g->number()));
-		periodM_.store(period);
-		later([this, period] { greenzonePeriod.set(period); });
-		/* the piano roll's columns: the first roll's hidden ones, as
-		 * Chimera's TAStudio saved them; none saved, its defaults */
-		std::vector<std::string> hidden, held;
-		bool saved = false;
-		if (const json::Json *o = tastudio.find("o"))
-			if (const json::Json *rolls = o->find("Columns"); rolls != nullptr && rolls->kind == json::Json::Kind::Array && !rolls->items.empty())
-			{
-				saved = true;
-				for (const json::Json &c : rolls->items[0].items)
-				{
-					const json::Json *name = c.find("Name");
-					const json::Json *visible = c.find("Visible");
-					const json::Json *emphasis = c.find("Emphasis");
-					if (name != nullptr && visible != nullptr && visible->kind == json::Json::Kind::Bool && !visible->boolean)
-						hidden.push_back(name->text);
-					if (name != nullptr && name->text != "CursorColumn" && name->text != "FrameColumn" && emphasis != nullptr &&
-						emphasis->kind == json::Json::Kind::Bool && emphasis->boolean)
-						held.push_back(name->text);
-				}
-			}
-		/* given once the window has this machine's buttons (adoptOnMachine,
-		 * below): a project with none saved hides by them */
-		columnsLater = [this, held, hidden, saved] {
-			autoHeldColumnsLoaded.emit(held);
-			if (saved) hiddenColumnsLoaded.emit(hidden);
-			else loadDefaultColumns();
-		};
-		/* the rest of TAStudio's part, for the view models that keep it */
-		std::map<std::string, std::string> members;
-		if (const json::Json *o = tastudio.find("o"))
-			for (const auto &[k, v] : o->members) members[k] = json::write(v);
-		tastudioMembersM_.clear();
-		later([this, members] { tastudioLoaded.emit(members); });
-	}
+	if (!keepInputs) columnsLater = readTastudioPartOnMachine(p);
 
 	if (!keepInputs)
 	{
@@ -7750,59 +7470,11 @@ void SessionViewModel::loadDefaultColumns()
 	hiddenColumnsLoaded.emit(defaultHiddenColumns(controls, shownDeclared_, shownColumns_));
 }
 
-void SessionViewModel::setAutoHeldColumns(const std::vector<std::string> &names)
-{
-	submit([this, names] { autoHeldColumnsM_ = names; });
-}
-
 void SessionViewModel::setColumnPatterns(std::vector<ColumnPattern> patterns)
 {
 	submit([this, patterns = std::move(patterns)] {
 		columnPatternsM_ = patterns;
 		columnAtM_.assign(columnPatternsM_.size(), 0);
-	});
-}
-
-void SessionViewModel::setTastudioMember(const std::string &name, const std::string &json)
-{
-	submit([this, name, json] { tastudioMembersM_[name] = json; });
-}
-
-void SessionViewModel::setHiddenColumns(const std::vector<std::string> &names)
-{
-	/* a roll of Chimera's shape: its cursor and frame columns, then a column
-	 * a control, named, its header (else mnemonic) for a label, as a new piano roll makes */
-	json::Json roll;
-	roll.kind = json::Json::Kind::Array;
-	auto column = [&](const std::string &name, const std::string &text, bool visible, bool rotatable) {
-		json::Json c;
-		c.kind = json::Json::Kind::Object;
-		c.members.emplace_back("VerticalWidth", json::Json::integer(10));
-		c.members.emplace_back("HorizontalHeight", json::Json::integer(10));
-		c.members.emplace_back("Left", json::Json::integer(0));
-		c.members.emplace_back("Right", json::Json::integer(0));
-		c.members.emplace_back("Name", json::Json::string(name));
-		c.members.emplace_back("Text", json::Json::string(text));
-		c.members.emplace_back("Visible", json::Json::boolean_(visible));
-		c.members.emplace_back("Emphasis", json::Json::boolean_(false));
-		c.members.emplace_back("Rotatable", json::Json::boolean_(rotatable));
-		roll.items.push_back(c);
-	};
-	auto shown = [&names](const std::string &n) { return std::find(names.begin(), names.end(), n) == names.end(); };
-	column("CursorColumn", "", true, false);
-	column("FrameColumn", "Frame#", true, true);
-	for (size_t b = 0; b < buttonNames_.size(); b++)
-	{
-		/* the package's header for it, else its mnemonic (what the roll heads it with) */
-		const std::string mn = b < buttonHeaders_.size() && !buttonHeaders_[b].empty() ? buttonHeaders_[b]
-			: b < mnemonics_.size() && mnemonics_[b] != '.' ? std::string(1, mnemonics_[b]) : buttonNames_[b];
-		column(buttonNames_[b], mn, shown(buttonNames_[b]), false);
-	}
-	for (const Axis &a : axes_) column(a.name, a.header.empty() ? a.name : a.header, shown(a.name), true);
-	const std::string fresh = json::write(roll);
-	submit([this, names, fresh] {
-		hiddenColumnsM_ = names;
-		freshColumnsM_ = fresh;
 	});
 }
 
@@ -7869,98 +7541,7 @@ void SessionViewModel::prepareProjectOnMachine(bool work)
 	 * cannot be read again leaves the pin as it was. */
 	pinRunningPackageOnMachine(projectM_);
 	/* the Greenzone box's choice, into TAStudio's part, whatever else is there */
-	{
-		uint64_t tlen = 0;
-		json::Json tastudio;
-		std::string terr;
-		const char *t = ce_project_tastudio_text(projectM_, &tlen);
-		if (t == nullptr || tlen == 0 || !json::parse(std::string_view(t, static_cast<size_t>(tlen)), tastudio, terr) ||
-			tastudio.kind != json::Json::Kind::Object)
-		{
-			tastudio = json::Json();
-			tastudio.kind = json::Json::Kind::Object;
-		}
-		json::Json *o = nullptr;
-		for (auto &[k, v] : tastudio.members)
-			if (k == "o") o = &v;
-		if (o == nullptr || o->kind != json::Json::Kind::Object)
-		{
-			if (o == nullptr)
-			{
-				tastudio.members.emplace_back("o", json::Json());
-				o = &tastudio.members.back().second;
-			}
-			*o = json::Json();
-			o->kind = json::Json::Kind::Object;
-		}
-		/* a type name older projects carry there, which nothing reads */
-		o->members.erase(std::remove_if(o->members.begin(), o->members.end(), [](const auto &m) { return m.first == "$type"; }),
-			o->members.end());
-		bool set = false;
-		for (auto &[k, v] : o->members)
-			if (k == "GreenzonePeriod")
-			{
-				v = json::Json::integer(periodM_.load());
-				set = true;
-			}
-		if (!set) o->members.emplace_back("GreenzonePeriod", json::Json::integer(periodM_.load()));
-		/* the piano roll's columns: shown or hidden on the project's own
-		 * entries (their widths and the rest left as Chimera saved them),
-		 * else a roll of Chimera's shape */
-		json::Json *rolls = nullptr;
-		for (auto &[k, v] : o->members)
-			if (k == "Columns" && v.kind == json::Json::Kind::Array && !v.items.empty()) rolls = &v;
-		json::Json fresh;
-		std::string ferr;
-		const bool haveFresh = !freshColumnsM_.empty() && json::parse(freshColumnsM_, fresh, ferr);
-		if (rolls != nullptr && haveFresh)
-		{
-			for (json::Json &roll : rolls->items)
-				for (json::Json &c : roll.items)
-				{
-					const json::Json *name = c.find("Name");
-					if (name == nullptr || name->text == "CursorColumn" || name->text == "FrameColumn") continue;
-					const bool hide = std::find(hiddenColumnsM_.begin(), hiddenColumnsM_.end(), name->text) != hiddenColumnsM_.end();
-					const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
-					for (auto &[ck, cv] : c.members)
-					{
-						if (ck == "Visible") cv = json::Json::boolean_(!hide);
-						if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
-					}
-				}
-		}
-		else if (haveFresh)
-		{
-			for (json::Json &c : fresh.items)
-				if (const json::Json *name = c.find("Name"))
-				{
-					const bool emphasis = std::find(autoHeldColumnsM_.begin(), autoHeldColumnsM_.end(), name->text) != autoHeldColumnsM_.end();
-					for (auto &[ck, cv] : c.members)
-						if (ck == "Emphasis") cv = json::Json::boolean_(emphasis);
-				}
-			json::Json all;
-			all.kind = json::Json::Kind::Array;
-			all.items.push_back(fresh);
-			o->members.emplace_back("Columns", all);
-		}
-		/* what the view models keep there, over what the project had */
-		for (const auto &[name, text] : tastudioMembersM_)
-		{
-			json::Json value;
-			std::string verr;
-			if (!json::parse(text, value, verr)) continue;
-			bool there = false;
-			for (auto &[k, v] : o->members)
-				if (k == name)
-				{
-					v = value;
-					there = true;
-				}
-			if (!there) o->members.emplace_back(name, value);
-		}
-		const char *err = nullptr;
-		ce_project_set_tastudio_text(projectM_, json::write(tastudio).c_str(), &err);
-	}
+	writeTastudioPartOnMachine();
 	for (int32_t i = ce_project_marker_count(projectM_) - 1; i >= 0; i--) ce_project_marker_remove(projectM_, i);
 	for (const Marker &m : markersM_) ce_project_marker_add(projectM_, m.frame, m.text.c_str(), m.keepState ? 1 : 0);
 	if (work && (!same || branchesGenM_ != preparedBranchesM_))

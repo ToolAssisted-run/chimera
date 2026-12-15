@@ -65,6 +65,10 @@ bool sessionWidenLayout(const ce_session *s, const EntryLayout &layout, const ch
 	const uint8_t *states, const int32_t *axes, EntryLayout &wider, std::string &newKey, std::string &columns);
 /* Gives a log that key, and every line of it those columns. */
 void widenMovieLog(ce_movie_log *log, const std::string &newKey, const std::string &columns);
+/* Sets a log's entries from `index` on (at most its length), adding those past
+ * its end, with the journal's records for all of them in one write. Defined in
+ * movie_log.cpp. */
+void movieLogSetRange(ce_movie_log *log, int64_t index, const std::vector<std::string> &entries);
 
 struct McpTool
 {

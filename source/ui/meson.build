@@ -37,6 +37,8 @@ vm_lib = static_library(
     'viewmodel/src/bindings.cpp',
     'viewmodel/src/json.cpp',
     'viewmodel/src/session_vm.cpp',
+    'viewmodel/src/recovery_folder.cpp',
+    'viewmodel/src/session_tastudio_project.cpp',
     'viewmodel/src/piano_roll_vm.cpp',
     'viewmodel/src/gamepads.cpp',
     'viewmodel/src/sound.cpp',
@@ -395,6 +397,18 @@ test(
   test_vm,
   args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
   env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=longMovieCounters'],
+  timeout: 300,
+)
+
+# a line of a long movie read, and a paste of many frames written, at a cost
+# that does not grow with the movie: one write to the journal for a paste
+# (2026-12-15); a test of its own, as the view models' test is most of its
+# time limit already
+test(
+  'view models, movie reads and writes',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=movieReadsAndWrites'],
   timeout: 300,
 )
 

@@ -30,6 +30,7 @@ ce_session_movie_state_load_file
 ce_session_movie_load
 ce_session_movie_record
 ce_session_movie_set
+ce_session_movie_set_range
 ce_session_movie_resize
 ce_session_movie_insert
 ce_session_movie_remove
@@ -99,6 +100,7 @@ ce_session_savedata_read
 ce_session_trace_enable
 ce_session_trace_drain
 ce_session_movie_text
+ce_session_movie_lines
 ce_session_movie_key
 ce_session_take_loaded_low
 ce_session_add_frame_watch
