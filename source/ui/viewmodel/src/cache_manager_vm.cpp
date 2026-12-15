@@ -15,6 +15,7 @@
 #include <map>
 #include <sstream>
 
+#include "chimera/engine.h"
 #include "chimera/vm/json.hpp"
 #include "chimera/vm/process_stamp.hpp"
 
@@ -28,11 +29,12 @@ constexpr int64_t kNeverUsed = std::numeric_limits<int64_t>::min();
 
 
 namespace {
-/* a project's id as a folder name: one name, never "." or ".." (which would put
- * a file in the cache folder's parent), never empty */
+/* a project's id as a folder name: plain hex digits, as the engine takes an
+ * id (ce_project_id_is_plain), so never "." or ".." (which would put a file
+ * in the cache folder's parent), a path, a drive ("C:") or empty */
 bool plainId(const std::string &id)
 {
-	return !id.empty() && id != "." && id != ".." && id.find_first_of("/\\") == std::string::npos;
+	return ce_project_id_is_plain(id.c_str()) != 0;
 }
 /* a folder written one way: "a/b/" and "a/./b" are "a/b" */
 std::filesystem::path plainPath(const std::filesystem::path &p)

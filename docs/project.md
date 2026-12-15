@@ -124,7 +124,8 @@ Not in the project:
   to become one file first, reproducibly, so that everyone who packs it gets
   the same hash (docs/media-maker.md).
 - **Greenzone / cached states.** Kept in the per-user cache, keyed by the
-  project's id (docs/state-manager.md), not beside the project: a project
+  project's id (docs/state-manager.md; an id is hex digits only, see "Where
+  this machine last found the files" below), not beside the project: a project
   folder is the folder people sync, and a multi-gigabyte sibling there is
   uploaded again on every save. It is written there when the project
   closes - Close, another project opened or made, Chimera quit - and not
@@ -627,6 +628,20 @@ written before ids existed is given one when it opens and keeps it from
 its next save; a `<project>.chimeraLocal` left beside an older project is
 read once, moved into the cache, and taken out of the folder.
 
+**The id is hex digits and nothing else** (2026-12-14). It is the name of
+the project's folder in the cache folder and in the recovery folder, and
+Chimera writes into those folders and removes them whole. So an id is
+taken from a project file only when it is 1 to 64 hex digits (`0-9`,
+`a-f`, `A-F`), and it is kept in lowercase. Any other id - `..`, a path
+such as `/home/someone` or `C:\Users\someone`, a name with a slash, an
+empty one - is treated as no id: the project still opens, with the id
+made from where its file is (the same at every open), and its next save
+writes that id. Every id Chimera makes is 16 lowercase hex digits, so no
+project Chimera wrote is affected. The engine applies the rule when it
+reads a project (`ce_project_id_is_plain` in `engine.h`), and the window's
+view models apply it again before they make a folder name of an id: an id
+that is not plain gets no folder at all.
+
 The engine keeps each file's source path in memory (`ce_project_file_source_path`)
 so a frontend can write one, and never serializes it: the distributable
 file stays free of paths by construction, not by convention.
@@ -678,9 +693,10 @@ The work in a project survives any end of the process - a GPU driver that
 fast-fails, a kill, a power cut - because none of it waits for a crash to be
 saved (docs/design-principles.md, "A crash takes nothing that was entered").
 
-While a project is open, its recovery folder is `<data>/Recovery/<id>/` - its
+While a project is open, its recovery folder is `<data>/recovery/<id>/` - its
 own root, never inside the project's cache, so removing a greenzone cannot take
-it:
+it (the id is hex digits only, so this is always a folder inside
+`<data>/recovery`; see "Where this machine last found the files"):
 
 - `work.journal` - one journal for all of the work. The engine writes the
   movie's input log into it (`ce_movie_log_journal_open_with`), and the frontend

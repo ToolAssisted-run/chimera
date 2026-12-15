@@ -585,6 +585,60 @@ int main(int argc, char **argv)
 		std::remove(ipath.c_str());
 	}
 
+	{ // An id is plain hex digits, 1 to 64 of them, or it is not taken (2026-12-14):
+	  // the window names a folder by it and removes that folder, so ".." or a path
+	  // in a project somebody sent would name a folder of their choosing. Such a
+	  // project opens as one with no id: the id made from its path, the same at
+	  // every open, and written by the next save. A plain one is kept, lowercased.
+		const std::string ipath = g_dir + "/odd-id.chimeraProject";
+		const char *err = nullptr;
+		auto quoted = [](const std::string &s) {
+			std::string out = "\"";
+			for (char c : s) out += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+			return out + "\"";
+		};
+		auto idAt = [&](const std::string &json) {
+			writeProject("odd-id.chimeraProject", json);
+			ce_project *p = ce_project_open(ipath.c_str(), &err);
+			if (p == nullptr) std::fprintf(stderr, "%s: did not open: %s\n", json.c_str(), err != nullptr ? err : "");
+			assert(p != nullptr);
+			const std::string id = ce_project_id(p);
+			ce_project_free(p);
+			return id;
+		};
+		const std::string fromPath = idAt("{\"title\":\"no id\"}");
+		assert(fromPath.size() == 16 && fromPath.find_first_not_of("0123456789abcdef") == std::string::npos);
+		// absolute paths inside this test's own folder only: nothing here is a folder Chimera touches
+		const std::string inside = std::filesystem::absolute(g_dir).string() + "/victim";
+		const std::string hex64(64, 'a');
+		for (const std::string &bad : {std::string(".."), std::string("../x"), inside, std::string("C:\\x"), std::string("a/b"),
+				 std::string("ABCDEF0123456789x"), std::string(""), hex64 + "b", std::string("."), std::string(" 0123456789abcdef"),
+				 std::string("0123456789abcdef\n"), std::string("-1")})
+		{
+			const std::string json = "{\"id\":" + quoted(bad) + ",\"title\":\"odd\"}";
+			const std::string first = idAt(json), second = idAt(json);
+			if (first != fromPath || second != fromPath)
+				std::fprintf(stderr, "id %s: opened as %s and %s, not %s\n", quoted(bad).c_str(), first.c_str(), second.c_str(), fromPath.c_str());
+			assert(first == fromPath && second == fromPath);
+		}
+		// a save writes the id made from the path, and the odd one is gone from the file
+		writeProject("odd-id.chimeraProject", "{\"id\":\"..\"}");
+		ce_project *p = ce_project_open(ipath.c_str(), &err);
+		assert(p != nullptr && ce_project_save(p, ipath.c_str(), &err) == 0);
+		ce_project_free(p);
+		const std::string saved = projectPart(ipath, "project.json");
+		assert(saved.find(fromPath) != std::string::npos && saved.find("..") == std::string::npos);
+		// plain ones are kept: Chimera's own, one digit, 64 of them, and capitals lowercased
+		assert(idAt("{\"id\":\"0123456789abcdef\"}") == "0123456789abcdef");
+		assert(idAt("{\"id\":\"7\"}") == "7");
+		assert(idAt("{\"id\":\"" + hex64 + "\"}") == hex64);
+		assert(idAt("{\"id\":\"0123456789ABCDEF\"}") == "0123456789abcdef");
+		// the rule itself
+		assert(ce_project_id_is_plain(nullptr) == 0 && ce_project_id_is_plain("") == 0 && ce_project_id_is_plain("..") == 0);
+		assert(ce_project_id_is_plain("Ab09") == 1 && ce_project_id_is_plain((hex64 + "0").c_str()) == 0);
+		std::remove(ipath.c_str());
+	}
+
 	// ---- which machine a project makes: core build, settings, firmware, files ----
 	{
 		auto idOf = [](ce_project *p, const char *running) {
