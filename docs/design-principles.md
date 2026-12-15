@@ -25379,16 +25379,34 @@ other programs", user-decided, 2026-12-15). The two functions:
   effect of it (the movie's columns named and widened, empty frames added up
   to `first`, the frames after the edit run again, the rerecord counted), under
   one take of the lock, and with the journal's lines for all of them in one
-  write and one flush. The flush is made before the call returns, so "A crash
+  write and one flush. It refuses a count, or a gap before `first` past the
+  movie's end, of more than 2^31 frames, so that no size in it can overflow. The flush is made before the call returns, so "A crash
   takes nothing that was entered" (user-decided, 2026-09-13) holds. Inside the
   engine, `chimera::movieLogSetRange` sets the log's lines and writes their
   journal lines together.
 
 TAStudio writes the frames of Paste, Paste Insert, Clone, the MCP server's
 `set_input`, a macro placed and the edits of the shown columns alone through
-the new range write (`InputLog::setRows`, `PianoRollViewModel::writeRows`).
-Nothing in the journal's format changed: it holds the same lines as before,
-so a journal written by an older build replays as it did.
+the new range write (`InputLog::setRows`, `PianoRollViewModel::writeRows`),
+and Undo and Redo write each run of frames one after another in a step the
+same way. `ce_session_movie_resize`, which lengthens the movie first for
+`set_input` past the end and for an insert of the shown columns alone (Edit
+Hidden Columns off and a column hidden), now adds its empty frames in one
+journal write too, and so do the empty frames `ce_session_movie_set_range`
+adds before `first`. Nothing in the journal's format changed: it holds the
+same lines as before ("A" for a frame added at the end, "S" for one written
+over), so a journal written by an older build replays as it did.
+
+The movie's lock is held for the whole of one range write, and the machine's
+thread waits for it before each frame it plays; the call also copies every
+frame's line. So that neither grows without end (Insert allows 16,777,216
+frames at once), the window writes a large range in pieces of 65,536 frames,
+each one write and one flush, letting go of the lock between them, and the
+engine lengthens the movie in pieces of the same size. Chosen by the
+contributor: pieces rather than only a warning in `engine.h`, since they
+bound the wait and the memory at once for every caller in the window, at the
+cost of a flush every 65,536 frames. As with the old frame-by-frame writes,
+the machine may play between two pieces of a very large edit.
 
 Measured on Linux (x86_64, the synthetic core, the build machine), before and
 after, in the new `view models, movie reads and writes` test:
@@ -25415,4 +25433,22 @@ second), that a paste of 100,000 frames, put in and written over, makes fewer
 than 1,000 write calls with the journal open (counted by Linux; the check is
 skipped where the system does not count them), and that the journal read
 back is the movie. With the old whole-movie read and the old frame-by-frame
-writes, it fails.
+writes, it fails. Since a review on the same day it also checks, with the
+journal open, that the paste over undone and done again, a Paste Insert of
+100,000 frames with a column hidden and Edit Hidden Columns off, and a
+`set_input` of 100,000 frames past the end each make fewer than 1,000 write
+calls; and, for one range written through the engine over the last 3 frames
+of a movie whose key names only Up and Down and 3 frames past its end, one
+of them pressing Start: that the key gains Start, that the stored states after
+the edit are gone and exactly one rerecord is counted once the machine moves,
+and that the journal read back is the movie. Measured
+there (Linux, the shared build machine): the undo and the redo each 6 write
+calls and 0.033 s, the Paste Insert with a column hidden 10 and 0.082 s, the
+`set_input` 10 and 0.054 s; with the old resize and the old undo they made
+100,000 to 100,005 write calls and took about 0.34 s each. Written in
+pieces, the paste put in and written over above make 7 and 6 write calls
+where they made 5 and 3. Each part was broken
+on purpose once (the old resize, the old undo, no "A" lines for frames
+added, no edit recorded, no key widened), and each broke its own checks. Not
+measured: how long the lock is held, and the memory, for an insert near its
+limit of 16,777,216 frames.

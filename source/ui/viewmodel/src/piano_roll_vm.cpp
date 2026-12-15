@@ -1626,14 +1626,29 @@ void PianoRollViewModel::undoOrRedo(bool back)
 		std::map<int64_t, bool> touched;
 		for (const auto &[f, change] : step.frames) touched[f] = true;
 		for (const auto &[f, change] : step.axes) touched[f] = true;
+		/* each run of frames one after another in one edit of the movie: a
+		 * paste undone is one write to the journal, not one a frame */
+		int64_t runFirst = -1;
+		std::vector<Buttons> buttons;
+		std::vector<std::vector<int32_t>> axes;
+		auto flush = [&] {
+			if (!buttons.empty()) inputs_.setRows(runFirst, buttons, axes);
+			buttons.clear();
+			axes.clear();
+		};
 		for (const auto &[f, unused] : touched)
 		{
+			if (buttons.empty() || f != runFirst + static_cast<int64_t>(buttons.size()))
+			{
+				flush();
+				runFirst = f;
+			}
 			const auto b = step.frames.find(f);
 			const auto x = step.axes.find(f);
-			const Buttons buttons = b != step.frames.end() ? (asBefore ? b->second.first : b->second.second) : inputs_.at(f);
-			const std::vector<int32_t> *axes = x != step.axes.end() ? (asBefore ? &x->second.first : &x->second.second) : nullptr;
-			inputs_.setRow(f, buttons, axes != nullptr && !axes->empty() ? axes->data() : nullptr);
+			buttons.push_back(b != step.frames.end() ? (asBefore ? b->second.first : b->second.second) : inputs_.at(f));
+			axes.push_back(x != step.axes.end() ? (asBefore ? x->second.first : x->second.second) : std::vector<int32_t>());
 		}
+		flush();
 	};
 	if (back)
 	{
@@ -2618,6 +2633,12 @@ void PianoRollViewModel::putInShown(int64_t at, const std::vector<Row> &rows)
 	 * the end, the shown columns moved later by as many, the new frames'
 	 * shown columns written; the hidden ones stay on their frames */
 	const int64_t before = inputs_.size(), n = static_cast<int64_t>(rows.size());
+	if (at < 0 || at > before)
+	{
+		/* every caller checks this; `written` below counts from it */
+		naming_.clear();
+		return;
+	}
 	if (naming_.empty()) naming_ = tr("piano_roll.step_insert", n, {std::to_string(at)});
 	Step step;
 	step.sizeBefore = before;
