@@ -1,8 +1,14 @@
 #!/bin/bash
-# Publishes a core's version index: the file Chimera reads INSTEAD of asking
-# GitHub's API what a core has published.
+# Publishes a core's version index: the file the Core Manager of Chimera
+# builds from before 2026-10-07 reads INSTEAD of asking GitHub's API what a
+# core has published.
 #
-# Why this exists: api.github.com allows an unauthenticated address 60 requests
+# No current Chimera reads it: since 2026-10-07 Chimera reaches for nothing
+# over the network (docs/core-manager.md). It is still written for those older
+# builds (user-decided, 2026-12-15: the recommended answer, accepted with the
+# others). What follows is why it was made this way.
+#
+# Why it was made: api.github.com allows an unauthenticated address 60 requests
 # an hour, one per core per question, and a 304 costs one exactly as a 200 does.
 # Fifteen cores make a single "check for updates" cost fifteen of those, so four
 # presses an hour is the whole budget - unusable for anybody developing. A
@@ -92,14 +98,16 @@ if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
 	gh release create "$tag" \
 		--repo "$repo" \
 		--title "Version index" \
-		--notes "The list of published versions of this core, for Chimera's Core Manager.
+		--notes "The list of published versions of this core, for the Core Manager of Chimera builds from before 2026-10-07.
 
 Written by tools/write-core-index.sh on every publish. This release is permanent
-and carries no core package: it is a fixed address for one generated file, and
-Chimera reads it instead of asking GitHub's API, which allows an unauthenticated
-address only 60 requests an hour.
+and carries no core package: it is a fixed address for one generated file.
+Chimera builds from before 2026-10-07 read it instead of asking GitHub's API,
+which allows an unauthenticated address only 60 requests an hour. Later builds
+read nothing over the network: a core package is downloaded by hand and put in
+the cores folder.
 
-Do not delete it - the address is what every Chimera installation asks." \
+Do not delete it - the address is what those older Chimera builds ask." \
 		--prerelease --latest=false
 fi
 

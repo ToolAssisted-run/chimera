@@ -4365,6 +4365,13 @@ The window's words are the user's, from trying the staged build that day:
 the next time" - it is written to the config when it is chosen, not when
 Chimera closes.
 
+Changed on 2026-12-15: the count of packages left in the data directory's
+`Cores` and Change folder... opening on that folder are recorded as gone, and
+the `releases.json` index is still written. See "The Core Manager no longer
+points at the old data folder, and the cores still write their version index
+(user-decided, 2026-12-15: the recommended answer, accepted with the others)"
+at the end of this log.
+
 ## What a Flash core asked of the property tables (user-decided, 2026-10-08; chimera#218)
 
 The second core to list a game's variables by name (Flash Player itself, under
@@ -4430,6 +4437,13 @@ cores' own repositories (the submodule their `package-licenses.json` names
 first; a roster row may name another, as quickerNES's does), not by hand, and
 it says the day it was written: a core moves its pin without telling Chimera,
 and the core's repository is what is true today. Nothing in Chimera reads it.
+
+Changed on 2026-12-15: the table was taken out of the README the same day it
+was added, 2026-10-08, at the owner's request (commit a3745f4b). Its generator
+`tools/core-versions.py`, which could then only fail, and the two fields of
+`official-cores.json` that only it read (`emulator` in one row, and `tested`,
+empty in every row) were removed on 2026-12-15 (user-decided, 2026-12-15: the
+recommended answer, accepted with the others).
 
 ## The pictures of frames already drawn are kept, and shown after a load (user-decided, 2026-10-08; chimera#190)
 
@@ -7761,6 +7775,10 @@ started"); with both removed, Chimera aborts, as the analysis found. Running out
 of memory part way is not tested. Engine tests (30), witness (96),
 interface tests and the Windows build pass.
 
+2026-12-15: the lump ceiling went with the container it guarded, which nothing
+used any more: see "Two file formats nothing uses are removed from the engine"
+below.
+
 ## The MCP server: an edit far past the end is refused, and a core's printing stays out of the agent's stream (user-decided, 2026-10-18)
 
 **What was found.** The engine analysis of 2026-10-18 found two ways the MCP
@@ -10146,6 +10164,10 @@ chose.
 Tests: a new hotkey test feeds the three old names and checks that each
 binding (an unbound one too) comes back under its new name; with one
 renaming taken out it failed. Interface tests 1,213, 0 failed.
+
+2026-12-15: the old names are no longer read. See "Hotkeys saved under the
+old ROM names are no longer read (user-decided, 2026-12-15: the recommended
+answer, accepted with the others)" at the end of this log.
 
 ## The window's review before it replaces Chimera's (user-decided, 2026-10-26)
 
@@ -14018,6 +14040,10 @@ CI, and `cfc7e46a` and `d8a2c68e`, which had no CI run of their own (pushed
 together with a later commit). The workflow's YAML parses. The release itself runs
 only on GitHub; the next nightly is its test.
 
+Changed on 2026-12-15: a nightly now also waits for the macOS workflow. See
+"A nightly waits for the macOS tests too, which run every day (user-decided,
+2026-12-15)" at the end of this log.
+
 ## Scripts can change memory values, and keep userdata with branches (user-decided, 2026-11-06)
 
 Issue 534 asked for four things scripts written for other emulators need,
@@ -14095,6 +14121,9 @@ every font or reader knows.
   each side and a name that only starts like one (AltGr), and that other
   systems keep Chimera's. Broken once, four checks failed. Not seen on a Mac:
   the build here is Linux.
+
+2026-12-15: the key tables broke "the same on every system" for three keys;
+see "A key has the same stored name on Windows, Linux and macOS" below.
 
 ## The bundle's folders are lower case (user-decided, 2026-11-07)
 
@@ -17079,6 +17108,9 @@ Tested: the window's key filter test - Down moves the roll's stand-in
 whether or not a hotkey is bound to Down, the hotkey does not run while
 the roll has the keyboard, and does run when something else in the window
 has it.
+
+Added on 2026-12-15: while an analog cell is picked, Up and Down change its
+value; see "Up and Down change a picked analog cell" at the end of this log.
 
 ## The controller window lists the machine's controls (user-decided, 2026-11-29, issue 677)
 
@@ -24883,6 +24915,399 @@ Decided by the owner: shown in the pull request. A change to
 the change to the document, where the owner can object. It is never made in a
 commit pushed straight to `main`, which other changes to documents may be.
 `AGENTS.md` says so in both places.
+
+## A nightly waits for the macOS tests too, which run every day (user-decided, 2026-12-15)
+
+Since 2026-11-06 a nightly was the newest commit of `main` that passed the CI
+workflow (`ci.yml`). The tests on the two Macs are a separate workflow
+(`macos.yml`), which the release did not look at, and which had no daily run.
+So a commit whose Mac tests failed could still be published, Mac apps
+included. Nightlies are never deleted, so such a build would have stayed in
+the archive.
+
+The question put to the owner: should a nightly wait for the macOS tests as
+well as for CI? The choices were: wait for both, and run the macOS tests every
+day as CI is; wait for both, with no daily run; or keep CI alone and say so.
+
+Decided by the owner: wait for both, with the macOS tests run every day.
+
+- `release.yml` releases the newest commit on main's own line that has a
+  passing run of `ci.yml` and a passing run of `macos.yml`. The macOS
+  workflow is named by its file, because its display name is easy to change
+  by accident. When main's head is not released, the log says which of the
+  two it has not passed.
+- `macos.yml` runs every day at 04:00 UTC, as `ci.yml` does, an hour before
+  the release. Its concurrency group already holds the event, so the daily run
+  and a push do not cancel each other.
+- The rest of the 2026-11-06 decision is unchanged: the search still stops at
+  the newest commit that changed the workflows, and a scheduled run still
+  publishes nothing when the commit it would release is the last nightly's.
+
+The cost, which the owner was told: the Intel Mac runner sometimes fails for
+reasons outside Chimera (a download that does not answer, a timing check a
+slow machine misses). On such a day the nightly is of an older commit, or
+there is none, until the failed job is run again and passes. A run that
+passes on a second attempt counts.
+
+Measured on 2026-12-15, with GitHub's records of the runs on `main` (read
+only): the new choice was tried on the 31 runs of the release from 2026-11-16
+to 2026-12-15, each from main's head at the time and with the test runs
+started by then. It would have picked the same commit 28 times, and an older
+one 3 times: on
+2026-12-01 and 2026-12-08 the Intel Mac's unit tests had failed on main's
+head (on 2026-12-01 the Apple silicon Mac's too), and on 2026-12-09 the
+Mac tests of main's head had not passed. No day would have been left without
+a nightly. Of the last 200 runs of `macos.yml` on `main`, 129 passed, 23
+failed and 47 were cancelled by a newer push; a passing run took 31 minutes
+at the median and 58 at the 90th percentile.
+
+Tested: the step that picks the commit was taken out of `release.yml` and run
+in a copy of `main` with a stand-in for `gh` that answered from those
+records. For main's head of 2026-12-09 it picked the commit before it and
+said the head had not passed the macOS workflow; with the macOS condition
+taken out it picked the head, so the check is what makes the difference.
+With no passing runs at all it stopped with the error. Both workflows' YAML
+parses. The release itself runs only on GitHub: a pull request's trial of it
+never runs this step (it builds the pull request's own commit), so only the
+first scheduled nightly after the merge shows the choice working, and the
+first daily run of `macos.yml` shows the schedule.
+
+## Up and Down change a picked analog cell (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+This adds to "The roll's keys work when the arrows are bound (user-decided,
+2026-11-29, issue 672)", which is left as it was written.
+
+TAStudio has six analog keys, hotkeys that change the value of the analog
+cell picked in the roll. Four of them came with Up, Down, Shift+Up and
+Shift+Down as their default keys. The issue 672 decision gave Up, Down, Page
+Up, Page Down, Home and End to the roll while it has the keyboard, and a
+click on an analog cell, which is how a cell is picked, gives the roll the
+keyboard. So once a cell was picked, Up and Down moved the picked frame and
+the four analog keys never ran. Nothing had decided which of the two should
+win.
+
+The question put to the owner: while an analog cell is picked, should Up and
+Down change its value; should the analog keys get other default keys; or
+should both stay as they are and this be written down? Decided: Up and Down,
+with or without Shift, change the picked cell's value, by one or by ten.
+Page Up, Page Down, Home and End still move the picked frame.
+
+How it is done: the roll's own key handling (`PianoRollItem::navigate`)
+asks for the change itself, through the view model's `nudgeAxis`, the
+command the analog keys run. The roll keeps the key, as issue 672 has it
+keep all six. Letting the key go on to the hotkeys instead would also have
+pressed the game's button wherever the arrows are bound to the D-pad,
+because by default a key bound to a button and to a hotkey does both. With
+no analog cell picked, Up and Down move the picked frame as before. The
+analog keys' own default keys do not change, and they still work from
+anywhere else in the window.
+
+Tested: the `roll scroll` test picks an analog cell on the roll, presses Up,
+Down, Shift+Up and Shift+Down and checks that each asks for its change and
+that none moves the picked frame; Page Down, Home and End still move it, and
+with nothing picked Up moves it. With the new check taken out of `navigate`,
+the test fails.
+
+## The input display uses the Previous Frame Input colour while recording (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Config > Messages has four colours: main messages, alert messages, Previous
+Frame Input and Movie Input. The setting for Previous Frame Input was saved,
+and a Lua script could read it as `LastInputColor`, but nothing drew with it:
+the input display over the picture always used the Movie Input colour. A
+person who changed the colour saw nothing change.
+
+The question put to the owner: should the setting be used, removed (which
+breaks scripts that read it), or kept and documented as doing nothing?
+
+Decided: it is used. The input display shows the input of the frame just
+run, as the movie holds it. While TAStudio's recording mode is on, each frame
+played takes the input the person holds, so the input shown is the person's
+own, and it is drawn in the Previous Frame Input colour. With recording mode
+off, the input shown is the movie's, and it is drawn in the Movie Input
+colour. The window decides this from the session's existing recording mode
+property, so nothing new is stored. As with the other colours, the colour
+left at its default is the theme's (the role `OsdLastInput`), and a colour
+chosen in Config > Messages wins over it. The Capture OSD of Encode Video
+draws the input display in the same colour as the window.
+
+Tested by a new window test, `osd input colour`: a script sets Previous Frame
+Input to cyan and Movie Input to magenta, records thirty frames with buttons
+held, pauses, and leaves recording mode on or turns it off. With it on, the
+screenshot has cyan text and no magenta; with it off, magenta and no cyan.
+
+## A reply from its author reopens an issue closed for missing information (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The owner decided on 2026-09-19 (docs/issue-intake.md, decision 5a) that an
+issue labelled `needs-info` gets a reminder after 14 days without an answer,
+is closed after 28, and reopens when the reporter comments. `stale.yml` did
+the first two, and its closing message said "reply with the missing items and
+it reopens", but nothing reopened a closed issue: the action it uses works
+only on open issues, and no workflow listened for comments. A reporter who
+answered after the close was left with a closed issue that no longer showed
+in the list of open ones. `AGENTS.md` also said such an issue "stays open",
+which the 28-day close contradicts.
+
+The question put to the owner: should a new workflow reopen the issue when its
+author replies, should the messages only say that it will be reopened by hand,
+or should the 28-day close be dropped?
+
+Decided: a small workflow, `.github/workflows/reopen-on-reply.yml`. When a
+comment is written on an issue that the clock closed, and the comment is from
+the person who opened the issue, it reopens the issue and takes off `stale`
+and `needs-info`. An issue the clock closed is one that carries the label
+`stale` (which `stale.yml` adds before it closes one) and that GitHub says was
+closed by `github-actions[bot]`, the account `stale.yml` acts as. The second
+check matters because `stale` stays on an issue a maintainer closes by hand
+between day 14 and day 28, for another reason (a duplicate, say), and the
+author's thanks must not reopen it. A comment from anyone else, on an issue a
+person closed, or on a pull request, changes nothing.
+
+People have used issues to steer AI agents and automation (the owner's rule
+of 2026-12-10), and this workflow runs on every public comment with the right
+to change issues. So it is held to these limits:
+
+- It checks out nothing and runs no code from the repository.
+- No text of a comment or an issue (its body, its title, a label's name)
+  reaches a shell or an expression that is evaluated. The job's first check,
+  on the event, compares only the two logins and the issue's state. The step
+  is given the issue's number and the commenter's login through `env`, and
+  reads the issue's state, author, labels and who closed it again from
+  GitHub by number; only a fixed word, a login or true or false comes back.
+- Its only permission is `issues: write`.
+
+`stale.yml`'s comment and its two messages, `AGENTS.md` ("Handling an issue",
+item 5) and `docs/issue-intake.md` (section 5 and the list of what was set
+up) now say what happens.
+
+Tested: the step was taken out of the workflow with a YAML parser and run
+with a stand-in for `gh` that answers with real `jq` from a made-up issue and
+writes down what it is asked to change. The author's reply on a closed issue
+with `stale` reopens it and takes both labels off; a reply from someone else,
+an issue closed without `stale`, an open issue and a label named `stale2`
+change nothing; an issue number that is not digits stops the step. With the
+check of the author taken out, someone else's reply reopened the issue, so
+that check is what stops it. An issue labelled `stale` but closed by a
+person, or with no closer given, is left closed; with the check of who closed
+it taken out, the author's reply reopened such an issue. The four reads were
+also run with the real `gh` on a closed issue of this repository (read only),
+and printed `CLOSED`, its author, `false` and the login of the person who
+closed it. That `stale.yml` closes as `github-actions[bot]` is how GitHub names
+the account of a workflow's own token; it was not seen on an issue here.
+Not proved: the workflow itself runs only on GitHub, so
+its first real test is the first time a reporter answers after the close. No
+issue of this repository has carried `stale` so far.
+
+## The tool that moved old core checkouts out of this repository is deleted (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When the cores left this repository on 2026-09-07, `tools/detach-core-checkout.sh`
+turned each core's checkout, then a submodule of this one, into a repository of
+its own beside it. It was kept for anyone with a checkout from before that day.
+Nothing calls it, and only `docs/core-manager.md` named it. The question put to
+the owner: delete it, or keep it with a header saying who it is for? Decided:
+delete it. `docs/core-manager.md` names the last commit that had it, 972da573,
+so it can still be printed with `git show`.
+
+## The Core Manager no longer points at the old data folder, and the cores still write their version index (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+When Chimera stopped reaching the network ("Chimera reaches for nothing over
+the network (user-decided, 2026-10-07)"), two things were added for people
+updating from a build that downloaded its cores into the data folder's
+`Cores`, which is no longer searched: the Core Manager said how many packages
+were still there, and **Change folder...** opened on that folder while some
+were. `docs/core-manager.md` still described both, but the Qt window, which
+replaced the earlier one, has neither: nothing looks in the data folder's
+`Cores`, and Change folder... opens on the cores folder in use.
+
+The question put to the owner: should the document record both as gone, or
+should the window get them back? Decided: record them as gone. There are only
+nightlies, and two months have passed since the change, so most people have
+moved their cores. `docs/core-manager.md` now says that the data folder's
+`Cores` is not searched and that nothing points to it.
+
+A second question: each core's publish still writes a `releases.json` index
+on a permanent `index` release, for Chimera builds from before 2026-10-07,
+whose Core Manager read it. Should publishing keep writing it? Decided: keep
+writing it for now, and say why where it is described. `AGENTS.md` said that
+the Core Manager reads the index, which no current build does, and named the
+published files `<id>-<commit>.chimeraCore`; it now says why the index is
+written and names the files `<id>-<version>-<arch>.chimeraCore`, as
+`tools/publish-core.sh` makes them. The comments in
+`tools/write-core-index.sh` and `.github/workflows/publish-core.yml`, and the
+text of a new `index` release, now say the same; an `index` release that
+already exists keeps its text. `tools/publish-core.sh` no longer says the Core
+Manager checks a download against the version, as it downloads nothing.
+
+Nothing in the window or the engine changes.
+
+## Single instance mode keeps Chimera's names on a computer shared by several people (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Single instance mode (Customize, Windows only, off at first) finds a running
+Chimera by a named mutex and hands it the files through a named pipe. The
+names are Chimera's own program's, so the window and that program never run
+as two single instances at once ("The window's review before it replaces
+Chimera's (user-decided, 2026-10-26)"). A mutex name is kept apart for each
+Windows session, but a pipe name is one for the whole computer. So when two
+people are signed in on one Windows computer, the second person cannot have
+a single instance of their own while the first person's Chimera runs. That
+would need the user's name in the pipe's name, as the MCP server's pipe has,
+which would undo the names of 2026-10-26.
+
+The question put to the owner: keep the names, or add the user's name?
+Decided: keep the names, and accept that while the first person's Chimera
+runs, each start by the second person opens a window of its own.
+
+`docs/qt-interface.md` says so in the Customize row, which also said that the
+names were the window's own rather than Chimera's; it now says they are
+Chimera's, as the 2026-10-26 decision and the code have it. Read from the
+code and not tried on Windows: today the second person's start may instead
+end without opening anything, as it finds the mutex of that person's first
+window and then is refused by the pipe of the same name, which is the first
+person's. Making such a start open its own window, as accepted here, is a
+change to the code that this section does not make. Nothing else changes.
+
+## A key has the same stored name on Windows, Linux and macOS (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Chimera names a key by its place on the keyboard, from one table for each
+system (`source/ui/qt/key_codes.inc`), and the owner's rule of 2026-11-07
+says a stored name means the same key on every system, so a binding carries
+over between a Mac and a PC. Three places broke that rule:
+
+- On a Mac, the Backspace key (labelled "delete" on a Mac keyboard) and the
+  forward delete key were both named "Delete", so they could not be bound
+  apart, and a Backspace binding made on a PC did nothing there.
+- On a Mac, the backslash key was named "OEM102", the PC's name for the key
+  beside the left Shift on a European keyboard, and that key itself (the
+  Mac's virtual key 0x0A) had no name at all.
+- On Linux, the key beside the left Shift was named "Backslash", the same as
+  the real backslash key, so the two could not be bound apart.
+
+The question put to the owner: fix all three tables, which changes what some
+existing Mac and Linux settings mean; fix only Linux and the Mac's missing
+key; or keep the tables and rewrite the rule. Decided: fix all three tables
+to the PC's names.
+
+What it costs, which the owner accepted: settings do not record which system
+wrote them, so an old binding cannot be converted. On a Mac, a key bound to
+Backspace was stored as "Delete" and now means the forward delete key (fn and
+delete on a laptop), and a key bound to backslash was stored as "OEM102" and
+now means the key beside the left Shift. TAStudio's Clear Frames, bound to
+"Delete" by default, is now the forward delete key on a Mac as it is on a PC.
+On Linux, a binding to the key beside the left Shift was stored as
+"Backslash" and now means the backslash key. Mac users bind Backspace and
+backslash again once, and Linux users with a European keyboard that key; the
+nightly's notes say so.
+
+- **What changed.** The Mac's table names 0x33 "Backspace" and 0x2A
+  "Backslash", and gives 0x0A the name "OEM102"; the Linux table names
+  key code 0x5E (the evdev key 86) "OEM102". No name disappears, so every
+  core's default bindings still name keys Chimera sends.
+- **Tested.** test-key-names now holds the three tables against each other,
+  on every system it runs on, a Mac and Windows included, since the tables
+  are plain data: each Windows scan code of the main keys against its Linux
+  key code (the scan code plus 8) and the extended keys by a list; every key
+  of the Mac's table by its place on a PC keyboard, except the two names a
+  Mac keeps of its own (Clear on the keypad, where a PC has NumLock, and
+  Help, where a PC has Insert); and no table naming two places alike, except
+  the keypad's Equals and a few codes Windows and Linux give one key twice.
+  On the old tables it failed 9 of its 388 checks, naming exactly these
+  three keys. The package tests read every name the tables give.
+- **Not proved.** Not tried on a Mac or on Windows: no such machine was at
+  hand, and the tables were checked against Apple's virtual key codes and
+  the evdev rules by reading. Other programs' sources say that on an Apple
+  keyboard of the European (ISO) kind, macOS gives 0x0A for the key left of
+  1 and 0x32 for the key beside the left Shift, the other way round from a
+  PC's places; if so, those two keys are named "OEM102" and "Backtick" the
+  wrong way round there. That was not seen here, and telling it apart needs
+  the keyboard's type, which the tables do not have.
+
+## Hotkeys saved under the old ROM names are no longer read (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+On 2026-10-26 the hotkeys Open ROM, Close ROM and Load Last ROM were renamed
+Open Project, Close Project and Load Last Project, and a key a person had
+saved under an old name was read as the new hotkey's. Two days later the
+owner made the rule that Chimera keeps no code for old formats: no old-name
+aliases and no readers of an old file format (`AGENTS.md`, "No code for old
+formats"). The renaming was the one alias that rule left standing, because
+it came first.
+
+The question put to the owner: should the alias go now, or stay as a written
+exception to the rule? Decided: it goes, and the rule wins.
+
+What changed: the Configure Hotkeys code reads a hotkey's key only under the
+hotkey's own name. A key still saved as "Open ROM", "Close ROM" or "Load
+Last ROM" is not read, and the hotkey has its default key (Ctrl+O for Open
+Project, Ctrl+W for Close Project, none for Load Last Project) until the
+person binds it again. Settings are written under the new names whenever
+Configure Hotkeys saves them, so most people moved over long ago. The three
+old names also left the list of English words the text check accepts in the
+code (`tools/check-texts-identifiers.txt`).
+
+Tested: the hotkey test of 2026-10-26 is turned round. Keys saved under the
+old names leave the new hotkeys on their defaults, and keys saved under the
+new names are read. With the alias put back, the test failed.
+
+## Two file formats nothing uses are removed from the engine (user-decided, 2026-12-15)
+
+The engine still held the code of two file formats that nothing in Chimera
+reads or writes any more, each with an engine test of its own and nothing
+else calling it.
+
+- The `.chimeraMultiFile` descriptor: a JSON list of the files a game of
+  several files is made of. A project replaced it in 2026-08, and since "A
+  game runs only in a project (user-decided, 2026-10-26)" nothing loads one.
+  Its 15 functions (`ce_multifile_*`), `multifile.cpp` (375 lines) and
+  `test_multifile.cpp` were kept only for that test.
+- The zip-of-lumps container (`ChimeraState 1.0`): a zip of named parts,
+  some packed with zstd, which savestates and movies were once written as.
+  Its last users went with the old C# window (commit c1ac3562); states have
+  been the engine's own files since. Its 10 functions
+  (`ce_state_writer_*`, `ce_state_reader_*`), `state_container.cpp` (495
+  lines) and `test_state_container.cpp` were kept only for that test, and it
+  still read three older layouts of its own, which "No code for old formats
+  (user-decided, 2026-10-28)" asks to drop.
+
+Removing them follows from the owner's decision of 2026-12-15 that
+`engine.h` is the engine's own interface ("`engine.h` is the engine's own
+interface, not a stable one for other programs", above): an engine function
+nothing calls may go, named here, and `CE_ABI_VERSION` stays as it is.
+
+Removed with the descriptor:
+
+- the engine functions `ce_multifile_open`, `ce_multifile_free`,
+  `ce_multifile_count`, `ce_multifile_name`, `ce_multifile_role`,
+  `ce_multifile_sha1`, `ce_multifile_actual_sha1`, `ce_multifile_status`,
+  `ce_multifile_ok`, `ce_multifile_data`, `ce_multifile_image_count`,
+  `ce_multifile_image_index`, `ce_multifile_savedata_index`,
+  `ce_multifile_record_line` and `ce_multifile_save`;
+- two helpers only it used, `manifest::hashInto` and `manifest::encodeName`
+  (the name encoding of the descriptor's movie line, which no movie writes);
+- its 11 texts (`multifile.*`) in every language table;
+- `docs/multi-file.md`. What it said that is still true (bare names, cue
+  closure, the order of files in a slot is the order they are swapped in)
+  is in `docs/project.md`, and `AGENTS.md` and `docs/new-core.md` now send
+  a core's author there.
+
+Removed with the container:
+
+- the engine functions `ce_state_writer_new`, `ce_state_writer_free`,
+  `ce_state_writer_put_lump`, `ce_state_writer_finish`,
+  `ce_state_writer_last_error`, `ce_state_reader_open`,
+  `ce_state_reader_free`, `ce_state_reader_version`, `ce_state_reader_lump`
+  and `ce_state_reader_last_error`;
+- its ceiling on a packed part's size (`CHIMERA_LUMP_LIMIT`), which guarded
+  only this container ("Somebody else's file cannot end Chimera", 2026-10-18);
+- 14 of its 16 texts (`container.*`) in every language table. The two that
+  a package's reading uses too, `container.no_memory_for` and
+  `container.not_extracted`, stay.
+
+Kept: `ce_state_writer_id`, a different function despite its name (the
+build that writes a state file), and miniz, which packages, projects, Media
+Maker and the MCP server's pictures use. chimera-run still refuses a
+`.chimeraMultiFile` by name, and the end-to-end test still checks it, as "No
+code for old formats (user-decided, 2026-10-28)" asks. The one part of
+`test_multifile.cpp` that tested live code, how a cue sheet's file lines are
+read (after a byte-order mark, in any case), moved to `test_project.cpp`
+through `ce_cue_references`.
 
 ## A memory protection the system refuses while miniBox holds a page ends the machine (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
