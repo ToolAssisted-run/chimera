@@ -26938,3 +26938,40 @@ that is garbage (CeGlNames::kMost, and the sizes in `reserveNames`), marks
 for a call the driver refused, and the four name makers the guest kit does
 not watch.
 
+## The crash copy's folder code and TAStudio's part of the project get files of their own (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+**What was asked.** `source/ui/viewmodel/src/session_vm.cpp` held nearly
+9,900 lines, so changes that have nothing to do with each other kept
+editing the same file. Two parts of it could have gone into the engine
+instead, with new engine functions: the folder the window keeps its
+unsaved work in against a crash, and TAStudio's part of the project file
+(its `o`: the Greenzone box's `GreenzonePeriod`, the piano roll's
+`Columns`, and what the view models keep there). The owner accepted the
+recommended answers with the others: the crash copy's folder stays in the
+window, in a class of its own, `RecoveryFolder`, with no engine function
+added (the crash copy is the window's by the design of 2026-09-13; the
+command-line runner and the windowless MCP server keep none); TAStudio's
+part stays in the view model, in a file of its own.
+
+**What changed.** Nothing a person can see. Four commits, each either
+only moving code or only renaming it, never both with a change of
+behaviour:
+- the code that reads and writes TAStudio's part, which were blocks inside
+  the open and the save, became two member functions where they were;
+- those two and the three setters of what they write moved to
+  `session_tastudio_project.cpp`;
+- the crash copy folder's functions (its record, the journal's records for
+  the markers and branches, when a file was written, whether a project
+  holds the same work) became static members of `RecoveryFolder`
+  (`recovery_folder.hpp`), their bodies unchanged;
+- their definitions moved to `recovery_folder.cpp`.
+`session_vm.cpp` went from 9,875 lines to 9,456. `git show
+--color-moved=dimmed-zebra` on each move shows every line as moved but the
+new files' comments, includes and namespaces.
+
+**What was left.** The writer thread of the crash copy, and the waits for
+it, stay in `SessionViewModel`; a class that owns them, so that no new
+reader can forget to wait, is a later change. The rest of the file's
+split (the MCP part, seeks, branches, firmware, the commands' list) was
+not part of these answers and was not done.
+

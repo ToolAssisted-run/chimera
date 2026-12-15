@@ -37,6 +37,8 @@ vm_lib = static_library(
     'viewmodel/src/bindings.cpp',
     'viewmodel/src/json.cpp',
     'viewmodel/src/session_vm.cpp',
+    'viewmodel/src/recovery_folder.cpp',
+    'viewmodel/src/session_tastudio_project.cpp',
     'viewmodel/src/piano_roll_vm.cpp',
     'viewmodel/src/gamepads.cpp',
     'viewmodel/src/sound.cpp',
