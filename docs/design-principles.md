@@ -25206,14 +25206,19 @@ recommended answer.
   to the machine is not counted: that machine does not read it, or reads it
   with a fallback equal to the declared default. This was checked by reading
   the cores' own code for every such setting, in the November checkouts of
-  ares, dsda, duckstation, flycast, gearboy, geargrafx, gearsystem,
-  mamehome, mednafen, mesen, rawgl and supermodel; nothing was run, and the
-  published builds may be newer than those checkouts. Every other project
-  keeps its id and its caches.
+  ares, dsda, duckstation, flycast, gambatte, gearboy, geargrafx,
+  gearsystem, mamehome, mednafen, mesen, rawgl and supermodel (gambatte,
+  whose `linkModel1` to `linkModel4` are read only on the link machines
+  that declare them, with "GB" as their fallback, was added after a
+  review); nothing was run, and the published builds may be newer than
+  those checkouts. Every other project keeps its id and its caches.
 - The window works out the firmware a project needs with the same rule
-  (`neededFirmware` asks `ce_package_settings`), so a machine that starts
-  with its own default for a setting is also given the firmware file that
-  default names.
+  (`neededFirmware` asks `ce_package_settings`, with the package's
+  `waterbox.config` as the engine reads it, not translated), so a machine
+  that starts with its own default for a setting is also given the firmware
+  file that default names. A package setting that does not apply to the
+  machine is not there at all, as the core is given none; only a game's own
+  settings are filled from their declarations' defaults.
 
 **Which published cores this touches.** The newest x86_64 package of each of
 the 83 official cores was read on 2026-12-15. Only these give a machine
@@ -25277,6 +25282,17 @@ meson tests and the end-to-end test (133 passed, 0 failed, 1 known) pass,
 the engine compiles for Windows, and the package tests pass on all 83
 published packages.
 
+Added after a second review, the same day: with the package's config, the
+window's firmware no longer fills in the first declaration's default of a
+package setting that does not apply to the machine (a setting declared for
+one machine alone, and a firmware entry asked for at its default, asked for
+on the other machine too), and it hands the engine the config untranslated,
+as the engine reads it. Tested: a check of `neededFirmware` with such a
+package asks for the entry on the first machine and not on the second; it
+was seen to fail with the old filling. All 135 meson tests and the end-to-
+end test (133 passed, 0 failed, 1 known) pass, the engine compiles for
+Windows, and the package tests pass on all 83 published packages.
+
 ## A machine needs no `when` list (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
 **The question.** Should the package tests require every machine of a
@@ -25304,6 +25320,23 @@ old reading of such a machine. The engine's side is checked by
 end-to-end test (133 passed, 0 failed, 1 known) pass, the engine compiles
 for Windows, and the package tests pass on all 83 published packages.
 
+Added after a review, the same day: the New Project window found the machine
+from `when` lists only, so with machines that have only an `id` it started
+on the first machine whatever the package's default, and on "Open on last
+project" it left the machine box on the first machine and dropped a game
+only the project's machine takes. It now chooses the machine by the engine's
+rule (a machine's `when` list, else its `id`, else the first), in one place
+for both. The package tests also read two odd shapes as the engine does: a
+setting's `"when": []` names no machine, and an item of a `when` list that
+is not a string names none. Tested: a New Project test of a package whose
+two machines have only an `id`, the second its default and the only one that
+takes the game's kind of file, checks the machine chosen, the game taken,
+and "Open on last project" on a project of that machine; and a package-test
+check of the two odd shapes. Each was seen to fail with its change taken
+out. All 135 meson tests and the end-to-end test (133 passed, 0 failed, 1
+known) pass, the engine compiles for Windows, and the package tests pass on
+all 83 published packages.
+
 ## New Project puts a value the new machine does not offer back to its default, and says so (user-decided, 2026-12-15: the recommended answer, accepted with the others)
 
 **What was wrong.** In the New Project window, a setting kept the value
@@ -25328,8 +25361,9 @@ offer, a number outside its range: the same check a value typed in gets), so
 that setting is at the machine's default, and New Project says "This machine
 does not offer the value chosen for Port: it is at the machine's default."
 naming the settings. Project Settings is not changed: a running machine's
-values are not moved by this. The renderer keeps its own rule (the first
-renderer the machine offers).
+values are not moved by this. The renderer, which New Project asks for
+beside the machine, is put back the same way, to the machine's default
+renderer (else its first), and named in the same line.
 
 **Tested.** The view-model test of the New Project window chooses the mouse
 on the first test board and then the second board, which takes no mouse: the
@@ -25339,6 +25373,16 @@ is at the machine's default and the line says so. Both were seen to fail
 without the change. All 134 meson tests and the end-to-end test (133 passed,
 0 failed, 1 known) pass, the engine compiles for Windows, and the package
 tests pass on all 83 published packages.
+
+Added after a review, the same day: the renderer was put back to the
+machine's default without a word; it is now named in the same line. Tested:
+the same test chooses the hardware renderer on the first board, which the
+second board does not offer, before choosing the second board: the line
+names Port and Renderer and the renderer is the board's software one. It was
+seen to fail with the renderer left out of the line. All 135 meson tests and
+the end-to-end test (133 passed, 0 failed, 1 known) pass, the engine
+compiles for Windows, and the package tests pass on all 83 published
+packages.
 
 ## An agent's `create_project` takes a renderer and refuses the machine setting (user-decided, 2026-12-15)
 
@@ -25353,8 +25397,10 @@ list `renderer` among the settings it takes. An agent that gave `renderer`
 in `create_project`'s settings was refused as if it had named a setting
 that does not exist. An agent that gave the setting that chooses the
 machine (for example `board` or `model`) in the settings, instead of the
-`system` argument, had it taken in silently with the others, after the
-machine and the slots had been chosen from `system`.
+`system` argument, was refused too, but late and with a misleading text
+("no setting board applies here"), after the form had already been moved to
+the machine that value names while the slots stayed on `system`'s machine.
+Nothing was made.
 
 **What changed.** `renderer` in the settings is checked against the
 renderers the chosen machine offers: one of them is used, as if chosen on

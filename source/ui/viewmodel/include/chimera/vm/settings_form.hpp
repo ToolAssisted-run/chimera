@@ -26,7 +26,8 @@ public:
 	/* the package's machines: a machine may narrow a setting's options and
 	 * default ("settingOverrides"), as Chimera has them for the machine the
 	 * machine setting chooses (a Master System's port takes a pad or
-	 * nothing); a value already chosen is kept as it is */
+	 * nothing); a value already chosen is kept until keepOffered lets it go
+	 * (New Project calls that after every evaluate) */
 	void declareMachines(std::vector<json::Json> machines);
 	/* the game files, as {"slot": ["name", ...]} */
 	void setSlots(std::string slotsJson);

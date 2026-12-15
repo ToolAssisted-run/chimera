@@ -313,6 +313,9 @@ private:
 
 	std::string package_, packageSha1_, version_, slotsText_;
 	json::Json cfg_;
+	/* the same, as the engine reads it (not translated): what the firmware
+	 * a machine needs is worked out with */
+	json::Json rawCfg_;
 	/* the compile step: the modules the game's manifest lists (or the
 	 * sessions stored so far), whether each is there, and the run going on */
 	struct Module
@@ -387,8 +390,11 @@ private:
 	/* the packages the list shows, in its order */
 	std::vector<CoresViewModel::Package> shown_;
 	void listCores();
-	/* the renderer choice, as the machine has it, written into the settings */
-	void refreshRenderers();
+	/* the renderer choice, as the machine has it, written into the settings;
+	 * returns the renderer's name as shown when a value held for it, which
+	 * this machine does not offer, was put back to the machine's default,
+	 * else "" */
+	std::string refreshRenderers();
 };
 
 } // namespace chimera::vm

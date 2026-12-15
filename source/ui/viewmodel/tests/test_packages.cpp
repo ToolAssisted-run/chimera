@@ -229,20 +229,25 @@ std::vector<const Json *> settingsFor(const Json &cfg, const Json *machine)
 	if (machine != nullptr)
 	{
 		if (const Json *when = machine->find("when"); when != nullptr && when->kind == Json::Kind::Array)
-			for (const Json &w : when->items) scopes.push_back(w.text);
-		else if (const Json *id = machine->find("id"))
+		{
+			for (const Json &w : when->items)
+				if (w.kind == Json::Kind::String) scopes.push_back(w.text);
+		}
+		else if (const Json *id = machine->find("id"); id != nullptr && id->kind == Json::Kind::String)
 			scopes.push_back(id->text);
 	}
+	/* as the engine reads a declaration's "when": only an array narrows, an
+	 * empty one names no machine, and an item that is not a string names none */
 	for (const Json &d : settings->items)
 	{
 		const Json *when = d.find("when");
-		if (scopes.empty() || when == nullptr || when->items.empty())
+		if (scopes.empty() || when == nullptr || when->kind != Json::Kind::Array)
 		{
 			out.push_back(&d);
 			continue;
 		}
 		for (const Json &w : when->items)
-			if (std::find(scopes.begin(), scopes.end(), w.text) != scopes.end())
+			if (w.kind == Json::Kind::String && std::find(scopes.begin(), scopes.end(), w.text) != scopes.end())
 			{
 				out.push_back(&d);
 				break;
@@ -1111,6 +1116,19 @@ void selfChecks()
 			{"name": "bootRom", "type": "enum", "options": ["dmg-boot"], "default": "dmg-boot", "when": ["GB"]},
 			{"name": "bootRom", "type": "enum", "options": ["sgb-boot"], "default": "sgb-boot", "when": ["SGB"]}]})");
 		expect(settingsDeclaredTwice(idOnly).empty(), "machines with only an id, a declaration each by id, pass");
+		/* a declaration whose "when" is empty, or names a machine by a
+		 * number, is for no machine, as the engine reads it: with another
+		 * declaration of that name for every machine, none is there twice */
+		const Json oddWhen = parsed(R"({"machineSetting": "model",
+			"machines": [{"id": "A", "when": ["a"]}, {"id": "B", "when": ["1"]}],
+			"settings": [{"name": "model", "type": "enum", "options": ["a", "1"], "default": "a"},
+			{"name": "x", "type": "bool", "default": false, "when": []},
+			{"name": "x", "type": "bool", "default": true},
+			{"name": "y", "type": "bool", "default": false, "when": [1]},
+			{"name": "y", "type": "bool", "default": true}]})");
+		const std::vector<std::string> twice = settingsDeclaredTwice(oddWhen);
+		expect(twice.empty(), "an empty \"when\" and a number in one name no machine, as in the engine" +
+			(twice.empty() ? std::string() : " (found: " + twice.front() + ")"));
 		/* and the window gives each machine its own */
 		for (const char *model : {"GB", "SGB"})
 		{

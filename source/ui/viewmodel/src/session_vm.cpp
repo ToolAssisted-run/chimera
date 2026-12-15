@@ -6124,7 +6124,7 @@ bool SessionViewModel::firmwareOnMachine(const std::string &package, const std::
 	const std::string &pins, const std::string &game, const std::vector<std::pair<std::string, std::string>> &files,
 	Firmware &out, std::string &why, std::vector<MissingFirmware> *missingOut)
 {
-	json::Json cfg, settingsJson, pinsJson;
+	json::Json cfg, rawCfg, settingsJson, pinsJson;
 	std::string error;
 	const char *perr = nullptr;
 	if (ce_package *pk = ce_package_open(package.c_str(), &perr))
@@ -6132,6 +6132,10 @@ bool SessionViewModel::firmwareOnMachine(const std::string &package, const std::
 		uint64_t len = 0;
 		if (const uint8_t *d = ce_package_entry_texts(pk, "waterbox.config", &len))
 			json::parse(std::string_view(reinterpret_cast<const char *>(d), static_cast<size_t>(len)), cfg, error);
+		/* and as the engine reads it, untranslated, for the settings it starts with */
+		std::string rawError;
+		if (const uint8_t *d = ce_package_entry(pk, "waterbox.config", &len))
+			json::parse(std::string_view(reinterpret_cast<const char *>(d), static_cast<size_t>(len)), rawCfg, rawError);
 		ce_package_free(pk);
 	}
 	json::Json decl, settingsDecl;
@@ -6163,7 +6167,7 @@ bool SessionViewModel::firmwareOnMachine(const std::string &package, const std::
 	if (firmwareFoldersM_)
 		for (std::string &f : firmwareFoldersM_()) places.push_back(std::move(f));
 	const std::vector<FirmwareFile> index = indexFirmware(places, true, 10000);
-	std::vector<FirmwareNeed> needs = neededFirmware(decl, settingsDecl, slots, settingsJson, pinsJson, index, &cfg);
+	std::vector<FirmwareNeed> needs = neededFirmware(decl, settingsDecl, slots, settingsJson, pinsJson, index, &rawCfg);
 	/* given for an entry the project pins no hash for: taken as it is, as Chimera's */
 	for (FirmwareNeed &n : needs)
 	{

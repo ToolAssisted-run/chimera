@@ -798,6 +798,19 @@ void firmware()
 		CHECK(own.size() == 1 && own[0].declIndex == 1 && own[0].display == "Player 24");
 		const auto home = neededFirmware(versions, buildDecl, "{}", none, noPins, index, &cfg);
 		CHECK(home.size() == 1 && home[0].declIndex == 0);
+		/* a setting declared for one machine only, and a firmware entry
+		 * asked for at its default: not asked for on the other machine,
+		 * which is given no such setting */
+		json::Json two, onB;
+		const char *twoSettings = R"([{"name": "board", "type": "enum", "options": ["a", "b"], "default": "a"},
+			{"name": "bios", "type": "enum", "options": ["a-bios"], "default": "a-bios", "when": ["a"]}])";
+		json::parse(std::string(R"({"machineSetting": "board", "machines": [{"id": "A", "when": ["a"]}, {"id": "B", "when": ["b"]}], "settings": )") +
+			twoSettings + "}", two, how);
+		json::parse(R"({"board":"b"})", onB, how);
+		const json::Json aBios = decl(R"([{"id":"bios","display":"A's BIOS","sha1":"CCCC","requiredWhen":{"setting":"bios","is":"a-bios"}}])");
+		const auto onA = neededFirmware(aBios, decl(twoSettings), "{}", none, noPins, index, &two);
+		const auto notOnB = neededFirmware(aBios, decl(twoSettings), "{}", onB, noPins, index, &two);
+		CHECK(onA.size() == 1 && notOnB.empty());
 	}
 	/* one the package says the core starts without, not found: listed, and
 	 * not required, so an open does not refuse for it (as Chimera's) */
@@ -8071,6 +8084,94 @@ bool machineDefaults(const char *package, const char *rom)
 	return true;
 }
 
+/* A machine needs no `when` list (2026-12-15): New Project names one that
+ * has only an id by it, as the engine does. A package whose two machines
+ * are only ids, the second its default and the one that takes the game's
+ * kind of file: New Project starts on the second, takes the game there,
+ * and opens on a last project of that machine with the game in place */
+bool newProjectIdMachines(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-id-machines-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	const std::string game = (dir / "walker.testrom").string();
+	fs::copy_file(rom, game);
+	{
+		mz_zip_archive in{}, out{};
+		CHECK(mz_zip_reader_init_file(&in, package, 0));
+		CHECK(mz_zip_writer_init_file(&out, (dir / "Cores" / "ids.chimeraCore").string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&in); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&in, i, name, sizeof name);
+			size_t size = 0;
+			void *data = mz_zip_reader_extract_to_heap(&in, i, &size, 0);
+			std::string body(static_cast<const char *>(data), size);
+			mz_free(data);
+			if (std::string(name) == "waterbox.config")
+			{
+				const size_t core = body.find("\"Synth\"");
+				CHECK(core != std::string::npos);
+				if (core != std::string::npos) body.replace(core, 7, "\"Synth Ids\"");
+				const size_t at = body.find("\"settings\""), open = body.find('[', at);
+				CHECK(at != std::string::npos && open != std::string::npos);
+				if (open != std::string::npos)
+					body.insert(open + 1, R"({"name": "board", "type": "enum", "options": ["A", "B"], "default": "B", "sync": true},)");
+				body.insert(body.find('{') + 1, R"("machineSetting": "board", "machines": [{"id": "A", "extensions": {".other": "A"}},
+					{"id": "B", "extensions": {".testrom": "B"}}],)");
+			}
+			if (std::string(name) == "file_slots.json")
+			{
+				const size_t at = body.find("\"testrom\"");
+				CHECK(at != std::string::npos);
+				if (at != std::string::npos) body.insert(at + 9, ", \"other\"");
+			}
+			CHECK(mz_zip_writer_add_mem(&out, name, body.data(), body.size(), MZ_DEFAULT_COMPRESSION));
+		}
+		mz_zip_writer_finalize_archive(&out);
+		mz_zip_writer_end(&out);
+		mz_zip_reader_end(&in);
+	}
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel wizard(d, session, installed);
+	/* the package's default machine, and the game its kind of file */
+	CHECK(wizard.run("chooseCore", {std::string("Synth Ids")}, error).has_value());
+	if (wizard.machine.get() != 1) std::printf("  New Project started on machine %lld\n", static_cast<long long>(wizard.machine.get()));
+	CHECK(wizard.machine.get() == 1);
+	CHECK(wizard.run("addFile", {std::string("rom"), game}, error).has_value());
+	if (!error.empty()) std::printf("  addFile said: %s\n", error.c_str());
+	/* a project of the second machine, then New Project on it as the last */
+	NewProjectViewModel::AgentRequest r;
+	r.core = "Synth Ids";
+	r.system = "B";
+	r.games = {game};
+	std::optional<NewProjectViewModel::AgentOutcome> got;
+	NewProjectViewModel agent(d, session, installed);
+	agent.completeForAgent(r, [&](NewProjectViewModel::AgentOutcome o) { got = std::move(o); });
+	CHECK(d.until([&] { return got.has_value(); }, 20));
+	if (got.has_value() && !got->made) std::printf("  create_project said: %s\n", got->refusal.c_str());
+	CHECK(got.has_value() && got->made);
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	CHECK(wizard.run("chooseMachine", {int64_t{0}}, error).has_value());
+	CHECK(wizard.run("openOnLastProject", {}, error).has_value());
+	CHECK(wizard.machine.get() == 1 && wizard.ready.get());
+	if (!wizard.ready.get()) std::printf("  New Project on the last project: %s\n", wizard.problems.get().c_str());
+	fs::remove_all(dir, ec);
+	return true;
+}
+
 /* Settings: the synthetic core declares one, the byte its RAM starts filled
  * with. Set and applied, the machine starts again with it, and its RAM says so */
 bool settings(const char *package, const char *rom)
@@ -12454,8 +12555,12 @@ bool newProjectWizard(const char *package, const char *rom, const char *slotsPac
 	/* the mouse chosen on board A, which board B does not offer: board B's
 	 * own default instead, and said */
 	CHECK(wizard.run("set", {std::string("port"), std::string("mouse")}, error).has_value());
+	/* and the hardware renderer, which board B does not offer either: said in the same line */
+	CHECK(wizard.run("chooseRenderer", {int64_t{1}}, error).has_value());
 	CHECK(wizard.run("chooseMachine", {int64_t{1}}, error).has_value() && wizard.machine.get() == 1);
-	CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port: it is at the machine's default.");
+	if (wizard.status.get().rfind("This machine", 0) == 0) std::printf("  New Project said: %s\n", wizard.status.get().c_str());
+	CHECK(wizard.status.get() == "This machine does not offer the value chosen for Port, Renderer: it is at the machine's default.");
+	CHECK(wizard.renderers.get() == "Software (Native)" && wizard.renderer.get() == 0);
 	CHECK(text("slots", 1, 4) == ".cue, .img");
 	std::ofstream(dir / "disk3.dsk") << "board A's kind of disk";
 	CHECK(!wizard.run("addFile", {std::string("disk"), (dir / "disk3.dsk").string()}, error) &&
@@ -20353,6 +20458,7 @@ int main(int argc, char **argv)
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
+		else if (name == "newProjectIdMachines") ran = newProjectIdMachines(argv[1], argv[2]);
 		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
@@ -20457,6 +20563,7 @@ int main(int argc, char **argv)
 			ranMachine = ramSearch(argv[1], argv[2]) && ranMachine;
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
 			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
+			ranMachine = newProjectIdMachines(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
 			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;
 			ranMachine = wheelSeek(argv[1], argv[2]) && ranMachine;

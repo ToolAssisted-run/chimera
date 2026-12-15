@@ -237,8 +237,16 @@ std::vector<FirmwareNeed> neededFirmware(const Json &firmwareDecl, const Json &s
 			effective.kind = Json::Kind::Object;
 		}
 	}
+	/* with the package's config, the engine has said every setting of the
+	 * package's own (one that does not apply to the machine is given to the
+	 * core not at all): only a game's own declarations are filled here */
+	std::set<std::string> packageOwn;
+	if (config != nullptr && config->kind == Json::Kind::Object)
+		if (const Json *own = config->find("settings"))
+			for (const Json &d : own->items) packageOwn.insert(text(d, "name"));
 	for (const Json &d : settingsDecl.items)
-		if (const Json *def = d.find("default"); def != nullptr && !text(d, "name").empty() && effective.find(text(d, "name")) == nullptr)
+		if (const Json *def = d.find("default"); def != nullptr && !text(d, "name").empty() && effective.find(text(d, "name")) == nullptr &&
+			packageOwn.count(text(d, "name")) == 0)
 			effective.members.emplace_back(text(d, "name"), *def);
 	for (const auto &[k, v] : settings.members)
 	{
