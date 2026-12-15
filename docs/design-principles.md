@@ -24982,3 +24982,30 @@ Down, Shift+Up and Shift+Down and checks that each asks for its change and
 that none moves the picked frame; Page Down, Home and End still move it, and
 with nothing picked Up moves it. With the new check taken out of `navigate`,
 the test fails.
+
+## The input display uses the Previous Frame Input colour while recording (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+Config > Messages has four colours: main messages, alert messages, Previous
+Frame Input and Movie Input. The setting for Previous Frame Input was saved,
+and a Lua script could read it as `LastInputColor`, but nothing drew with it:
+the input display over the picture always used the Movie Input colour. A
+person who changed the colour saw nothing change.
+
+The question put to the owner: should the setting be used, removed (which
+breaks scripts that read it), or kept and documented as doing nothing?
+
+Decided: it is used. The input display shows the input of the frame just
+run, as the movie holds it. While TAStudio's recording mode is on, each frame
+played takes the input the person holds, so the input shown is the person's
+own, and it is drawn in the Previous Frame Input colour. With recording mode
+off, the input shown is the movie's, and it is drawn in the Movie Input
+colour. The window decides this from the session's existing recording mode
+property, so nothing new is stored. As with the other colours, the colour
+left at its default is the theme's (the role `OsdLastInput`), and a colour
+chosen in Config > Messages wins over it. The Capture OSD of Encode Video
+draws the input display in the same colour as the window.
+
+Tested by a new window test, `osd input colour`: a script sets Previous Frame
+Input to cyan and Movie Input to magenta, records thirty frames with buttons
+held, pauses, and leaves recording mode on or turns it off. With it on, the
+screenshot has cyan text and no magenta; with it off, magenta and no cyan.
