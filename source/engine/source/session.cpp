@@ -5446,46 +5446,6 @@ void ce_session_greenzone_bands(ce_session *s, int64_t near_frames, int64_t mid_
 	s->history.bands(near_frames, mid_frames, mid_stride, far_stride, anchor_spacing);
 }
 
-void ce_session_greenzone_before_advance(ce_session *s)
-{
-	if (s == nullptr) return;
-	s->greenzoneBeforeAdvance();
-}
-
-int32_t ce_session_greenzone_capture(
-	ce_session *s, int64_t frame, const uint8_t *note, uint32_t note_len)
-{
-	if (s == nullptr) return 1;
-	/* nothing of a machine that died is worth a frame: stored, a restore would
-	 * bring it back as if it were alive */
-	if (s->guestDied()) return 0;
-	/* the caller is the one counting: if the session's own count was off, the
-	 * picture the last frame kept was filed under the wrong frame */
-	if (s->machineFrame != frame)
-	{
-		if (s->lastKept >= 0) s->pictures.drop(s->lastKept);
-		s->machineFrame = frame;
-	}
-	s->lastKept = -1;
-	s->history.capture(frame, note, note_len);
-	return 0;
-}
-
-uint32_t ce_session_greenzone_note(
-	const ce_session *s, int64_t frame, uint8_t *out, uint32_t out_len)
-{
-	if (s == nullptr) return 0;
-	size_t len = 0;
-	const uint8_t *note = s->history.noteFor(frame, len);
-	if (note == nullptr) return 0;
-	if (out != nullptr && out_len != 0)
-	{
-		const size_t n = len < out_len ? len : out_len;
-		std::memcpy(out, note, n);
-	}
-	return static_cast<uint32_t>(len);
-}
-
 int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame)
 {
 	if (s == nullptr) return 1;
@@ -5540,18 +5500,6 @@ void ce_session_greenzone_capture_period(ce_session *s, int64_t period)
 	 * and the machine of frame N was filed under it. When nobody has said
 	 * yet, the next capture stores the anchor itself. */
 	if (resuming && s->history.machineFrame() >= 0) s->history.capture(s->history.machineFrame());
-}
-
-uint64_t ce_session_greenzone_disk_bytes(const ce_session *s)
-{
-	if (s == nullptr) return 0;
-	return s->history.diskBytes();
-}
-
-int32_t ce_session_greenzone_spill_failed(const ce_session *s)
-{
-	if (s == nullptr) return 0;
-	return s->history.spillFailed() ? 1 : 0;
 }
 
 uint64_t ce_session_greenzone_held(const ce_session *s)
@@ -5785,12 +5733,6 @@ int32_t ce_session_history_save_later(ce_session *s, const char *path, const cha
 {
 	s->error.clear();
 	return s->history.saveToLater(path, historyIdToSave(s, machine_id, movie).c_str(), s->error) ? 0 : 1;
-}
-
-/* Whether a queued save is still being written. */
-int32_t ce_session_history_save_pending(ce_session *s)
-{
-	return s->history.savePending() ? 1 : 0;
 }
 
 /* Waits for a queued save. 0 when it worked - and when there was nothing to

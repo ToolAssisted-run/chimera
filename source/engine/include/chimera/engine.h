@@ -1989,40 +1989,16 @@ CE_API int64_t ce_session_greenzone_count(const ce_session *s);
 CE_API void ce_session_greenzone_bands(ce_session *s, int64_t near_frames, int64_t mid_frames,
 	int64_t mid_stride, int64_t far_stride, int64_t anchor_spacing);
 
-/* Driving the history yourself, for a caller that owns its own movie and its
- * own frame advance - which the frontend does, and which the hooks inside
- * ce_session_movie_advance therefore never see.
- *
- * _before_advance marks the epoch and MUST be called before the machine moves,
- * since a delta is what changed since a moment and the moment has to be marked
- * first; a capture with no epoch open is simply a whole state, which is correct
- * and merely dearer. _capture stores the frame just reached - the caller says
- * which, because it is the caller counting. A frame the history already
- * reaches past is a replay: nothing is stored and nothing is dropped, so going
- * back and playing the same input forward keeps what is ahead. A caller that
- * CHANGES the timeline - an edit, recording over an entry, input that is not
- * the movie's - says so with ce_session_greenzone_invalidate before the frame
- * is played (user-decided, 2026-09-13). _restore puts the machine on a
- * stored frame, one ce_session_greenzone_nearest offered, and replaying from
- * there is then the caller's business.
- *
- * ce_session_movie_advance and ce_session_seek are these same three, for a
- * caller that lets the engine hold the movie. 0 on success. */
-CE_API void ce_session_greenzone_before_advance(ce_session *s);
-CE_API int32_t ce_session_greenzone_capture(
-	ce_session *s, int64_t frame, const uint8_t *note, uint32_t note_len);
+/* ce_session_greenzone_restore puts the machine on a stored frame, one
+ * ce_session_greenzone_nearest offered, and replaying from there is then the
+ * caller's business. ce_session_movie_advance stores the frames it plays, and a
+ * frame the history already reaches past is a replay: nothing is stored and
+ * nothing is dropped, so going back and playing the same input forward keeps
+ * what is ahead. A caller that CHANGES the timeline - an edit, recording over
+ * an entry, input that is not the movie's - says so with
+ * ce_session_greenzone_invalidate before the frame is played (user-decided,
+ * 2026-09-13). 0 on success. */
 CE_API int32_t ce_session_greenzone_restore(ce_session *s, int64_t frame);
-
-/* What _capture was given for `frame`, copied into `out` (which may be NULL to
- * ask only the size). Returns the note's length, or 0 when there is none.
- *
- * The note is for the caller's own bookkeeping beside the machine: a frontend
- * has a lag flag, a lag count and a frame number that a savestate does not
- * carry, and keeping those in a table of its own would mean mirroring every
- * invalidation, eviction, coarsening and spill the history does. Riding along
- * is the only way it stays true. The engine never looks inside it. */
-CE_API uint32_t ce_session_greenzone_note(
-	const ce_session *s, int64_t frame, uint8_t *out, uint32_t out_len);
 
 /* Frames to keep reachable whatever the bands would otherwise do: a pinned
  * frame is never coarsened away, and a stretch holding one is spilled rather
@@ -2079,9 +2055,8 @@ CE_API void ce_session_greenzone_max_near_stride(ce_session *s, int64_t max_stri
  * every frame (the default), N stores only the multiples of N, 0 turns it off.
  * Only which frames are stored changes; anchors, deltas and bands work as
  * ever, and a sparse history stores deltas that span the frames between.
- * While off, ce_session_greenzone_before_advance and
- * ce_session_greenzone_capture store nothing and cost nothing - they only note
- * where the machine is, so that edits made meanwhile are still honoured - and
+ * While off, ce_session_movie_advance stores nothing and costs nothing for
+ * the history - it only notes where the machine is, so that edits made meanwhile are still honoured - and
  * what is already stored stays usable. Turning it on from off stores a whole
  * state at the current frame at once. */
 CE_API void ce_session_greenzone_capture_period(ce_session *s, int64_t period);
@@ -2109,10 +2084,6 @@ CE_API void ce_session_greenzone_external_clear(ce_session *s);
  * last snapshot is never given up (docs/state-manager.md). */
 CE_API void ce_session_greenzone_band_goal(ce_session *s, int64_t goal);
 
-/* What the stretches now in the spill file weigh. */
-CE_API uint64_t ce_session_greenzone_disk_bytes(const ce_session *s);
-
-CE_API int32_t ce_session_greenzone_spill_failed(const ce_session *s);
 /* The nearest stored frame at or before frame; -1 when none is. */
 CE_API int64_t ce_session_greenzone_nearest(const ce_session *s, int64_t frame);
 /* Drops stored states AFTER frame - an input edit at frame N makes every
@@ -2302,12 +2273,10 @@ CE_API int32_t ce_session_history_load(ce_session *s, const char *path, const ch
  * it ends up; frames captured while it is written belong to the next save.
  *
  * _later returns 0 when it was queued (and does it in line, returning the same,
- * when helpers are off). _pending says whether it is still being written.
- * _wait blocks until it is done and returns 0 when it worked - including when
+ * when helpers are off). _wait blocks until it is done and returns 0 when it worked - including when
  * there was nothing queued, which is not a failure. Closing a project is where
  * the wait belongs: the files must be whole before they are let go. */
 CE_API int32_t ce_session_history_save_later(ce_session *s, const char *path, const char *machine_id, const ce_movie_log *movie);
-CE_API int32_t ce_session_history_save_pending(ce_session *s);
 CE_API int32_t ce_session_history_save_wait(ce_session *s);
 
 /* ---------------------------------------------------------------------------

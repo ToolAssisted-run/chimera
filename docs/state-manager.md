@@ -727,9 +727,9 @@ the correct fallback and costs frames rather than the session.
 It is also completely silent, and from a piano roll a greenzone that stops
 growing looks like the history going sparse for no reason anybody can see. So
 the history remembers that it happened (`spillFailed()`, cleared when a new
-spill directory is set) and `ce_session_greenzone_spill_failed` hands the fact
-over. The engine knows; **saying it is the frontend's** - TAStudio asks about
-once a second until it is true, then says it once and stops asking.
+spill directory is set). Nothing says it yet: the engine function that handed
+the fact to the window, `ce_session_greenzone_spill_failed`, had no caller
+(TAStudio never asked) and was removed on 2026-12-15.
 
 A message rather than an error because nothing has gone wrong that the history
 cannot handle. What has gone wrong is the disk, and that is worth knowing before

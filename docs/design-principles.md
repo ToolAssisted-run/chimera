@@ -24969,3 +24969,13 @@ none was found. `CE_ABI_VERSION` is not raised.
   its surfaces when it opened and kept a buffer of each one's size. It no
   longer asks, and the text `engine.surface` is gone from every language
   table. A core still exports its surfaces for its own window.
+- The state history driven by its caller: `ce_session_greenzone_before_advance`,
+  `ce_session_greenzone_capture` and `ce_session_greenzone_note`, whose last
+  caller was the old C# window (the window plays through
+  `ce_session_movie_advance`, which stores the frames itself), and
+  `ce_session_greenzone_disk_bytes`, `ce_session_greenzone_spill_failed` and
+  `ce_session_history_save_pending`. The history's own code behind them stays,
+  with its tests, and the history file does not change. One of them was meant
+  to have a caller: `docs/state-manager.md` said TAStudio asks whether writing
+  the history to disk failed and says so once. Nothing ever asked, so nothing
+  says it now either; the document says so.
