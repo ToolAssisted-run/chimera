@@ -20,9 +20,9 @@
 # Chimera's own release bundles use); a
 # core.wbx inside must agree with it, and the package must list at least one
 # system of that CPU in its runsOn (docs/porting-a-core.md). The version is read OUT OF THE PACKAGE
-# rather than passed in: it is what the build stamped into waterbox.config, it
-# is what a movie cites, and it is what the core manager checks the download
-# against. Anything else is a way for the release and the package to disagree.
+# rather than passed in: it is what the build stamped into waterbox.config and
+# it is what a movie cites. Anything else is a way for the release and the
+# package to disagree.
 #
 # Usage: publish-core.sh --package <file> [--arch <cpu>] [--package <file> --arch <cpu>]...
 #                        --core-id <id>

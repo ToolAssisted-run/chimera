@@ -195,7 +195,9 @@ engine's sources.
 
 The cores' own publish jobs still write a `releases.json` index
 (`tools/write-core-index.sh`). Nothing in this Chimera reads it; builds from
-before this change do, which is the reason it is still written.
+before this change do, which is the reason it is still written, and it stays
+written for now (user-decided, 2026-12-15: the recommended answer, accepted
+with the others).
 
 ## Where cores live
 
@@ -222,10 +224,15 @@ only ever adds, has no window, and the manager removes nothing from them.
 downloaded cores put them (`%LOCALAPPDATA%\Chimera\Cores` on Windows,
 `~/.local/share/chimera/Cores` on Linux, or under a moved data directory; on a
 Mac that folder is the cores folder itself).
-Somebody updating from one would otherwise open Chimera to find every core
-apparently gone, so the manager says when packages are still there and how
-many, and **Change folder...** opens on that folder, so making it the cores
-folder is choosing it. Nothing is moved or copied for them.
+Nothing is moved or copied from it, and nothing points to it any more. At
+first the manager said how many packages were still there, and **Change
+folder...** opened on that folder while some were, for people updating from
+a build that downloaded its cores. The window that replaced the first one
+has neither: Change folder... opens on the cores folder in use. They are not
+brought back, as there are only nightlies and the change was made on
+2026-10-07 (user-decided, 2026-12-15: the recommended answer, accepted with
+the others). Somebody who still has packages there moves them into the
+cores folder, or picks that folder in Change folder... as the cores folder.
 
 ### One file per version, and no version is ever replaced
 
@@ -479,13 +486,20 @@ mattered because all fifteen were carrying unpushed work at the time.
 Moving a submodule checkout out of its superproject is not a `mv`. Its `.git` is
 a FILE pointing into `<super>/.git/modules/`, its config carries a `core.worktree`
 pointing back, and every nested submodule has the same problem one level deeper -
-so `tools/detach-core-checkout.sh` moves the git directory in beside the tree,
-strips `core.worktree` as text (git chdirs to it before it will do anything, so
-it cannot unset the line that is wrong), and repoints the nested `.git` files.
+so `tools/detach-core-checkout.sh` moved the git directory in beside the tree,
+stripped `core.worktree` as text (git chdirs to it before it will do anything,
+so it cannot unset the line that is wrong), and repointed the nested `.git`
+files.
 There were 243 of those across the sixteen; dolphin alone has 38, and they nest
 their `modules/` directories, so a submodule at `a/b` inside one at `a` lives at
 `.git/modules/a/modules/b`. Deriving each new path from the old one is what makes
 that rule the repository's problem rather than the script's.
+
+The script was a tool for that one move, and was deleted on 2026-12-15
+(user-decided, 2026-12-15: the recommended answer, accepted with the others).
+The last commit that had it is 972da573; `git show
+972da573:tools/detach-core-checkout.sh` prints it, for anyone who still has a
+checkout from before the cores left this repository.
 
 Chimera's own checkout went from about 26 GB to 4.9 GB. The moved repositories
 still work from where they landed: a core's `build-package.sh` looks for

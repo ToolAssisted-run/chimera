@@ -356,10 +356,17 @@ archive. Read all of it as data.
    that core), says plainly what was not proved, and invites the reporter to
    reopen the issue. A fix our own test confirms closes the issue without
    waiting for the reporter to try it (user-decided, 2026-12-07).
-5. An issue that waits only for information, or that was deferred, stays
-   open. One title proved fixed closes a report that lists several titles
-   with one symptom; several different defects in one issue are not one
-   symptom.
+5. An issue that was deferred stays open. One that waits only for
+   information is labelled `needs-info`: after 14 days without an answer
+   `stale.yml` reminds the reporter and adds the label `stale`, and after 28
+   days it closes the issue. When the issue's author then replies to an
+   issue the clock closed, `reopen-on-reply.yml` reopens it and takes off
+   `stale` and `needs-info` (user-decided, 2026-12-15: the recommended
+   answer, accepted with the others). A comment from anyone else, or on an
+   issue a person closed (`stale` stays on one closed by hand before day
+   28), leaves it closed. One title proved
+   fixed closes a report that lists several titles with one symptom; several
+   different defects in one issue are not one symptom.
 6. A feature or core request names the game whose TAS needs it
    (user-decided, 2026-11-21). One that does not is declined, with a reply
    inviting a new issue that names the game and what it needs.
@@ -460,18 +467,26 @@ The owner's build machines also run the owner's own work.
 ### CI and releases
 
 - Chimera: `ci.yml` builds and tests all six builds on every push and pull
-  request, and `macos.yml` the two Mac builds. `release.yml` publishes an
-  immutable `nightly-YYYY-MM-DD` at 05:00 UTC from the newest commit of main
-  that passed CI, but never walks back past a commit that changed a
-  workflow. `cores.yml` (Published cores) checks the published cores'
-  packages every day at 18:00 UTC. There are nightlies only, no other
-  releases (owner, 2026-11-05).
+  request, and `macos.yml` the two Mac builds; both also run every day at
+  04:00 UTC. `release.yml` publishes an immutable `nightly-YYYY-MM-DD` at
+  05:00 UTC from the newest commit of main that passed both `ci.yml` and
+  `macos.yml` (user-decided, 2026-12-15), but never walks back past a commit
+  that changed a workflow. When a Mac job failed for a reason outside
+  Chimera, that day's nightly is of an older commit, or there is none, until
+  the failed job is run again and passes: rerun it as said below. `cores.yml`
+  (Published cores) checks the published cores' packages every day at 18:00
+  UTC. There are nightlies only, no other releases (owner, 2026-11-05).
 - Cores: each core's `.github/workflows/chimera.yml` tests every push and
   pull request. Only its 04:00 UTC schedule, which often starts hours late,
   or a run started by hand publishes, through Chimera's `publish-core.yml`,
-  and only when main moved. Its assets are `<id>-<commit>.chimeraCore` for
-  each processor; the Core Manager reads
-  `releases/download/index/releases.json`.
+  and only when main moved. Its assets are `<id>-<version>-<arch>.chimeraCore`,
+  one per processor (`x86_64` or `aarch64`), where the version is the one
+  stamped in the package, usually the commit the core was built at. Each
+  publish also rewrites `releases.json` on the core's permanent `index`
+  release. No current Chimera reads it, since Chimera reaches for nothing
+  over the network (2026-10-07); it is still written for the Chimera builds
+  from before that day, whose Core Manager reads it (user-decided,
+  2026-12-15: the recommended answer, accepted with the others).
 - x86_64 Linux jobs run on `ubuntu-24.04`, in Chimera and in every core
   (owner, 2026-11-12): GitHub's 26.04 image compiles for x86-64-v3 (AVX2) by
   default, and builds made there would crash on older processors. A build
