@@ -17825,6 +17825,11 @@ A setting changed in a saved project is still not itself marked as a change
 when it is applied from the core's settings, or when a Project Settings
 restart has to wait. Those two come from reading the code, not from a run.
 
+2026-12-15: a setting changed from a script now marks the project as not
+saved, as Project Settings does; see "A change of a core's settings always
+starts the machine again, after a question" at the end of this log. The
+restart that has to wait is still as above.
+
 ## MCP: reaching the window again at once works (2026-12-01)
 
 What was seen: on GitHub's ARM Mac, once, `test_mcp` (`twoFailedSends`)
@@ -24955,6 +24960,15 @@ on disk changes only when the project is saved. The owner's words said the
 current project would be lost; it is not, so the question says what is lost
 instead. That wording was chosen while carrying this out, not by the owner,
 and is put to him in the pull request.
+
+**A setting changed from a script is a change of the project.** It was not
+marked as one: a saved project stayed saved after a script's
+`settings.apply`, so a close did not ask to save and the autosave did not
+write it, and the next open started with the old settings (the section of
+2026-12-01 names the gap). It is now marked when the project's settings
+really changed, as Project Settings marks it; the same settings applied again
+leave a saved project saved. This was fixed with the change above because it
+is in the same lines; it was chosen while carrying this out, not by the owner.
 
 **A script and the MCP server** are not asked: there may be nobody to answer.
 They start the machine again as they did on the 81 cores without the exports,

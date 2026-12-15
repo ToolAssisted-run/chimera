@@ -4923,7 +4923,11 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 		/* saved: still saved after each */
 		CHECK(again(reboot) && !session.unsaved.get());
 		CHECK(again([&] { session.run("rebootForScript", {}, error); }) && !session.unsaved.get());
-		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 171}", [](bool, std::string) {}); }) && !session.unsaved.get());
+		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 0}", [](bool, std::string) {}); }) && !session.unsaved.get());
+		/* a setting changed is a change, as Project Settings' is: not saved
+		 * until a save (2026-12-15) */
+		CHECK(again([&] { session.changeSettings("{\"initFillByte\": 171}", [](bool, std::string) {}); }) && session.unsaved.get());
+		CHECK(save());
 		/* not saved: still not saved after each, its frames still there */
 		CHECK(record(10));
 		CHECK(again(reboot) && session.unsaved.get() && roll.frameCount.get() == 10);

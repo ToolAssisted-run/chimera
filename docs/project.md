@@ -600,7 +600,9 @@ it: the greenzone, the frame the machine was on, and the use of the states
 kept for branches, which were made with the old settings, so a branch is
 played from its inputs when it is next loaded. The project stays open with
 its inputs, markers and branches, and changes not saved stay to be saved.
-A script and the MCP server are not asked, as below.
+New settings are a change of the project, from a script too: a saved project
+is marked as not saved, unless the settings are the ones it had. A script and
+the MCP server are not asked, as below.
 
 ## Opening
 

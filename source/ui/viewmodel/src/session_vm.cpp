@@ -3024,6 +3024,19 @@ std::string SessionViewModel::slotsOnMachine() const
 	return t != nullptr ? std::string(t, static_cast<size_t>(len)) : std::string("{}");
 }
 
+/* the same settings, whatever order their names are written in */
+static bool sameSettings(const std::string &a, const std::string &b)
+{
+	json::Json ja, jb;
+	std::string err;
+	if (!json::parse(a, ja, err) || !json::parse(b, jb, err)) return a == b;
+	auto byName = [](json::Json j) {
+		std::sort(j.members.begin(), j.members.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+		return json::write(j);
+	};
+	return byName(ja) == byName(jb);
+}
+
 void SessionViewModel::changeSettings(std::string json, std::function<void(bool, std::string)> done)
 {
 	submit([this, json, done] {
@@ -3045,10 +3058,17 @@ void SessionViewModel::changeSettings(std::string json, std::function<void(bool,
 		 * part way through would not be the movie's: a core's exports to take
 		 * settings while it runs are not called. Opened again with them, and
 		 * with the ones it had when it does not start with these. */
-		restartWithSettingsOnMachine(json, std::nullopt, [this, answer](SettingsOutcome o, const std::string &why) {
+		const std::string had = settingsOnMachine();
+		restartWithSettingsOnMachine(json, std::nullopt, [this, answer, had](SettingsOutcome o, const std::string &why) {
 			switch (o)
 			{
-			case SettingsOutcome::Started: answer(true, tr("session.settings_restarted")); break;
+			case SettingsOutcome::Started:
+				/* changed, the project is unsaved, as after Project Settings: a
+				 * save writes what it now starts with. The same settings again
+				 * change nothing, and a saved project stays saved */
+				if (!sameSettings(had, settingsOnMachine())) later([this] { markChanged(); });
+				answer(true, tr("session.settings_restarted"));
+				break;
 			case SettingsOutcome::PutBack:
 				later([this, why] { status.set(tr("session.settings_put_back", {why})); });
 				answer(false, tr("settings.not_restarted"));
