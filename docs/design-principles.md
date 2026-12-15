@@ -25266,3 +25266,60 @@ Tested:
   the roll in exactly Dark's colours in one of the two pictures and in the
   theme's own in the other. That is an older fault of the roll, not of this
   change, and it is left as it is.
+
+## Integer scale counts the screen's own pixels; Window Size stays in Qt's units (user-decided, 2026-12-15: the recommended answer, accepted with the others; the picture's placing chosen by the maintainer, 2026-12-15)
+
+Windows and most Linux desktops let a screen be scaled to 125% or 150%. Qt
+then works in scaled units: one unit is 1.25 or 1.5 of the screen's real
+pixels. Chimera worked out where the picture goes in those units, so Config >
+Display's "integer scale", which grows the picture by whole steps of its size
+so that every game pixel is as large as every other, grew it by whole steps
+of units, not of pixels. At 125%, a picture grown 6 times had game pixels 7.5
+screen pixels wide, drawn 7 and 8 pixels wide in turn. Auto Prescale, which
+grows a smoothed picture by whole steps before it is smoothed, also chose its
+steps for an area smaller than the real one.
+
+The question put to the owner: on such a screen, should View > Window Size's
+1x to 10x count the screen's real pixels too? Then 2x of a 256-pixel-wide
+game would be 512 real pixels, and the window would look smaller than it does
+now.
+
+Decided by the owner: no. Window Size's 1x to 10x stay in Qt's scaled units,
+as before, so a window keeps the size it had. Only the picture's placing
+inside the window counts the screen's pixels, which makes integer scale do
+what it says; that part is the maintainer's choice.
+
+What changed (`PictureItem::updatePaintNode`, `source/ui/qt/picture_item.cpp`):
+the area the picture is fitted into is measured in the screen's pixels (the
+item's size times the window's device pixel ratio), the fit is worked out
+there, and the picture's edges are put on whole screen pixels, counted from
+where the item lies on the screen, before the rectangle is turned back into
+Qt's units. The client padding of Config > Display is in Qt's units and is
+grown by the same ratio. Auto Prescale chooses its steps for the area in the
+screen's pixels. The fitting itself (`DisplayFit` in the view models) is
+unchanged and knows nothing of the screen. The Capture OSD of Encode Video,
+which paints the picture into a video of the picture area's size in Qt's
+units, is unchanged: its whole steps were already whole pixels of the video.
+
+What a person will notice: at 125% or 150% with integer scale on, every game
+pixel is now the same number of screen pixels, and the picture is the
+largest whole number of screen pixels per game pixel that fits. Because the
+window's sizes stay in Qt's units, that may leave a border inside a window of
+a size chosen in View > Window Size: at 125%, Window Size 2x of a 256-pixel
+picture is 640 screen pixels wide, and the picture in it is 512 (2 screen
+pixels a game pixel), where before it filled the 640 unevenly. With integer
+scale off, the picture is placed as before, its edges now on whole screen
+pixels, which moves an edge by less than a pixel.
+
+Tested by a new window test run three times, `picture scale`, `picture scale
+125` and `picture scale 150` (`source/ui/qt/tests/test_picture_scale.cpp`,
+with `QT_SCALE_FACTOR` unset, 1.25 and 1.5): a 16 by 8 checkerboard is drawn
+sharp with integer scale on, below a strip 7.4 units tall so that the item
+starts between two screen pixels, and the window is shot. Each square of the
+board, along a row and down a column, must be the same whole number of screen
+pixels, the largest that fits, and the picture must start on a whole screen
+pixel. On the code before this change all three runs failed: at 125% the
+squares were 8 and 7 screen pixels in turn (7.5 on average, where 8 fit) and
+the picture started at 4.375, 29.25; at 150% and at 100% the squares were
+even (9 and 6) but the picture started between two screen pixels (5.25,
+35.1 and 3.5, 23.4), as a centred picture can.
