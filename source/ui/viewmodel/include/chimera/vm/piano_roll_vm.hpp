@@ -143,6 +143,14 @@ public:
 	std::vector<std::string> macroKeys() const;
 	/* the most undo steps kept, as Chimera's TAStudio setting has it */
 	Property<int64_t> maxUndoSteps{1000};
+	/* the memory the undo history may hold, 1 GiB as RAM Search's (user-decided,
+	 * 2026-12-15): past it the oldest steps are forgotten, and the newest is
+	 * kept even when it alone is larger. Not a setting: the tests set a
+	 * smaller one */
+	static constexpr uint64_t kUndoBudgetBytes = uint64_t{1} << 30;
+	void setUndoBudgetForTests(uint64_t bytes);
+	/* what the steps done and undone hold, as the budget measures it */
+	uint64_t undoBytesForTests() const;
 	/* TAStudio's "include frame numbers when copying input" */
 	Property<bool> copyFrameNumbers{false};
 	/* the frames last copied or cut, a line each as the movie writes them
@@ -324,7 +332,11 @@ private:
 		std::optional<std::map<int64_t, Marker>> markersBefore, markersAfter;
 		/* what it was, as Chimera's undo history names it ("Set P1 A(On): 5") */
 		std::string name;
+		/* about the memory all of the above takes (bytesOf), for the budget */
+		uint64_t bytes = 0;
 	};
+	static uint64_t bytesOf(const Step &step);
+	uint64_t undoBudget_ = kUndoBudgetBytes;
 	/* the next step's name, set by the command that makes it */
 	std::string naming_;
 	static std::string describe(const Step &step);
@@ -351,7 +363,7 @@ private:
 		Buttons buttons;
 		std::vector<int32_t> axes;
 	};
-	/* the most steps kept (Chimera's default, a setting) */
+	/* the most steps kept (Chimera's default, a setting), within the memory budget */
 	void trimHistory();
 
 	/* held: set to it; nullopt: flip. join: part of the stroke under way */

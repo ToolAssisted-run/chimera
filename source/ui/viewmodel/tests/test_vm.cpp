@@ -9870,6 +9870,29 @@ bool pianoRollEditing(const char *package, const char *rom)
 		/* what is left done stays, the base the tests below start from */
 		roll.run("paint", {int64_t{2}, int64_t{2}, int64_t{4}, false}, error);
 		CHECK(masks() == start);
+		/* the history within its memory budget (user-decided, 2026-12-15):
+		 * past it the oldest steps are forgotten, and the newest is kept even
+		 * when it alone is larger */
+		CHECK(roll.run("clearHistory", {}, error).has_value() && roll.undoBytesForTests() == 0);
+		for (int i = 0; i < 6; i++) roll.run("toggle", {int64_t{2}, int64_t{4}}, error);
+		const uint64_t six = roll.undoBytesForTests(), one = six / 6;
+		std::printf("undo budget: six one-frame steps hold about %llu bytes\n", static_cast<unsigned long long>(six));
+		CHECK(history->rowCount() == 6 && one > 0 && masks() == start);
+		roll.setUndoBudgetForTests(one * 3 + one / 2);
+		CHECK(history->rowCount() == 3 && roll.undoBytesForTests() <= one * 3 + one / 2);
+		roll.run("toggle", {int64_t{2}, int64_t{4}}, error);
+		CHECK(history->rowCount() == 3 && roll.undoBytesForTests() <= one * 3 + one / 2 && stepName(2) == "Toggle P1 A: 2");
+		/* one step larger than the budget: it alone stays, and undoes */
+		const std::vector<uint64_t> toggled = masks();
+		CHECK(roll.run("paint", {int64_t{0}, int64_t{9}, int64_t{5}, true}, error).has_value());
+		std::printf("  a step of ten frames: %llu bytes, over a budget of %llu, kept alone\n",
+			static_cast<unsigned long long>(roll.undoBytesForTests()), static_cast<unsigned long long>(one * 3 + one / 2));
+		CHECK(history->rowCount() == 1 && roll.undoBytesForTests() > one * 3 + one / 2 && roll.canUndo.get());
+		roll.run("undo", {}, error);
+		CHECK(masks() == toggled && !roll.canUndo.get() && roll.canRedo.get());
+		roll.setUndoBudgetForTests(PianoRollViewModel::kUndoBudgetBytes);
+		roll.run("toggle", {int64_t{2}, int64_t{4}}, error);
+		CHECK(masks() == start);
 	}
 	/* editing the shown columns alone (TAStudio's "allow editing hidden
 	 * columns" off): the hidden column's presses stay on their frames */
@@ -11016,14 +11039,24 @@ bool recordingMode(const char *package, const char *rom)
 	settle();
 	CHECK(inputs.at(2).low() == down && inputs.at(3).low() == down);
 	CHECK(history->rowCount() == 2 && stepName(0) == "Record Frame: 2" && stepName(1) == "Record Frame: 3");
-	/* the frames a run records are one step, over the movie and past its end */
+	/* the frames a run records are one step, over the movie and past its end;
+	 * and within the undo history's memory budget as it grows (user-decided,
+	 * 2026-12-15): here a budget a little over the two steps before it, so the
+	 * run's own step pushes both out and is kept, whole, alone */
+	const uint64_t two = roll.undoBytesForTests(), budget = two + two / 4;
+	roll.setUndoBudgetForTests(budget);
+	CHECK(history->rowCount() == 2);
 	session.run("play", {}, error);
 	CHECK(d.until([&] { return session.frame.get() >= 12; }, 10));
 	session.run("pause", {}, error);
 	CHECK(d.until([&] { return !session.running.get(); }, 5));
 	settle();
 	CHECK(inputs.size() >= 12 && inputs.at(5).low() == down && inputs.at(11).low() == down);
-	CHECK(history->rowCount() == 3 && stepName(2) == "Record Frame: 4");
+	std::printf("recorded run: %lld frames, its step about %llu bytes; the two before it %llu, budget %llu\n",
+		static_cast<long long>(inputs.size() - 4), static_cast<unsigned long long>(roll.undoBytesForTests()),
+		static_cast<unsigned long long>(two), static_cast<unsigned long long>(budget));
+	CHECK(history->rowCount() == 1 && stepName(0) == "Record Frame: 4" && roll.undoBytesForTests() > budget);
+	roll.setUndoBudgetForTests(PianoRollViewModel::kUndoBudgetBytes);
 	/* undone at once: frames 4 to 6 as they were, the movie its 7 frames; and recording is over */
 	roll.run("undo", {}, error);
 	settle();
