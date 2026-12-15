@@ -30,6 +30,7 @@
 #include "chimera/vm/compiled_code.hpp"
 #include "chimera/vm/crash_notes.hpp"
 #include "chimera/vm/process_stamp.hpp"
+#include "chimera/vm/recovery_folder.hpp"
 #include "chimera/vm/settings_vm.hpp"
 #include "chimera/vm/suggestion.hpp"
 
@@ -4950,16 +4951,7 @@ std::filesystem::path SessionViewModel::recoveryDirOf(ce_project *p) const
 	return project.empty() ? project : project / ownWorkFolderName();
 }
 
-namespace {
-/* who wrote a recovery folder: enough to tell a crash from another window
- * that has the project open now */
-struct RecoveryRecord
-{
-	int64_t processId = 0, processStarted = -1, lastWork = 0;
-	std::string projectPath;
-};
-
-bool readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
+bool RecoveryFolder::readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
 {
 	const std::string text = readProcessRecord(dir / "session.json");
 	json::Json j;
@@ -4984,6 +4976,7 @@ bool readRecoveryRecord(const std::filesystem::path &dir, RecoveryRecord &r)
 	return true;
 }
 
+namespace {
 std::string localTime(int64_t utc, const char *format)
 {
 	const std::time_t t = static_cast<std::time_t>(utc);
@@ -4993,12 +4986,11 @@ std::string localTime(int64_t utc, const char *format)
 }
 } // namespace
 
-namespace {
 /* Chimera's records for the markers and branches in the journal:
  * "M [[frame, keepsState, "message"], ...]" every
  * marker a person placed, "B {...}" one branch whole, "O [ids]" the
  * branches in order - the list is these */
-json::Json markersJson(const std::vector<Marker> &markers)
+json::Json RecoveryFolder::markersJson(const std::vector<Marker> &markers)
 {
 	json::Json a;
 	a.kind = json::Json::Kind::Array;
@@ -5012,7 +5004,7 @@ json::Json markersJson(const std::vector<Marker> &markers)
 	return a;
 }
 
-std::string markersRecord(const std::vector<Marker> &markers)
+std::string RecoveryFolder::markersRecord(const std::vector<Marker> &markers)
 {
 	return "M " + json::write(markersJson(markers));
 }
@@ -5020,12 +5012,12 @@ std::string markersRecord(const std::vector<Marker> &markers)
 /* a branch's id in the records: the window's own for it, or, for the
  * branches a project opened with until the window has given them theirs, its
  * place in that list */
-std::string recordIdOf(const SessionViewModel::Branch &b, size_t at)
+std::string RecoveryFolder::recordIdOf(const SessionViewModel::Branch &b, size_t at)
 {
 	return b.id != 0 ? std::to_string(b.id) : "p" + std::to_string(at);
 }
 
-std::string branchRecord(const SessionViewModel::Branch &b, const std::string &id)
+std::string RecoveryFolder::branchRecord(const SessionViewModel::Branch &b, const std::string &id)
 {
 	json::Json r;
 	r.kind = json::Json::Kind::Object;
@@ -5039,7 +5031,7 @@ std::string branchRecord(const SessionViewModel::Branch &b, const std::string &i
 	return "B " + json::write(r);
 }
 
-std::string orderRecord(const std::vector<SessionViewModel::Branch> &branches)
+std::string RecoveryFolder::orderRecord(const std::vector<SessionViewModel::Branch> &branches)
 {
 	json::Json a;
 	a.kind = json::Json::Kind::Array;
@@ -5047,7 +5039,7 @@ std::string orderRecord(const std::vector<SessionViewModel::Branch> &branches)
 	return "O " + json::write(a);
 }
 
-int64_t wholeOf(const json::Json &v)
+int64_t RecoveryFolder::wholeOf(const json::Json &v)
 {
 	if (v.kind != json::Json::Kind::Number) return 0;
 	try
@@ -5065,7 +5057,7 @@ int64_t wholeOf(const json::Json &v)
  * marker record, or no order record, leaves the project's own, and a record
  * that does not read ends the reading, as the engine's replay ends at a line
  * it cannot read */
-void applyMarkRecords(ce_project *p, const ce_movie_log *log)
+void RecoveryFolder::applyMarkRecords(ce_project *p, const ce_movie_log *log)
 {
 	std::optional<json::Json> markers, order;
 	std::map<std::string, json::Json> branches;
@@ -5117,7 +5109,7 @@ void applyMarkRecords(ce_project *p, const ce_movie_log *log)
 	}
 }
 
-void writeRecoveryRecord(const std::filesystem::path &dir, const std::string &projectPath)
+void RecoveryFolder::writeRecoveryRecord(const std::filesystem::path &dir, const std::string &projectPath)
 {
 	json::Json r;
 	r.kind = json::Json::Kind::Object;
@@ -5138,7 +5130,7 @@ void writeRecoveryRecord(const std::filesystem::path &dir, const std::string &pr
 }
 
 /* when a file was last written, as the clock here reads it; 0 when it is not there */
-int64_t writtenAt(const std::filesystem::path &file)
+int64_t RecoveryFolder::writtenAt(const std::filesystem::path &file)
 {
 	std::error_code ec;
 	const auto t = std::filesystem::last_write_time(file, ec);
@@ -5151,7 +5143,7 @@ int64_t writtenAt(const std::filesystem::path &file)
 }
 
 /* a movie as the engine writes it, so that two texts of one movie compare equal */
-std::string movieAsWritten(const char *text, uint64_t len)
+std::string RecoveryFolder::movieAsWritten(const char *text, uint64_t len)
 {
 	if (text == nullptr) return {};
 	ce_movie_log *log = ce_movie_log_new();
@@ -5165,7 +5157,7 @@ std::string movieAsWritten(const char *text, uint64_t len)
 
 /* whether two projects hold the same work a person entered: the movie, the
  * markers, and the branches with their movies and markers */
-bool sameWork(const ce_project *a, const ce_project *b)
+bool RecoveryFolder::sameWork(const ce_project *a, const ce_project *b)
 {
 	uint64_t la = 0, lb = 0;
 	const char *ta = ce_project_log_text(a, &la), *tb = ce_project_log_text(b, &lb);
@@ -5194,7 +5186,6 @@ bool sameWork(const ce_project *a, const ce_project *b)
 	}
 	return true;
 }
-} // namespace
 
 void SessionViewModel::journalOnMachine()
 {
@@ -5208,14 +5199,14 @@ void SessionViewModel::journalOnMachine()
 	fs::create_directories(dir, ec);
 	/* the markers and branches go into the same fresh file as the movie, so
 	 * that no rewrite can part them */
-	journaledMarkers_ = markersRecord(markersM_);
-	journaledOrder_ = orderRecord(branchesM_);
+	journaledMarkers_ = RecoveryFolder::markersRecord(markersM_);
+	journaledOrder_ = RecoveryFolder::orderRecord(branchesM_);
 	journaledBranches_.clear();
 	std::string image = journaledMarkers_ + "\n";
 	for (size_t i = 0; i < branchesM_.size(); i++)
 	{
-		const std::string id = recordIdOf(branchesM_[i], i);
-		std::string record = branchRecord(branchesM_[i], id);
+		const std::string id = RecoveryFolder::recordIdOf(branchesM_[i], i);
+		std::string record = RecoveryFolder::branchRecord(branchesM_[i], id);
 		image += record + "\n";
 		journaledBranches_[id] = std::move(record);
 	}
@@ -5228,13 +5219,13 @@ void SessionViewModel::journalOnMachine()
 	fullCopyDueM_.store(true);
 	journalImageBytes_ = fs::file_size(journal, ec);
 	if (ec) journalImageBytes_ = 0;
-	if (RecoveryRecord was; !readRecoveryRecord(dir, was)) writeRecoveryRecord(dir, projectPathM_);
+	if (RecoveryFolder::RecoveryRecord was; !RecoveryFolder::readRecoveryRecord(dir, was)) RecoveryFolder::writeRecoveryRecord(dir, projectPathM_);
 }
 
 void SessionViewModel::journalMarksOnMachine()
 {
 	if (s_ == nullptr || ce_session_movie_journaling(s_) == 0) return;
-	if (std::string m = markersRecord(markersM_); m != journaledMarkers_)
+	if (std::string m = RecoveryFolder::markersRecord(markersM_); m != journaledMarkers_)
 	{
 		ce_session_movie_journal_note(s_, m.c_str());
 		journaledMarkers_ = std::move(m);
@@ -5242,14 +5233,14 @@ void SessionViewModel::journalMarksOnMachine()
 	std::vector<std::string> ids;
 	for (size_t i = 0; i < branchesM_.size(); i++)
 	{
-		ids.push_back(recordIdOf(branchesM_[i], i));
-		std::string record = branchRecord(branchesM_[i], ids.back());
+		ids.push_back(RecoveryFolder::recordIdOf(branchesM_[i], i));
+		std::string record = RecoveryFolder::branchRecord(branchesM_[i], ids.back());
 		const auto it = journaledBranches_.find(ids.back());
 		if (it != journaledBranches_.end() && it->second == record) continue;
 		ce_session_movie_journal_note(s_, record.c_str());
 		journaledBranches_[ids.back()] = std::move(record);
 	}
-	if (std::string o = orderRecord(branchesM_); o != journaledOrder_)
+	if (std::string o = RecoveryFolder::orderRecord(branchesM_); o != journaledOrder_)
 	{
 		ce_session_movie_journal_note(s_, o.c_str());
 		journaledOrder_ = std::move(o);
@@ -5349,7 +5340,7 @@ void SessionViewModel::keepRecoveryOnMachine(bool whole)
 					/* the whole one holds all the rest has, and is the newer */
 					std::error_code removed;
 					if (full) fs::remove(dir / "details.chimeraProject", removed);
-					writeRecoveryRecord(dir, path);
+					RecoveryFolder::writeRecoveryRecord(dir, path);
 				}
 				if (!sized) keptBytesM_ += static_cast<int64_t>(bytes);
 			}
@@ -5482,10 +5473,10 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 	 * have been copied or synced since. Its time alone decides nothing; the
 	 * work is rebuilt, and goes unoffered only when the file holds all of it
 	 * (below). */
-	const int64_t when = std::max({hasSnapshot ? writtenAt(snapshot) : int64_t{0}, hasDetails ? writtenAt(details) : int64_t{0},
-		hasJournal ? writtenAt(journalOnDisk) : int64_t{0}});
+	const int64_t when = std::max({hasSnapshot ? RecoveryFolder::writtenAt(snapshot) : int64_t{0}, hasDetails ? RecoveryFolder::writtenAt(details) : int64_t{0},
+		hasJournal ? RecoveryFolder::writtenAt(journalOnDisk) : int64_t{0}});
 	const bool hasProject = !projectPath.empty() && fs::is_regular_file(projectPath, ec);
-	const bool projectNewer = hasProject && writtenAt(projectPath) > when;
+	const bool projectNewer = hasProject && RecoveryFolder::writtenAt(projectPath) > when;
 	auto kept = [this, dir, &out](const std::string &why) {
 		out.notRebuilt = why;
 		later([this, why, kept = dir.string()] {
@@ -5515,7 +5506,7 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 	}
 	const fs::path copyBase = log != nullptr && hasDetails ? details : hasSnapshot ? snapshot : fs::path();
 	const fs::path base = log == nullptr ? copyBase
-		: !copyBase.empty() && !(hasProject && writtenAt(projectPath) > writtenAt(copyBase)) ? copyBase
+		: !copyBase.empty() && !(hasProject && RecoveryFolder::writtenAt(projectPath) > RecoveryFolder::writtenAt(copyBase)) ? copyBase
 		: hasProject ? fs::path(projectPath) : fs::path();
 	if (base.empty())
 	{
@@ -5548,12 +5539,12 @@ bool SessionViewModel::recoverFolderOnMachine(const std::filesystem::path &dir, 
 		uint64_t len = 0;
 		const char *text = ce_movie_log_serialize(log, 0, &len);
 		ce_project_set_log_text(rebuilt, text, len);
-		applyMarkRecords(rebuilt, log);
+		RecoveryFolder::applyMarkRecords(rebuilt, log);
 		ce_movie_log_free(log);
 	}
 	/* the project saved since holds every input, marker and branch of it:
 	 * nothing to offer, and no copy is written */
-	if (projectNewer && sameWork(rebuilt, p))
+	if (projectNewer && RecoveryFolder::sameWork(rebuilt, p))
 	{
 		ce_project_free(rebuilt);
 		fs::remove_all(dir, ec);
