@@ -60,7 +60,13 @@ the About box names the build in the window's language.
 - `%1` to `%9` are filled in by the program. A text that depends on a
   number has one form per plural category of its language (`one`, `few`,
   `many`, `other`, as the CLDR names them), and `%n` is that number.
-- `&` before a letter marks a menu's shortcut letter; `&&` is an `&`.
+- `&` before a letter marks a menu's shortcut letter; `&&` is an `&`. No
+  two items of one menu share a letter, in any language (2026-12-15). File
+  and Edit keep theirs. Where the natural letter is taken, mark the next
+  free letter of the same word, and only when the word has none, a letter
+  of another word; never a letter inside a name such as TAStudio or an
+  abbreviation such as RAM. Japanese, Korean and Chinese put the English
+  item's letter in brackets after the text.
 
 The build copies the tables beside the engine (`languages/` in the build
 folder, `lib/languages/` in a bundle), and the engine reads them when the
@@ -187,6 +193,9 @@ arguments, plural forms, a key inside, JSON changed only where it holds a
 key, a missing language shown in English) and the C calls. `translations`
 checks the window's side: the language it starts in for a given system, a
 remembered choice, and what `qsTrId` answers.
+`menu letters` (`source/ui/qt/tests/menu-letters.py`) reads every
+window's menus from the QML and fails when two items of one menu share a
+shortcut letter in any table.
 
 `texts` (`tools/check-texts.py`) finds words written into Chimera's code:
 string literals that read as words and are none of what the rules leave

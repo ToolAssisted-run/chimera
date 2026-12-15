@@ -24941,3 +24941,50 @@ nightly's notes say so.
   PC's places; if so, those two keys are named "OEM102" and "Backtick" the
   wrong way round there. That was not seen here, and telling it apart needs
   the keyboard's type, which the tables do not have.
+
+## Every menu gives each item a shortcut letter of its own, in every language (user-decided, 2026-12-15: the recommended answer, accepted with the others)
+
+The letter after "&" in a menu item's text is its shortcut letter: with the
+menu open, pressing that letter runs the item. When two items of one menu
+have the same letter, the letter is ambiguous, and Qt's usual handling of
+that moves between the two instead of running one. English had 20 such pairs in 14 menus
+(File: New Chimera Project and Screenshot on N; Config: Controllers and
+Customize on C; Tools: MCP Server and RAM Search on S, Cache Manager and
+Hex Editor on H; and others in RAM Search, RAM Watch, the Lua Console, the
+Hex Editor and TAStudio), and the 25 translations 1134 more. Nothing
+checked it: the language test only checks that a translation keeps a
+letter.
+
+The question put to the owner: should every menu have distinct letters in
+every language, held by a test, though some translations then use a less
+natural letter? Decided: yes.
+
+- **How the letters were chosen.** Where two items of a menu shared a
+  letter, File and Edit kept theirs, as in other programs (in Dutch, Edit
+  takes the W of "Bewerken", as Dutch programs do, since File has the B);
+  otherwise the one whose letter starts a word kept it. The other took the
+  next free letter of the same word (after the old letter, then before it).
+  Only when that word had no free letter did it take a letter of another
+  word of its text. In languages written in Latin letters a plain letter is
+  taken before one with an accent, and a letter is never put inside a name
+  the language test keeps whole (TAStudio, Lua) or inside an abbreviation
+  (RAM, MCP). Japanese, Korean and Chinese keep their way of writing it, the
+  English item's letter in brackets after the text, so they took English's
+  new letter. 809 texts changed in the 26 tables, 18 of them English; only
+  the "&" moved, no word changed.
+- **Tested.** A new test, `menu letters`
+  (`source/ui/qt/tests/menu-letters.py`), reads the menus of every window
+  from the QML: the menu bars, each Menu, the menus made in files of their
+  own (the Emulator menu, Speed/Skip), their submenus by title, the items
+  made from an action declared elsewhere in the file, and the rows of an
+  Instantiator. It found 81 menus, 47 of them with letters. For each of the
+  26 tables it fails on a letter two items of one menu share. On the old
+  tables it failed 1154 times (pairs of items: English 20, Ukrainian 90);
+  after the change it passes. Put back as "&Customize...", English's
+  Customize made it fail once, naming Controllers beside it.
+- **Not proved.** What the window does on a repeated letter was not seen:
+  the letters follow Qt's rule, and no menu was opened with the keyboard
+  for this. The letters were chosen by that rule, not by people who speak
+  each language. Items that only some machines show, and an Emulator menu's
+  items a core names, are counted as always there or left out: a core's own
+  texts are its own.
