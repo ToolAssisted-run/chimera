@@ -7349,7 +7349,7 @@ bool mediaMaker()
 	CHECK(maker.run("setFolder", {game.string() + "/"}, error).has_value() && maker.folder.get() == game.string());
 	CHECK(maker.output.get() == (dir / "My Game.zip").string());
 	maker.format.set(2);
-	CHECK(maker.output.get() == (dir / "My Game.img").string() && maker.formatHelp.get().rfind("A 1.44 MB floppy", 0) == 0);
+	CHECK(maker.output.get() == (dir / "My Game.img").string() && maker.formatHelp.get().rfind("A floppy disk (360 KB to 1.44 MB)", 0) == 0);
 	maker.format.set(0);
 	auto make = [&](const fs::path &to) {
 		maker.output.set(to.string());
@@ -7427,6 +7427,29 @@ bool mediaMaker()
 	maker.run("setFolder", {game.string()}, error);
 	CHECK(maker.packQuestion.get().empty());
 	CHECK(!maker.run("setFolder", {}, error));
+	/* floppy sizes, blank floppy, and raw sector writes */
+	{
+		std::string sizes;
+		CHECK(fromValue(maker.run("floppySizes", {}, error).value_or(Value()), sizes));
+		CHECK(sizes == "1.44 MB (3.5\")\n1.2 MB (5.25\")\n720 KB (3.5\")\n360 KB (5.25\")");
+		CHECK(maker.run("setFolder", {""}, error).has_value() && maker.folder.get().empty());
+		maker.format.set(2);
+		maker.floppySize.set(3);
+		maker.sectorWrites.set("38:0:3=0606;39:0:3=0606");
+		const fs::path keyOut = dir / "keydisk.img";
+		CHECK(make(keyOut));
+		CHECK(maker.sha1.get() == "E9ACE0F6AD83767FD1158BE4D1FDDB9B17F621EE");
+		CHECK(fs::file_size(keyOut) == 720u * 512u);
+		std::ifstream keyIn(keyOut, std::ios::binary);
+		const std::string keyBytes((std::istreambuf_iterator<char>(keyIn)), std::istreambuf_iterator<char>());
+		CHECK(keyBytes.size() == 720u * 512u &&
+			static_cast<uint8_t>(keyBytes[686u * 512u]) == 0x06 && static_cast<uint8_t>(keyBytes[686u * 512u + 1]) == 0x06 &&
+			static_cast<uint8_t>(keyBytes[704u * 512u]) == 0x06 && static_cast<uint8_t>(keyBytes[704u * 512u + 1]) == 0x06);
+		const fs::path badKeyOut = dir / "bad-keydisk.img";
+		maker.sectorWrites.set("bad-syntax");
+		CHECK(make(badKeyOut));
+		CHECK(maker.sha1.get().empty() && !maker.result.get().empty() && !fs::exists(badKeyOut));
+	}
 	removeTree(dir);
 	return true;
 }

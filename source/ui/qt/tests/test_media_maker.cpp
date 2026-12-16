@@ -32,14 +32,21 @@ MediaMaker {
         property string folder: "C:/Games/Sonic Unleashed/PS3_GAME"
         property string output: "C:/Games/Sonic Unleashed (USA) (En,Ja,Fr,De,Es,It) (Media Maker).iso"
         property int format: 1
+        property int floppySize: 3
+        property string sectorWrites: "38:0:3=0606;39:0:3=0606"
         property string formatHelp: "An ISO 9660 image with Joliet names, as a game disc is."
         property string recognised: ""
+        property string packQuestion: ""
         property real progress: 1
         property string current: ""
         property string error: ""
         property string result: ""
         property bool running: false
-        function run(name, args) { return name === "shapes" ? "Stored zip\nISO 9660 + Joliet\nDisk image" : "" }
+        function run(name, args) {
+            if (name === "shapes") return "Stored zip\nISO 9660 + Joliet\nDisk image"
+            if (name === "floppySizes") return "1.44 MB (3.5\")\n1.2 MB (5.25\")\n720 KB (3.5\")\n360 KB (5.25\")"
+            return ""
+        }
     }
 }
 )QML";
@@ -123,16 +130,20 @@ int main(int argc, char **argv)
 		QObject *vm = window->property("vm").value<QObject *>();
 		CHECK(vm != nullptr);
 		if (vm == nullptr) return 1;
-		for (int r = 0; r < 4; r++)
+		for (int fmt : {1, 2})
 		{
-			const bool asError = r == 3;
-			vm->setProperty("result", asError ? QString() : results[r]);
-			vm->setProperty("error", asError ? QStringLiteral("Could not write ") + longPath + QStringLiteral(": there is no room left on the disk, 12345 bytes were needed more than were free.") : QString());
-			vm->setProperty("formatHelp", points == 16 ? QStringLiteral("An ISO 9660 image with Joliet names, as a game disc is, which a core that opens discs reads as it reads the real one.") : QStringLiteral("An ISO 9660 image with Joliet names, as a game disc is."));
-			QTest::qWait(50);
-			std::fprintf(stderr, "font %d points, case %d, window %dx%d\n", points, r, window->width(), window->height());
-			CHECK(overlapping(window) == 0);
-			CHECK(clipped(window->contentItem()) == 0);
+			vm->setProperty("format", fmt);
+			for (int r = 0; r < 4; r++)
+			{
+				const bool asError = r == 3;
+				vm->setProperty("result", asError ? QString() : results[r]);
+				vm->setProperty("error", asError ? QStringLiteral("Could not write ") + longPath + QStringLiteral(": there is no room left on the disk, 12345 bytes were needed more than were free.") : QString());
+				vm->setProperty("formatHelp", points == 16 ? QStringLiteral("An ISO 9660 image with Joliet names, as a game disc is, which a core that opens discs reads as it reads the real one.") : QStringLiteral("An ISO 9660 image with Joliet names, as a game disc is."));
+				QTest::qWait(50);
+				std::fprintf(stderr, "font %d points, format %d, case %d, window %dx%d\n", points, fmt, r, window->width(), window->height());
+				CHECK(overlapping(window) == 0);
+				CHECK(clipped(window->contentItem()) == 0);
+			}
 		}
 		delete window;
 	}

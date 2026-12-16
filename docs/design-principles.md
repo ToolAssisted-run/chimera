@@ -28312,4 +28312,42 @@ between Dark and Light clear colors and rendered pixels cleanly under Xvfb/OpenG
 Temporarily disabling `repaintCustomItems`, `window->setColor`, and the
 `drawOpaque` fix failed both tests (`theme` failed; `popup graphics` failed 7
 checks out of 114).
+## FAT12 floppy sizes, blank floppies, and raw sector writes (user-decided, 2026-12-16)
 
+Reproducible Media Maker's FAT12 floppy support previously fixed 1.44 MB
+(80x2x18) geometry, required a non-empty folder, and wrote only files and
+directories. DOS key-disk copy protection (such as Airborne Ranger's 360 KB
+key diskette expecting `0x0606` at cylinder 38 and 39, head 0, sector 3) needs a
+standard PC floppy geometry with no files on it and deterministic raw sector
+contents.
+
+Decided by the owner on 2026-12-16: extend Media Maker's general FAT12 path
+using Chimera's standard deterministic BPB (`CHIMERA ` OEM, serial `0`,
+non-system boot code) rather than per-field BPB overrides:
+
+- **Engine and C API (`source/engine/include/chimera/engine.h`):** added
+  `ce_media_make_floppy(folder, out_path, size_kb, sector_writes, progress, user)`
+  alongside `chimera::mediaMakeFloppy` and `chimera::mediaParseSectorWrites`.
+  Supported sizes in `media_fat12.cpp` are `1440` (80x2x18, `spc=1`, `F0`),
+  `1200` (80x2x15, `spc=1`, `F9`), `720` (80x2x9, `spc=2`, `F9`), and `360` KB
+  (40x2x9, `spc=2`, `FD`). Empty `folder` produces a blank formatted floppy;
+  existing empty directories are still refused. Optional `;`-separated
+  `C:H:S=HEX` or `C:H:S:OFFSET=HEX` writes patch bytes into the assembled image
+  before hashing and atomic write.
+- **View model and UI:** `MediaMakerViewModel` adds `floppySize` (`0..3`),
+  `sectorWrites`, and `floppySizes`, and `MediaMaker.qml` shows those options
+  for Format 2 (with an optional Folder placeholder and Clear button) plus live
+  localized strings in all 26 `languages/*.json` tables.
+
+**Tested.** `python3 tools/check-texts.py` exits 0 (`0 texts in the code`).
+`meson test -C build/meson-linux` passes 144/144 (`0 failed`), including
+`engine_media` (all 4 sizes, `spc=2` subdirectories/chaining, blank 360 KB
+determinism vs empty-directory refusal, `38:0:3=0606;39:0:3=0606` and hex format
+yielding `E9ACE0F6AD83767FD1158BE4D1FDDB9B17F621EE`, `C:H:S:OFFSET=HEX`, and
+invalid syntax/CHS/size error handling), `view models` (updating `formatHelp`
+check and exercising `floppySizes` + blank 360 KB key disk + invalid writes),
+and `media maker` (layout across 9/12/16 pt fonts for both disc and floppy
+forms). `sh tests/synth/run-witness.sh` passes `133 ok, 0 failed, 1 known`.
+Negative control: disabling the raw sector write `std::memcpy` in
+`source/engine/source/media_fat12.cpp` causes `engine_media` to fail (`SIGABRT`
+in `blankFloppyAndSectorWrites()`).

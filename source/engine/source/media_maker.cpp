@@ -701,6 +701,23 @@ bool mediaMake(const std::string &folder, const std::string &outPath, MediaForma
 	return false;
 }
 
+bool mediaMakeFloppy(const std::string &folder, const std::string &outPath,
+	const FloppyOptions &options, const MediaProgress &progress,
+	std::string &sha1Out, std::string &error)
+{
+	std::vector<MediaEntry> files;
+	if (!folder.empty())
+	{
+		if (lyingInside(folder, outPath))
+		{
+			error = chimera::lang::tr("media.output_inside", {outPath, folder});
+			return false;
+		}
+		if (!mediaCollect(folder, files, error)) return false;
+	}
+	return mediaWriteFat12(files, outPath, progress, sha1Out, error, options);
+}
+
 } // namespace chimera
 
 /* ---- the C ABI ----
@@ -759,6 +776,47 @@ CE_API int32_t ce_media_make(const char *folder, const char *out_path, int32_t f
 			return 0;
 	}
 	return runMediaMake(folder, out_path, fmt, nullptr, progress, user);
+}
+
+CE_API int32_t ce_media_make_floppy(const char *folder, const char *out_path, int32_t size_kb,
+	const char *sector_writes, ce_media_progress_fn progress, void *user)
+{
+	g_lastSha1->clear();
+	g_lastError->clear();
+	if (out_path == nullptr)
+	{
+		*g_lastError = chimera::lang::tr("media.no_folder_or_output");
+		return 0;
+	}
+	if (size_kb <= 0)
+	{
+		*g_lastError = chimera::lang::tr("media.floppy_bad_size", {std::to_string(size_kb)});
+		return 0;
+	}
+	chimera::FloppyOptions options;
+	options.sizeKb = static_cast<uint32_t>(size_kb);
+	std::string err;
+	if (!chimera::mediaParseSectorWrites(sector_writes != nullptr ? sector_writes : "", options.sizeKb, options.writes, err))
+	{
+		*g_lastError = err;
+		return 0;
+	}
+	chimera::MediaProgress cb;
+	if (progress != nullptr)
+	{
+		cb = [progress, user](const char *file, uint64_t done, uint64_t total, uint64_t filesDone,
+				  uint64_t filesTotal) {
+			return progress(file, done, total, filesDone, filesTotal, user) != 0;
+		};
+	}
+	std::string sha;
+	if (!chimera::mediaMakeFloppy(folder != nullptr ? folder : "", out_path, options, cb, sha, err))
+	{
+		*g_lastError = err;
+		return 0;
+	}
+	*g_lastSha1 = sha;
+	return 1;
 }
 
 CE_API int32_t ce_media_recipe_applies(const char *recipe_json, const char *folder)

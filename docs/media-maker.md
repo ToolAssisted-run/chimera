@@ -126,15 +126,21 @@ true or false answers it. A script does the same: `make`, wait for `packQuestion
 to be set, then `answerPack`. Choosing another folder, file or shape drops the
 question. The search skips links and reads no file, as packing does.
 
-**FAT12 floppy (.img).** 2880 sectors of 512 bytes, two copies of a 12-bit
-allocation table of 9 sectors each, a root directory of exactly 224 entries, one
-sector per cluster, data from sector 33. Names are 8.3, made deterministically
-with `~n` counters where they collide, past any name already given. What does
-not fit is refused rather than quietly left out. The boot sector carries a
-small program of our own (since 2026-10-15): a machine that boots from the
-floppy is told it holds files and no system, and a key starts the boot again,
-as with a DOS data floppy. Before, it held zeros, which a machine ran into
-whatever followed.
+**FAT12 floppy (.img).** Standard PC floppy geometries of 1440 KB (80x2x18,
+1 sector/cluster, 9-sector FATs, 224 root entries, media `F0`), 1200 KB
+(80x2x15, 1 sector/cluster, 7-sector FATs, 224 root entries, media `F9`),
+720 KB (80x2x9, 2 sectors/cluster, 3-sector FATs, 112 root entries, media
+`F9`), and 360 KB (40x2x9, 2 sectors/cluster, 2-sector FATs, 112 root entries,
+media `FD`). Names are 8.3, made deterministically with `~n` counters where
+they collide, past any name already given. What does not fit is refused rather
+than quietly left out. Leave the Folder empty to create a formatted blank
+floppy; pass optional `;`-separated `C:H:S=HEX` or `C:H:S:OFFSET=HEX` sector
+writes (through `ce_media_make_floppy` or the Media Maker window) to patch raw
+bytes into specific sectors after formatting, e.g. `38:0:3=0606;39:0:3=0606`
+for copy-protection key disks. The boot sector carries a small program of our
+own (since 2026-10-15): a machine that boots from the floppy is told it holds
+files and no system, and a key starts the boot again, as with a DOS data
+floppy. Before, it held zeros, which a machine ran into whatever followed.
 
 ## The PlayStation 3 exception
 
@@ -158,7 +164,7 @@ question and correctness belongs where the tests are:
 - `media_maker.hpp` - `MediaFormat`, `MediaEntry`, `MediaProgress`,
   `mediaCollect`, `mediaMake`, and one `mediaWrite*` per shape.
 - `media_maker.cpp` - the walk, the sort, the zip writer, and the C ABI:
-  `ce_media_make`, `ce_media_last_sha1`, `ce_media_last_error`.
+  `ce_media_make`, `ce_media_make_floppy`, `ce_media_last_sha1`, `ce_media_last_error`.
 - `media_iso.cpp`, `media_fat12.cpp` - a shape each.
 - `sha1.hpp` - `Sha1Stream`, so the digest is taken as the bytes go out rather
   than by reading a 15 GB file back.

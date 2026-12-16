@@ -20,6 +20,18 @@ const Shape kShapes[] = {
 	{"media.floppy", ".img", "media.floppy_help"},
 };
 
+struct FloppySize
+{
+	int32_t sizeKb;
+	const char *label;
+};
+const FloppySize kFloppySizes[] = {
+	{1440, "media.floppy_size_1440"},
+	{1200, "media.floppy_size_1200"},
+	{ 720, "media.floppy_size_720"},
+	{ 360, "media.floppy_size_360"},
+};
+
 struct Progress
 {
 	MediaMakerViewModel *vm;
@@ -37,6 +49,8 @@ MediaMakerViewModel::MediaMakerViewModel(Dispatcher &dispatcher, RecipeFinder re
 	expose("folder", "the folder to pack", folder);
 	expose("output", "the file written", output, true);
 	expose("format", "0 a zip stored, 1 an ISO 9660 + Joliet disc, 2 a FAT12 floppy", format, true);
+	expose("floppySize", "0 1.44 MB, 1 1.2 MB, 2 720 KB, 3 360 KB floppy", floppySize, true);
+	expose("sectorWrites", "optional semicolon-separated C:H:S[:OFFSET]=HEX sector writes for FAT12", sectorWrites, true);
 	expose("formatHelp", "what the shape chosen is for", formatHelp);
 	expose("recognised", "what an installed core's recipe recognised the folder as, \"\" for none", recognised);
 	expose("running", "the folder is being packed", running);
@@ -49,6 +63,11 @@ MediaMakerViewModel::MediaMakerViewModel(Dispatcher &dispatcher, RecipeFinder re
 		for (const Shape &s : kShapes) text += (text.empty() ? "" : "\n") + tr(s.label);
 		return text;
 	});
+	command("floppySizes", "the floppy sizes offered, a line each", {}, [](const Args &, std::string &) -> Value {
+		std::string text;
+		for (const FloppySize &s : kFloppySizes) text += (text.empty() ? "" : "\n") + tr(s.label);
+		return text;
+	});
 	command("setFolder", "the folder to pack; the file is suggested beside it, named after it", {"path"},
 		[this](const Args &a, std::string &error) -> Value {
 			std::string path;
@@ -56,6 +75,11 @@ MediaMakerViewModel::MediaMakerViewModel(Dispatcher &dispatcher, RecipeFinder re
 			while (path.size() > 1 && (path.back() == '/' || path.back() == '\\')) path.pop_back();
 			folder.set(path);
 			packQuestion.set("");
+			if (path.empty())
+			{
+				recognise();
+				return {};
+			}
 			/* beside the folder, named after it: never inside what is packed */
 			if (output.get().empty())
 			{
@@ -77,6 +101,9 @@ MediaMakerViewModel::MediaMakerViewModel(Dispatcher &dispatcher, RecipeFinder re
 		if (!output.get().empty() && !folder.get().empty())
 			output.set(std::filesystem::path(output.get()).replace_extension(kShapes[format.get()].extension).string());
 		recognise();
+	});
+	floppySizeWatch_ = floppySize.changed.connect([this] {
+		if (floppySize.get() < 0 || floppySize.get() > 3) floppySize.set(0);
 	});
 	command("setOutput", "the file to write", {"path"}, [this](const Args &a, std::string &error) -> Value {
 		std::string path;
@@ -127,9 +154,11 @@ void MediaMakerViewModel::begin(bool confirmed, std::string &error)
 		error = tr("media.under_way");
 		return;
 	}
-	if (folder.get().empty() || output.get().empty())
+	const int32_t shape = static_cast<int32_t>(format.get());
+	const bool allowBlank = shape == 2;
+	if (output.get().empty() || (!allowBlank && folder.get().empty()))
 	{
-		error = tr("media.choose_first");
+		error = tr(allowBlank ? "media.choose_output_first" : "media.choose_first");
 		return;
 	}
 	if (worker_.joinable()) worker_.join();
@@ -139,12 +168,13 @@ void MediaMakerViewModel::begin(bool confirmed, std::string &error)
 	result.set("");
 	current.set("");
 	progress.set(0.0);
-	const std::string from = folder.get(), to = output.get(), recipe = recipeJson_;
-	const int32_t shape = static_cast<int32_t>(format.get());
-	worker_ = std::thread([this, &dispatcher, from, to, recipe, shape, confirmed] {
+	const std::string from = folder.get(), to = output.get(), recipe = recipeJson_, writes = sectorWrites.get();
+	const int64_t fIdx = floppySize.get();
+	const int32_t sizeKb = kFloppySizes[(fIdx >= 0 && fIdx <= 3) ? fIdx : 0].sizeKb;
+	worker_ = std::thread([this, &dispatcher, from, to, recipe, shape, sizeKb, writes, confirmed] {
 		/* first, unless the person has said to go on: the files that look like an
 		 * earlier image, scanned here so that a big folder does not hold the window */
-		if (!confirmed)
+		if (!confirmed && !from.empty())
 		{
 			const std::string found = ce_media_earlier_images(from.c_str());
 			if (!found.empty())
@@ -168,8 +198,11 @@ void MediaMakerViewModel::begin(bool confirmed, std::string &error)
 			});
 			return pr->cancel->load() ? 0 : 1;
 		};
-		const int32_t ok = recipe.empty() ? ce_media_make(from.c_str(), to.c_str(), shape, onProgress, &p)
-										  : ce_media_make_with(from.c_str(), to.c_str(), recipe.c_str(), onProgress, &p);
+		const int32_t ok = !recipe.empty()
+			? ce_media_make_with(from.c_str(), to.c_str(), recipe.c_str(), onProgress, &p)
+			: (shape == 2
+				? ce_media_make_floppy(from.c_str(), to.c_str(), sizeKb, writes.c_str(), onProgress, &p)
+				: ce_media_make(from.c_str(), to.c_str(), shape, onProgress, &p));
 		const std::string sha = ok == 1 && ce_media_last_sha1() != nullptr ? ce_media_last_sha1() : "";
 		const char *why = ce_media_last_error();
 		const std::string error = why != nullptr ? why : "";
