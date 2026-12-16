@@ -91,8 +91,7 @@ Rectangle {
         for (let c = columns.length - 1; c >= 0; c--) if (x >= lefts[c]) return c
         return 0
     }
-    // a selected cell as Chimera paints it: a third of the way to the selection colour
-    function picked(base) { return Qt.tint(base, Qt.rgba(pickColour.r, pickColour.g, pickColour.b, 0.33)) }
+    // selected rows use the solid selection colour so white selection text stays clear over coloured rows (owner, 2026-12-16, issue 850)
 
     color: background
     border.color: titleBorder
@@ -162,7 +161,7 @@ Rectangle {
                     x: table.lefts[index]
                     width: table.widthOf(index)
                     height: table.rowHeight
-                    color: row.isPicked ? table.picked(own !== "" ? own : table.background) : (own !== "" ? own : "transparent")
+                    color: row.isPicked ? table.pickColour : (own !== "" ? own : "transparent")
                     // the grid: a line at the left of every column and under every row
                     Rectangle { width: 1; height: parent.height; color: table.gridColour }
                     Rectangle { y: parent.height - 1; width: parent.width; height: 1; color: table.gridColour }

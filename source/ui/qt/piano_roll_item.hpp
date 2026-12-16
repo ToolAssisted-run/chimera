@@ -60,6 +60,7 @@ class PianoRollItem : public QQuickPaintedItem
 	Q_PROPERTY(bool denoteMarkersIcons MEMBER denoteMarkersIcons_ NOTIFY lookChanged)
 	Q_PROPERTY(QString colors READ colors WRITE setColors NOTIFY lookChanged)
 	Q_PROPERTY(QString rollFont READ rollFont WRITE setRollFont NOTIFY lookChanged)
+	Q_PROPERTY(QFont rollQFont READ rollQFont NOTIFY lookChanged)
 	/* TAStudio's Rotate: the frames run across, the buttons down */
 	Q_PROPERTY(bool horizontal READ horizontal WRITE setHorizontal NOTIFY lookChanged)
 	/* a script's own columns after the machine's, JSON [{"name", "text", "width"}] */
@@ -122,7 +123,10 @@ public:
 	 * back to them): {"TasCurrentFrame": "#rrggbb", ...} */
 	Q_INVOKABLE QString themeColors() const;
 	QString rollFont() const { return rollFont_; }
+	QFont rollQFont() const { return font_; }
 	void setRollFont(const QString &font);
+	/* physical rectangle of a shown cell in the item's coordinates (empty when out of view) */
+	Q_INVOKABLE QRectF cellRect(qint64 row, int column) const;
 	bool horizontal() const { return horizontal_; }
 	QString extraColumns() const { return extraJson_; }
 	void setExtraColumns(const QString &json);
@@ -173,6 +177,12 @@ Q_SIGNALS:
 	void cellDragged(qint64 row, int column);
 	/* a press on a row's frame number */
 	void frameClicked(qint64 row);
+	/* a double click with the left button on a cell: emitted for numeric (analog/mouse) columns */
+	void cellDoubleClicked(qint64 row, int column);
+	/* a press with the left button outside any cell (empty space or column titles) */
+	void emptyPressed();
+	/* a press with the left button on a frame number */
+	void frameNumberPressed();
 	/* a double click with the left button on a row's frame number (issue 436) */
 	void frameDoubleClicked(qint64 row);
 	/* Chimera's right-button drags on the frame numbers (Shift, Ctrl, Alt held): begun on a row,

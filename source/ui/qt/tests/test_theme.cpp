@@ -15,11 +15,13 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QPainter>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlFileSelector>
 #include <QQuickItem>
+#include <QQuickPaintedItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QThread>
@@ -98,6 +100,70 @@ ApplicationWindow {
     Button { id: button; text: "B" }
 }
 )";
+
+const char *const kCanvasAndPopups = R"(
+import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    width: 200; height: 120; visible: true
+    readonly property alias canvas: canvas
+    Canvas {
+        id: canvas
+        width: 80; height: 40
+        property int paints: 0
+        onPaint: paints++
+    }
+}
+)";
+
+const char *const kPopupWindow = R"(
+import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    width: 120; height: 60; visible: true
+    flags: Qt.Popup
+}
+)";
+
+const char *const kToolTipWindow = R"(
+import QtQuick
+import QtQuick.Controls
+ApplicationWindow {
+    width: 120; height: 60; visible: true
+    flags: Qt.ToolTip
+}
+)";
+
+class PaintedSwatch final : public QQuickPaintedItem
+{
+public:
+	explicit PaintedSwatch(QQuickItem *parent = nullptr) : QQuickPaintedItem(parent)
+	{
+		setWidth(80);
+		setHeight(40);
+	}
+	void paint(QPainter *painter) override
+	{
+		lastColor = chimera::qt::themeColor("RollBackground");
+		paints++;
+		painter->fillRect(boundingRect(), lastColor);
+	}
+	int paints = 0;
+	QColor lastColor;
+};
+
+template <typename Pred> bool waitUntil(Pred &&pred, int ms = 2000)
+{
+	QElapsedTimer t;
+	t.start();
+	for (;;)
+	{
+		QCoreApplication::processEvents();
+		if (pred()) return true;
+		if (t.elapsed() >= ms) return false;
+		QThread::msleep(10);
+	}
+}
 
 /* the window's QML folder, the test's argument: a path built into the test
  * would be the build machine's, which a Windows run (built on Linux) has not */
@@ -249,6 +315,41 @@ int main(int argc, char **argv)
 		CHECK(chimera::qt::resolveColorFor(QStringLiteral("system:Window"), false) == light.color(QPalette::Base));
 		CHECK(chimera::qt::resolveColorFor(QStringLiteral("system:Highlight"), true) == chimera::qt::resolveColor(QStringLiteral("system:Highlight")));
 		CHECK(chimera::qt::resolveColorFor(QStringLiteral("#123456"), false) == QColor(0x12, 0x34, 0x56));
+	}
+
+	/* changing theme immediately repaints QQuickPaintedItem (the piano roll)
+	 * and Canvas items without needing mouse hover, and refreshes cached
+	 * popup/tooltip window clear colours (issue 851) */
+	{
+		chimera::qt::applyTheme(
+			QStringLiteral(R"({"WindowBackground": "#2B2B2B", "InputBackground": "#1E1E1E", "MenuBackground": "#252526", "RollBackground": "#141414"})"),
+			true);
+		auto host = make(engine, kCanvasAndPopups);
+		auto *hostWin = qobject_cast<QQuickWindow *>(host.get());
+		QQuickItem *canvas = host ? host->property("canvas").value<QQuickItem *>() : nullptr;
+		auto popup = make(engine, kPopupWindow);
+		auto tip = make(engine, kToolTipWindow);
+		auto *popupWin = qobject_cast<QQuickWindow *>(popup.get());
+		auto *tipWin = qobject_cast<QQuickWindow *>(tip.get());
+		CHECK(hostWin != nullptr && canvas != nullptr && popupWin != nullptr && tipWin != nullptr);
+		if (hostWin && canvas && popupWin && tipWin)
+		{
+			auto *swatch = new PaintedSwatch(hostWin->contentItem());
+			CHECK(waitUntil([&] { return swatch->paints >= 1 && canvas->property("paints").toInt() >= 1; }));
+			CHECK(swatch->lastColor == QColor(0x14, 0x14, 0x14));
+			CHECK(popupWin->color() == QColor(0x1E, 0x1E, 0x1E));
+			CHECK(tipWin->color() == QColor(0x25, 0x25, 0x26));
+			const int swatchBefore = swatch->paints;
+			const int canvasBefore = canvas->property("paints").toInt();
+
+			chimera::qt::applyTheme(
+				QStringLiteral(R"({"WindowBackground": "#F0F0F0", "InputBackground": "#FFFFFF", "MenuBackground": "#FAFAFA", "RollBackground": "#ECECEC"})"),
+				false);
+			CHECK(waitUntil([&] { return swatch->paints > swatchBefore && canvas->property("paints").toInt() > canvasBefore; }));
+			CHECK(swatch->lastColor == QColor(0xEC, 0xEC, 0xEC));
+			CHECK(popupWin->color() == QColor(0xFF, 0xFF, 0xFF));
+			CHECK(tipWin->color() == QColor(0xFA, 0xFA, 0xFA));
+		}
 	}
 
 	std::printf("%d checks, %d failed\n", checks, failed);

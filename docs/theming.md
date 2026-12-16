@@ -144,7 +144,9 @@ paints a part of Chimera. They fall into groups:
 - **TAStudio's row states** - `TasCurrentFrame`, the four greenzone shades
   (`TasGreenZone`, `TasGreenZoneInput`, `TasGreenZoneInputStated`,
   `TasGreenZoneInputInvalidated`), the four lag ones, `TasMarker`,
-  `TasPermanentMarker`, `TasAnalogEdit`, `TasDefaultRow`, `TasCursorColumn`,
+  `TasPermanentMarker` (`#E4DCFA` light / `#382B4A` dark; muted lavender so
+  selected blue rows stand out clearly, owner 2026-12-16, issue 850),
+  `TasAnalogEdit`, `TasDefaultRow`, `TasCursorColumn`,
   `TasFrameColumnWash`, `TasAlternatePlayer`, and the five icon colours
   (`TasIconPlayback`, `TasIconRecording`, `TasIconMarker`, `TasIconAnchor`,
   `TasIconLagAnchor`).

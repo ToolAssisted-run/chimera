@@ -869,6 +869,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 				patternFrom_ = f;
 				patternOn_ = b < buttonCount() ? !inputs_.at(f).test(static_cast<size_t>(b)) : true;
 				if (b >= buttonCount()) pickAxis(f, b - buttonCount());
+				else clearPickedAxis();
 				if (!paintPattern(f, f, false, error)) return {};
 				patternStroke_ = true;
 				stroke_ = b < buttonCount();
@@ -889,6 +890,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 				return axisValue.get();
 			}
 			if (!paint(f, f, b, std::nullopt, false, error)) return {};
+			clearPickedAxis();
 			dragHeld_ = inputs_.at(f).test(static_cast<size_t>(b));
 			/* the drag that follows is the same edit: one undo takes it all back */
 			stroke_ = true;
@@ -1097,9 +1099,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 	expose("axisMax", "the picked analog control's greatest value", axisMax);
 	expose("axisValue", "the picked analog cell's value", axisValue);
 	command("unpick", "no analog cell is picked for editing", {}, [this](const Args &, std::string &) -> Value {
-		pickedFrame.set(-1);
-		pickedAxis.set(-1);
-		pickedColumn.set(-1);
+		clearPickedAxis();
 		return {};
 	});
 	command("nudgeAxis", "the picked analog cell's value moved as Chimera's analog keys move it: \"up\", \"down\" (by "
@@ -1331,6 +1331,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 		historyChanged();
 		selectFirst.set(-1);
 		selectLast.set(-1);
+		clearPickedAxis();
 		refreshRun(0);
 	});
 	frameWatch_ = session_.frame.changed.connect([this] {
@@ -2729,6 +2730,13 @@ void PianoRollViewModel::truncateShown(int64_t frame)
 	frames_.reset.emit();
 	session_.edited(frame);
 	refreshRun(frame);
+}
+
+void PianoRollViewModel::clearPickedAxis()
+{
+	pickedFrame.set(-1);
+	pickedAxis.set(-1);
+	pickedColumn.set(-1);
 }
 
 void PianoRollViewModel::pickAxis(int64_t frame, int64_t axis)

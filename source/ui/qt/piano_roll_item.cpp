@@ -343,6 +343,33 @@ bool PianoRollItem::cellAt(QPointF p, qint64 &row, int &column) const
 	return column >= 0 && row < rows_->rows().rowCount();
 }
 
+QRectF PianoRollItem::cellRect(qint64 row, int column) const
+{
+	if (rows_ == nullptr || row < 0 || column < 0 || column >= rows_->rows().columnCount()) return {};
+	const int cw = columnW(column);
+	if (cw <= 0) return {};
+	vm::RowModel &rows = rows_->rows();
+	const qint64 count = rows.rowCount();
+	const int shown = visibleRows();
+	qint64 line = -1;
+	qint64 r = rows.nextShown(top_ - 1);
+	for (int i = 0; i < shown && r < count; i++, r = rows.nextShown(r))
+	{
+		if (r == row)
+		{
+			line = i;
+			break;
+		}
+		if (r > row) break;
+	}
+	if (line < 0) return {};
+	const int hs = headerSize();
+	const qreal lx = columnX(column) - scroll_;
+	const qreal ly = hs + line * rowHeight_;
+	if (lx + cw <= 0 || lx >= logicalWidth() || ly + rowHeight_ <= hs || ly >= logicalHeight()) return {};
+	return !horizontal_ ? QRectF(lx, ly, cw, rowHeight_) : QRectF(ly, lx, rowHeight_, cw);
+}
+
 PianoRollItem::Look PianoRollItem::themeLook() const
 {
 	/* TAStudio's meanings: the current frame blue, the greenzone green, a
@@ -384,7 +411,7 @@ PianoRollItem::Look PianoRollItem::themeLook() const
 	themed(marker, "TasMarker");
 	/* the run's own markers (start, last input, end) are not the person's and
 	 * do not look like them: Chimera's light and dark themes' colour */
-	QColor permanent = dark ? QColor(0x1F, 0x33, 0x50) : QColor(0xC9, 0xE4, 0xFF);
+	QColor permanent = dark ? QColor(0x38, 0x2B, 0x4A) : QColor(0xE4, 0xDC, 0xFA);
 	themed(permanent, "TasPermanentMarker");
 	themed(picked, "RollSelection");
 	themed(pickedText, "RollSelectionText");
@@ -813,10 +840,25 @@ void PianoRollItem::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	const QPointF at = logical(e->position());
 	const int hs = headerSize();
-	if (e->button() == Qt::LeftButton && rows_ != nullptr && at.x() < frameColumnWidth() && at.y() >= hs)
+	if (e->button() == Qt::LeftButton && rows_ != nullptr)
 	{
-		const qint64 row = rowOnLine(static_cast<qint64>((at.y() - hs) / rowHeight_));
-		if (row < rowCount()) Q_EMIT frameDoubleClicked(row);
+		if (at.x() < frameColumnWidth() && at.y() >= hs)
+		{
+			const qint64 row = rowOnLine(static_cast<qint64>((at.y() - hs) / rowHeight_));
+			if (row < rowCount()) Q_EMIT frameDoubleClicked(row);
+		}
+		else
+		{
+			qint64 row = 0;
+			int column = 0;
+			if (cellAt(at, row, column) && rows_->rows().columnIsNumber(column))
+			{
+				dragColumn_ = -1;
+				dragRow_ = -1;
+				dragTimer_->stop();
+				Q_EMIT cellDoubleClicked(row, column);
+			}
+		}
 	}
 	/* Qt has already delivered the second click as a press of its own, just
 	 * before this. Pressing again here made a double click on a button's
@@ -908,12 +950,14 @@ void PianoRollItem::mousePressEvent(QMouseEvent *e)
 			dragAt_ = at;
 			dragTimer_->start();
 			Q_EMIT selectionRequested(std::min(selectAnchor_, row), std::max(selectAnchor_, row));
+			Q_EMIT frameNumberPressed();
 		}
 		e->accept();
 		return;
 	}
 	if (!cellAt(at, row, column))
 	{
+		Q_EMIT emptyPressed();
 		e->ignore();
 		return;
 	}

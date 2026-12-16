@@ -24,10 +24,10 @@ ApplicationWindow {
     property Window mainWindow: null
     title: qsTrId("customize.customization_options")
     // Chimera's is 418 wide for its 8-point font; wide enough here for the longest line
-    width: 520
-    height: 520
-    minimumWidth: 520
-    minimumHeight: 520
+    width: Math.max(520, minimumWidth)
+    height: Math.min(620, Math.max(minimumHeight, Screen.desktopAvailableHeight - 80))
+    minimumWidth: Math.max(520, Math.ceil(tabs.contentWidth + 24), Math.ceil(buttonRow.implicitWidth + 24))
+    minimumHeight: 460
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.mainWindow
 
@@ -93,12 +93,38 @@ ApplicationWindow {
     }
 
     component Box: CheckBox {
+        id: check
         required property string setting
         checked: win.picked[setting] === true
         onToggled: win.pick(setting, checked)
         padding: 2
+        Layout.fillWidth: true
+        contentItem: Text {
+            leftPadding: check.indicator && !check.mirrored ? check.indicator.width + check.spacing : 0
+            rightPadding: check.indicator && check.mirrored ? check.indicator.width + check.spacing : 0
+            text: check.text
+            font: check.font
+            color: check.palette.windowText
+            wrapMode: Text.WordWrap
+            verticalAlignment: Text.AlignVCenter
+        }
     }
     component Note: Label { Layout.leftMargin: 20; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+    // a tab's body wraps its checks inside the frame and scrolls when taller than the window (issue 847)
+    component TabPage: ScrollView {
+        id: page
+        default property alias items: pageCol.data
+        property real rowSpacing: 2
+        readonly property real innerWidth: Math.max(0, availableWidth - (ScrollBar.vertical.visible ? ScrollBar.vertical.width + 2 : 0))
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ColumnLayout {
+            id: pageCol
+            width: page.innerWidth
+            spacing: page.rowSpacing
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -106,6 +132,7 @@ ApplicationWindow {
         spacing: 6
         TabBar {
             id: tabs
+            objectName: "customizeTabs"
             Layout.fillWidth: true
             TabButton { text: qsTrId("customize.general"); width: implicitWidth }
             TabButton { text: qsTrId("customize.advanced"); width: implicitWidth }
@@ -116,13 +143,20 @@ ApplicationWindow {
             StackLayout {
                 anchors.fill: parent
                 currentIndex: tabs.currentIndex
-                ColumnLayout {
-                    spacing: 2
+                TabPage {
+                    objectName: "customizeTab0"
+                    rowSpacing: 2
                     Box { setting: "showContextMenu"; text: qsTrId("customize.enable_context_menu") }
                     Box { setting: "neverAskSave"; text: qsTrId("customize.when_chimera_is_closing_skip_unsaved") }
-                    RowLayout {
-                        spacing: 16
-                        Box { setting: "acceptBackgroundInput"; text: qsTrId("customize.accept_background_input") }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 12
+                        CheckBox {
+                            padding: 2
+                            text: qsTrId("customize.accept_background_input")
+                            checked: win.picked["acceptBackgroundInput"] === true
+                            onToggled: win.pick("acceptBackgroundInput", checked)
+                        }
                         // the keyboard is only ever heard by the window in front here: background input is the controllers'
                         CheckBox {
                             text: qsTrId("customize.from_controller_only")
@@ -145,15 +179,16 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.topMargin: 8
                         ColumnLayout {
+                            anchors.fill: parent
                             spacing: 2
                             Box { setting: "startPaused"; text: qsTrId("customize.start_paused") }
                             Box { setting: "startFullscreen"; text: qsTrId("customize.start_in_fullscreen") }
                         }
                     }
-                    Item { Layout.fillHeight: true }
                 }
-                ColumnLayout {
-                    spacing: 2
+                TabPage {
+                    objectName: "customizeTab1"
+                    rowSpacing: 2
                     Box { setting: "skipLagFrames"; text: qsTrId("customize.frame_advance_button_skips_non_input") }
                     Note { text: qsTrId("customize.when_enabled_the_frame_advance_button") }
                     Box { setting: "luaDuringTurbo"; text: qsTrId("customize.run_lua_scripts_when_turboing"); Layout.topMargin: 8 }
@@ -161,11 +196,12 @@ ApplicationWindow {
                     // the machine's thread and the picture's kept off the efficiency cores (issue 773)
                     Box { setting: "performanceCores"; text: qsTrId("customize.run_on_the_processors_performance_cores"); Layout.topMargin: 8 }
                     Note { text: qsTrId("customize.on_a_processor_with_performance_and") }
-                    Item { Layout.fillHeight: true }
                 }
             }
         }
         RowLayout {
+            id: buttonRow
+            objectName: "customizeButtonRow"
             Item { Layout.fillWidth: true }
             Button { text: qsTrId("common.ok_mnemonic"); onClicked: win.ok() }
             Button { text: qsTrId("common.cancel_mnemonic"); onClicked: win.close() }

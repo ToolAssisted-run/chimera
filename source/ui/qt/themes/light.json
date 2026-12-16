@@ -62,7 +62,7 @@
 		"TasLagZoneInputStated": "#F0D0D2",
 		"TasLagZoneInputInvalidated": "#F7E5E5",
 		"TasMarker": "#F7FFC9",
-		"TasPermanentMarker": "#C9E4FF",
+		"TasPermanentMarker": "#E4DCFA",
 		"TasAnalogEdit": "#909070",
 		"TasDefaultRow": "#FFFEEE",
 		"TasCursorColumn": "#FEFFFF",

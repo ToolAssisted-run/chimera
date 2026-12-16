@@ -54,12 +54,13 @@ T.ToolTip {
      * not as a layered window (issue 687; style/Menu.qml says more).
      * Fusion's tooltip covers its whole window, so it looks the same. */
     function drawOpaque(w) {
-        if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip && w.color.a < 1)
+        if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip)
             w.color = control.palette.toolTipBase
     }
 
     /* Qt shows its window again where it last stood among the system's
      * windows; a menu raised since would cover it (issue 755) */
+    onAboutToShow: if (control.contentItem) control.drawOpaque(control.contentItem.Window.window)
     onOpened: {
         const w = control.contentItem ? control.contentItem.Window.window : null
         if (w && (w.flags & Qt.WindowType_Mask) === Qt.ToolTip) {

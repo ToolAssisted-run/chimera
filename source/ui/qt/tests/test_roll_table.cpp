@@ -44,6 +44,8 @@ ApplicationWindow {
         model: rows
         columns: [{ title: "Name", width: 200 }]
         cellText: (roles, row, column) => roles.name
+        cellColor: (roles, row, column) => row === 0 ? "#E4DCFA" : row === 1 ? "#382B4A" : ""
+        rollColor: (role) => role === "RollSelection" ? "#094771" : role === "RollSelectionText" ? "#FFFFFF" : ""
         // as TAStudio's: the row clicked is the window's row
         onClicked: (row, column) => { told += (told === "" ? "" : ",") + row; current = row }
     }
@@ -115,7 +117,22 @@ int main(int argc, char **argv)
 	for (QQuickItem *child : table->childItems())
 		if (child->inherits("QQuickListView")) list = child;
 	CHECK(list != nullptr);
-	if (list != nullptr) CHECK(rows_and_bar::rowsUnderBar(list, "a branch list", true) == 0);
+	if (list != nullptr)
+	{
+		CHECK(rows_and_bar::rowsUnderBar(list, "a branch list", true) == 0);
+		/* a selected coloured row uses the solid RollSelection colour instead
+		 * of a faint blend over its base colour, while an unselected coloured
+		 * row keeps its own colour (owner, 2026-12-16, issue 850) */
+		auto cellColor = [&](int rowIndex) -> QColor {
+			QQuickItem *row = rows_and_bar::rowAt(list, rowIndex);
+			if (row == nullptr) return QColor();
+			for (QQuickItem *child : row->childItems())
+				if (child->inherits("QQuickRectangle")) return child->property("color").value<QColor>();
+			return QColor();
+		};
+		CHECK(cellColor(0) == QColor(0x09, 0x47, 0x71));
+		CHECK(cellColor(1) == QColor(0x38, 0x2B, 0x4A));
+	}
 
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;

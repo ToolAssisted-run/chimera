@@ -366,8 +366,21 @@ ApplicationWindow {
     Connections { target: tas.clipboard; function onFailed() { tas.status = qsTrId("common.clipboard_busy") } }
 
     SplitView {
+        id: splitView
         anchors.fill: parent
         orientation: Qt.Horizontal
+        // clicking anywhere outside the active inline editor commits it (buttons with TabFocus don't move focus on click)
+        TapHandler {
+            grabPermissions: PointerHandler.ApprovesTakeOverByAnything
+            onPressedChanged: if (pressed && tas.mainRoll) {
+                for (let i = 0; i < rollRepeater.count; i++) {
+                    const roll = rollRepeater.itemAt(i)
+                    if (!roll || !roll.inlineEditing) continue
+                    const pt = roll.mapFromItem(splitView, point.position)
+                    if (!roll.inlineContains(pt)) roll.commitInline()
+                }
+            }
+        }
 
         Item {
             SplitView.fillWidth: true
@@ -411,7 +424,7 @@ ApplicationWindow {
             // used, and they scroll together unless Sync scroll is off
             GridLayout {
                 id: rollsArea
-                anchors { left: parent.left; top: parent.top; bottom: tas.pianoRoll.horizontal ? across.top : axisBar.top; right: tas.pianoRoll.horizontal ? parent.right : scroll.left }
+                anchors { left: parent.left; top: parent.top; bottom: tas.pianoRoll.horizontal ? across.top : parent.bottom; right: tas.pianoRoll.horizontal ? parent.right : scroll.left }
                 flow: tas.pianoRoll.horizontal ? GridLayout.TopToBottom : GridLayout.LeftToRight
                 rows: tas.pianoRoll.horizontal ? Math.max(1, tas.pianoRoll.rollCount) : 1
                 columns: tas.pianoRoll.horizontal ? 1 : Math.max(1, tas.pianoRoll.rollCount)
@@ -459,6 +472,120 @@ ApplicationWindow {
                         colors: tas.pianoRoll.rollColors
                         rollFont: tas.pianoRoll.rollFont
                         onCellPressed: (row, column, alt) => { oneRoll.use(); tas.pianoRoll.run("press", [row, column, alt]) }
+                        onCellDoubleClicked: (row, column) => { oneRoll.use(); axisEditorBox.openFor(row, column) }
+                        onEmptyPressed: { if (tas.pianoRoll.pickedAxis >= 0) tas.pianoRoll.run("unpick") }
+                        onFrameNumberPressed: { if (tas.pianoRoll.pickedAxis >= 0) tas.pianoRoll.run("unpick") }
+                        Keys.onEscapePressed: (event) => {
+                            if (tas.pianoRoll.pickedAxis >= 0) {
+                                tas.pianoRoll.run("unpick")
+                                event.accepted = true
+                            }
+                        }
+                        onTopRowChanged: axisEditorBox.reposition()
+                        onScrollChanged: axisEditorBox.reposition()
+                        onLookChanged: axisEditorBox.reposition()
+                        onWidthChanged: axisEditorBox.reposition()
+                        onHeightChanged: axisEditorBox.reposition()
+                        Connections {
+                            target: tas.pianoRoll
+                            function onFrameCountChanged() { if (tas.pianoRoll.frameCount === 0 && axisEditorBox.editing) axisEditorBox.cancelAndClose() }
+                            function onPickedAxisChanged() { if (tas.pianoRoll.pickedAxis < 0 && axisEditorBox.editing) axisEditorBox.cancelAndClose() }
+                        }
+                        FontMetrics { id: rollFontMetrics; font: oneRoll.rollQFont }
+                        readonly property alias inlineEditing: axisEditorBox.editing
+                        function inlineContains(pt) {
+                            return pt.x >= axisEditorBox.x && pt.x < axisEditorBox.x + axisEditorBox.width
+                                && pt.y >= axisEditorBox.y && pt.y < axisEditorBox.y + axisEditorBox.height
+                        }
+                        function commitInline() { axisEditorBox.commitAndClose() }
+                        // inline editor for a double-clicked analog/mouse cell (user-decided, 2026-12-16, issue 849)
+                        Rectangle {
+                            id: axisEditorBox
+                            objectName: oneRoll.index === 0 ? "axisInlineEditor" : "axisInlineEditor" + (oneRoll.index + 1)
+                            visible: false
+                            z: 10
+                            color: palette.base
+                            border.color: palette.highlight
+                            border.width: 2
+                            property bool editing: false
+                            property int editFrame: -1
+                            property int editAxis: -1
+                            property int editColumn: -1
+                            property int editMin: 0
+                            property int editMax: 0
+                            property int editOldValue: 0
+
+                            function reposition() {
+                                if (!editing) return
+                                const r = oneRoll.cellRect(editFrame, editColumn)
+                                if (r.width <= 0 || r.height <= 0) { commitAndClose(); return }
+                                const minH = Math.max(r.height, Math.ceil(rollFontMetrics.height + 4))
+                                const w = Math.min(oneRoll.horizontal ? Math.max(r.width, r.height) : r.width, oneRoll.width)
+                                const h = Math.min(oneRoll.horizontal ? minH : Math.max(r.height, minH), oneRoll.height)
+                                const cy = r.y + (r.height - h) / 2
+                                x = Math.max(0, Math.min(r.x, Math.max(0, oneRoll.width - w)))
+                                y = Math.max(0, Math.min(cy, Math.max(0, oneRoll.height - h)))
+                                width = w
+                                height = h
+                            }
+
+                            function openFor(row, column) {
+                                if (tas.pianoRoll.pickedAxis < 0 || tas.pianoRoll.pickedFrame !== row || tas.pianoRoll.pickedColumn !== column) return
+                                const r = oneRoll.cellRect(row, column)
+                                if (r.width <= 0 || r.height <= 0) return
+                                editFrame = row
+                                editAxis = tas.pianoRoll.pickedAxis
+                                editColumn = column
+                                editMin = tas.pianoRoll.axisMin
+                                editMax = tas.pianoRoll.axisMax
+                                editOldValue = tas.pianoRoll.axisValue
+                                editing = true
+                                reposition()
+                                axisInput.text = String(editOldValue)
+                                visible = true
+                                axisInput.forceActiveFocus()
+                                axisInput.selectAll()
+                            }
+
+                            function commitAndClose() {
+                                if (!editing) return
+                                editing = false
+                                visible = false
+                                const s = axisInput.text.trim()
+                                if (s !== "" && s !== "-") {
+                                    const raw = parseInt(s, 10)
+                                    if (!isNaN(raw)) {
+                                        const clamped = Math.max(editMin, Math.min(editMax, raw))
+                                        if (clamped !== editOldValue) tas.pianoRoll.run("setAxis", [editFrame, editAxis, clamped])
+                                    }
+                                }
+                            }
+
+                            function cancelAndClose() {
+                                if (!editing) return
+                                editing = false
+                                visible = false
+                                oneRoll.forceActiveFocus()
+                            }
+
+                            TextInput {
+                                id: axisInput
+                                objectName: oneRoll.index === 0 ? "axisInlineInput" : "axisInlineInput" + (oneRoll.index + 1)
+                                anchors { fill: parent; leftMargin: 2; rightMargin: 3 }
+                                font: oneRoll.rollQFont
+                                color: palette.text
+                                selectionColor: palette.highlight
+                                selectedTextColor: palette.highlightedText
+                                horizontalAlignment: TextInput.AlignRight
+                                verticalAlignment: TextInput.AlignVCenter
+                                selectByMouse: true
+                                clip: true
+                                validator: RegularExpressionValidator { regularExpression: axisEditorBox.editMin < 0 ? /^-?\d*$/ : /^\d*$/ }
+                                onAccepted: { axisEditorBox.commitAndClose(); oneRoll.forceActiveFocus() }
+                                Keys.onEscapePressed: (event) => { event.accepted = true; axisEditorBox.cancelAndClose() }
+                                onActiveFocusChanged: if (!activeFocus && axisEditorBox.editing) axisEditorBox.commitAndClose()
+                            }
+                        }
                         onColumnMenuRequested: (column, name, autoHeld, x, y) => { oneRoll.use(); columnMenu.name = name; columnMenu.autoHeld = autoHeld; columnMenu.popup() }
                         // a control's title: its name, and beside it what this game calls it, as Chimera's tooltip
                         onTitleHovered: (name, x, y) => {
@@ -496,7 +623,11 @@ ApplicationWindow {
                             // only a drag of the bar moves the roll; the binding above moves the bar
                             onPositionChanged: if (pressed) oneRoll.scrollX = Math.round(position * (oneRoll.viewExtent + oneRoll.scrollMax))
                         }
-                        onFrameClicked: (row) => { oneRoll.use(); tas.session.run("seekAsking", [row]) }
+                        onFrameClicked: (row) => {
+                            oneRoll.use()
+                            if (tas.pianoRoll.pickedAxis >= 0) tas.pianoRoll.run("unpick")
+                            tas.session.run("seekAsking", [row])
+                        }
                         // a double click on a frame number sets a marker there, or edits the person's own (issue 436)
                         onFrameDoubleClicked: (row) => {
                             const text = tas.pianoRoll.run("setMarkerAt", [row])
@@ -525,37 +656,11 @@ ApplicationWindow {
                     }
                 }
             }
-            // the analog cell picked: its value, set here
-            RowLayout {
-                id: axisBar
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: visible ? 4 : 0 }
-                height: visible ? implicitHeight : 0
-                visible: tas.pianoRoll.pickedAxis >= 0
-                Label { text: qsTrId("tastudio.frame_2").arg(tas.pianoRoll.axisName).arg(String(tas.pianoRoll.pickedFrame)) }
-                SpinBox {
-                    id: axisSpin
-                    editable: true
-                    from: tas.pianoRoll.axisMin
-                    to: tas.pianoRoll.axisMax
-                    value: tas.pianoRoll.axisValue
-                    // what is typed in the box, whether or not the box has taken it as its value yet
-                    function typed() {
-                        const v = valueFromText(contentItem.text, locale)
-                        return isNaN(v) ? value : Math.max(from, Math.min(to, v))
-                    }
-                    // Enter, the keypad's too, sets what was typed as Set does: the box's text field
-                    // takes the key, so a key handler on the box never saw it (issue 676)
-                    Connections { target: axisSpin.contentItem; function onAccepted() { axisSet.clicked() } }
-                }
-                Button { id: axisSet; text: qsTrId("tastudio.set"); onClicked: tas.pianoRoll.run("setAxis", [tas.pianoRoll.pickedFrame, tas.pianoRoll.pickedAxis, axisSpin.typed()]) }
-                Item { Layout.fillWidth: true }
-                Button { text: qsTrId("tastudio.done"); onClicked: tas.pianoRoll.run("unpick") }
-            }
             // turned on its side: the frames scroll across, along the bottom
             ScrollBar {
                 id: across
                 visible: tas.pianoRoll.horizontal
-                anchors { left: parent.left; right: parent.right; bottom: axisBar.top }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: visible ? implicitHeight : 0
                 orientation: Qt.Horizontal
                 policy: ScrollBar.AlwaysOn
@@ -566,7 +671,7 @@ ApplicationWindow {
             ScrollBar {
                 id: scroll
                 visible: !tas.pianoRoll.horizontal
-                anchors { right: parent.right; top: parent.top; bottom: axisBar.top }
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: visible ? implicitWidth : 0
                 orientation: Qt.Vertical
                 policy: ScrollBar.AlwaysOn

@@ -463,6 +463,7 @@ private:
 	 * part of the stroke under way) */
 	bool paintAxis(int64_t first, int64_t last, int64_t axis, int64_t value, bool join, std::string &error);
 	void pickAxis(int64_t frame, int64_t axis);
+	void clearPickedAxis();
 	int64_t dragAxisValue_ = 0;
 	/* a press on an analog cell edits nothing: the drag's first cell starts
 	 * the step, the rest join it */

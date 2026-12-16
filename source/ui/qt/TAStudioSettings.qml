@@ -22,10 +22,10 @@ ApplicationWindow {
     property var themeColorsOf: () => "{}"
     property Window ownerWindow: null
     title: qsTrId("tastudio_settings.tastudio_settings")
-    width: 440
-    height: 540
-    minimumWidth: 440
-    minimumHeight: 520
+    width: Math.max(560, minimumWidth)
+    height: Math.min(720, Math.max(minimumHeight, Screen.desktopAvailableHeight - 80))
+    minimumWidth: Math.max(480, Math.ceil(tabs.contentWidth + 24), Math.ceil(buttonRow.implicitWidth + 24))
+    minimumHeight: 460
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.ownerWindow
 
@@ -170,14 +170,43 @@ ApplicationWindow {
         onObjectAdded: if (win.visible) Qt.callLater(win.readPatterns)
     }
 
-    component Check: CheckBox { padding: 2 }
+    component Check: CheckBox {
+        id: check
+        padding: 2
+        Layout.fillWidth: true
+        contentItem: Text {
+            leftPadding: check.indicator && !check.mirrored ? check.indicator.width + check.spacing : 0
+            rightPadding: check.indicator && check.mirrored ? check.indicator.width + check.spacing : 0
+            text: check.text
+            font: check.font
+            color: check.palette.windowText
+            wrapMode: Text.WordWrap
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
     component NumberBox: SpinBox { editable: true; Layout.preferredWidth: 100 }
+    // a tab's body wraps its checks inside the window and scrolls when taller than the window (issue 847)
+    component TabPage: ScrollView {
+        id: page
+        default property alias items: pageCol.data
+        property real rowSpacing: 4
+        readonly property real innerWidth: Math.max(0, availableWidth - (ScrollBar.vertical.visible ? ScrollBar.vertical.width + 2 : 0))
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ColumnLayout {
+            id: pageCol
+            width: page.innerWidth
+            spacing: page.rowSpacing
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 8
         TabBar {
             id: tabs
+            objectName: "tastudioSettingsTabs"
             Layout.fillWidth: true
             TabButton { text: qsTrId("tastudio_settings.appearance"); width: implicitWidth }
             TabButton { text: qsTrId("tastudio_settings.autosave"); width: implicitWidth }
@@ -191,47 +220,51 @@ ApplicationWindow {
             Layout.fillHeight: true
 
             // ---- Appearance ----
-            ColumnLayout {
-                spacing: 4
+            TabPage {
+                objectName: "tastudioTab0"
+                rowSpacing: 4
                 RowLayout {
-                    Button { text: qsTrId("tastudio_settings.set_font"); Layout.preferredWidth: 90; onClicked: fontDialog.open() }
-                    Button { text: qsTrId("tastudio_settings.set_colors"); Layout.preferredWidth: 90; onClicked: colorsWindow.openWith(win.rollColors) }
+                    Button { text: qsTrId("tastudio_settings.set_font"); Layout.minimumWidth: 90; Layout.preferredWidth: Math.max(90, Math.ceil(implicitWidth)); onClicked: fontDialog.open() }
+                    Button { text: qsTrId("tastudio_settings.set_colors"); Layout.minimumWidth: 90; Layout.preferredWidth: Math.max(90, Math.ceil(implicitWidth)); onClicked: colorsWindow.openWith(win.rollColors) }
                 }
                 Check { text: qsTrId("tastudio_settings.denote_states_with_icons"); checked: win.statesIcons; onToggled: win.statesIcons = checked }
                 Check { text: qsTrId("tastudio_settings.denote_states_with_background_color"); checked: win.statesColor; onToggled: win.statesColor = checked }
                 Check { text: qsTrId("tastudio_settings.denote_markers_with_icons"); checked: win.markersIcons; onToggled: win.markersIcons = checked }
                 Check { text: qsTrId("tastudio_settings.denote_markers_with_color_on_frame"); checked: win.markersColor; onToggled: win.markersColor = checked }
-                Label { text: qsTrId("tastudio_settings.movie_settings"); font.bold: true; font.pointSize: Qt.application.font.pointSize * 1.2; Layout.topMargin: 6 }
+                Label { text: qsTrId("tastudio_settings.movie_settings"); font.bold: true; font.pointSize: Qt.application.font.pointSize * 1.2; Layout.topMargin: 6; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 Check { text: qsTrId("tastudio_settings.rotate_input_roll"); checked: win.rotate; onToggled: win.rotate = checked }
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.lag_frames_to_hide") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.lag_frames_to_hide"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 0; to: 10; value: win.lagToHide; onValueModified: win.lagToHide = value }
                 }
                 Check { text: qsTrId("tastudio_settings.hide_was_lag_frames"); checked: win.hideWasLag; onToggled: win.hideWasLag = checked }
-                Item { Layout.fillHeight: true }
             }
 
             // ---- Autosave ----
-            ColumnLayout {
-                spacing: 4
+            TabPage {
+                objectName: "tastudioTab1"
+                rowSpacing: 4
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.autosave_frequency") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.autosave_frequency"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 0; to: 10000000; value: win.autosaveSeconds; onValueModified: win.autosaveSeconds = value; Layout.preferredWidth: 120 }
                     Label { text: qsTrId("tastudio_settings.seconds") }
                 }
-                Label { text: qsTrId("tastudio_settings.set_to_0_to_disable_autosave") }
+                Label { text: qsTrId("tastudio_settings.set_to_0_to_disable_autosave"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 Check { text: qsTrId("tastudio_settings.save_as_backup_no_greenzone"); checked: win.autosaveAsBackup; onToggled: win.autosaveAsBackup = checked; Layout.topMargin: 30 }
                 Check { text: qsTrId("tastudio_settings.when_manually_saving_also_save_backup"); checked: win.backupOnSave; onToggled: win.backupOnSave = checked }
-                Item { Layout.fillHeight: true }
             }
 
             // ---- Paint Patterns ----
-            ColumnLayout {
-                spacing: 6
-                RowLayout {
+            TabPage {
+                objectName: "tastudioTab2"
+                rowSpacing: 6
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
                     GroupBox {
                         title: qsTrId("tastudio_settings.use_pattern_for_painting")
-                        Layout.alignment: Qt.AlignTop
                         ColumnLayout {
                             spacing: 0
                             Repeater {
@@ -248,7 +281,6 @@ ApplicationWindow {
                     }
                     GroupBox {
                         title: qsTrId("tastudio_settings.choose_pattern")
-                        Layout.alignment: Qt.AlignTop
                         ColumnLayout {
                             spacing: 0
                             Repeater {
@@ -270,7 +302,8 @@ ApplicationWindow {
                 GroupBox {
                     id: patternEditor
                     title: qsTrId("tastudio_settings.set_custom_patterns_per_movie")
-                    Layout.preferredWidth: 270
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 360
                     // the control picked, its runs, and the line picked (the last is "Loop to")
                     property string control: ""
                     property int line: 0
@@ -382,14 +415,16 @@ ApplicationWindow {
                         RowLayout {
                             Button {
                                 text: qsTrId("tastudio_settings.insert")
-                                Layout.preferredWidth: 70
+                                Layout.minimumWidth: 70
+                                Layout.preferredWidth: Math.max(70, Math.ceil(implicitWidth))
                                 enabled: patternEditor.pattern !== undefined
                                 onClicked: patternEditor.edit(p => p.runs.splice(Math.min(patternEditor.line, p.runs.length), 0, { v: p.button ? false : p.neutral, n: 1 }))
                             }
                             Item { Layout.fillWidth: true }
                             Button {
                                 text: qsTrId("tastudio_settings.delete")
-                                Layout.preferredWidth: 70
+                                Layout.minimumWidth: 70
+                                Layout.preferredWidth: Math.max(70, Math.ceil(implicitWidth))
                                 enabled: patternEditor.pattern !== undefined && !patternEditor.onLoop && patternEditor.pattern.runs.length > 1
                                 onClicked: patternEditor.edit(p => p.runs.splice(patternEditor.line, 1))
                             }
@@ -402,12 +437,12 @@ ApplicationWindow {
                         }
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
 
             // ---- Input Roll ----
-            ColumnLayout {
-                spacing: 4
+            TabPage {
+                objectName: "tastudioTab3"
+                rowSpacing: 4
                 Check { text: qsTrId("tastudio_settings.when_following_cursor_scroll_at_every"); checked: win.followAlways; onToggled: win.followAlways = checked }
                 GroupBox {
                     title: qsTrId("tastudio_settings.scroll_to_cursor_method")
@@ -427,7 +462,8 @@ ApplicationWindow {
                     }
                 }
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.wheel_scroll_speed") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.wheel_scroll_speed"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 0; to: 100; value: win.wheelRows; onValueModified: win.wheelRows = value }
                     Label { text: qsTrId("tastudio_settings.frames_per_tick") }
                 }
@@ -437,31 +473,34 @@ ApplicationWindow {
                     checked: win.editHidden
                     onToggled: win.editHidden = checked
                 }
-                Item { Layout.fillHeight: true }
             }
 
             // ---- Misc ----
-            ColumnLayout {
-                spacing: 4
+            TabPage {
+                objectName: "tastudioTab4"
+                rowSpacing: 4
                 GridLayout {
                     columns: 2
-                    Label { text: qsTrId("tastudio_settings.rewind_step"); Layout.preferredWidth: 110 }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.rewind_step"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 1; to: 100; value: win.rewindStep; onValueModified: win.rewindStep = value }
-                    Label { text: qsTrId("tastudio_settings.fast_rewind_step") }
+                    Label { text: qsTrId("tastudio_settings.fast_rewind_step"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 1; to: 100; value: win.rewindStepFast; onValueModified: win.rewindStepFast = value }
-                    Label { text: qsTrId("tastudio_settings.max_undo_count") }
+                    Label { text: qsTrId("tastudio_settings.max_undo_count"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { from: 1; to: 10000; value: win.maxUndo; onValueModified: win.maxUndo = value }
                 }
                 // a seek estimated to take longer asks first; 0 never asks (user-decided, 2026-11-15, issue 595)
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.ask_before_a_seek_longer_than") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.ask_before_a_seek_longer_than"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { objectName: "longSeekAskSeconds"; from: 0; to: 86400; value: win.longSeekAskSeconds; onValueModified: win.longSeekAskSeconds = value }
                     Label { text: qsTrId("tastudio_settings.seconds") }
                 }
                 Label { text: qsTrId("tastudio_settings.a_seek_that_would_replay_for"); wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.bottomMargin: 4 }
                 // how often the copy kept against a crash is written; 0 keeps none (user-decided, 2026-12-07, issue 746)
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.crash_copy_every") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.crash_copy_every"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox { objectName: "crashCopySeconds"; from: 0; to: 86400; value: win.crashCopySeconds; onValueModified: win.crashCopySeconds = value }
                     Label { text: qsTrId("tastudio_settings.seconds") }
                 }
@@ -485,7 +524,8 @@ ApplicationWindow {
                 // every marker's frame in the greenzone, whatever its period (owner, 2026-11-08)
                 Check { objectName: "markerFramesInGreenzone"; text: qsTrId("tastudio_settings.keep_every_marker_s_frame_in_the"); checked: win.markerFramesInGreenzone; onToggled: win.markerFramesInGreenzone = checked }
                 RowLayout {
-                    Label { text: qsTrId("tastudio_settings.branch_screenshot_size_pixels") }
+                    Layout.fillWidth: true
+                    Label { text: qsTrId("tastudio_settings.branch_screenshot_size_pixels"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     NumberBox {
                         from: 64
                         to: 4096
@@ -507,13 +547,14 @@ ApplicationWindow {
                     ToolTip.delay: 600
                     ToolTip.text: qsTrId("tastudio_settings.branch_screenshots_osd_about")
                 }
-                Item { Layout.fillHeight: true }
             }
         }
         RowLayout {
+            id: buttonRow
+            objectName: "tastudioButtonRow"
             Item { Layout.fillWidth: true }
-            Button { text: qsTrId("common.apply"); Layout.preferredWidth: 80; onClicked: win.apply() }
-            Button { text: qsTrId("common.cancel"); Layout.preferredWidth: 80; onClicked: win.close() }
+            Button { text: qsTrId("common.apply"); Layout.minimumWidth: 80; Layout.preferredWidth: Math.max(80, Math.ceil(implicitWidth)); onClicked: win.apply() }
+            Button { text: qsTrId("common.cancel"); Layout.minimumWidth: 80; Layout.preferredWidth: Math.max(80, Math.ceil(implicitWidth)); onClicked: win.close() }
         }
     }
 
@@ -529,8 +570,10 @@ ApplicationWindow {
         id: colorsWindow
         objectName: "tastudioColorsWindow"
         title: qsTrId("tastudio_settings.edit_tastudio_colors")
-        width: 300
-        height: 400
+        width: Math.max(300, Math.ceil(colorsCol.implicitWidth + 16))
+        height: Math.max(400, Math.ceil(colorsCol.implicitHeight + 16))
+        minimumWidth: Math.max(300, Math.ceil(colorsCol.implicitWidth + 16))
+        minimumHeight: Math.max(400, Math.ceil(colorsCol.implicitHeight + 16))
         modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
         transientParent: win
         // the colours being chosen ({} is the theme's), and the theme's
@@ -544,6 +587,7 @@ ApplicationWindow {
         }
         function shown(role) { return colorsWindow.own[role] !== undefined ? colorsWindow.own[role] : (colorsWindow.theme[role] || "transparent") }
         ColumnLayout {
+            id: colorsCol
             anchors.fill: parent
             anchors.margins: 8
             spacing: 2
@@ -574,10 +618,11 @@ ApplicationWindow {
             }
             Item { Layout.fillHeight: true }
             RowLayout {
+                objectName: "tastudioColorsButtonRow"
                 Layout.alignment: Qt.AlignRight
-                Button { text: qsTrId("tastudio_settings.defaults"); Layout.preferredWidth: 75; onClicked: colorsWindow.own = {} }
-                Button { text: qsTrId("common.cancel"); Layout.preferredWidth: 75; onClicked: colorsWindow.close() }
-                Button { text: qsTrId("common.ok"); Layout.preferredWidth: 75; onClicked: { win.rollColors = JSON.stringify(colorsWindow.own); colorsWindow.close() } }
+                Button { text: qsTrId("tastudio_settings.defaults"); Layout.minimumWidth: 75; Layout.preferredWidth: Math.max(75, Math.ceil(implicitWidth)); onClicked: colorsWindow.own = {} }
+                Button { text: qsTrId("common.cancel"); Layout.minimumWidth: 75; Layout.preferredWidth: Math.max(75, Math.ceil(implicitWidth)); onClicked: colorsWindow.close() }
+                Button { text: qsTrId("common.ok"); Layout.minimumWidth: 75; Layout.preferredWidth: Math.max(75, Math.ceil(implicitWidth)); onClicked: { win.rollColors = JSON.stringify(colorsWindow.own); colorsWindow.close() } }
             }
         }
         ColorDialog {
