@@ -2330,11 +2330,19 @@ static void noteNames(uintptr_t op, uintptr_t a, uintptr_t r)
 		CE_NAMES(glCreateSamplers, kNameSampler, n, samplers, true)
 		CE_NAMES(glDeleteSamplers, kNameSampler, count, samplers, false)
 		CE_NAMES(glGenQueries, kNameQuery, n, ids, true)
+		CE_NAMES(glGenQueriesEXT, kNameQuery, n, ids, true)
+		CE_NAMES(glGenOcclusionQueriesNV, kNameQuery, n, ids, true)
 		CE_NAMES(glCreateQueries, kNameQuery, n, ids, true)
 		CE_NAMES(glDeleteQueries, kNameQuery, n, ids, false)
+		CE_NAMES(glDeleteQueriesEXT, kNameQuery, n, ids, false)
+		CE_NAMES(glDeleteOcclusionQueriesNV, kNameQuery, n, ids, false)
 		CE_NAMES(glGenVertexArrays, kNameVertexArray, n, arrays, true)
+		CE_NAMES(glGenVertexArraysAPPLE, kNameVertexArray, n, arrays, true)
+		CE_NAMES(glGenVertexArraysOES, kNameVertexArray, n, arrays, true)
 		CE_NAMES(glCreateVertexArrays, kNameVertexArray, n, arrays, true)
 		CE_NAMES(glDeleteVertexArrays, kNameVertexArray, n, arrays, false)
+		CE_NAMES(glDeleteVertexArraysAPPLE, kNameVertexArray, n, arrays, false)
+		CE_NAMES(glDeleteVertexArraysOES, kNameVertexArray, n, arrays, false)
 		CE_NAMES(glGenProgramPipelines, kNamePipeline, n, pipelines, true)
 		CE_NAMES(glCreateProgramPipelines, kNamePipeline, n, pipelines, true)
 		CE_NAMES(glDeleteProgramPipelines, kNamePipeline, n, pipelines, false)
@@ -2381,6 +2389,7 @@ static void noteNames(uintptr_t op, uintptr_t a, uintptr_t r)
  * the state. Null for a guest that does not keep one, and once its session
  * has ended. */
 static const ChimeraGlNameMarks *g_nameMarks;
+static const ChimeraGlNameMarksLive *g_nameMarksLive;
 static_assert(int(CHIMERA_GL_NAME_TEXTURE) == int(kNameTexture) && int(CHIMERA_GL_NAME_BUFFER) == int(kNameBuffer)
 	&& int(CHIMERA_GL_NAME_FRAMEBUFFER) == int(kNameFramebuffer) && int(CHIMERA_GL_NAME_RENDERBUFFER) == int(kNameRenderbuffer)
 	&& int(CHIMERA_GL_NAME_SAMPLER) == int(kNameSampler) && int(CHIMERA_GL_NAME_QUERY) == int(kNameQuery)
@@ -2403,6 +2412,34 @@ static bool keepsMark(int kind)
 static uint32_t nameMark(int kind)
 {
 	return keepsMark(kind) ? g_nameMarks->high[kind] : 0;
+}
+
+/* Returns the guest's live-name bitset for `kind` when the guest provides
+ * ChimeraGlNameMarksLive and every address is readable guest memory. */
+static bool liveBitmapOf(int kind, const uint64_t *&bits, uint32_t &words)
+{
+	const ChimeraGlNameMarksLive *ml = g_nameMarksLive;
+	if (ml == nullptr || !guestCan(ml, sizeof(*ml), false))
+		return false;
+	if (ml->live_magic != CHIMERA_GL_NAME_LIVE_MAGIC || kind < 0
+		|| (uint32_t)kind >= ml->live_kinds || kind >= 16)
+		return false;
+	const uint32_t w = ml->words[kind];
+	const uint64_t addr = ml->bits[kind];
+	if (w == 0)
+	{
+		bits = nullptr;
+		words = 0;
+		return true;
+	}
+	if (w > (1u << 18) || addr == 0)
+		return false;
+	const auto *ptr = reinterpret_cast<const uint64_t *>((uintptr_t)addr);
+	if (!guestCan(ptr, (size_t)w * sizeof(uint64_t), false))
+		return false;
+	bits = ptr;
+	words = w;
+	return true;
 }
 
 /* The names reserveNames took again as empty programs, in this context.
@@ -2457,6 +2494,19 @@ static size_t reserveNames()
 		const uint32_t mark = nameMark(k);
 		const uint32_t top = marked ? mark : glNames().highest(k);
 		if (top == 0) continue;
+		const uint64_t *liveBits = nullptr;
+		uint32_t liveWords = 0;
+		const bool hasLive = marked && liveBitmapOf(k, liveBits, liveWords);
+		auto want = [&](uint32_t n) -> bool {
+			if (n == 0 || n > top) return false;
+			if (hasLive)
+			{
+				const uint32_t w = n >> 6;
+				return w < liveWords ? (((liveBits[w] >> (n & 63u)) & 1ull) != 0) : true;
+			}
+			if (marked) return n <= mark;
+			return glNames().isLive(k, n);
+		};
 		std::vector<GLuint> got;
 		if (k == kNameList)
 		{
@@ -2502,8 +2552,7 @@ static size_t reserveNames()
 		std::vector<bool> taken(top + 1, false);
 		for (GLuint g : got)
 		{
-			if (g == 0) continue;
-			if (g <= top && (glNames().isLive(k, g) || g <= mark))
+			if (want(g))
 			{
 				taken[g] = true;
 				if (k == kNameProgram)
@@ -2512,11 +2561,11 @@ static size_t reserveNames()
 					standInPrograms()[g] = true;
 				}
 			}
-			else back.push_back(g);
+			else if (g != 0) back.push_back(g);
 		}
 		for (uint32_t n = 1; n <= top; n++)
 		{
-			if (!glNames().isLive(k, n)) continue;
+			if (hasLive ? !want(n) : !glNames().isLive(k, n)) continue;
 			if (taken[n]) kept++;
 			else missed++;
 		}
@@ -3210,6 +3259,7 @@ static uintptr_t ce_gl_dispatch_one(uintptr_t op, uintptr_t a, uintptr_t b,
 		case GL_OP_NAME_MARKS:
 			/* where the guest keeps its marks; see g_nameMarks */
 			g_nameMarks = a != 0 && b >= sizeof(ChimeraGlNameMarks) ? reinterpret_cast<const ChimeraGlNameMarks *>(a) : nullptr;
+			g_nameMarksLive = a != 0 && b >= sizeof(ChimeraGlNameMarksLive) ? reinterpret_cast<const ChimeraGlNameMarksLive *>(a) : nullptr;
 			return g_nameMarks != nullptr ? 1 : 0;
 
 		case GL_OP_LIST_LENGTH:
@@ -3603,6 +3653,7 @@ extern "C" void ce_gl_session_end(void)
 	forgetContext();
 	glNames().clear();
 	g_nameMarks = nullptr;   /* the guest's memory goes with its session */
+	g_nameMarksLive = nullptr;
 	g_ready = false;
 	g_context_id = 0;
 	g_description[0] = 0;
