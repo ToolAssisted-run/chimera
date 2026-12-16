@@ -28109,3 +28109,43 @@ omits `.gb`, `WSC` omits `.ws`, `NGPC` omits `.ngp`, `SGX` omits `.pce`,
 `MSX2` omits `.msx`) follow the same backward-compatible machine extension
 pattern and keep working unless narrowed machines fail to declare a format
 they accept.
+
+## OpenGL live-name tracking beside high-water marks (user-decided, 2026-12-16)
+
+When carrying out the 2026-12-15 decision to delete held OpenGL names before
+rebuilding on state load, four OpenGL cores still grew across repeated
+load-play-save cycles on the GTX 1060 even when live objects were deleted:
+Flycast (`+32` textures, `+1` framebuffer, `+1` renderbuffer, `+2` programs
+per load) and Azahar (`+2` textures, `+1` framebuffer, `+1` program per load)
+already deleted all live objects, while Dolphin (after deleting its live
+queries, vertex arrays, samplers, buffers, and EFB pipelines) still grew by
+`+14` programs per load and Ruffle grew by `+30` programs and `+1` buffer per
+load.
+
+The shared cause was that `ChimeraGlNameMarks` in miniBox stored only a
+monotonic scalar high-water mark `high[16]` updated on object creation. Any
+temporary shader deleted immediately after `glLinkProgram` or scratch
+framebuffer/texture deleted before a savestate left dead numbers below
+`high[kind]` with no guest handle left to delete them. On every load,
+`reserveNames` in `gl_bridge.cpp` kept all `1..high[kind]` as stand-ins and
+never freed those deleted gaps.
+
+Decided by the owner on 2026-12-16: extend `ChimeraGlNameMarks` in miniBox
+backward-compatibly (`ChimeraGlNameMarksLive`, keeping `ChimeraGlNameMarks`
+first and checking `sizeof` in `GL_OP_NAME_MARKS` with no new opcode) to
+maintain per-kind live-name bitsets in guest memory on both creation and
+`glDelete*`, shrinking `high[kind]` when the top live name is freed. On
+state load, `reserveNames` uses only the restored guest's live bitset (never
+the host's post-save live table, keeping deterministic name assignment across
+processes and reloads) and returns unreferenced numbers to the driver at
+once. Older hosts and older cores keep working with scalar `high[]` alone.
+
+**Tested.** Both Mesa software OpenGL (`llvmpipe`, Mesa 25.2.8) and the
+NVIDIA GeForce GTX 1060 (driver 580.196.07) run `test_gl_session`'s new
+20-load loop with temporary shaders and scratch textures deleted before each
+state save (`program=3 (high 3), texture=3 (high 3)`, unchanged across all 20
+loads). With live-bitset tracking disabled on purpose in `reserveNames`,
+`engine_gl_session` fails on the first reload (`SIGABRT` at
+`test_gl_session.cpp:651`). Full Linux suite passes (`144 Ok`, `0 Fail`,
+`0 Skipped`; `witness`: `133 ok, 0 failed, 1 known`) and Windows x86_64
+cross-compile passes (`WIN EXIT=0`).

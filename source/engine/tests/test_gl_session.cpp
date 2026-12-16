@@ -534,6 +534,133 @@ int main(int argc, char **argv)
 	}
 	ce_gl_session_end();
 
+	/* ---- live-name bitsets (ChimeraGlNameMarksLive, user-decided
+	 * 2026-12-16): temporary shaders and scratch textures deleted before a
+	 * state save leave holes under high[]. With live bitsets, reserveNames()
+	 * frees those dead numbers instead of keeping empty stand-ins, so marks
+	 * stay flat and recreated objects keep the same names across 20 loads. ---- */
+	assert(ce_gl_start(err, (int32_t)sizeof err) != 0);
+	{
+		static uint64_t texBits[8], progBits[8];
+		static ChimeraGlNameMarksLive live{};
+		live.marks = ChimeraGlNameMarks{ CHIMERA_GL_NAME_MARKS_MAGIC, CHIMERA_GL_NAME_KINDS, { 0 } };
+		live.live_magic = CHIMERA_GL_NAME_LIVE_MAGIC;
+		live.live_kinds = CHIMERA_GL_NAME_KINDS;
+		std::memset(texBits, 0, sizeof texBits);
+		std::memset(progBits, 0, sizeof progBits);
+		live.bits[CHIMERA_GL_NAME_TEXTURE] = reinterpret_cast<uintptr_t>(texBits);
+		live.words[CHIMERA_GL_NAME_TEXTURE] = 8;
+		live.bits[CHIMERA_GL_NAME_PROGRAM] = reinterpret_cast<uintptr_t>(progBits);
+		live.words[CHIMERA_GL_NAME_PROGRAM] = 8;
+		assert(ce_gl_dispatch(GL_OP_NAME_MARKS, reinterpret_cast<uintptr_t>(&live), sizeof live, 0, 0, 0) == 1);
+		ce_gl_release();
+		auto bitsetFor = [&](int kind) -> uint64_t * {
+			return kind == CHIMERA_GL_NAME_TEXTURE ? texBits : progBits;
+		};
+		auto markOne = [&](int kind, GLuint name) {
+			if (name == 0) return;
+			if (name > live.marks.high[kind]) live.marks.high[kind] = name;
+			bitsetFor(kind)[name >> 6] |= (1ull << (name & 63u));
+		};
+		auto unmarkOne = [&](int kind, GLuint name) {
+			if (name == 0) return;
+			uint64_t *b = bitsetFor(kind);
+			b[name >> 6] &= ~(1ull << (name & 63u));
+			if (name == live.marks.high[kind])
+			{
+				uint32_t top = 0;
+				for (uint32_t w = live.words[kind]; w > 0; )
+				{
+					const uint64_t word = b[--w];
+					if (word != 0)
+					{
+						for (uint32_t b = 64; b > 0; )
+						{
+							if ((word & (1ull << --b)) != 0)
+							{
+								top = (w << 6) + b;
+								break;
+							}
+						}
+						break;
+					}
+				}
+				live.marks.high[kind] = top;
+			}
+		};
+		auto makeCycle = [&](GLuint &outProg, GLuint &outTex) {
+			ChimeraGlArgs_glCreateShader shArgs{ GL_VERTEX_SHADER };
+			const GLuint sh1 = (GLuint)call(CHIMERA_GL_OP_glCreateShader, &shArgs); markOne(CHIMERA_GL_NAME_PROGRAM, sh1);
+			const GLuint sh2 = (GLuint)call(CHIMERA_GL_OP_glCreateShader, &shArgs); markOne(CHIMERA_GL_NAME_PROGRAM, sh2);
+			outProg = (GLuint)ce_gl_dispatch(CHIMERA_GL_OP_glCreateProgram, 0, 0, 0, 0, 0); markOne(CHIMERA_GL_NAME_PROGRAM, outProg);
+			ChimeraGlArgs_glDeleteShader d1{ sh1 }; call(CHIMERA_GL_OP_glDeleteShader, &d1); unmarkOne(CHIMERA_GL_NAME_PROGRAM, sh1);
+			ChimeraGlArgs_glDeleteShader d2{ sh2 }; call(CHIMERA_GL_OP_glDeleteShader, &d2); unmarkOne(CHIMERA_GL_NAME_PROGRAM, sh2);
+
+			GLuint t[4] = {};
+			ChimeraGlArgs_glGenTextures gt{ 3, t }; call(CHIMERA_GL_OP_glGenTextures, &gt);
+			for (int i = 0; i < 3; i++) markOne(CHIMERA_GL_NAME_TEXTURE, t[i]);
+			ChimeraGlArgs_glGenTextures gtTop{ 1, &t[3] }; call(CHIMERA_GL_OP_glGenTextures, &gtTop);
+			markOne(CHIMERA_GL_NAME_TEXTURE, t[3]);
+			assert(live.marks.high[CHIMERA_GL_NAME_TEXTURE] == t[3]);
+			ChimeraGlArgs_glDeleteTextures dtTop{ 1, &t[3] }; call(CHIMERA_GL_OP_glDeleteTextures, &dtTop);
+			unmarkOne(CHIMERA_GL_NAME_TEXTURE, t[3]);
+			assert(live.marks.high[CHIMERA_GL_NAME_TEXTURE] == t[2]);
+			ChimeraGlArgs_glDeleteTextures dtHoles{ 2, t }; call(CHIMERA_GL_OP_glDeleteTextures, &dtHoles);
+			unmarkOne(CHIMERA_GL_NAME_TEXTURE, t[0]);
+			unmarkOne(CHIMERA_GL_NAME_TEXTURE, t[1]);
+			outTex = t[2];
+		};
+		auto dropLive = [&](GLuint prog, GLuint tex) {
+			ChimeraGlArgs_glDeleteProgram dp{ prog }; call(CHIMERA_GL_OP_glDeleteProgram, &dp); unmarkOne(CHIMERA_GL_NAME_PROGRAM, prog);
+			ChimeraGlArgs_glDeleteTextures dt{ 1, &tex }; call(CHIMERA_GL_OP_glDeleteTextures, &dt); unmarkOne(CHIMERA_GL_NAME_TEXTURE, tex);
+		};
+		struct LiveState
+		{
+			ChimeraGlNameMarksLive hdr;
+			uint64_t tex[8], prog[8];
+		};
+		auto saveLive = [&](LiveState &s) {
+			s.hdr = live;
+			std::memcpy(s.tex, texBits, sizeof texBits);
+			std::memcpy(s.prog, progBits, sizeof progBits);
+		};
+		auto restoreLive = [&](const LiveState &s) {
+			live = s.hdr;
+			std::memcpy(texBits, s.tex, sizeof texBits);
+			std::memcpy(progBits, s.prog, sizeof progBits);
+			live.bits[CHIMERA_GL_NAME_TEXTURE] = reinterpret_cast<uintptr_t>(texBits);
+			live.bits[CHIMERA_GL_NAME_PROGRAM] = reinterpret_cast<uintptr_t>(progBits);
+		};
+
+		GLuint firstProg = 0, firstTex = 0;
+		makeCycle(firstProg, firstTex);
+		ce_gl_release();
+		assert(live.marks.high[CHIMERA_GL_NAME_PROGRAM] == 3);
+		assert(live.marks.high[CHIMERA_GL_NAME_TEXTURE] == 3);
+		LiveState state{};
+		saveLive(state);
+		GLuint liveProg = firstProg, liveTex = firstTex;
+		for (int load = 0; load < 20; load++)
+		{
+			restoreLive(state);
+			ce_gl_state_loaded(400 + load);
+			dropLive(liveProg, liveTex);
+			GLuint nextProg = 0, nextTex = 0;
+			makeCycle(nextProg, nextTex);
+			ce_gl_release();
+			assert(nextProg == firstProg && nextTex == firstTex);
+			assert(live.marks.high[CHIMERA_GL_NAME_PROGRAM] == 3);
+			assert(live.marks.high[CHIMERA_GL_NAME_TEXTURE] == 3);
+			liveProg = nextProg;
+			liveTex = nextTex;
+			saveLive(state);
+		}
+		std::printf("test_gl_session: 20 loads with live-name bitsets and deleted holes: program=%u (high %u), texture=%u (high %u)\n",
+			(unsigned)liveProg, (unsigned)live.marks.high[CHIMERA_GL_NAME_PROGRAM],
+			(unsigned)liveTex, (unsigned)live.marks.high[CHIMERA_GL_NAME_TEXTURE]);
+	}
+	ce_gl_session_end();
+
 	/* ---- fences are named by the restored machine too (2026-12-12): the
 	 * guest keeps the highest generation of a fence name it was handed
 	 * (CHIMERA_GL_NAME_SYNC), and after a load the names start from it.

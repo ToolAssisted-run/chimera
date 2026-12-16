@@ -1324,6 +1324,16 @@ The owner decided (2026-12-15):
   would still see its marks rise. The bridge keeps a list of the stand-ins it
   took in the context and deletes one as a program whichever delete call
   names it.
+- **Live-name bitsets for deleted holes (user-decided, 2026-12-16).** Cores
+  that compile temporary shaders and delete them right after linking, or make
+  and delete scratch textures or framebuffers before saving a state, left
+  deleted gaps below `high[kind]`. With only scalar `high[]`, `reserveNames`
+  took those dead gaps as stand-ins again on every load, so a compliant core
+  kept growing. miniBox's `GL_OP_NAME_MARKS` now sends
+  `ChimeraGlNameMarksLive` (backward-compatible via the struct byte size):
+  `NAME_MAKERS` sets live bits and `NAME_DELETERS` clears them and shrinks
+  `high[]` when the highest live name is freed, so `reserveNames` frees dead
+  holes on reload instead of reserving them.
 
 ## What the bridge writes into a state is the machine's own (2026-12-12)
 

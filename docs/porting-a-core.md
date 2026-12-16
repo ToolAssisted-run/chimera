@@ -292,7 +292,10 @@ stand-ins: deleting them frees the numbers, the new objects get them, and the
 marks stop rising. A shader's name is deleted with `glDeleteShader` as usual:
 the bridge's stand-in for it is an empty program (shaders and programs share
 one set of numbers), and the bridge deletes a stand-in as what it is, so the
-number is freed whichever of the two calls names it. Every OpenGL core measured on 2026-12-15 grows (Azahar,
+number is freed whichever of the two calls names it. Rebuilding against a
+current miniBox also tracks live names in `ChimeraGlNameMarksLive` so temporary
+shaders or scratch objects deleted before a state save do not keep growing the
+marks across loads (user-decided, 2026-12-16). Every OpenGL core measured on 2026-12-15 grows (Azahar,
 Dolphin, Ruffle, PCSX2, DuckStation, Flycast: docs/gpu-bridge.md, "The marks
 grow when a core does not delete its names"). As a safety net, a load whose
 marks reach 1,048,576 names of one kind keeps the old context instead and
