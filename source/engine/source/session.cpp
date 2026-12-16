@@ -2310,21 +2310,31 @@ static ce_session *openSession(
 		doneWith(s->streams.back());
 		return abort(taken);
 	}
+	/* The clock's start goes in as the machine is made, before the core's
+	 * start-up code runs: a game may read the clock as it starts (issue 366;
+	 * told after the machine was made until 2026-12-15, which start-up code
+	 * never saw). */
+	if (t_clockStart >= 0 && host->wbx_create_host_with == nullptr)
+	{
+		doneWith(s->streams.back());
+		return abort(tr("engine.no_clock_start"));
+	}
 	/* for this host alone: the setting is the process's, read as it is made */
 	if (host->wbx_set_compare_writes != nullptr) host->wbx_set_compare_writes(s->cfg.readsDeadStack);
-	host->wbx_create_host(&layout, "core.wbx", streamRead, reinterpret_cast<uintptr_t>(&s->streams.back()), &r);
+	if (t_clockStart >= 0)
+	{
+		chimera::WbxHostOptions options{};
+		options.size = sizeof options;
+		options.flags = chimera::kWbxClockStart;
+		options.clockStart = static_cast<uint64_t>(t_clockStart);
+		host->wbx_create_host_with(&layout, "core.wbx", streamRead, reinterpret_cast<uintptr_t>(&s->streams.back()), &options, &r);
+	}
+	else
+		host->wbx_create_host(&layout, "core.wbx", streamRead, reinterpret_cast<uintptr_t>(&s->streams.back()), &r);
 	if (host->wbx_set_compare_writes != nullptr) host->wbx_set_compare_writes(false);
 	doneWith(s->streams.back());
 	if (!r.ok()) return abort(r.errorMessage);
 	s->obj = reinterpret_cast<void *>(r.data);
-	/* before the core first runs: a game may read the clock as it starts */
-	if (t_clockStart >= 0)
-	{
-		if (host->wbx_set_clock_start == nullptr)
-			return abort(tr("engine.no_clock_start"));
-		host->wbx_set_clock_start(s->obj, static_cast<uint64_t>(t_clockStart), &r);
-		if (!r.ok()) return abort(r.errorMessage);
-	}
 
 	/* The core's own files travel in the package and are mounted with the
 	 * "assets" prefix dropped: assets/sys/... becomes /sys/... in the guest.

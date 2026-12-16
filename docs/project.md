@@ -83,7 +83,10 @@ Chimera refuses it with a sentence saying so and keeps no reader for it
   another start, so a project at the default still opens in an older
   Chimera, and one with another start is refused there rather than run at
   the wrong time. It is part of the machine: the cached states of one start
-  are not used for another. A core whose clock is its own and not the
+  are not used for another. The machine is made with it, so the core's
+  start-up code reads it too (2026-12-15; before, only what the core read
+  after it had started saw it, and the cached states of a project with its
+  own start were made again once). A core whose clock is its own and not the
   sandbox's (an emulated real-time clock set some other way, Ruffle's own
   virtual date) does not follow it yet.
 - **Settings**: defined once, in the creation wizard. There is ONE kind
@@ -994,6 +997,11 @@ opened a project. It does now, with the engine's sentence as the refusal.
   of a project made from the choices so far (`ce_project_suggest_settings`,
   `chimera-run --project ... --suggest | --precompile`). A core's own tools
   (2026-11-01) need no project (`chimera-run --run-tool`).
+- DONE (2026-12-15): `chimera-run --new-project` and New Project record the
+  same project. One set of engine calls gives both the settings a new project
+  records and the slot a game goes in (`ce_package_new_project_settings`,
+  `ce_package_slot_for_file`, with `ce_package_settings_shown`,
+  `ce_package_slot_kinds` and `ce_package_machine`).
 - TODO: the frontend (start screen, creation wizard rendering
   file_slots.json, resolution dialog, TAStudio-as-application, removal
   of the casual paths); PPSSPP memstick-zip import and NES SRAM import

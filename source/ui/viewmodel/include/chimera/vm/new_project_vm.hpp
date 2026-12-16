@@ -294,6 +294,10 @@ private:
 	 * game - for what the game has of its own, and its note - but what it
 	 * would set is not put over them (keptFor_: the game asked so). */
 	bool seeding_ = false;
+	/* each slot's kinds of file on the machine the values choose, as the
+	 * engine gives them (ce_package_slot_kinds), and what they were asked for */
+	mutable std::string kindsKey_;
+	mutable json::Json kinds_;
 	/* what the last evaluate said of values this machine does not offer,
 	 * put back to its default ("" when none) */
 	std::string machineNote_;

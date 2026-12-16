@@ -241,6 +241,11 @@ with `chimera-run --new-project <out.chimeraProject> <package> <game>
 it with `chimera-run --project <out.chimeraProject> <package>`. There is no
 other form: chimera-run refuses a game file given alone. A core's suggested
 settings are asked the same way (`--project ... --suggest`).
+The project it makes is the one New Project makes for the same choices
+(2026-12-15): the settings that apply to the machine, each at that
+machine's own default unless `--settings` gives it, and the game in the slot
+New Project puts it in. The machine is picked from the game's kind of file
+only when `--settings` does not name it.
 
 Three, and a core is not done with fewer:
 

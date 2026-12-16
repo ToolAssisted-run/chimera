@@ -21,15 +21,22 @@
  * Chimera's do (owner, 2026-10-24), and reach the window's view models by
  * waiting on the window: see toScripts and toWindow. */
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "chimera/vm/view_model.hpp"
 
 struct lua_State;
+struct lua_Debug;
 
 namespace chimera::vm {
 
@@ -71,13 +78,33 @@ public:
 	{
 		return startCode(code, chunkName, "", error) != 0;
 	}
-	/* a script stopped: its OnExit functions called, then everything it registered gone */
+	/* a script stopped: its OnExit functions called, then everything it
+	 * registered gone. Its code that is running and never waits (a loop
+	 * with no emu.frameadvance) is stopped first, at its next check, even
+	 * inside a pcall */
 	void stop(int64_t script);
 	/* a paused script's code waits; its registered functions are still called, as Chimera's */
 	void setPaused(int64_t script, bool paused);
 	State state(int64_t script) const;
-	/* every script stopped */
+	/* every script stopped, as stop() stops one */
 	void stopAll();
+	/* whatever Lua code runs now on the scripts' thread (a script's, the
+	 * console's line, a function either registered) stopped at its next
+	 * check, the scripts themselves left as they are; returns once it has
+	 * (the Lua Console's Stop All, before it stops each script) */
+	void interrupt();
+	/* how often run_lua's clock looks whether its code was asked to stop,
+	 * in Lua instructions; and that look, the hook a stop puts on every Lua
+	 * thread of the bridge's when the scripts' thread has not taken it at
+	 * once (run_lua's clock calls it too) */
+	static constexpr int kStopCheckEvery = 10000;
+	static void stopCheck(lua_State *L, lua_Debug *ar);
+	/* how long a stop may wait for the scripts' thread before the check is
+	 * put on, and how often it is put on again until the stop is over */
+	static constexpr std::chrono::milliseconds kArmAfter{150}, kArmAgain{100};
+	/* the Lua threads of the bridge's that still have the check on (none
+	 * once every stop is over; run_lua's clock not counted), for tests */
+	int hooksLeft() const;
 	/* whether any script is running or paused */
 	bool running() const;
 	/* what the Lua Console shows of the scripts: whether any runs, each
@@ -195,6 +222,7 @@ private:
 		State state = State::Running;
 		/* a registry reference to its coroutine; none once its code has ended */
 		int thread = -2;
+		lua_State *co = nullptr;
 		/* stop() was asked while its code ran: stopped when it next waits */
 		bool stopAfter = false;
 		/* where it waits, it waits for a frame (emu.frameadvance), not for the window's next turn */
@@ -258,6 +286,45 @@ private:
 	uint64_t written_ = 0;
 	/* frameStart was called for the frame frameDone ends */
 	bool begun_ = false;
+
+	/* stops asked from another thread (stop, stopAll, interrupt): asked,
+	 * then taken once the scripts' thread did the job that asked it; a
+	 * taken one is dropped once no Lua code runs (Running) */
+	enum class Stop { None, Asked, Taken };
+	static constexpr int64_t kNoScript = -1;
+	void askStop(int64_t script, bool everything = false);
+	void stopTaken(int64_t script, bool everything = false);
+	void dropTakenStops();
+	/* Lua code running on the scripts' thread, while one lives */
+	struct Running
+	{
+		explicit Running(LuaBridge &b);
+		~Running();
+		LuaBridge &b_;
+	};
+	int luaDepth_ = 0;
+	std::mutex stopM_;
+	std::map<int64_t, Stop> stopIds_;
+	Stop stopEverything_ = Stop::None;
+	/* what the stopped code raises, made on the asking thread */
+	std::string stopMessage_;
+	std::atomic<bool> stopsAsked_{false};
+	/* the script whose call into a view model the window runs now */
+	mutable std::atomic<int64_t> windowCallOf_{kNoScript};
+
+	/* the check is put on only while a stop waits (no cost otherwise): by
+	 * a thread of the bridge's own, on the Lua threads it knows (its main
+	 * one, every script's coroutine), kept while they live (statesM_) */
+	std::mutex statesM_;
+	std::set<lua_State *> states_;
+	void knowState(lua_State *L, bool known);
+	/* the check taken off every state, on the scripts' thread, no Lua running */
+	void disarm();
+	std::mutex armM_;
+	std::condition_variable armCv_;
+	bool armQuit_ = false;
+	std::thread armer_;
+	void armWhileAsked();
 };
 
 } // namespace chimera::vm

@@ -1258,7 +1258,7 @@ bool answeredWell(const std::string &line)
 }
 } // namespace
 
-bool mcpLetGo(const std::string &chimeraMcp)
+bool mcpLetGo(const std::string &chimeraMcp, const char *package, const char *rom)
 {
 	ManualDispatcher d;
 	InputLog inputs;
@@ -1343,6 +1343,32 @@ bool mcpLetGo(const std::string &chimeraMcp)
 		CHECK(answeredWell(timed(last, 2, "the call of the chimera-mcp after it")));
 		last.program.closeInput();
 		CHECK(last.program.wait(5000) == 0);
+	}
+	{
+		/* what the server sends an agent is English whatever the window's
+		 * language, while the MCP Server window's own words are in that
+		 * language (user-decided, 2026-12-15). No Lua Console is given here,
+		 * so the window itself refuses lua_functions */
+		AgentProgram german;
+		CHECK(connect(german));
+		CHECK(ce_language_use("de") != 0);
+		mcp.run("refresh", {}, error);
+		CHECK_TEXT(mcp.stateText.get().substr(0, 10), "Gestartet.");
+		german.send(agentCall(2, "lua_functions", "{}"));
+		const std::string got = timed(german, 2, "lua_functions with the window in German");
+		CHECK(got.find("Lua cannot run in this Chimera: its library could not be loaded.") != std::string::npos);
+		/* and an answer the session gives: advance_until with nothing left
+		 * to play (a new game's movie is empty) */
+		openGame(session, package, rom, error);
+		CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+		mcp.allowChanges.set(true);
+		german.send(agentCall(3, "advance_until", "{\"domain\":\"Bus\",\"address\":0,\"op\":\"changed\"}"));
+		const std::string end = timed(german, 3, "advance_until at the movie's end with the window in German");
+		CHECK(end.find("The playback position is at the movie's end, frame 0, so there is nothing left to play.") != std::string::npos);
+		mcp.allowChanges.set(false);
+		ce_language_use("en");
+		german.program.closeInput();
+		CHECK(german.program.wait(5000) == 0);
 	}
 	CHECK(mcp.run("toggle", {}, error).has_value() && !mcp.started.get());
 	mcp.run("refresh", {}, error);
@@ -2616,35 +2642,43 @@ bool speedAndSound(const char *package, const char *rom)
 	startingWatch.disconnect();
 	/* TAStudio's recording mode: what is held becomes the frame */
 	session.recordingMode.set(true);
-	/* frames run in a stretch of time, at a speed (the machine runs at 60 a second) */
-	auto framesIn = [&](double seconds) {
+	/* frames run in a stretch of time (measured both as raw count and frames/s) */
+	auto framesIn = [&](double seconds, double *elapsedOut = nullptr) {
 		const int64_t from = session.frame.get();
+		const auto t0 = std::chrono::steady_clock::now();
 		session.run("play", {}, error);
 		d.until([] { return false; }, seconds);
 		session.run("pause", {}, error);
 		d.until([&] { return !session.running.get(); }, 5);
+		const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+		if (elapsedOut != nullptr) *elapsedOut = elapsed;
 		return session.frame.get() - from;
 	};
+	auto rateIn = [&](double seconds) {
+		double elapsed = 0.0;
+		const int64_t ran = framesIn(seconds, &elapsed);
+		return elapsed > 0.0 ? static_cast<int64_t>(static_cast<double>(ran) / elapsed + 0.5) : ran;
+	};
 	session.speedPercent.set(25);
-	const int64_t quarter = framesIn(1.0);
+	const int64_t quarter = rateIn(1.0);
 	session.speedPercent.set(400);
-	const int64_t four = framesIn(1.0);
+	const int64_t four = rateIn(1.0);
 	session.speedPercent.set(100);
 	session.unthrottled.set(true);
-	const int64_t free = framesIn(0.5);
+	const int64_t free = rateIn(0.5);
 	session.unthrottled.set(false);
-	std::printf("speed: %lld frames a second at 25%%, %lld at 400%%, %lld in half a second unthrottled\n",
+	std::printf("speed: %lld frames/s at 25%%, %lld at 400%%, %lld unthrottled\n",
 		static_cast<long long>(quarter), static_cast<long long>(four), static_cast<long long>(free));
 	CHECK(quarter >= 8 && quarter <= 25);
 	CHECK(four >= 120 && four <= 260);
-	CHECK(free > 260);
+	CHECK(free > 520);
 	/* a machine that changes its rate as it runs is played at its new rate
 	 * (issue 569): the synth runs at as many frames a second as RAM's last
 	 * byte says, when it is not 0 */
 	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string("\x1e")}, error).has_value());
-	const int64_t thirty = framesIn(1.0);
+	const int64_t thirty = rateIn(1.0);
 	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string(1, '\0')}, error).has_value());
-	std::printf("speed: %lld frames a second with the machine at 30\n", static_cast<long long>(thirty));
+	std::printf("speed: %lld frames/s with the machine at 30\n", static_cast<long long>(thirty));
 	CHECK(thirty >= 22 && thirty <= 38);
 	/* a machine that cannot keep up loses no speed to the clock throttle
 	 * (issue 768). Each frame here is made to take a time of its own, by a
@@ -8736,6 +8770,127 @@ bool machineDefaults(const char *package, const char *rom)
 	return true;
 }
 
+/* A project made by chimera-run matches one made by New Project (2026-12-15):
+ * package of two boards: the second starts the fill at 171, shows a setting
+ * only when the fill is 171, and does not take the first board's sound. A
+ * project of each board made by create_project (New Project's own path) and
+ * by chimera-run records the same settings and files */
+bool newProjectAsRunner(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const char *runner = std::getenv("CHIMERA_RUN");
+	if (runner == nullptr)
+	{
+		std::printf("SKIP New Project against chimera-run: no runner (CHIMERA_RUN)\n");
+		return false;
+	}
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-as-runner-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir / "Cores");
+	fs::create_directories(dir / "Firmware");
+	const std::string game = (dir / "walker.testrom").string();
+	fs::copy_file(rom, game);
+	const fs::path boards = dir / "Cores" / "boards.chimeraCore";
+	{
+		mz_zip_archive in{}, out{};
+		CHECK(mz_zip_reader_init_file(&in, package, 0));
+		CHECK(mz_zip_writer_init_file(&out, boards.string().c_str(), 0));
+		for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&in); i++)
+		{
+			char name[512];
+			mz_zip_reader_get_filename(&in, i, name, sizeof name);
+			size_t size = 0;
+			void *data = mz_zip_reader_extract_to_heap(&in, i, &size, 0);
+			std::string body(static_cast<const char *>(data), size);
+			mz_free(data);
+			if (std::string(name) == "waterbox.config")
+			{
+				const size_t at = body.find("\"settings\""), open = body.find('[', at);
+				CHECK(at != std::string::npos && open != std::string::npos);
+				if (open != std::string::npos)
+					body.insert(open + 1, R"({"name": "board", "type": "enum", "options": ["a", "b"], "default": "a", "sync": true},
+						{"name": "sound", "type": "enum", "options": ["x", "y"], "default": "x", "sync": true, "when": ["a"]},
+						{"name": "logo", "type": "bool", "default": false, "sync": true, "exposedWhen": {"setting": "initFillByte", "is": 171}},)");
+				body.insert(body.find('{') + 1, R"("machineSetting": "board", "machines": [{"id": "Synth", "when": ["a"]},
+					{"id": "SynthB", "when": ["b"], "settingOverrides": {"initFillByte": {"default": 171}}}],)");
+			}
+			CHECK(mz_zip_writer_add_mem(&out, name, body.data(), body.size(), MZ_DEFAULT_COMPRESSION));
+		}
+		mz_zip_writer_finalize_archive(&out);
+		mz_zip_writer_end(&out);
+		mz_zip_reader_end(&in);
+	}
+	/* a project's settings, a value each, and its files by slot */
+	auto settingsOf = [](const fs::path &file) {
+		std::map<std::string, std::string> out;
+		const char *err = nullptr;
+		ce_project *p = ce_project_open(file.string().c_str(), &err);
+		if (p == nullptr) return out;
+		uint64_t len = 0;
+		const char *text = ce_project_settings_text(p, &len);
+		json::Json settings;
+		std::string error;
+		if (text != nullptr && json::parse(std::string_view(text, static_cast<size_t>(len)), settings, error))
+			for (const auto &[name, value] : settings.members) out[name] = json::write(value);
+		for (int32_t i = 0; i < ce_project_file_count(p); i++)
+			out[std::string("file ") + std::to_string(i)] = ce_project_file_slot(p, i);
+		ce_project_free(p);
+		return out;
+	};
+	auto shown = [](const std::map<std::string, std::string> &m) {
+		std::string t;
+		for (const auto &[k, v] : m) t += k + "=" + v + " ";
+		return t;
+	};
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	CoresViewModel installed(d);
+	std::string error;
+	installed.set("coresFolder", (dir / "Cores").string(), error);
+	installed.set("firmwareFolder", (dir / "Firmware").string(), error);
+	session.setFinders([&installed](const std::string &n, const std::string &h, std::string &note) { return installed.packageFor(n, h, note); },
+		[&installed] { return installed.firmwareFolders(); });
+	NewProjectViewModel agent(d, session, installed);
+	for (const char *board : {"a", "b"})
+	{
+		/* New Project, by create_project */
+		NewProjectViewModel::AgentRequest r;
+		r.core = "boards.chimeraCore";
+		r.system = std::string(board) == "a" ? "Synth" : "SynthB";
+		r.games = {game};
+		std::optional<NewProjectViewModel::AgentOutcome> got;
+		agent.completeForAgent(r, [&](NewProjectViewModel::AgentOutcome o) { got = std::move(o); });
+		CHECK(d.until([&] { return got.has_value(); }, 20));
+		if (got.has_value() && !got->made) std::printf("  create_project said: %s\n", got->refusal.c_str());
+		CHECK(got.has_value() && got->made);
+		CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+		const fs::path windowMade = dir / (std::string("window-") + board + ".chimeraProject");
+		CHECK(session.run("saveProject", {windowMade.string()}, error).has_value());
+		CHECK(d.until([&] { return session.projectPath.get() == windowMade.string() && fs::exists(windowMade); }, 20));
+		session.run("close", {}, error);
+		CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+		/* chimera-run, the board named in its settings */
+		const fs::path runMade = dir / (std::string("run-") + board + ".chimeraProject");
+		Subprocess run;
+		std::string failed;
+		CHECK(run.start(runner, {"--new-project", runMade.string(), boards.string(), game, "--settings",
+			std::string("{\"board\": \"") + board + "\"}"}, failed));
+		run.closeInput();
+		CHECK(run.wait(60000) == 0);
+		const std::map<std::string, std::string> window = settingsOf(windowMade), cli = settingsOf(runMade);
+		if (window != cli) std::printf("  board %s: New Project recorded %s\n  chimera-run recorded %s\n", board, shown(window).c_str(), shown(cli).c_str());
+		CHECK(!window.empty() && window == cli);
+		/* and what that is: the board's own fill, its own settings alone */
+		const bool second = std::string(board) == "b";
+		CHECK(cli.count("initFillByte") == 1 && cli.at("initFillByte") == (second ? "171" : "0"));
+		CHECK(cli.count("logo") == (second ? 1u : 0u) && cli.count("sound") == (second ? 0u : 1u));
+		CHECK(cli.count("file 0") == 1 && cli.at("file 0") == "rom");
+	}
+	fs::remove_all(dir, ec);
+	return true;
+}
+
 /* A machine needs no `when` list (2026-12-15): New Project names one that
  * has only an id by it, as the engine does. A package whose two machines
  * are only ids, the second its default and the one that takes the game's
@@ -12407,6 +12562,157 @@ end)
 	return true;
 }
 
+/* A script whose code runs on and never waits (a bot's loop that forgot
+ * emu.frameadvance) holds the machine's thread. The Lua Console's Toggle and
+ * Stop All, which wait for that thread, end such code first, even inside a
+ * pcall, and the machine plays on. */
+bool stopEndsCodeThatNeverWaits(const char *package, const char *rom)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	LuaBridge lua;
+	lua.add(session);
+	lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
+	lua.toWindow = [&session](const std::function<void()> &job) { return session.onWindowWait(job); };
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	LuaConsoleViewModel console(d, lua);
+	lua.add(console);
+	RowModel &out = *console.rowLists()[0].model;
+	RowModel &list = *console.rowLists()[1].model;
+	auto cell = [](RowModel &m, int64_t r, int32_t c) {
+		std::string t;
+		fromValue(m.cell(r, c), t);
+		return t;
+	};
+	auto said = [&](const std::string &text) {
+		for (int64_t r = 0; r < out.rowCount(); r++)
+			if (cell(out, r, 0).find(text) != std::string::npos) return true;
+		return false;
+	};
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	if (!session.isOpen.get()) return false;
+	/* a stop that never comes back ends the test, said, rather than hang it */
+	std::atomic<bool> over{false};
+	std::thread watchdog([&over] {
+		for (int i = 0; i < 1200 && !over.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		if (over.load()) return;
+		std::fflush(stdout);
+		std::fprintf(stderr, "FAIL %s:%d: a stop did not end code that never waits (no answer in 120 s)\n", __FILE__, __LINE__);
+		std::fflush(stderr);
+		std::_Exit(1);
+	});
+	/* the machine plays no frame for half a second: its thread is held */
+	auto held = [&] {
+		int64_t at = session.frame.get();
+		for (int i = 0; i < 20; i++)
+		{
+			d.until([] { return false; }, 0.5);
+			if (session.frame.get() == at) return true;
+			at = session.frame.get();
+		}
+		return false;
+	};
+	auto playsOn = [&] {
+		const int64_t at = session.frame.get();
+		return d.until([&] { return session.frame.get() > at + 5; }, 20);
+	};
+	const std::string message = "it was asked to stop while its code was still running";
+	/* no check is on while no stop waits */
+	CHECK(lua.hooksLeft() == 0);
+	struct Case { const char *name, *code, *command; double atLeast; bool inWindowCall; };
+	const Case cases[] = {
+		/* in its own loop, after a frame */
+		{"loops", "emu.frameadvance()\nwhile true do end", "toggle", 0, false},
+		/* in a loop that catches every error */
+		{"catches", "emu.frameadvance()\nwhile true do pcall(function() while true do end end) end", "stopAll", 0, false},
+		/* in a loop that calls the window, exercising Asked/Taken/Running across windowWait */
+		{"calls window", "emu.frameadvance()\nwhile true do console.clear() end", "toggle", 0, true},
+		/* in a function it registered, which runs on the scripts' main thread */
+		{"registers", "event.onframeend(function() while true do end end)", "toggle", 0, false},
+		/* inside a coroutine the script made itself, which the check does not
+		 * reach: CPU time of about two seconds runs to its end, and the loop
+		 * after it, in the script's own code, is stopped */
+		{"waits in its own coroutine",
+			"emu.frameadvance()\ncoroutine.resume(coroutine.create(function() local t = os.clock() while os.clock() - t < 2 do end end))\n"
+			"while true do end",
+			"toggle", 0.5, false},
+	};
+	for (const Case &c : cases)
+	{
+		console.run("closed", {}, error);
+		console.run("openScript", {scriptFile(c.code, std::string("never-waits-") + c.name)}, error);
+		CHECK(list.rowCount() == 1 && cell(list, 0, 2) == "running");
+		console.run("select", {int64_t{0}, std::string("only")}, error);
+		session.run("play", {}, error);
+		CHECK(held());
+		const auto asked = std::chrono::steady_clock::now();
+		console.run(c.command, {}, error);
+		if (c.inWindowCall)
+		{
+			/* stopHere returns with stopAfter=true inside onWindowWait while resuming_==id;
+			 * the script stops once the window call returns and Stop::Taken arms stopCheck */
+			CHECK(d.until([&] { return cell(list, 0, 2) == "stopped" && !console.anyEnabled.get() && said(message); }, 4));
+		}
+		const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
+		std::printf("Stop's %s of a script that %s stopped in %.3f s\n", c.command, c.name, took);
+		CHECK(took >= c.atLeast && took < 4);
+		CHECK(cell(list, 0, 2) == "stopped" && !console.anyEnabled.get());
+		CHECK(said(message));
+		/* the check must already be off every Lua thread before any frame runs (proves disarm) */
+		CHECK(lua.hooksLeft() == 0);
+		CHECK(playsOn());
+		CHECK(lua.hooksLeft() == 0);
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+	}
+	/* a healthy script that waits every frame stops cleanly at its next wait,
+	 * with nothing armed and no stopped_while_running error */
+	{
+		console.run("closed", {}, error);
+		console.run("openScript", {scriptFile("while true do emu.frameadvance() end", "healthy-frameadvance")}, error);
+		CHECK(list.rowCount() == 1 && cell(list, 0, 2) == "running");
+		console.run("select", {int64_t{0}, std::string("only")}, error);
+		session.run("play", {}, error);
+		CHECK(playsOn());
+		console.run("toggle", {}, error);
+		CHECK(cell(list, 0, 2) == "stopped" && !console.anyEnabled.get());
+		CHECK(!said(message));
+		CHECK(lua.hooksLeft() == 0);
+		session.run("pause", {}, error);
+		CHECK(d.until([&] { return !session.running.get(); }, 5));
+	}
+	/* the console's line, here run from a thread of its own as the window
+	 * cannot click while its own line runs: stopped too, and the next line runs */
+	{
+		console.run("closed", {}, error);
+		std::atomic<bool> typed{false};
+		std::thread typing([&lua, &typed] {
+			lua.execute("while true do pcall(function() while true do end end) end");
+			typed = true;
+		});
+		d.until([] { return false; }, 0.5);
+		lua.interrupt();
+		/* the window goes on serving what the line's end asks of it (its
+		 * error, said in the console), as the window's own loop does */
+		CHECK(d.until([&] { return typed.load(); }, 10));
+		typing.join();
+		/* disarm() must have cleared every hook before any Lua runs on L_ */
+		CHECK(lua.hooksLeft() == 0);
+		CHECK(d.until([&] { return said(message); }, 5));
+		lua.execute("print('after', 40 + 2)");
+		CHECK(d.until([&] { return said("after\t42"); }, 5));
+		CHECK(lua.hooksLeft() == 0);
+	}
+	over = true;
+	watchdog.join();
+	session.setScriptTurns({}, {});
+	return true;
+}
+
 bool freezes(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -14786,6 +15092,17 @@ bool luaParity(const char *package, const char *rom)
 		console.takeOutputForAgent();
 		CHECK(lua1("gui.use_surface()") == "[]" && console.takeOutputForAgent().find("Surface name cannot be nil") != std::string::npos);
 		CHECK(lua1("gui.clearGraphics() gui.clearGraphics('client')") == "[]" && overlay.shapes.get() == "[]");
+		/* the libraries' own errors are in the language in use, while what
+		 * they say in BizHawk's words stays English for scripts that match
+		 * on it (user-decided, 2026-12-15) */
+		CHECK(ce_language_use("de") != 0);
+		const std::string german = lua1("gui.drawPixel(1, 1, nil, 'screen')");
+		std::printf("a library error in German: %s\n", german.c_str());
+		CHECK(german.find("screen ist nicht der Name einer Anzeige") != std::string::npos);
+		console.takeOutputForAgent();
+		CHECK(lua1("gui.use_surface()") == "[]" && console.takeOutputForAgent().find("Surface name cannot be nil") != std::string::npos);
+		ce_language_use("en");
+		CHECK(lua1("gui.drawPixel(1, 1, nil, 'screen')").find("screen is not the name of a display surface") != std::string::npos);
 	}
 	/* gui.createcanvas: a form of its own, "LuaCanvas", with one picture box the size asked for */
 	CHECK(lua1("canvas = gui.createcanvas(120, 60) canvas.Clear(0xFF102030) canvas.DrawText(5, 6, 'hi', nil, nil, 10, 'Arial', 'bold', 'center', 'bottom') "
@@ -21790,6 +22107,7 @@ int main(int argc, char **argv)
 		else if (name == "speedAndSound") ran = speedAndSound(argv[1], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "machineDefaults") ran = machineDefaults(argv[1], argv[2]);
+		else if (name == "newProjectAsRunner") ran = newProjectAsRunner(argv[1], argv[2]);
 		else if (name == "newProjectIdMachines") ran = newProjectIdMachines(argv[1], argv[2]);
 		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
@@ -21827,6 +22145,7 @@ int main(int argc, char **argv)
 		else if (name == "coreFunctions") ran = coreFunctions(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
+		else if (name == "stopEndsCodeThatNeverWaits") ran = stopEndsCodeThatNeverWaits(argv[1], argv[2]);
 		else if (name == "pathsConfig") pathsConfig(), ran = true;
 		else if (name == "longMovieCounters") ran = longMovieCounters(argv[1], argv[2]);
 		else if (name == "movieReadsAndWrites") ran = movieReadsAndWrites(argv[1], argv[2]);
@@ -21839,7 +22158,7 @@ int main(int argc, char **argv)
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
-		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"));
+		else if (name == "mcpLetGo" && std::getenv("CHIMERA_MCP") != nullptr) ran = mcpLetGo(std::getenv("CHIMERA_MCP"), argv[1], argv[2]);
 		else if (name == "performanceCores") performanceCores(), ran = true;
 		else if (name == "scriptSpeed") scriptSpeed(), ran = true;
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
@@ -21906,6 +22225,7 @@ int main(int argc, char **argv)
 			ranMachine = settings(argv[1], argv[2]) && ranMachine;
 			ranMachine = settingsAlwaysRestart(argv[1], argv[2]) && ranMachine;
 			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
+			ranMachine = newProjectAsRunner(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProjectIdMachines(argv[1], argv[2]) && ranMachine;
 			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
 			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;
@@ -21913,6 +22233,7 @@ int main(int argc, char **argv)
 			ranMachine = recordingMode(argv[1], argv[2]) && ranMachine;
 			ranMachine = freezes(argv[1], argv[2]) && ranMachine;
 			ranMachine = scriptsOnMachine(argv[1], argv[2]) && ranMachine;
+			ranMachine = stopEndsCodeThatNeverWaits(argv[1], argv[2]) && ranMachine;
 			ranMachine = turnsReplacedWhileOneRuns(argv[1], argv[2]) && ranMachine;
 			ranMachine = ramWatch(argv[1], argv[2]) && ranMachine;
 			ranMachine = coreFunctions(argv[1], argv[2]) && ranMachine;

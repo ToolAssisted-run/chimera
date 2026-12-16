@@ -3,8 +3,11 @@
  * in it. Each one names what it has - its properties, its commands, its lists
  * of rows and its pictures - in one registry, and that registry is the only
  * way in: the window binds to it through one generic adapter, and a Lua
- * script, the MCP server and the tests call the same names. Whatever a window
- * can do, a script can do, because there is nothing else to call. */
+ * script, the MCP server and the tests call the same names. A script reaches
+ * the properties and the commands (chimera.<view model>.<name>), but not the
+ * lists of rows, the pictures or the <command>Enabled flags the window binds
+ * to: none of those is given to scripts until a TAS needs it (user-decided,
+ * 2026-12-15). */
 
 #include <functional>
 #include <memory>

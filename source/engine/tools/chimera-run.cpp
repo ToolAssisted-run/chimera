@@ -614,15 +614,17 @@ static int64_t wholeNumber(const std::string &text, const std::string &option)
  *       [--file <slot>=<path>]... [--movie <movie.txt>] [--settings <json>] [--firmware <id>=<path>]...
  *       [--title <text>] [--clock-start <seconds since 1970, UTC>]
  *
- * The core is the package's, pinned by its hash. A <game> goes in the slot
- * that takes its kind of file (else the first; "rom" for a package that
- * declares no slots); --file names the slot, once for each file. The
- * settings recorded are every one the package exposes for these files, at
- * the value --settings gives or else at the package's default: the values
- * the engine runs a game with. (A machine's own narrower defaults, which
- * New Project offers, are given with --settings.) For a package of several
+ * The core is the package's, pinned by its hash. For a package of several
  * machines the game's kind of file picks the machine, as Chimera picked one
- * for a game opened alone, unless --settings names it. Each --firmware file is
+ * for a game opened alone, only when --settings does not name it. The rest is
+ * the engine's, the same calls New Project makes (2026-12-15): a <game> goes
+ * in the slot that takes its kind of file on that machine, else the first
+ * ("rom" for a package that declares no slots; ce_package_slot_for_file);
+ * --file names the slot, once for each file. The settings recorded are the
+ * ones New Project records (ce_package_new_project_settings): every setting
+ * shown for these files that applies to the machine, at the value --settings
+ * gives or else at that machine's own default. A --settings value of a
+ * setting not shown is kept as given, and said. Each --firmware file is
  * pinned by its hash; a run gives it again (--firmware), as a project never
  * holds firmware. The movie, when given (after the game, or with --movie for
  * a project of no game file), is the project's input. The files
@@ -710,29 +712,56 @@ static int newProject(const std::vector<std::string> &args)
 		return r;
 	};
 
-	/* the game file's slot: the one that takes its kind of file, else the first */
+	const std::string configText = printed(config);
+	cJSON *given = cJSON_Parse(settingsText.c_str());
+	if (!cJSON_IsObject(given))
+	{
+		cJSON_Delete(given);
+		cJSON_Delete(config);
+		return fail("", "--settings is not a JSON object");
+	}
+	/* the machine the game's kind of file makes it, as Chimera chooses one
+	 * for a game: the system that kind of file is (the package's own list
+	 * first, then each machine's), and the first machine of that system -
+	 * unless --settings names one. A kind is read with or without its dot. */
+	const std::string machineSetting = text(config, "machineSetting");
+	const cJSON *machines = cJSON_GetObjectItemCaseSensitive(config, "machines");
+	const std::string firstFile = !game.empty() ? game : !files.empty() ? files.front().second : std::string();
+	if (!machineSetting.empty() && cJSON_IsArray(machines) && !firstFile.empty() && !cJSON_HasObjectItem(given, machineSetting.c_str()))
+	{
+		auto lower = [](std::string t) {
+			if (!t.empty() && t[0] == '.') t.erase(0, 1);
+			for (char &c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			return t;
+		};
+		const std::string kind = lower(std::filesystem::u8path(firstFile).extension().u8string());
+		auto systemOf = [&](const cJSON *map) {
+			const cJSON *e = nullptr;
+			cJSON_ArrayForEach(e, map)
+				if (cJSON_IsString(e) && e->string != nullptr && !kind.empty() && lower(e->string) == kind) return std::string(e->valuestring);
+			return std::string();
+		};
+		std::string system = systemOf(cJSON_GetObjectItemCaseSensitive(config, "extensions"));
+		const cJSON *m = nullptr;
+		cJSON_ArrayForEach(m, machines)
+			if (system.empty()) system = systemOf(cJSON_GetObjectItemCaseSensitive(m, "extensions"));
+		cJSON_ArrayForEach(m, machines)
+		{
+			if (system.empty() || lower(text(m, "id")) != lower(system)) continue;
+			const cJSON *when = cJSON_GetObjectItemCaseSensitive(m, "when");
+			const std::string value = cJSON_IsArray(when) && cJSON_IsString(when->child) ? when->child->valuestring : text(m, "id");
+			cJSON_AddStringToObject(given, machineSetting.c_str(), value.c_str());
+			break;
+		}
+	}
+	const std::string givenText = printed(given);
+	/* the game file's slot: the one that takes its kind of file on this
+	 * machine, else the first, as New Project puts a game (the engine's rule) */
 	if (!game.empty())
 	{
-		std::string slot = "rom", kind = std::filesystem::u8path(game).extension().u8string();
-		if (!kind.empty()) kind.erase(0, 1);
-		for (char &c : kind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		cJSON *decl = slotsDecl.empty() ? nullptr : cJSON_Parse(slotsDecl.c_str());
-		const cJSON *list = cJSON_GetObjectItemCaseSensitive(decl, "slots"), *s = nullptr;
-		bool first = true, found = false;
-		cJSON_ArrayForEach(s, list)
-		{
-			if (first) slot = text(s, "id");
-			first = false;
-			const cJSON *f = nullptr;
-			cJSON_ArrayForEach(f, cJSON_GetObjectItemCaseSensitive(s, "formats"))
-			{
-				std::string k = cJSON_IsString(f) ? f->valuestring : "";
-				for (char &c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-				if (!found && k == kind) { slot = text(s, "id"); found = true; }
-			}
-		}
-		cJSON_Delete(decl);
-		files.insert(files.begin(), {slot, game});
+		const char *slot = ce_package_slot_for_file(configText.data(), configText.size(), slotsDecl.data(), slotsDecl.size(),
+			givenText.data(), givenText.size(), game.c_str());
+		files.insert(files.begin(), {slot != nullptr && slot[0] != '\0' ? std::string(slot) : std::string("rom"), game});
 	}
 
 	ce_project *p = ce_project_new();
@@ -752,90 +781,12 @@ static int newProject(const std::vector<std::string> &args)
 	const char *slotsMap = ce_project_slots_text(p, &len);
 	const std::string slots = slotsMap != nullptr ? std::string(slotsMap, static_cast<size_t>(len)) : std::string("{}");
 
-	/* the settings: every one exposed for these files, the given value else the
-	 * default - asked again with what was chosen, as a setting may expose another */
-	cJSON *given = cJSON_Parse(settingsText.c_str());
-	if (!cJSON_IsObject(given))
-	{
-		cJSON_Delete(given);
-		return refuse("--settings is not a JSON object");
-	}
-	/* the machine the game's kind of file makes it, as Chimera chooses one
-	 * for a game: the system
-	 * that kind of file is (the package's own list first, then each machine's),
-	 * and the first machine of that system - unless --settings names one */
-	const std::string machineSetting = text(config, "machineSetting");
-	const cJSON *machines = cJSON_GetObjectItemCaseSensitive(config, "machines");
-	if (!machineSetting.empty() && cJSON_IsArray(machines) && !files.empty() && !cJSON_HasObjectItem(given, machineSetting.c_str()))
-	{
-		auto lower = [](std::string t) {
-			for (char &c : t) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-			return t;
-		};
-		const std::string kind = lower(std::filesystem::u8path(files.front().second).extension().u8string());
-		auto systemOf = [&](const cJSON *map) {
-			const cJSON *e = nullptr;
-			cJSON_ArrayForEach(e, map)
-				if (cJSON_IsString(e) && e->string != nullptr && lower(e->string) == kind) return std::string(e->valuestring);
-			return std::string();
-		};
-		std::string system = systemOf(cJSON_GetObjectItemCaseSensitive(config, "extensions"));
-		const cJSON *m = nullptr;
-		cJSON_ArrayForEach(m, machines)
-			if (system.empty()) system = systemOf(cJSON_GetObjectItemCaseSensitive(m, "extensions"));
-		cJSON_ArrayForEach(m, machines)
-		{
-			if (system.empty() || lower(text(m, "id")) != lower(system)) continue;
-			const cJSON *when = cJSON_GetObjectItemCaseSensitive(m, "when");
-			const std::string value = cJSON_IsArray(when) && cJSON_IsString(when->child) ? when->child->valuestring : text(m, "id");
-			cJSON_AddStringToObject(given, machineSetting.c_str(), value.c_str());
-			break;
-		}
-	}
-	const cJSON *decls = cJSON_GetObjectItemCaseSensitive(config, "settings");
-	const std::string declText = cJSON_IsArray(decls) ? printed(decls) : std::string("[]");
-	cJSON *recorded = cJSON_CreateObject();
-	{
-		const cJSON *d = nullptr;
-		cJSON_ArrayForEach(d, decls)
-		{
-			const cJSON *fallback = cJSON_GetObjectItemCaseSensitive(d, "default");
-			const std::string name = text(d, "name");
-			if (!name.empty() && fallback != nullptr && !cJSON_HasObjectItem(recorded, name.c_str()))
-				cJSON_AddItemToObject(recorded, name.c_str(), cJSON_Duplicate(fallback, 1));
-		}
-	}
-	std::string effective;
-	for (int pass = 0; pass < 4; pass++)
-	{
-		cJSON *now = cJSON_Duplicate(recorded, 1);
-		const cJSON *g = nullptr;
-		cJSON_ArrayForEach(g, given)
-		{
-			if (cJSON_HasObjectItem(now, g->string)) cJSON_ReplaceItemInObjectCaseSensitive(now, g->string, cJSON_Duplicate(g, 1));
-			else cJSON_AddItemToObject(now, g->string, cJSON_Duplicate(g, 1));
-		}
-		const std::string current = printed(now);
-		cJSON_Delete(now);
-		if (current == effective) break;
-		effective = current;
-		const char *exposed = ce_settings_evaluate(declText.data(), declText.size(), slots.data(), slots.size(),
-			effective.data(), effective.size(), &len);
-		cJSON *list = exposed != nullptr ? cJSON_ParseWithLength(exposed, static_cast<size_t>(len)) : nullptr;
-		cJSON_Delete(recorded);
-		recorded = cJSON_CreateObject();
-		const cJSON *e = nullptr;
-		cJSON_ArrayForEach(e, list)
-		{
-			const cJSON *index = cJSON_GetObjectItemCaseSensitive(e, "index");
-			const cJSON *d = cJSON_IsNumber(index) ? cJSON_GetArrayItem(decls, index->valueint) : nullptr;
-			const cJSON *fallback = cJSON_GetObjectItemCaseSensitive(d, "default");
-			const std::string name = text(e, "name");
-			if (!name.empty() && fallback != nullptr && !cJSON_HasObjectItem(recorded, name.c_str()))
-				cJSON_AddItemToObject(recorded, name.c_str(), cJSON_Duplicate(fallback, 1));
-		}
-		cJSON_Delete(list);
-	}
+	/* the settings: what New Project records for these files and this machine
+	 * (the engine's rule): every setting shown and applying to the machine,
+	 * at the given value else the machine's default */
+	const char *made = ce_package_new_project_settings(configText.data(), configText.size(), slots.data(), slots.size(),
+		givenText.data(), givenText.size(), &len);
+	cJSON *recorded = made != nullptr ? cJSON_ParseWithLength(made, static_cast<size_t>(len)) : cJSON_CreateObject();
 	/* what was given goes in as given, exposed or not: the run is the one asked for */
 	{
 		const cJSON *g = nullptr;

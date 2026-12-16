@@ -100,7 +100,7 @@ void loadOnce()
 	if (!g_ok || !bind(g_api.wbx_compose_delta, "wbx_compose_delta")) g_api.wbx_compose_delta = nullptr;
 	/* the core log, which an older host cannot keep */
 	if (!g_ok || !bind(g_api.wbx_set_output_file, "wbx_set_output_file")) g_api.wbx_set_output_file = nullptr;
-	if (!g_ok || !bind(g_api.wbx_set_clock_start, "wbx_set_clock_start")) g_api.wbx_set_clock_start = nullptr;
+	if (!g_ok || !bind(g_api.wbx_create_host_with, "wbx_create_host_with")) g_api.wbx_create_host_with = nullptr;
 	if (!g_ok || !bind(g_api.wbx_set_compare_writes, "wbx_set_compare_writes")) g_api.wbx_set_compare_writes = nullptr;
 	if (!g_ok || !bind(g_api.wbx_keep_range, "wbx_keep_range")) g_api.wbx_keep_range = nullptr;
 	if (!g_ok || !(bind(g_api.wbx_range_holders, "wbx_range_holders") && bind(g_api.wbx_layout_range, "wbx_layout_range")))

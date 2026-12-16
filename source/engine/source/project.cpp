@@ -2062,9 +2062,12 @@ extern "C" void ce_project_machine_id(ce_project *p, const char *running_core_sh
 		id += "defaults=" + changed + "\n";
 	id += "firmware=" + canonicalJsonText(ce_project_firmware_text(p, nullptr)) + "\n";
 	/* another start for the machine's clock is another machine (issue 366); the
-	 * sandbox's own adds nothing, so a cache made before the choice still matches */
+	 * sandbox's own adds nothing, so a cache made before the choice still matches.
+	 * Since 2026-12-15 the core's start-up code sees the start too, which may
+	 * make another machine than before: a new name, so a cache made by an
+	 * older Chimera for such a project is made again, not loaded. */
 	if (const int64_t clock = ce_project_clock_start(p); clock >= 0 && clock != CE_CLOCK_START_DEFAULT)
-		id += "clock=" + std::to_string(clock) + "\n";
+		id += "clock-at-start=" + std::to_string(clock) + "\n";
 	for (int32_t i = 0; i < ce_project_file_count(p); i++)
 	{
 		const char *slot = ce_project_file_slot(p, i);

@@ -130,6 +130,16 @@ static int g_stopOnce;
  * bytes of RAM, at start-up and after every frame, for the witness to read: a
  * project's start for the clock reaches the machine (issue 366) */
 static int g_clockTest;
+/* and the second it read while the core started, in a static constructor,
+ * before any export runs, as a game's start-up code may: kept in the eight
+ * bytes before (2026-12-15, the start given as the machine is made) */
+static uint64_t g_clockAtStart;
+__attribute__((constructor)) static void clock_at_start(void)
+{
+	struct timespec ts;
+	timespec_get(&ts, TIME_UTC);
+	g_clockAtStart = (uint64_t)ts.tv_sec;
+}
 static void clock_test(void)
 {
 	if (!g_clockTest) return;
@@ -137,6 +147,7 @@ static void clock_test(void)
 	timespec_get(&ts, TIME_UTC);   /* C11's: this file is built -std=c11, which hides clock_gettime */
 	uint64_t seconds = (uint64_t)ts.tv_sec;
 	memcpy(synth_get_ram(g_synth) + 4088, &seconds, 8);
+	memcpy(synth_get_ram(g_synth) + 4080, &g_clockAtStart, 8);
 }
 ECL_INVISIBLE static int g_stoppedOnce;
 static void *g_leftBehind;

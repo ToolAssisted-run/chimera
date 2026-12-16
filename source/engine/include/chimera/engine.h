@@ -423,6 +423,60 @@ CE_API const char *ce_package_settings(
 	const char *settings_json, uint64_t settings_len,
 	uint64_t *len_out);
 
+/* The machine of a package of several that these settings choose, by its
+ * place in the package's "machines" (the rule ce_package_settings states);
+ * -1 for a package of one machine. settings_json may be NULL or "". */
+CE_API int32_t ce_package_machine(
+	const char *config_json, uint64_t config_len,
+	const char *settings_json, uint64_t settings_len);
+
+/* The settings a project shows for these game files (slots_json, the slot
+ * map {"slot": ["name", ...]}) and these values: the declarations that apply
+ * to the machine the values choose and whose "exposedWhen" holds, judged on
+ * the settings the machine would start with (ce_package_settings). Returns
+ * [{"name":..,"index":n}], n being the place in the config's "settings"
+ * (thread-local; invalidated by the next call), or NULL when the config or
+ * the values are not a JSON object. */
+CE_API const char *ce_package_settings_shown(
+	const char *config_json, uint64_t config_len,
+	const char *slots_json, uint64_t slots_len,
+	const char *settings_json, uint64_t settings_len,
+	uint64_t *len_out);
+
+/* The settings a new project records, the same for New Project, chimera-run
+ * --new-project and an agent: every setting ce_package_settings_shown gives,
+ * and the machine setting, each at the given value else the machine's
+ * default. A given value of a setting not shown is not in it. Returns the
+ * JSON object (thread-local; invalidated by the next call), or NULL as
+ * above. */
+CE_API const char *ce_package_new_project_settings(
+	const char *config_json, uint64_t config_len,
+	const char *slots_json, uint64_t slots_len,
+	const char *settings_json, uint64_t settings_len,
+	uint64_t *len_out);
+
+/* The kinds of file each slot of a file_slots.json (slots_json) takes on
+ * the machine these settings choose: the slot's "formats", narrowed to the
+ * ones the machine claims in its "extensions" when it claims any of them (a
+ * kind no machine claims stays). Lower case, no dot. Returns
+ * [{"id":..,"kinds":[..]}] in the slots' order (thread-local; invalidated by
+ * the next call). */
+CE_API const char *ce_package_slot_kinds(
+	const char *config_json, uint64_t config_len,
+	const char *slots_json, uint64_t slots_len,
+	const char *settings_json, uint64_t settings_len,
+	uint64_t *len_out);
+
+/* The slot a game file goes in when none is named: the first slot that
+ * takes its kind of file (ce_package_slot_kinds), else the first slot; ""
+ * when the package declares no slots. Thread-local, invalidated by the next
+ * call. */
+CE_API const char *ce_package_slot_for_file(
+	const char *config_json, uint64_t config_len,
+	const char *slots_json, uint64_t slots_len,
+	const char *settings_json, uint64_t settings_len,
+	const char *file_name);
+
 /* And gating the SLOTS themselves, within the file form (docs/project.md):
  * a slot in file_slots.json may carry "exposedWhen" over the CURRENT slot
  * map, so filling one slot can make another unavailable (a Famicom disk

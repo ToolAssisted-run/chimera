@@ -320,8 +320,11 @@ PROJPY
 		# The second the machine's clock starts at (issue 366): a project may
 		# name another than the sandbox's own, and the machine reads it. A rom
 		# ending in CLOCKTEST keeps the second its clock reads in the last eight
-		# bytes of RAM; one project names 2030-01-02T03:04:05Z (1893553445), the
-		# other names none and must read the sandbox's 2017-05-27 (1495889068).
+		# bytes of RAM, and the second it read in its start-up code (a static
+		# constructor) in the eight before, which sees the start since the
+		# machine is made with it (2026-12-15); one project names
+		# 2030-01-02T03:04:05Z (1893553445), the other names none and must read
+		# the sandbox's 2017-05-27 (1495889068).
 		mkdir -p "$jdir/clock"
 		{ cat "$here/roms/gridWalker.testrom"; printf 'CLOCKTEST'; } > "$jdir/clock/clock.testrom"
 		python3 - "$jdir/clock/clock.testrom" "$jdir/clock" <<'CLOCKPY'
@@ -340,15 +343,16 @@ def write(path, start=None):
 write(sys.argv[2] + "/start.chimeraProject", "2030-01-02T03:04:05Z")
 write(sys.argv[2] + "/default.chimeraProject")
 CLOCKPY
-		jsecond() { python3 -c 'import struct,sys; print(struct.unpack("<Q", open(sys.argv[1],"rb").read()[4088:4096])[0])' "$jdir/$1.ram.bin" 2>/dev/null; }
+		jsecond() { python3 -c 'import struct,sys; print(struct.unpack("<Q", open(sys.argv[1],"rb").read()[int(sys.argv[2]):int(sys.argv[2]) + 8])[0])' "$jdir/$1.ram.bin" "${2:-4088}" 2>/dev/null; }
 		jrun clock-start --project "$jdir/clock/start.chimeraProject" "$epkg"
-		cstart="$(jsecond clock-start)"; crc=$jrc
+		cstart="$(jsecond clock-start)"; cstartup="$(jsecond clock-start 4080)"; crc=$jrc
 		jrun clock-default --project "$jdir/clock/default.chimeraProject" "$epkg"
-		cdefault="$(jsecond clock-default)"
-		if [ "$crc" -eq 0 ] && [ "$jrc" -eq 0 ] && [ "$cstart" = "1893553445" ] && [ "$cdefault" = "1495889068" ]; then
-			report "E:project:clock-start" PASS "the machine's clock starts at the second the project names, and at the sandbox's own when it names none"
+		cdefault="$(jsecond clock-default)"; cdefaultup="$(jsecond clock-default 4080)"
+		if [ "$crc" -eq 0 ] && [ "$jrc" -eq 0 ] && [ "$cstart" = "1893553445" ] && [ "$cdefault" = "1495889068" ] \
+			&& [ "$cstartup" = "1893553445" ] && [ "$cdefaultup" = "1495889068" ]; then
+			report "E:project:clock-start" PASS "the machine's clock starts at the second the project names, its start-up code included, and at the sandbox's own when it names none"
 		else
-			report "E:project:clock-start" FAIL "the machine read ${cstart:-nothing} for 1893553445 (rc=$crc) and ${cdefault:-nothing} for 1495889068 (rc=$jrc) (see work/engine-project/clock-*.log)"
+			report "E:project:clock-start" FAIL "the machine read ${cstart:-nothing} (at start-up ${cstartup:-nothing}) for 1893553445 (rc=$crc) and ${cdefault:-nothing} (at start-up ${cdefaultup:-nothing}) for 1495889068 (rc=$jrc) (see work/engine-project/clock-*.log)"
 		fi
 
 		jbad=""

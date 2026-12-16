@@ -1327,13 +1327,12 @@ void NewProjectViewModel::completeForAgent(const AgentRequest &request, std::fun
 	std::vector<std::pair<std::string, std::string>> files = request.files;
 	for (const std::string &game : request.games)
 	{
-		const std::string kind = kindOf(baseName(game));
-		std::string into;
-		for (const Slot &sl : slots_)
-		{
-			const std::vector<std::string> formats = formatsFor(sl);
-			if (into.empty() && std::find(formats.begin(), formats.end(), kind) != formats.end()) into = sl.id;
-		}
+		/* the slot that takes its kind on this machine, else the first: the
+		 * engine's rule, as chimera-run places a game */
+		const std::string config = json::write(rawCfg_), settings = json::write(form_.values());
+		const char *slot = ce_package_slot_for_file(config.data(), config.size(), slotsText_.data(), slotsText_.size(),
+			settings.data(), settings.size(), baseName(game).c_str());
+		std::string into = slot != nullptr ? slot : "";
 		if (into.empty() && !slots_.empty()) into = slots_.front().id;
 		files.emplace_back(into, game);
 	}
@@ -2467,6 +2466,32 @@ std::string NewProjectViewModel::slotMap() const
 
 std::vector<std::string> NewProjectViewModel::formatsFor(const Slot &s) const
 {
+	/* the engine's rule, as chimera-run places a game (ce_package_slot_kinds) */
+	if (!slotsText_.empty() && cfg_.find("machines") != nullptr)
+	{
+		/* asked again only when the package or the values change */
+		const std::string settings = json::write(form_.values()), key = package_ + "\n" + slotsText_ + "\n" + settings;
+		if (key != kindsKey_)
+		{
+			const std::string config = json::write(rawCfg_);
+			uint64_t len = 0;
+			const char *out = ce_package_slot_kinds(config.data(), config.size(), slotsText_.data(), slotsText_.size(),
+				settings.data(), settings.size(), &len);
+			std::string error;
+			kinds_ = Json();
+			if (out == nullptr || !json::parse(std::string_view(out, static_cast<size_t>(len)), kinds_, error)) kinds_ = Json();
+			kindsKey_ = key;
+		}
+		const Json &list = kinds_;
+		for (const Json &e : list.items)
+				if (const Json *id = e.find("id"); id != nullptr && id->text == s.id)
+				{
+					std::vector<std::string> kinds;
+					if (const Json *k = e.find("kinds"))
+						for (const Json &x : k->items) kinds.push_back(x.text);
+					return kinds;
+				}
+	}
 	const Json *machines = cfg_.find("machines");
 	if (machines == nullptr || s.formats.empty() || machine.get() < 0 || machine.get() >= static_cast<int64_t>(machines->items.size()))
 		return s.formats;
