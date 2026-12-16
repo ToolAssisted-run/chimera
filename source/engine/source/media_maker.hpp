@@ -32,7 +32,23 @@ enum class MediaFormat
 {
 	ZipStored, /* one file, no compression: read by seeking, like loose files */
 	Iso9660,   /* ISO 9660 + Joliet, for the cores that want a disc */
-	Fat12,     /* a 1.44 MB floppy image */
+	Fat12,     /* a FAT12 floppy image */
+};
+
+/* One raw sector patch applied after the FAT12 filesystem is built. */
+struct SectorWrite
+{
+	uint32_t cylinder = 0;
+	uint32_t head = 0;
+	uint32_t sector = 1;
+	uint32_t offset = 0;
+	std::vector<uint8_t> bytes;
+};
+
+struct FloppyOptions
+{
+	uint32_t sizeKb = 1440;
+	std::vector<SectorWrite> writes;
 };
 
 /* One file to pack. `rel` is '/'-separated and never starts with one. */
@@ -121,6 +137,17 @@ bool mediaMake(const std::string &folder, const std::string &outPath, MediaForma
 	const MediaProgress &progress, std::string &sha1Out, std::string &error,
 	const MediaRecipe *recipe = nullptr);
 
+/* Parses semicolon-separated C:H:S=HEX or C:H:S:OFFSET=HEX sector writes and
+ * checks each against the floppy geometry for `sizeKb` (1440, 1200, 720, 360). */
+bool mediaParseSectorWrites(const std::string &spec, uint32_t sizeKb,
+	std::vector<SectorWrite> &out, std::string &error);
+
+/* Builds a FAT12 floppy of `options.sizeKb` with optional sector writes.
+ * `folder` may be empty to create a blank formatted floppy. */
+bool mediaMakeFloppy(const std::string &folder, const std::string &outPath,
+	const FloppyOptions &options, const MediaProgress &progress,
+	std::string &sha1Out, std::string &error);
+
 /* The writers, one per translation unit. Each takes the collected files already
  * sorted, and each is responsible for writing nothing at all when it fails: a
  * half-written image that still looks like an image is worse than no image. */
@@ -130,7 +157,8 @@ bool mediaWriteIso9660(const std::vector<MediaEntry> &files, const std::string &
 	const MediaProgress &progress, std::string &sha1Out, std::string &error,
 	const MediaRecipe *recipe = nullptr);
 bool mediaWriteFat12(const std::vector<MediaEntry> &files, const std::string &outPath,
-	const MediaProgress &progress, std::string &sha1Out, std::string &error);
+	const MediaProgress &progress, std::string &sha1Out, std::string &error,
+	const FloppyOptions &options = {});
 
 } // namespace chimera
 

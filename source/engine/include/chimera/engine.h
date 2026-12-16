@@ -300,7 +300,7 @@ enum
 {
 	CE_MEDIA_ZIP_STORED = 0, /* one file, no compression: read by seeking */
 	CE_MEDIA_ISO9660 = 1,    /* ISO 9660 + Joliet, the disc the cores read */
-	CE_MEDIA_FAT12 = 2,      /* a 1.44 MB floppy image */
+	CE_MEDIA_FAT12 = 2,      /* a FAT12 floppy image */
 };
 
 /* Called as the pack runs, often enough to drive a bar and name the file being
@@ -315,6 +315,13 @@ typedef int32_t (*ce_media_progress_fn)(const char *file, uint64_t bytes_done,
  * last error are the caller's until the next call. */
 CE_API int32_t ce_media_make(const char *folder, const char *out_path, int32_t format,
 	ce_media_progress_fn progress, void *user);
+
+/* Like ce_media_make for CE_MEDIA_FAT12, with a standard floppy size in KB
+ * (1440, 1200, 720, or 360) and optional raw sector writes separated by ';',
+ * each C:H:S=HEX or C:H:S:OFFSET=HEX. `folder` may be NULL or "" for a blank
+ * floppy; ce_media_last_sha1 and ce_media_last_error apply as above. */
+CE_API int32_t ce_media_make_floppy(const char *folder, const char *out_path, int32_t size_kb,
+	const char *sector_writes, ce_media_progress_fn progress, void *user);
 
 /* A RECIPE is what a core says its media needs beyond the files: one object of
  * the "media" array in its package's waterbox.config, handed over as the JSON

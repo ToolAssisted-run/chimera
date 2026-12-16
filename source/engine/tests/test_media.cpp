@@ -10,6 +10,7 @@
  */
 
 #include "../source/media_maker.hpp"
+#include "chimera/engine.h"
 
 #include "miniz.h"
 
@@ -951,6 +952,162 @@ static void isoRecordsGoFoldersFirstThenByName()
 	assert((rootNames(17, true) == std::vector<std::string>{ "ADIR", "ZDIR", "B.TXT", "a.txt" }));
 }
 
+static void floppySizesAndSubdirs()
+{
+	struct Case {
+		uint32_t sizeKb, totalSectors, cyls, heads, spt, spc, rootEntries, spf;
+		uint8_t media;
+	};
+	const Case cases[] = {
+		{  360,  720, 40, 2,  9, 2, 112, 2, 0xFD },
+		{  720, 1440, 80, 2,  9, 2, 112, 3, 0xF9 },
+		{ 1200, 2400, 80, 2, 15, 1, 224, 7, 0xF9 },
+		{ 1440, 2880, 80, 2, 18, 1, 224, 9, 0xF0 },
+	};
+	const fs::path src = workRoot() / "sizes-src";
+	fs::remove_all(src);
+	put(src / "SUB" / "NEST.TXT", "nested-data");
+	put(src / "BIG.BIN", std::string(3500, 'b')); /* 4 clusters when spc=2 (4096 bytes), 7 when spc=1 */
+
+	for (const Case &c : cases)
+	{
+		const fs::path out = workRoot() / ("size_" + std::to_string(c.sizeKb) + ".img");
+		chimera::FloppyOptions opts;
+		opts.sizeKb = c.sizeKb;
+		std::string sha, err;
+		assert(chimera::mediaMakeFloppy(src.string(), out.string(), opts, nullptr, sha, err));
+		const std::vector<uint8_t> img = slurp(out);
+		assert(img.size() == size_t(c.totalSectors) * 512u);
+		assert(img[13] == c.spc);
+		assert(uint32_t(img[17] | (img[18] << 8)) == c.rootEntries);
+		assert(uint32_t(img[19] | (img[20] << 8)) == c.totalSectors);
+		assert(img[21] == c.media);
+		assert(uint32_t(img[22] | (img[23] << 8)) == c.spf);
+		assert(uint32_t(img[24] | (img[25] << 8)) == c.spt);
+		assert(uint32_t(img[26] | (img[27] << 8)) == c.heads);
+		assert(img[510] == 0x55 && img[511] == 0xAA);
+		assert(img[512] == c.media && img[513] == 0xFF && img[514] == 0xFF);
+		/* FAT2 matches FAT1 */
+		assert(std::equal(img.begin() + 512, img.begin() + 512 + c.spf * 512u,
+			img.begin() + 512 + c.spf * 512u));
+
+		/* Verify root has SUB (subdir) and BIG.BIN with valid FAT chain */
+		const uint32_t rootOff = (1u + 2u * c.spf) * 512u;
+		uint16_t bigStart = 0, subStart = 0;
+		for (uint32_t i = 0; i < c.rootEntries; i++)
+		{
+			const uint8_t *e = &img[rootOff + i * 32u];
+			if (e[0] == 0) break;
+			const std::string name(reinterpret_cast<const char *>(e), 11);
+			if (name == "BIG     BIN")
+			{
+				assert(rd32le(e + 28) == 3500u);
+				bigStart = uint16_t(e[26] | (e[27] << 8));
+			}
+			else if (name == "SUB        ")
+			{
+				assert((e[11] & 0x10) != 0);
+				subStart = uint16_t(e[26] | (e[27] << 8));
+			}
+		}
+		assert(bigStart >= 2 && subStart >= 2);
+		auto fatEntry = [&](uint32_t n) {
+			const uint8_t *f = &img[512u + (n * 3u) / 2u];
+			return (n & 1u) ? uint32_t((f[0] >> 4) | (f[1] << 4)) : uint32_t(f[0] | ((f[1] & 0x0Fu) << 8));
+		};
+		uint32_t hops = 1, cur = bigStart;
+		while (fatEntry(cur) < 0xFF8u)
+		{
+			cur = fatEntry(cur);
+			hops++;
+			assert(hops <= 16);
+		}
+		const uint32_t expectedClusters = (3500u + c.spc * 512u - 1u) / (c.spc * 512u);
+		assert(hops == expectedClusters);
+	}
+
+	/* 360 KB refuses a file larger than its data area */
+	const fs::path over = workRoot() / "over360";
+	fs::remove_all(over);
+	put(over / "TOOBIG.BIN", std::string(370000, 'x'));
+	const fs::path overOut = workRoot() / "over360.img";
+	chimera::FloppyOptions opts360;
+	opts360.sizeKb = 360;
+	std::string sha, err;
+	assert(!chimera::mediaMakeFloppy(over.string(), overOut.string(), opts360, nullptr, sha, err));
+	assert(!err.empty() && !fs::exists(overOut));
+}
+
+static void blankFloppyAndSectorWrites()
+{
+	/* 1. Blank 360 KB floppy (folder == "") is reproducible */
+	chimera::FloppyOptions opts;
+	opts.sizeKb = 360;
+	std::string s1, s2, err;
+	const fs::path blank1 = workRoot() / "blank1.img";
+	const fs::path blank2 = workRoot() / "blank2.img";
+	assert(chimera::mediaMakeFloppy("", blank1.string(), opts, nullptr, s1, err));
+	assert(chimera::mediaMakeFloppy("", blank2.string(), opts, nullptr, s2, err));
+	assert(s1 == s2);
+	const std::vector<uint8_t> bimg = slurp(blank1);
+	assert(bimg.size() == 720u * 512u);
+	assert(bimg[21] == 0xFD && bimg[510] == 0x55 && bimg[511] == 0xAA);
+
+	/* 2. Existing EMPTY directory is STILL refused */
+	const fs::path emptyDir = workRoot() / "existing-empty";
+	fs::remove_all(emptyDir);
+	fs::create_directories(emptyDir);
+	const fs::path emptyOut = workRoot() / "existing-empty.img";
+	assert(!chimera::mediaMakeFloppy(emptyDir.string(), emptyOut.string(), opts, nullptr, s1, err));
+	assert(!err.empty() && !fs::exists(emptyOut));
+
+	/* 3. Key disk recipe via C++ and C APIs matches golden SHA-1 & LBA offsets */
+	const char *goldenSha = "E9ACE0F6AD83767FD1158BE4D1FDDB9B17F621EE";
+	assert(chimera::mediaParseSectorWrites("38:0:3=0606;39:0:3=0606", opts.sizeKb, opts.writes, err));
+	assert(opts.writes.size() == 2);
+	const fs::path key1 = workRoot() / "key1.img";
+	assert(chimera::mediaMakeFloppy("", key1.string(), opts, nullptr, s1, err));
+	assert(s1 == goldenSha);
+
+	const fs::path key2 = workRoot() / "key2.img";
+	assert(ce_media_make_floppy("", key2.string().c_str(), 360, "0x26:0:3=0606;0x27:0:3=0606", nullptr, nullptr) == 1);
+	assert(std::string(ce_media_last_sha1()) == goldenSha);
+	const std::vector<uint8_t> kimg = slurp(key2);
+	assert(kimg.size() == 720u * 512u);
+	/* LBA = (cyl * 2 + head) * 9 + (sector - 1): cyl 38 h 0 s 3 -> 686, cyl 39 h 0 s 3 -> 704 */
+	assert(kimg[686u * 512u + 0] == 0x06 && kimg[686u * 512u + 1] == 0x06 && kimg[686u * 512u + 2] == 0x00);
+	assert(kimg[704u * 512u + 0] == 0x06 && kimg[704u * 512u + 1] == 0x06 && kimg[704u * 512u + 2] == 0x00);
+
+	/* 4. Sector write with non-zero byte offset */
+	const fs::path keyOff = workRoot() / "key-off.img";
+	assert(ce_media_make_floppy("", keyOff.string().c_str(), 360, "38:0:3=1122;38:0:3:16=deadbeef", nullptr, nullptr) == 1);
+	const std::vector<uint8_t> oimg = slurp(keyOff);
+	assert(oimg[686u * 512u + 0] == 0x11 && oimg[686u * 512u + 1] == 0x22);
+	assert(oimg[686u * 512u + 16] == 0xDE && oimg[686u * 512u + 17] == 0xAD);
+	assert(oimg[686u * 512u + 18] == 0xBE && oimg[686u * 512u + 19] == 0xEF);
+
+	/* 5. Invalid inputs leave existing output intact and no output if absent */
+	const struct { int32_t sizeKb; const char *writes; } badCases[] = {
+		{ 360, "bad" },
+		{ 360, "38:0:3=060" },
+		{ 360, "38:0:3=zz" },
+		{ 360, "40:0:3=00" },   /* cyl out of range on 360 KB (0..39) */
+		{ 360, "38:0:0=00" },   /* sector 0 invalid (1-based) */
+		{ 360, "38:0:3:512=00" },
+		{ 999, "" },            /* unsupported floppy size */
+	};
+	for (const auto &bad : badCases)
+	{
+		const fs::path badOut = workRoot() / "bad-floppy.img";
+		fs::remove(badOut);
+		assert(ce_media_make_floppy("", badOut.string().c_str(), bad.sizeKb, bad.writes, nullptr, nullptr) == 0);
+		assert(std::string(ce_media_last_error()).size() > 0);
+		assert(!fs::exists(badOut));
+	}
+	assert(ce_media_make_floppy("", key2.string().c_str(), 360, "bad-syntax", nullptr, nullptr) == 0);
+	assert(slurp(key2) == kimg);
+}
+
 int main()
 {
 	fs::remove_all(workRoot());
@@ -978,6 +1135,8 @@ int main()
 	anOutputInsideTheFolderIsRefused();
 	aBigEarlierImageInTheFolderIsNamedAsOne();
 	earlierImagesAreFoundAtAnyDepth();
+	floppySizesAndSubdirs();
+	blankFloppyAndSectorWrites();
 
 	fs::remove_all(workRoot());
 	std::printf("test_media: ok\n");

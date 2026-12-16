@@ -108,8 +108,28 @@ ApplicationWindow {
             rowSpacing: 6
             Layout.fillWidth: true
             Caption { text: qsTrId("media_maker.folder"); Layout.row: 0; Layout.column: 0 }
-            TextField { text: win.vm.folder; readOnly: true; Layout.row: 0; Layout.column: 1; Layout.fillWidth: true }
-            Button { text: qsTrId("common.browse"); Layout.row: 0; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: win.browse(folderDialog, win.vm.folder) }
+            TextField {
+                text: win.vm.folder
+                readOnly: true
+                placeholderText: win.vm.format === 2 ? qsTrId("media_maker.folder_optional") : ""
+                Layout.row: 0
+                Layout.column: 1
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.row: 0
+                Layout.column: 2
+                Layout.leftMargin: 8
+                spacing: 6
+                Button { text: qsTrId("common.browse"); Layout.preferredWidth: 96; onClicked: win.browse(folderDialog, win.vm.folder) }
+                Button {
+                    objectName: "clearFolderButton"
+                    text: qsTrId("common.clear")
+                    visible: win.vm.format === 2 && win.vm.folder !== ""
+                    enabled: !win.vm.running
+                    onClicked: win.vm.run("setFolder", [""])
+                }
+            }
             Caption { text: qsTrId("media_maker.format"); Layout.row: 1; Layout.column: 0 }
             ComboBox {
                 Layout.row: 1
@@ -142,6 +162,42 @@ ApplicationWindow {
             TextField { text: win.vm.output; onEditingFinished: win.vm.output = text; Layout.row: 4; Layout.column: 1; Layout.fillWidth: true }
             Button { text: qsTrId("media_maker.save_as_dialog"); Layout.row: 4; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96; onClicked: win.browse(outputDialog, "") }
         }
+        GridLayout {
+            visible: win.vm.format === 2
+            columns: 3
+            columnSpacing: 0
+            rowSpacing: 6
+            Layout.fillWidth: true
+            Caption { text: qsTrId("media_maker.floppy_size"); Layout.row: 0; Layout.column: 0 }
+            ComboBox {
+                objectName: "floppySizeBox"
+                Layout.row: 0
+                Layout.column: 1
+                Layout.fillWidth: true
+                model: win.vm.run("floppySizes").split("\n")
+                currentIndex: win.vm.floppySize
+                onActivated: (i) => win.vm.floppySize = i
+            }
+            Item { Layout.row: 0; Layout.column: 2; Layout.leftMargin: 8; Layout.preferredWidth: 96 }
+            Caption { text: qsTrId("media_maker.sector_writes"); Layout.row: 1; Layout.column: 0 }
+            TextField {
+                objectName: "sectorWritesField"
+                text: win.vm.sectorWrites
+                placeholderText: "38:0:3=0606;39:0:3=0606"
+                onTextEdited: win.vm.sectorWrites = text
+                onEditingFinished: win.vm.sectorWrites = text
+                Layout.row: 1
+                Layout.column: 1
+                Layout.fillWidth: true
+            }
+            Label {
+                text: qsTrId("media_maker.sector_writes_hint")
+                wrapMode: Text.WordWrap
+                Layout.row: 2
+                Layout.column: 1
+                Layout.fillWidth: true
+            }
+        }
         ProgressBar { Layout.fillWidth: true; Layout.topMargin: 6; from: 0; to: 1; value: win.vm.progress }
         Label { text: win.vm.current; elide: Text.ElideRight; Layout.fillWidth: true; Layout.minimumHeight: 18 }
         Label {
@@ -158,7 +214,7 @@ ApplicationWindow {
             Button {
                 text: win.vm.running ? qsTrId("common.cancel") : qsTrId("media_maker.make")
                 Layout.preferredWidth: 96
-                enabled: win.vm.running || (win.vm.folder !== "" && win.vm.output !== "")
+                enabled: win.vm.running || (win.vm.output !== "" && (win.vm.folder !== "" || win.vm.format === 2))
                 onClicked: win.vm.run(win.vm.running ? "cancel" : "make")
             }
             Button { text: qsTrId("common.close"); Layout.preferredWidth: 96; onClicked: win.close() }

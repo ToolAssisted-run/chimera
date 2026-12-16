@@ -35,6 +35,9 @@ public:
 	Property<std::string> folder, output;
 	/* 0 zip stored, 1 ISO 9660 + Joliet, 2 FAT12 floppy, as the engine numbers them */
 	Property<int64_t> format{0};
+	/* 0 = 1.44 MB, 1 = 1.2 MB, 2 = 720 KB, 3 = 360 KB */
+	Property<int64_t> floppySize{0};
+	Property<std::string> sectorWrites;
 	Property<std::string> formatHelp;
 	/* what an installed core's recipe recognised the folder as, "" for none */
 	Property<std::string> recognised;
@@ -58,7 +61,7 @@ private:
 	std::string recipeJson_;
 	std::thread worker_;
 	std::atomic<bool> cancel_{false};
-	Connection formatWatch_;
+	Connection formatWatch_, floppySizeWatch_;
 };
 
 } // namespace chimera::vm
