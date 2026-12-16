@@ -139,7 +139,7 @@ T.Menu {
      * window, before it makes that window on the screen; a window already
      * made keeps the kind it was made with. */
     function drawOpaque(w) {
-        if (w && (w.flags & Qt.WindowType_Mask) === Qt.Popup && w.color.a < 1)
+        if (w && (w.flags & Qt.WindowType_Mask) === Qt.Popup)
             w.color = control.palette.base
     }
 
@@ -221,7 +221,10 @@ T.Menu {
      * all along, and nothing is done there. */
     property bool leftForAnotherWindow: false
     property Window ownWindow: null
-    onAboutToShow: control.leftForAnotherWindow = false
+    onAboutToShow: {
+        control.leftForAnotherWindow = false
+        if (control.contentItem) control.drawOpaque(control.contentItem.Window.window)
+    }
     onClosed: Qt.callLater(() => {
         const from = control.T.ApplicationWindow.window
         const own = control.ownWindow

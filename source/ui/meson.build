@@ -1247,6 +1247,23 @@ endif
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
     test('roll wiring', test_roll_wiring, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
+    # inline numeric editing inside TAStudio's analog/mouse cells (owner, 2026-12-16, issue 849)
+    test_roll_analog_edit = executable(
+      'test-roll-analog-edit',
+      ['qt/tests/test_roll_analog_edit.cpp', 'qt/piano_roll_item.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
+        'qt/key_filter.cpp', 'qt/key_names.cpp', 'qt/menu_letters.cpp',
+        'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/picture_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp',
+          'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/clipboard_relay.hpp',
+          'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('roll analog edit', test_roll_analog_edit,
+      args: [synth_unplugged, repo_root / 'tests/synth/roms/gridWalker.testrom', meson.current_build_dir() / 'roll-analog-edit-test'],
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # a number prompt has the keyboard when it opens, whatever had it before,
     # and Enter is OK (issue 621)
     test_number_prompt = executable(
@@ -1293,7 +1310,8 @@ endif
     # 687). On an X server (Xvfb) with Qt's OpenGL devices: Linux only
     test_popup_graphics = executable(
       'test-popup-graphics',
-      ['qt/tests/test_popup_graphics.cpp', 'qt/popup_graphics.cpp', qt_rcc],
+      ['qt/tests/test_popup_graphics.cpp', 'qt/popup_graphics.cpp', 'qt/theme_palette.cpp',
+        qt6.compile_moc(headers: ['qt/theme_palette.hpp'], dependencies: [qt_dep]), qt_rcc],
       dependencies: [qt_test_dep],
       override_options: ['cpp_std=c++20'],
     )

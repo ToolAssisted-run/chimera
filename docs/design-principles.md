@@ -28214,3 +28214,102 @@ Capture Lua enabled, and verifies `gui.drawPixel` shapes are captured on all
 10 frames including frame 0 and `client.ispaused()` reads `false` during encode
 and `true` afterward (`0 checks failed`). Reverting `client.ispaused()` fails
 the test (`nonEmpty=0`, `first=no`).
+
+## TAStudio Settings and Customize wrap text and fit their buttons (issue 847)
+
+TAStudio's Settings window (`TAStudioSettings.qml`, plus its Paint Patterns color
+dialog) and Config > Customize (`Customize.qml`) used fixed pixel widths and
+heights and single-line `ElideRight` labels inside unscrollable pages. In longer
+translations, checkboxes were cut off horizontally and the bottom checkboxes and
+OK/Apply/Cancel buttons were pushed outside the window or below its floor.
+
+Changed both windows so each tab sits inside a horizontal-scroll-disabled
+`ScrollView`, checkboxes wrap across multiple lines, wrapped Paint Patterns rows
+reflow with `Flow`, and each dialog computes its opening and minimum width and
+height from its translated content and screen bounds.
+
+**Tested.** `window texts` (`source/ui/qt/tests/test_window_texts.cpp`) checks
+every tab and button row of `TAStudioSettings` (including `colorsWindow`) and
+`Customize` at both open and minimum sizes across all 26 languages (`3487
+checks, 0 failed`). Temporarily restoring the old `440x540` window size and
+`ElideRight` labels failed `window texts` on clipped text and cut-off tabs, and
+original `colorsWindow` sizing failed in five languages.
+
+## Enter numeric input inside TAStudio analog and mouse cells (owner, 2026-12-16, issue 849)
+
+Single-clicking an analog or mouse cell in TAStudio picks it for drag-painting
+and Up/Down nudging, and double-clicking that cell used to require moving down
+to a separate analog value bar (`axisBar`) beneath the roll. Decided by the
+owner on 2026-12-16: remove the bottom analog bar and edit the number inside
+the cell itself.
+
+Double-clicking a numeric cell in `TAStudio.qml` now opens an inline `TextInput`
+directly over the cell's bounds (from `PianoRollItem::cellRect`), both in
+upright and horizontally rotated rolls, without triggering number hotkeys while
+typing. Return or keypad Enter saves and clamps the value to the axis bounds and
+returns focus to the roll, clicking elsewhere commits before handling the click,
+and Escape cancels without changing the cell. Clicking a button cell, frame
+number, empty space below rows, or pressing Escape unpicks the cell via
+`PianoRollViewModel::clearPickedAxis()`.
+
+**Tested.** `roll analog edit` (`source/ui/qt/tests/test_roll_analog_edit.cpp`)
+exercises single-click pick, Up/Down nudge, double-click inline entry (`-42`),
+hotkey isolation while editing, range clamping (`999` -> `100` on keypad
+Enter), Escape cancel, click-away commit, unpicking via button click / Escape /
+empty space, and rotated mode (`46 checks, 0 failed`). Stubbing out the
+`setAxis` call on commit failed `roll analog edit` (`46 checks, 5 failed`).
+`roll double click`, `roll scroll`, `roll wiring`, `translations`, and
+`window texts` also pass after the change.
+
+## Solid selection color and lavender permanent markers in Markers rows (owner, 2026-12-16, issue 850)
+
+In TAStudio's Markers table (`RollTable.qml`), permanent rows (`Run start`,
+`Last input`, `Run end`) used blue `TasPermanentMarker` (`#C9E4FF` light /
+`#1F3350` dark) and the current marker used cyan-blue `TasCurrentFrame`
+(`#B5E7F7` / `#17445A`), while selected rows blended only 33% of blue
+`RollSelection` over the row color. In Dark theme the selected permanent marker
+row was nearly indistinguishable from unselected rows, and in Light theme white
+`RollSelectionText` had low contrast over light blended blue.
+
+Decided by the owner on 2026-12-16: paint selected rows in `RollTable.qml` with
+solid `RollSelection` instead of a 33% tint, and change `TasPermanentMarker` in
+both built-in themes (and `PianoRollItem`'s fallback) to muted lavender
+(`#E4DCFA` light / `#382B4A` dark).
+
+**Tested.** `roll table` (`source/ui/qt/tests/test_roll_table.cpp`) verifies
+that a selected colored row renders with solid `RollSelection` while an
+unselected colored row keeps its own `cellColor` (`19 checks, 0 failed`).
+Temporarily restoring the 33% `Qt.tint` blend failed `roll table` (`19 checks, 1
+failed`).
+
+## Changing themes repaints custom items and refreshes popup windows immediately (issue 851)
+
+Two separate gaps left stale colors after switching themes:
+
+1. `applyTheme()` in `source/ui/qt/theme_palette.cpp` called
+   `QQuickWindow::requestUpdate()`, which redraws scene-graph nodes without
+   dirtying `QQuickPaintedItem` backing textures or QML `Canvas` items, so
+   `PianoRollItem` kept the previous theme's colors until a mouse hover called
+   `update()`.
+2. `style/Menu.qml` and `style/ToolTip.qml` set the popup window's opaque
+   background color (`w.color`) in `drawOpaque()` only when `w.color.a < 1`.
+   Once a cached popup window had opened once under a previous theme, its alpha
+   was already `1`, so switching themes and reopening the menu flashed the old
+   theme's background color before drawing the new menu.
+
+`applyTheme()` now walks each `QQuickWindow` item tree to call `update()` on
+every `QQuickPaintedItem` and `requestPaint()` on every `QQuickCanvasItem`,
+`paintWindow()` updates `window->setColor()` on `Qt::Popup` and `Qt::ToolTip`
+windows (on `applyTheme`, `QEvent::Show`, and `PlatformSurface` creation), and
+`drawOpaque()` in `Menu.qml` and `ToolTip.qml` refreshes `w.color` on every
+open without gating on `w.color.a < 1`.
+
+**Tested.** `theme` (`40 checks, 0 failed`) verifies a `QQuickPaintedItem`, a
+`Canvas`, and `Popup`/`ToolTip` clear colors update immediately on
+`applyTheme()` with no mouse events, and `popup graphics` (`114 checks, 0
+failed`) verifies cached `ChimeraStyle` `Menu` and `ToolTip` windows switch
+between Dark and Light clear colors and rendered pixels cleanly under Xvfb/OpenGL.
+Temporarily disabling `repaintCustomItems`, `window->setColor`, and the
+`drawOpaque` fix failed both tests (`theme` failed; `popup graphics` failed 7
+checks out of 114).
+

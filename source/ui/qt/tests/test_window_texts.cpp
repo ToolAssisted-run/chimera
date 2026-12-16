@@ -40,9 +40,13 @@
 #include <string>
 #include <vector>
 
+#include "chimera/vm/branches_vm.hpp"
+#include "chimera/vm/controls_vm.hpp"
+#include "chimera/vm/customize_vm.hpp"
 #include "chimera/vm/hotkeys_vm.hpp"
 #include "chimera/vm/input_log.hpp"
 #include "chimera/vm/paths_vm.hpp"
+#include "chimera/vm/piano_roll_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
 #include "../file_places.hpp"
 #include "../key_names.hpp"
@@ -412,6 +416,225 @@ void specialCommands(QQmlApplicationEngine &engine, const QString &language)
 	window->hide();
 }
 
+/* Check every tab and bottom action row of a tabbed settings window in one language:
+ * tab buttons fit, bottom action buttons fit and are not squeezed, and every
+ * visible control inside each tab's ScrollView stays within availableWidth
+ * with no truncated/clipped text, both at initial open size and at minimum size */
+void checkTabbedWindow(QQuickWindow *window, const QString &language, const char *windowName, const char *tabsName,
+                       const char *tabPrefix, const char *buttonRowName, int tabCount, const char *checkLastObjectName)
+{
+	CHECK(window != nullptr);
+	if (window == nullptr) return;
+	window->show();
+	CHECK(QTest::qWaitForWindowExposed(window));
+	QTest::qWait(40);
+
+	auto runChecks = [&](const char *phase) {
+		const QRectF inside(0, 0, window->width(), window->height());
+		QQuickItem *tabs = window->findChild<QQuickItem *>(QString::fromLatin1(tabsName));
+		QQuickItem *buttonRow = window->findChild<QQuickItem *>(QString::fromLatin1(buttonRowName));
+		CHECK(tabs != nullptr);
+		CHECK(buttonRow != nullptr);
+		if (tabs == nullptr || buttonRow == nullptr) return;
+
+		/* Tab buttons: every tab fits inside the TabBar and window without squeezing */
+		QList<QQuickItem *> tabButtons;
+		findKind(tabs, "QQuickTabButton", tabButtons);
+		CHECK(tabButtons.size() == tabCount);
+		int tabCut = 0;
+		for (QQuickItem *tb : tabButtons)
+		{
+			const QRectF r = inScene(tb);
+			if (tb->implicitWidth() > tb->width() + 0.5 || !inside.contains(r.adjusted(0.5, 0.5, -0.5, -0.5)))
+			{
+				tabCut++;
+				std::fprintf(stderr, "  %s (%s, %s): tab \"%s\" impl=%.0f at %.0f..%.0f (window %dx%d)\n", windowName, qPrintable(language), phase,
+				             qPrintable(tb->property("text").toString()), tb->implicitWidth(), r.left(), r.right(), window->width(), window->height());
+			}
+		}
+		CHECK(tabCut == 0);
+
+		/* Bottom action buttons: wholly inside window and wide enough for their text */
+		QList<QQuickItem *> rowButtons;
+		findKind(buttonRow, "QQuickButton", rowButtons);
+		CHECK(!rowButtons.isEmpty());
+		int btnBad = 0;
+		for (QQuickItem *b : rowButtons)
+		{
+			const QRectF r = inScene(b);
+			const qreal words = b->property("implicitContentWidth").toReal(), room = b->property("availableWidth").toReal();
+			if (!inside.contains(r.adjusted(0.5, 0.5, -0.5, -0.5)) || words > room + 0.5)
+			{
+				btnBad++;
+				std::fprintf(stderr, "  %s (%s, %s): button \"%s\" at %.0f,%.0f %.0fx%.0f words=%.0f room=%.0f (window %dx%d)\n", windowName,
+				             qPrintable(language), phase, qPrintable(b->property("text").toString()), r.x(), r.y(), r.width(), r.height(), words, room,
+				             window->width(), window->height());
+			}
+		}
+		CHECK(btnBad == 0);
+
+		const qreal buttonTop = inScene(buttonRow).top();
+		for (int tab = 0; tab < tabCount; tab++)
+		{
+			tabs->setProperty("currentIndex", tab);
+			QQuickItem *page = window->findChild<QQuickItem *>(QStringLiteral("%1%2").arg(QString::fromLatin1(tabPrefix)).arg(tab));
+			CHECK(page != nullptr);
+			if (page == nullptr) continue;
+			QTest::qWait(40);
+			/* Page ScrollView ends cleanly above the bottom button row */
+			const QRectF pageRect = inScene(page);
+			const qreal viewRight = pageRect.left() + page->property("availableWidth").toReal();
+			if (pageRect.bottom() > buttonTop + 0.5)
+			{
+				std::fprintf(stderr, "  %s (%s, %s) tab %d: page bottom %.0f overlaps buttons at %.0f\n", windowName, qPrintable(language), phase, tab,
+				             pageRect.bottom(), buttonTop);
+			}
+			CHECK(pageRect.bottom() <= buttonTop + 0.5);
+
+			auto checkItems = [&] {
+				int clipped = 0;
+				QList<QQuickItem *> texts;
+				findKind(page, "QQuickText", texts);
+				for (QQuickItem *t : texts)
+				{
+					/* CheckBox / RadioButton / Button / Label texts inside this tab page */
+					if (t->width() <= 0 || t->height() <= 0) continue;
+					const QRectF tr = inScene(t);
+					const qreal cw = t->property("contentWidth").toReal(), ch = t->property("contentHeight").toReal();
+					const bool trunc = t->property("truncated").toBool();
+					if (trunc || cw > t->width() + 0.5 || ch > t->height() + 0.5 || tr.left() < pageRect.left() - 0.5 || tr.right() > viewRight + 0.5 ||
+					    tr.left() + cw > window->width() + 0.5)
+					{
+						clipped++;
+						std::fprintf(stderr, "  %s (%s, %s) tab %d: text \"%s\" trunc=%d content=%.0fx%.0f box=%.0fx%.0f at %.0f..%.0f viewRight=%.0f win=%dx%d\n",
+						             windowName, qPrintable(language), phase, tab, qPrintable(t->property("text").toString().left(45)), int(trunc), cw, ch,
+						             t->width(), t->height(), tr.left(), tr.right(), viewRight, window->width(), window->height());
+					}
+				}
+				for (const char *kind : {"QQuickCheckBox", "QQuickRadioButton", "QQuickSpinBox", "QQuickGroupBox", "QQuickButton"})
+				{
+					QList<QQuickItem *> controls;
+					findKind(page, kind, controls);
+					for (QQuickItem *c : controls)
+					{
+						const QRectF cr = inScene(c);
+						if (cr.left() < pageRect.left() - 0.5 || cr.right() > viewRight + 0.5)
+						{
+							clipped++;
+							std::fprintf(stderr, "  %s (%s, %s) tab %d: %s \"%s\" at %.0f..%.0f outside %.0f..%.0f\n", windowName, qPrintable(language),
+							             phase, tab, kind, qPrintable(c->property("text").toString().left(40)), cr.left(), cr.right(), pageRect.left(),
+							             viewRight);
+						}
+					}
+				}
+				CHECK(clipped == 0);
+			};
+			checkItems();
+
+			/* Scroll to bottom of the Flickable if scrollable, and check the last item reaches view */
+			QQuickItem *flick = page->property("contentItem").value<QQuickItem *>();
+			if (flick != nullptr)
+			{
+				const qreal ch = flick->property("contentHeight").toReal();
+				const qreal vh = page->property("availableHeight").toReal();
+				if (ch > vh + 1.0)
+				{
+					flick->setProperty("contentY", ch - vh);
+					QTest::qWait(20);
+					checkItems();
+					flick->setProperty("contentY", 0.0);
+				}
+			}
+
+			/* Verify last control on last tab is reachable and in bounds */
+			if (tab == tabCount - 1 && checkLastObjectName != nullptr)
+			{
+				QQuickItem *last = window->findChild<QQuickItem *>(QString::fromLatin1(checkLastObjectName));
+				CHECK(last != nullptr);
+				if (last != nullptr && flick != nullptr)
+				{
+					const qreal ch = flick->property("contentHeight").toReal();
+					const qreal vh = page->property("availableHeight").toReal();
+					if (ch > vh + 1.0)
+					{
+						flick->setProperty("contentY", ch - vh);
+						QTest::qWait(20);
+					}
+					const QRectF lr = inScene(last);
+					CHECK(lr.bottom() <= pageRect.bottom() + 0.5 && lr.bottom() <= buttonTop + 0.5);
+					if (language == QStringLiteral("en") && std::string(phase) == "open")
+					{
+						/* On the 1100x900 screen, English Misc opens tall enough without scrolling */
+						CHECK(ch <= vh + 1.0);
+					}
+					flick->setProperty("contentY", 0.0);
+				}
+			}
+		}
+		tabs->setProperty("currentIndex", 0);
+	};
+
+	runChecks("open");
+	if (pictured(language))
+	{
+		QQuickItem *tabs = window->findChild<QQuickItem *>(QString::fromLatin1(tabsName));
+		if (tabs != nullptr) tabs->setProperty("currentIndex", tabCount - 1);
+		QTest::qWait(30);
+		picture(window, QStringLiteral("%1-%2-last-tab").arg(QString::fromLatin1(windowName)).arg(language));
+		if (tabs != nullptr) tabs->setProperty("currentIndex", 0);
+	}
+	window->resize(window->minimumWidth(), window->minimumHeight());
+	QTest::qWait(60);
+	runChecks("min");
+	window->hide();
+}
+
+void tastudioSettings(QQmlApplicationEngine &engine, const QString &language)
+{
+	const int before = int(engine.rootObjects().size());
+	engine.loadData("import QtQuick\nimport \"qrc:/chimera\"\nTAStudioSettings { session: sessionVm; pianoRoll: rollVm; branches: branchesVm }\n");
+	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(before));
+	checkTabbedWindow(window, language, "tastudio-settings", "tastudioSettingsTabs", "tastudioTab", "tastudioButtonRow", 5, "branchPreviewOsd");
+	if (window == nullptr) return;
+
+	auto *colors = window->findChild<QQuickWindow *>(QStringLiteral("tastudioColorsWindow"));
+	CHECK(colors != nullptr);
+	if (colors != nullptr)
+	{
+		colors->show();
+		CHECK(QTest::qWaitForWindowExposed(colors));
+		QTest::qWait(30);
+		const QRectF inside(0, 0, colors->width(), colors->height());
+		QList<QQuickItem *> labels, buttons;
+		findKind(colors->contentItem(), "QQuickLabel", labels);
+		findKind(colors->contentItem(), "QQuickButton", buttons);
+		CHECK(labels.size() >= 12);
+		CHECK(buttons.size() == 3);
+		int cut = 0;
+		for (QQuickItem *l : labels)
+		{
+			const QRectF r = inScene(l);
+			if (l->implicitWidth() > l->width() + 0.5 || !inside.contains(r.adjusted(0.5, 0.5, -0.5, -0.5))) cut++;
+		}
+		for (QQuickItem *b : buttons)
+		{
+			const QRectF r = inScene(b);
+			const qreal words = b->property("implicitContentWidth").toReal(), room = b->property("availableWidth").toReal();
+			if (words > room + 0.5 || !inside.contains(r.adjusted(0.5, 0.5, -0.5, -0.5))) cut++;
+		}
+		CHECK(cut == 0);
+		colors->hide();
+	}
+}
+
+void customize(QQmlApplicationEngine &engine, const QString &language)
+{
+	const int before = int(engine.rootObjects().size());
+	engine.loadData("import QtQuick\nimport \"qrc:/chimera\"\nCustomize { vm: customizeVm; session: sessionVm; hotkeys: hotkeysVm; controls: controlsVm }\n");
+	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(before));
+	checkTabbedWindow(window, language, "customize", "customizeTabs", "customizeTab", "customizeButtonRow", 2, nullptr);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -462,7 +685,12 @@ int main(int argc, char **argv)
 	std::printf("\n");
 	CHECK(actions.size() >= 100 && tabs.size() >= 5);
 	vm::PathsViewModel pathVm(d);
-	qt::QmlViewModel sessionQml(session), hotkeysQml(hotkeyVm), pathsQml(pathVm);
+	vm::PianoRollViewModel rollVm(d, inputs, session);
+	vm::BranchesViewModel branchesVm(d, inputs, session, rollVm);
+	vm::CustomizeViewModel customizeVm(d, session);
+	vm::ControlsViewModel controlsVm(d, session, &rollVm);
+	qt::QmlViewModel sessionQml(session), hotkeysQml(hotkeyVm), pathsQml(pathVm), rollQml(rollVm), branchesQml(branchesVm), customizeQml(customizeVm),
+		controlsQml(controlsVm);
 	qt::KeyNamer namer;
 	qt::PortalFileChooser portalChooser;
 	qt::FilePlaces filePlaces;
@@ -481,9 +709,15 @@ int main(int argc, char **argv)
 		engine->rootContext()->setContextProperty(QStringLiteral("sessionVm"), &sessionQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("hotkeysVm"), &hotkeysQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("pathsVm"), &pathsQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("rollVm"), &rollQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("branchesVm"), &branchesQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("customizeVm"), &customizeQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("controlsVm"), &controlsQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("namer"), &namer);
 		hotkeys(*engine, language, widest);
 		specialCommands(*engine, language);
+		tastudioSettings(*engine, language);
+		customize(*engine, language);
 		for (QObject *root : engine->rootObjects())
 			if (auto *w = qobject_cast<QQuickWindow *>(root)) w->hide();
 		engine.reset();

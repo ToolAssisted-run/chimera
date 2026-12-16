@@ -5,9 +5,12 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaObject>
 #include <QPalette>
+#include <QPlatformSurfaceEvent>
 #include <QQmlProperty>
 #include <QQuickItem>
+#include <QQuickPaintedItem>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QWindow>
@@ -78,9 +81,17 @@ void askScheme(bool dark)
  * own - all of them, in each of the three states - and every control in it,
  * its menus and its dialogs inherit them. A window that sets its own
  * colours ("unthemed": the Lua forms, in the platform's) is left alone. */
+bool isUnthemed(const QQuickWindow *window)
+{
+	if (window->property("unthemed").toBool()) return true;
+	if (const QWindow *parent = window->transientParent())
+		if (parent->property("unthemed").toBool()) return true;
+	return false;
+}
+
 void paintWindow(QQuickWindow *window)
 {
-	if (window->property("unthemed").toBool()) return;
+	if (isUnthemed(window)) return;
 	QObject *palette = window->property("palette").value<QObject *>();
 	if (!palette) return;
 	static const char *const names[] = {"window", "windowText", "base", "alternateBase", "text", "button", "buttonText",
@@ -104,6 +115,28 @@ void paintWindow(QQuickWindow *window)
 				const bool known = colours->setProperty(names[i], app.color(g.group, roles[i]));
 				Q_ASSERT(known);
 			}
+	/* Popup and tooltip windows are made opaque with a solid clear colour
+	 * matching their Fusion background; keep that clear colour in sync when
+	 * reusing a cached hidden popup window after a theme change (issue 851). */
+	if (window->type() == Qt::Popup) window->setColor(app.color(QPalette::Base));
+	else if (window->type() == Qt::ToolTip) window->setColor(app.color(QPalette::ToolTipBase));
+}
+
+/* Qt's QQuickWindow::requestUpdate() draws the existing scene-graph nodes
+ * again, which leaves QQuickPaintedItem's backing texture (the piano roll)
+ * and QML Canvas items drawing the old theme until something else nudges
+ * them (issue 851). Ask every one in open windows to paint again now. */
+void repaintCustomItems(QQuickWindow *window)
+{
+	if (isUnthemed(window)) return;
+	QQuickItem *content = window->contentItem();
+	if (!content) return;
+	std::function<void(QQuickItem *)> walk = [&walk](QQuickItem *item) {
+		if (auto *painted = qobject_cast<QQuickPaintedItem *>(item)) painted->update();
+		else if (item->inherits("QQuickCanvasItem")) QMetaObject::invokeMethod(item, "requestPaint");
+		for (QQuickItem *c : item->childItems()) walk(c);
+	};
+	walk(content);
 }
 
 /* Qt's Fusion file and folder dialogs leave the names of the places beside
@@ -145,6 +178,9 @@ public:
 	bool eventFilter(QObject *watched, QEvent *event) override
 	{
 		if (event->type() == QEvent::Show)
+			if (auto *window = qobject_cast<QQuickWindow *>(watched)) paintWindow(window);
+		if (event->type() == QEvent::PlatformSurface &&
+			static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated)
 			if (auto *window = qobject_cast<QQuickWindow *>(watched)) paintWindow(window);
 		if (event->type() == QEvent::FocusIn)
 			if (auto *item = qobject_cast<QQuickItem *>(watched); item && item->window()) paintDialogPlaces(item->window());
@@ -313,7 +349,11 @@ void applyTheme(const QString &colorsJson, bool dark)
 	/* the windows open now take it, and repaint */
 	for (QWindow *w : QGuiApplication::allWindows())
 	{
-		if (auto *quick = qobject_cast<QQuickWindow *>(w)) paintWindow(quick);
+		if (auto *quick = qobject_cast<QQuickWindow *>(w))
+		{
+			paintWindow(quick);
+			repaintCustomItems(quick);
+		}
 		w->requestUpdate();
 	}
 }
