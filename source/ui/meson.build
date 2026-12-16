@@ -1376,10 +1376,10 @@ endif
     # refuses Qt's own quit (user-decided, 2026-12-15)
     test_quit_questions = executable(
       'test-quit-questions',
-      ['qt/tests/test_quit_questions.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
+      ['qt/tests/test_quit_questions.cpp', 'qt/core_windows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
+        qt6.compile_moc(headers: ['qt/core_windows.hpp', 'qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
         qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      dependencies: [qt_test_dep, qt_refusing, vm_dep, dl_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )

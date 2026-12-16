@@ -37,6 +37,10 @@ struct ce_average_fps;
 
 namespace chimera::vm {
 
+namespace branch_state {
+struct Note;
+}
+
 
 /* The renderer a project runs with: its own "renderer" setting, or else the
  * package's default for the project's machine - the machine's own
@@ -772,6 +776,8 @@ public:
 		/* its state's file name in the project's cache folder, "" when it
 		 * has none (it is then replayed to), and the picture it had */
 		std::string state;
+		bool hasState = false;
+		bool lag = false;
 		std::shared_ptr<const Picture::Frame> picture;
 		/* the picture as the window showed it, with what it drew over it (the
 		 * counters, RAM Watch's values, what scripts draw), for its preview
@@ -803,7 +809,8 @@ public:
 	 * loading a branch", user-decided, 2026-12-09, issue 786) a machine that
 	 * was playing by itself plays on from the branch's frame once it is
 	 * there, and one that was paused stays paused. */
-	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done, bool playOn = false);
+	void loadBranch(Branch branch, std::function<void(bool fromState, bool hasState, bool lag, std::string why)> done,
+		bool playOn = false);
 	/* A branch the person loads (issue 595): asked first when its state
 	 * cannot be used and replaying to it would be long; `go` runs on the
 	 * view's thread when it is not, or once the person says yes, and never
@@ -815,8 +822,8 @@ public:
 	 * thread instead of `done`; with `playOn`, as above, once the replay has
 	 * landed on the branch's frame, and back playing after a Cancel when it
 	 * was playing */
-	void loadBranch(Branch branch, std::function<void(bool fromState, std::string why)> done, std::function<void()> cancelled,
-		bool playOn = false);
+	void loadBranch(Branch branch, std::function<void(bool fromState, bool hasState, bool lag, std::string why)> done,
+		std::function<void()> cancelled, bool playOn = false);
 	/* a branch is gone, and its state file with it */
 	void forgetBranch(Branch branch);
 
@@ -1414,9 +1421,11 @@ private:
 	 * branch wrote them. Nothing when the machine is not on the branch's frame or the branch
 	 * has no state name. */
 	void offerBranchStatesOnMachine();
-	void refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback);
-	void loadBranchOnMachine(const Branch &b, const std::function<void(bool, std::string)> &done, const std::function<void()> &cancelled,
-		bool playOn);
+	bool branchLagOnMachine(int64_t frame) const;
+	bool readBranchNoteOnMachine(const Branch &b, branch_state::Note &note);
+	bool refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback, bool &lagOut);
+	void loadBranchOnMachine(const Branch &b, const std::function<void(bool, bool, bool, std::string)> &done,
+		const std::function<void()> &cancelled, bool playOn);
 	/* after a branch's load with playOn (issue 786): on the branch's frame, a
 	 * machine that was playing by itself plays on; elsewhere (a replay that
 	 * stopped short) it stays paused */
@@ -1715,6 +1724,7 @@ private:
 	std::string packageVersionM_;
 	/* and its waterbox.config, for the machine id (ce_project_machine_id) */
 	std::string packageConfigM_;
+	void readPackageOnMachine(const std::string &package);
 	void pinRunningPackageOnMachine(ce_project *p);
 	/* the mark that a project's session is running, removed when it ends */
 	std::filesystem::path runningMarkM_;

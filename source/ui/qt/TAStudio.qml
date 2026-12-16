@@ -742,13 +742,13 @@ ApplicationWindow {
                             // a branch is put in another's place by its number, as Chimera's
                             dragFirstColumn: true
                             cellText: (roles, row, column) => column === 0 ? String(row + 1) : column === 1 ? (roles.frame === undefined ? "" : String(roles.frame)) : roles.name
-                            // as Chimera colours its list: the branch loaded, else its frame's greenzone or lag colour;
-                            // a row the list is still making has no frame yet, and nothing is asked for it (issue 483)
+                            // each row keeps the state and lag flag saved with that branch, never
+                            // the active branch's greenzone; empty while being made or without a saved
+                            // state (user-decided, 2026-12-16, issue 840; issue 483)
                             cellColor: (roles, row, column) => {
                                 if (row === tas.branches.current) return tas.rollColor("TasCurrentFrame")
                                 if (roles.frame === undefined) return ""
-                                const zone = tas.pianoRoll.greenEnd >= 0 ? tas.pianoRoll.run("zoneOf", [roles.frame]) : ""
-                                return zone === "lag" ? tas.rollColor("TasLagZoneInput") : zone === "green" ? tas.rollColor("TasGreenZoneInput") : ""
+                                return roles.zone === "lag" ? tas.rollColor("TasLagZoneInput") : roles.zone === "green" ? tas.rollColor("TasGreenZoneInput") : ""
                             }
                             onClicked: (row, column) => tas.branches.selected = row
                             // TAStudio's "load branch by double clicking"

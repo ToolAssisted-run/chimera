@@ -33,6 +33,8 @@ struct Note
 	Picture::Frame picture;
 	/* the picture's shape, width over height, as the note says it */
 	double aspect = 0;
+	/* whether the branch's frame was a lag frame (user-decided, 2026-12-16, issue 840) */
+	bool lag = false;
 };
 
 /* written beside its name and moved into place: false when it could not be */

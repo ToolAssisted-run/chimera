@@ -18,6 +18,8 @@
  * application's event loop, which ends when the quit goes through. The
  * clicks and keys are real ones, through Qt's test module.
  *   test-quit-questions <work folder> <package> <game's project> */
+#include <QElapsedTimer>
+#include <QPointer>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -40,6 +42,7 @@
 #include "chimera/vm/piano_roll_vm.hpp"
 #include "chimera/vm/ram_watch_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
+#include "../core_windows.hpp"
 #include "../file_places.hpp"
 #include "../portal_file_chooser.hpp"
 #include "../qml_view_model.hpp"
@@ -185,6 +188,7 @@ bool answerSave(QObject *dialog, const fs::path &file)
 int main(int argc, char **argv)
 {
 	QGuiApplication app(argc, argv);
+	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	if (argc < 4)
 	{
 		std::fprintf(stderr, "usage: test-quit-questions <work folder> <package> <game's project>\n");
@@ -207,6 +211,8 @@ int main(int argc, char **argv)
 	QtDispatcher d(&app);
 	vm::InputLog inputs;
 	vm::SessionViewModel session(d, inputs);
+	session.cacheFolder.set((work / "cache").string());
+	qt::CoreWindows coreWindows(session);
 	vm::PianoRollViewModel roll(d, inputs, session);
 	vm::MacroToolViewModel macros(d, roll, session);
 	vm::RamWatchViewModel watches(d, session);
@@ -322,10 +328,12 @@ int main(int argc, char **argv)
 		guard.setSingleShot(true);
 		QObject::connect(&guard, &QTimer::timeout, &app, [&] { std::fprintf(stderr, "%s: timed out\n", what); app.exit(99); });
 		guard.start(60000);
+		QElapsedTimer elapsed;
+		elapsed.start();
 		const int code = app.exec();
 		guard.stop();
 		CHECK(code == 0 || code == kStillRunning);
-		std::printf("%s: %s\n", what, code == 0 ? "the program quit" : "the program still running");
+		std::printf("%s: %s (%.2fs)\n", what, code == 0 ? "the program quit" : "the program still running", elapsed.elapsed() / 1000.0);
 		return code == 0;
 	};
 
@@ -461,16 +469,26 @@ int main(int argc, char **argv)
 	}));
 
 	/* the main window's close button with a tool window floating on its own
-	 * (Settings > Float From Main Window): nothing to ask, and the program
-	 * quits with both, rather than running on for the floating one */
-	CHECK(run("the main window closed, RAM Watch floating", [&] {
+	 * (Settings > Float From Main Window) and a core window (Export Save Data)
+	 * open: nothing to ask, and the program quits with every window cleanly
+	 * closed rather than running on for the floating or core window
+	 * (user-decided, 2026-12-16, issue 842) */
+	CHECK(QTest::qWaitFor([&] { return session.coreWindows.get() != "[]"; }, 10000));
+	CHECK(run("the main window closed, RAM Watch floating and a core window open", [&] {
 		ramWatch->setTransientParent(nullptr);
 		ramWatch->show();
 		CHECK(QTest::qWaitForWindowExposed(ramWatch));
+		const QString openErr = coreWindows.open(QStringLiteral("kit.savedata"));
+		CHECK(openErr.isEmpty());
+		QPointer<QQuickWindow> coreWin = coreWindows.window(QStringLiteral("kit.savedata"));
+		CHECK(coreWin != nullptr);
+		if (coreWin != nullptr) CHECK(QTest::qWaitForWindowExposed(coreWin));
 		main->close();
 		CHECK(QTest::qWaitFor([&] { return quitWent(); }, 3000));
-		std::printf("the main window closed, RAM Watch floating: %d quits, RAM Watch %s\n", seen.quits, ramWatch->isVisible() ? "shown" : "closed");
-		CHECK(seen.quits >= 1 && !ramWatch->isVisible() && !main->isVisible());
+		const bool coreClosed = coreWin.isNull() || !coreWin->isVisible();
+		std::printf("the main window closed, RAM Watch floating and core window open: %d quits, core window %s, RAM Watch %s\n",
+		            seen.quits, coreClosed ? "closed" : "shown", ramWatch->isVisible() ? "shown" : "closed");
+		CHECK(seen.quits >= 1 && coreClosed && !ramWatch->isVisible() && !main->isVisible());
 	}));
 	ramWatch->setTransientParent(main);
 

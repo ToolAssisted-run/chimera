@@ -4539,6 +4539,18 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 			}
 			else
 				seekOnMachine(from, false);
+			/* scripts parked in emu.yield() while paused see client.ispaused() == false now and draw on the first frame too (issue 843) */
+			if (play && ended == 0 && s_ != nullptr && scriptsNowOnMachine() && scriptsIdleM_)
+			{
+				ce_session *const machine = s_;
+				scriptTurnOnMachine(scriptsIdleM_);
+				if (s_ == nullptr || s_ != machine)
+				{
+					ended = 2;
+					play = false;
+					why = tr("session.closed_while_encoding");
+				}
+			}
 			while (play && s_ != nullptr)
 			{
 				if (borrowStopM_.load())
@@ -4725,6 +4737,27 @@ int64_t SessionViewModel::replaceMovieOnMachine(const std::string &text)
  * the state of frame F is made by the inputs of frames 0 to F - 1. The engine
  * drops one when an edit comes before its frame; this offers again the ones
  * that fit, when the branches, the period or the movie change. */
+bool SessionViewModel::branchLagOnMachine(int64_t frame) const
+{
+	if (frame <= 0) return false;
+	if (frame <= greenEndM_ && inputs_.ranAt(frame - 1)) return inputs_.lagAt(frame - 1);
+	if (s_ != nullptr)
+	{
+		const int32_t read = ce_session_input_read(s_, frame - 1);
+		if (read >= 0) return read == 0;
+	}
+	return lastLagM_;
+}
+
+bool SessionViewModel::readBranchNoteOnMachine(const Branch &b, branch_state::Note &note)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = branchDirOnMachine();
+	std::error_code ec;
+	return !b.state.empty() && !dir.empty() && branch_state::readNote(dir / (b.state + ".note"), note) &&
+		note.frame == b.frame && note.machine == machineIdOnMachine() && fs::exists(dir / (b.state + ".state"), ec);
+}
+
 void SessionViewModel::offerBranchStatesOnMachine()
 {
 	if (s_ == nullptr) return;
@@ -4733,16 +4766,12 @@ void SessionViewModel::offerBranchStatesOnMachine()
 	namespace fs = std::filesystem;
 	const fs::path dir = branchDirOnMachine();
 	if (dir.empty()) return;
-	const std::string machine = machineIdOnMachine();
 	ce_movie_log *const now = parsedMovie(movieTextOnMachine());
-	std::error_code ec;
 	for (const Branch &b : branchesM_)
 	{
-		const fs::path file = dir / (b.state + ".state");
 		branch_state::Note note;
-		if (b.state.empty() || b.frame <= 0 || !branch_state::readNote(dir / (b.state + ".note"), note) ||
-			note.frame != b.frame || note.machine != machine || !fs::exists(file, ec))
-			continue;
+		if (b.frame <= 0 || !readBranchNoteOnMachine(b, note)) continue;
+		const fs::path file = dir / (b.state + ".state");
 		/* by the input each row gives, not its text: the same lines under
 		 * columns in another order are another movie (user-decided,
 		 * 2026-12-02) */
@@ -5691,6 +5720,7 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 		 * memory written, a state a script loaded): a load plays the branch's
 		 * movie to its frame (user-decided, 2026-12-02) */
 		const bool asMade = ce_session_changed_at(s_) < 0;
+		const bool branchLag = branchLagOnMachine(b.frame);
 		if (const fs::path dir = branchDirOnMachine(); !dir.empty() && caughtUp && asMade)
 		{
 			std::error_code ec;
@@ -5700,24 +5730,29 @@ void SessionViewModel::makeBranch(std::string name, std::string time, std::funct
 			if (ce_session_state_save_file(s_, branch_state::utf8(state).c_str(), nullptr, 0) != 0)
 				why = ce_session_last_error(s_);
 			else if (!branch_state::writeNote(dir / (stem + ".note"),
-						 {machineIdOnMachine(), b.frame, b.picture ? *b.picture : Picture::Frame{}}))
+						 {machineIdOnMachine(), b.frame, b.picture ? *b.picture : Picture::Frame{}, 0, branchLag}))
 			{
 				why = tr("session.note_not_written", {dir.string()});
 				fs::remove(state, ec);
 			}
 			else
+			{
 				b.state = stem;
+				b.hasState = true;
+				b.lag = branchLag;
+			}
 		}
 		later([done, b, why] { done(b, why); });
 	});
 }
 
-void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done, bool playOn)
+void SessionViewModel::loadBranch(Branch b, std::function<void(bool, bool, bool, std::string)> done, bool playOn)
 {
 	submit([this, b = std::move(b), done = std::move(done), playOn] { loadBranchOnMachine(b, done, {}, playOn); });
 }
 
-void SessionViewModel::loadBranch(Branch b, std::function<void(bool, std::string)> done, std::function<void()> cancelled, bool playOn)
+void SessionViewModel::loadBranch(Branch b, std::function<void(bool, bool, bool, std::string)> done, std::function<void()> cancelled,
+	bool playOn)
 {
 	/* a branch's load is the person's when it can be cancelled */
 	if (!cancelled) cancelled = [] {};
@@ -5730,13 +5765,9 @@ void SessionViewModel::askBranchLoad(Branch b, std::function<void()> go)
 {
 	submit([this, b = std::move(b), go = std::move(go)] {
 		if (s_ == nullptr) return;
-		namespace fs = std::filesystem;
 		/* a state it can load costs no replay */
-		const fs::path dir = branchDirOnMachine();
 		branch_state::Note note;
-		std::error_code ec;
-		const bool usable = !b.state.empty() && !dir.empty() && branch_state::readNote(dir / (b.state + ".note"), note) &&
-							note.frame == b.frame && note.machine == machineIdOnMachine() && fs::exists(dir / (b.state + ".state"), ec);
+		const bool usable = readBranchNoteOnMachine(b, note);
 		const SeekPlan plan = usable ? SeekPlan{} : planSeekOnMachine(b.frame, true, partsAt(movieTextOnMachine(), b.text));
 		/* long, it asks only when the machine as it is fits in memory to go back to; else it loads as before */
 		std::vector<uint8_t> probe;
@@ -5765,7 +5796,7 @@ int64_t SessionViewModel::partsAt(const std::string &now, const std::string &nex
 	return at;
 }
 
-void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<void(bool, std::string)> &done,
+void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<void(bool, bool, bool, std::string)> &done,
 	const std::function<void()> &cancelled, bool playOn)
 {
 	if (s_ == nullptr) return;
@@ -5822,11 +5853,15 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 		ls.cancelled = cancelled;
 		/* landed (or ended another way): as a load that replayed */
 		ls.landed = [this, b, done, playOn] {
-			if (branchLoadedTurnM_ && s_ != nullptr && ce_session_frame(s_) == b.frame) branchLoadedTurnM_(b.userdata, b.name);
-			/* a replay that landed on the branch's frame leaves a state for the next load (a cancelled one does not come here) */
-			refreshBranchStateOnMachine(b, {});
+			bool hasState = false, lag = false;
+			if (s_ != nullptr && ce_session_frame(s_) == b.frame)
+			{
+				if (branchLoadedTurnM_) branchLoadedTurnM_(b.userdata, b.name);
+				/* a replay that landed on the branch's frame leaves a state for the next load (a cancelled one does not come here) */
+				hasState = refreshBranchStateOnMachine(b, {}, lag);
+			}
 			if (playOn) playOnAfterBranchOnMachine(b.frame);
-			later([done] { done(false, ""); });
+			later([done, hasState, lag] { done(false, hasState, lag, ""); });
 			report(-1, -1, -1, -1, -1);
 		};
 		later([this] { inputsReset.emit(); });
@@ -5840,6 +5875,7 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 		{
 			fromState = true;
 			frameM_ = b.frame;
+			lastLagM_ = note.lag;
 			const Picture::Frame &shown = b.picture ? *b.picture : note.picture;
 			if (shown.width > 0 && shown.height > 0) screen.publish(shown.pixels.data(), shown.width, shown.height, shown.shownWidth, shown.shownHeight);
 			for (const Hooks &h : hooksM_)
@@ -5857,19 +5893,21 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 			}
 		}
 	}
+	bool hasState = fromState;
+	bool lag = fromState && note.lag;
 	if (!fromState)
 	{
 		seekOnMachine(b.frame);
-		refreshBranchStateOnMachine(b, note.picture);
+		hasState = refreshBranchStateOnMachine(b, note.picture, lag);
 	}
 	/* the scripts told of a load that put the machine on the branch's
 	 * frame, their userdata the branch's first (issue 534); a seek that
 	 * stopped short is no load */
 	if (branchLoadedTurnM_ && s_ != nullptr && ce_session_frame(s_) == b.frame) branchLoadedTurnM_(b.userdata, b.name);
 	if (playOn) playOnAfterBranchOnMachine(b.frame);
-	later([this, done, fromState, why] {
+	later([this, done, fromState, hasState, lag, why] {
 		inputsReset.emit();
-		done(fromState, why);
+		done(fromState, hasState, lag, why);
 	});
 	report(-1, -1, -1, -1, -1);
 }
@@ -5895,29 +5933,34 @@ void SessionViewModel::playOnAfterBranchOnMachine(int64_t frame)
 	later([this] { running.set(true); seekingTo.set(-1); });
 }
 
-void SessionViewModel::refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback)
+bool SessionViewModel::refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback, bool &lagOut)
 {
 	namespace fs = std::filesystem;
-	if (s_ == nullptr || b.state.empty() || ce_session_frame(s_) != b.frame) return;
+	lagOut = false;
+	if (s_ == nullptr || b.state.empty() || ce_session_frame(s_) != b.frame) return false;
 	/* not the movie's machine once it was changed outside it (user-decided, 2026-12-02) */
-	if (ce_session_changed_at(s_) >= 0) return;
+	if (ce_session_changed_at(s_) >= 0) return false;
 	const fs::path dir = branchDirOnMachine();
-	if (dir.empty()) return;
+	if (dir.empty()) return false;
 	/* the picture shown now, else the one the branch kept */
 	Picture::Frame picture;
 	screen.takeIfNewer(~uint64_t{0}, picture);
 	if (picture.width <= 0 || picture.height <= 0) picture = b.picture ? *b.picture : fallback;
+	const bool lag = branchLagOnMachine(b.frame);
 	std::error_code ec;
 	fs::create_directories(dir, ec);
 	const fs::path state = dir / (b.state + ".state"), note = dir / (b.state + ".note");
 	/* a state that did not write, or a note that did not, leaves neither: the
 	 * old pair is for another machine and is not used again */
 	if (ce_session_state_save_file(s_, branch_state::utf8(state).c_str(), nullptr, 0) != 0 ||
-		!branch_state::writeNote(note, {machineIdOnMachine(), b.frame, picture}))
+		!branch_state::writeNote(note, {machineIdOnMachine(), b.frame, picture, 0, lag}))
 	{
 		fs::remove(state, ec);
 		fs::remove(note, ec);
+		return false;
 	}
+	lagOut = lag;
+	return true;
 }
 
 void SessionViewModel::forgetBranch(Branch b)
@@ -7049,6 +7092,17 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 	std::function<void()> columnsLater;
 	if (!keepInputs) columnsLater = readTastudioPartOnMachine(p);
 
+	if (projectM_ != nullptr && projectM_ != p)
+	{
+		dropRecoveryOnMachine(recoveryDirOf(projectM_));
+		ce_project_free(projectM_);
+	}
+	projectM_ = p;
+	preparedForM_ = nullptr;
+	projectPathM_ = path;
+	package_ = package;
+	readPackageOnMachine(package);
+	forgetElsewhereCacheOnMachine(path);
 	if (!keepInputs)
 	{
 		std::vector<Marker> markers;
@@ -7059,7 +7113,8 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		}
 		markersM_ = markers;
 		later([this, markers] { markersLoaded.emit(markers); });
-		/* the branches: their movies as text, as the project keeps them */
+		/* the branches: their movies as text, as the project keeps them,
+		 * and each one's saved state and lag flag from its note */
 		std::vector<Branch> branches;
 		for (int32_t i = 0; i < ce_project_branch_count(p); i++)
 		{
@@ -7082,20 +7137,15 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 					ce_project_branch_marker_keep_state(p, i, k) != 0});
 			}
 			b.state = branch_state::nameFor(b.time, b.frame, b.text);
+			branch_state::Note note;
+			b.hasState = readBranchNoteOnMachine(b, note);
+			b.lag = b.hasState && note.lag;
 			branches.push_back(std::move(b));
 		}
 		branchesM_ = branches;
 		branchesGenM_++;
 		later([this, branches] { branchesLoaded.emit(branches); });
 	}
-	if (projectM_ != nullptr && projectM_ != p)
-	{
-		dropRecoveryOnMachine(recoveryDirOf(projectM_));
-		ce_project_free(projectM_);
-	}
-	projectM_ = p;
-	preparedForM_ = nullptr;
-	projectPathM_ = path;
 	offerBranchStatesOnMachine();
 	/* a restart keeps the movie it had, which the file may not hold yet */
 	if (!keepInputs)
@@ -7105,8 +7155,6 @@ void SessionViewModel::bootProjectOnMachine(ce_project *p, const std::string &pa
 		savedLogM_ = saved != nullptr ? std::string(saved, static_cast<size_t>(len)) : std::string();
 	}
 	rememberLocalPathsOnMachine();
-	package_ = package;
-	forgetElsewhereCacheOnMachine(path);
 	tidyBranchStatesOnMachine();
 	rememberAboutOnMachine(path);
 	const std::string title = ce_project_title(p) != nullptr ? ce_project_title(p) : "";
@@ -7773,6 +7821,25 @@ std::vector<uint8_t> SessionViewModel::readDomain(const std::string &name)
 	return bytes;
 }
 
+void SessionViewModel::readPackageOnMachine(const std::string &package)
+{
+	/* the package this machine runs, read now: a file put in its place later
+	 * does not change what a save names (issue 614) */
+	packageSha1M_.clear();
+	packageVersionM_.clear();
+	packageConfigM_.clear();
+	const char *perr = nullptr;
+	if (ce_package *pk = ce_package_open(package.c_str(), &perr))
+	{
+		if (const char *sha = ce_package_sha1(pk)) packageSha1M_ = sha;
+		packageVersionM_ = ce_package_core_version(pk);
+		uint64_t len = 0;
+		if (const uint8_t *cfg = ce_package_entry(pk, "waterbox.config", &len))
+			packageConfigM_.assign(reinterpret_cast<const char *>(cfg), static_cast<size_t>(len));
+		ce_package_free(pk);
+	}
+}
+
 void SessionViewModel::adoptOnMachine(ce_session *s, const std::string &package, const std::string &label, bool inputsReplaced,
 	std::function<void()> withOpen)
 {
@@ -7783,23 +7850,7 @@ void SessionViewModel::adoptOnMachine(ce_session *s, const std::string &package,
 	/* a script's input-poll and memory functions go on with the machine opened again */
 	applyInputPollsOnMachine();
 	applyMemoryWatchesOnMachine();
-	/* the package this machine runs, read now: a file put in its place later
-	 * does not change what a save names (issue 614) */
-	packageSha1M_.clear();
-	packageVersionM_.clear();
-	packageConfigM_.clear();
-	{
-		const char *perr = nullptr;
-		if (ce_package *pk = ce_package_open(package.c_str(), &perr))
-		{
-			if (const char *sha = ce_package_sha1(pk)) packageSha1M_ = sha;
-			packageVersionM_ = ce_package_core_version(pk);
-			uint64_t len = 0;
-			if (const uint8_t *cfg = ce_package_entry(pk, "waterbox.config", &len))
-				packageConfigM_.assign(reinterpret_cast<const char *>(cfg), static_cast<size_t>(len));
-			ce_package_free(pk);
-		}
-	}
+	readPackageOnMachine(package);
 	diedM_ = false;
 	inputs_.bind(s);
 	{
