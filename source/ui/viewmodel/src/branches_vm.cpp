@@ -38,7 +38,7 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 	expose("made", "branches the machine has made, their states kept or not", made);
 	expose("loads", "branches loaded", loads);
 	expose("loadedFromState", "whether the last branch loaded came from its state, not a replay", loadedFromState);
-	rows("branches", "one row a branch: name, frame, when it was made, how many frames it has, its state file's name (\"\" for none)", rows_);
+	rows("branches", "one row a branch: name, frame, when it was made, how many frames it has, its state file's name (\"\" for none), its saved zone (\"green\", \"lag\" or \"\")", rows_);
 	expose("selected", "the branch picked in the list, -1 for none", selected, true);
 	expose("undoText", "what undo would take back (\"Undo Branch Load\"...), \"\" for nothing", undoText);
 	expose("loadOnDoubleClick", "a double click on a branch loads it", loadOnDoubleClick, true);
@@ -102,7 +102,7 @@ BranchesViewModel::BranchesViewModel(Dispatcher &dispatcher, InputLog &inputs, S
 			undo_ = Undo::None;
 			undoText.set("");
 			/* the person's, so it plays on as their loads do (issue 786) */
-			session_.loadBranch(b, [this, b](bool, const std::string &) {
+			session_.loadBranch(b, [this, b](bool, bool, bool, const std::string &) {
 				session_.forgetBranch(b);
 				status.set(tr("branches.load_canceled"));
 			}, keepPlayingAfterLoad.get());
@@ -373,6 +373,8 @@ int64_t BranchesViewModel::keepRun(int64_t slot, std::string name)
 				x.text = std::move(done.text);
 				x.frames = done.frames;
 				x.state = done.state;
+				x.hasState = done.hasState;
+				x.lag = done.lag;
 				x.picture = done.picture;
 				x.userdata = std::move(done.userdata);
 				takeShot(id);
@@ -505,13 +507,22 @@ void BranchesViewModel::loadAt(size_t i, bool person)
 	 * its way leaves as it was (issue 595). A script's takes them at once. */
 	std::optional<std::vector<Marker>> markersOnceDone;
 	if (person) markersOnceDone = b.markers;
-	auto done = [this, name = b.name, i, markersOnceDone](bool fromState, const std::string &why) {
+	auto done = [this, name = b.name, id = b.id, i, markersOnceDone](bool fromState, bool hasState, bool lag, const std::string &why) {
 		if (markersOnceDone) roll_.replaceAll(*markersOnceDone);
+		size_t at = branches_.size();
+		for (size_t j = 0; j < branches_.size(); j++)
+			if (branches_[j].id == id) { at = j; break; }
+		if (at < branches_.size() && (branches_[at].hasState != hasState || branches_[at].lag != lag))
+		{
+			branches_[at].hasState = hasState;
+			branches_[at].lag = lag;
+			rows_.reset.emit();
+		}
 		status.set(tr(fromState ? "branches.loaded_from_state" : "branches.loaded_replayed", {name}) +
 			(why.empty() ? "" : " " + tr("branches.state_not_loaded", {why})) + std::exchange(loadWarning_, std::string()));
 		loadedFromState.set(fromState);
 		loads.set(loads.get() + 1);
-		branchLoaded.emit(static_cast<int64_t>(i));
+		branchLoaded.emit(static_cast<int64_t>(at < branches_.size() ? at : i));
 	};
 	if (!person)
 	{
@@ -550,6 +561,8 @@ void BranchesViewModel::keepLoadBackup()
 			backup_.text = std::move(done.text);
 			backup_.frames = done.frames;
 			backup_.state = done.state;
+			backup_.hasState = done.hasState;
+			backup_.lag = done.lag;
 			backup_.picture = done.picture;
 		}
 		else
@@ -605,8 +618,8 @@ void BranchesViewModel::changed()
 
 std::string BranchesViewModel::Rows::columnName(int32_t column) const
 {
-	static const char *const names[] = {"name", "frame", "time", "frames", "state"};
-	return column >= 0 && column < 5 ? names[column] : "";
+	static const char *const names[] = {"name", "frame", "time", "frames", "state", "zone"};
+	return column >= 0 && column < 6 ? names[column] : "";
 }
 
 Value BranchesViewModel::Rows::cell(int64_t row, int32_t column) const
@@ -622,6 +635,7 @@ Value BranchesViewModel::Rows::cell(int64_t row, int32_t column) const
 	case 2: return b.time;
 	case 3: return b.frames;
 	case 4: return b.state;
+	case 5: return vm_.making_.count(b.id) != 0 || !b.hasState ? std::string() : std::string(b.lag ? "lag" : "green");
 	default: return {};
 	}
 }

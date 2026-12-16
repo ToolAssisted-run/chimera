@@ -91,7 +91,7 @@ private:
 	public:
 		explicit Rows(BranchesViewModel &vm) : vm_(vm) {}
 		int64_t rowCount() const override { return static_cast<int64_t>(vm_.branches_.size()); }
-		int32_t columnCount() const override { return 5; }
+		int32_t columnCount() const override { return 6; }
 		std::string columnName(int32_t column) const override;
 		Value cell(int64_t row, int32_t column) const override;
 

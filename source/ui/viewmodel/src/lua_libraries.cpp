@@ -962,7 +962,10 @@ client = {}
 function client.pause() C.session.pause() end
 function client.unpause() C.session.play() end
 function client.togglepause() if C.session.running then C.session.pause() else C.session.play() end end
-function client.ispaused() return not C.session.running end
+-- false while the emulator plays frames for an encode too, so scripts that
+-- wait in `while client.ispaused() do emu.yield() end` wake and draw during
+-- Encode Video (issue 843)
+function client.ispaused() return not C.session.running and not C.session.borrowed() end
 function client.isturbo() return C.session.turbo end
 -- TAStudio playing to a frame
 function client.isseeking() return C.session.seekingTo >= 0 end

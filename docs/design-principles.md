@@ -28149,3 +28149,68 @@ loads). With live-bitset tracking disabled on purpose in `reserveNames`,
 `test_gl_session.cpp:651`). Full Linux suite passes (`144 Ok`, `0 Fail`,
 `0 Skipped`; `witness`: `133 ok, 0 failed, 1 known`) and Windows x86_64
 cross-compile passes (`WIN EXIT=0`).
+
+## Inactive branch rows keep each branch's own saved state and lag flag (user-decided, 2026-12-16, issue 840)
+
+Previously `TAStudio.qml`'s branch list called `pianoRoll.run("zoneOf", [roles.frame])`
+for every inactive branch row. Because `zoneOf` reads the active movie's
+greenzone and lag log, editing an earlier frame on the active branch cleared
+`greenEnd` past later inactive branches and made their rows lose their green or
+red background even though their saved states and timelines were unchanged.
+
+Decided by the owner on 2026-12-16: each inactive branch row is coloured from
+its own saved state and lag flag (green if it has a usable saved state and is
+not lag, red if lag, and plain/clear if it has no saved state). The lag flag is
+stored alongside the frame number in `branch_state::Note` (`frame <frame> <lag>`,
+reading older notes without the lag field as non-lag), `SessionViewModel` tracks
+`Branch::hasState` and `Branch::lag` across branch creation, project reopen
+(checked after cache validation), and replay refresh, and `BranchesViewModel`'s
+row model exposes column `"zone"` (`"green"`, `"lag"`, or `""`) for `TAStudio.qml`.
+
+**Tested.** `branchRowColors` in `test_vm` (`branch_state::Note` lag and legacy
+note round-trip, branches at non-lag/lag/stateless frames keeping `"green"`,
+`"lag"`, and `""` across early input edits and project reopen, and a stateless
+branch turning `"green"` after replay refreshes its state) and `tastudio branches`
+both pass; breaking `branchLagOnMachine` to return `false` fails 4 checks in
+`branchRowColors`.
+
+## Closing the main window closes core windows and TAStudio cleanly (user-decided, 2026-12-16, issue 842)
+
+Issue 842 was filed against commit `6d666b3f7` (before `ff00c527`), where
+closing Chimera's main window while a core window (`Emulator > Export Save
+Data`) was open closed only the main window and left Qt's event loop running with
+TAStudio and the core window still open. On `main` since `ff00c527`, closing the
+main window routes through `QuitQuestions.qml` and calls `Qt.quit()`, closing
+all windows including TAStudio and open core windows.
+
+Decided by the owner on 2026-12-16: keep the existing quit behavior (`ff00c527`)
+that asks unsaved-changes questions and closes all windows cleanly rather than
+refusing to close the main window. Added a regression test case in `quit questions`
+(`source/ui/qt/tests/test_quit_questions.cpp`) opening `kit.savedata` via
+`qt::CoreWindows` alongside a floating tool window, closing the main window,
+and verifying `Qt.quit()` runs and every window closes cleanly (`134 checks, 0
+failed`). Reverting `QuitQuestions.mainClosing` to let the main window close
+alone fails 8 checks (`exit status 1`) with the core window and tool window
+left open.
+
+## client.ispaused() returns false while Encode Video runs (issue 843)
+
+Lua HUD scripts commonly pause drawing updates while paused with
+`while client.ispaused() do emu.yield() end` inside their frame loop. During
+Encode Video, `SessionViewModel::borrowMachine` plays frames on the machine
+thread with live playback `session.running` still `false`, so `client.ispaused()`
+returned `true` and scripts stalled in `emu.yield()` instead of drawing onto
+encoded frames (while `client.SetGameExtraPadding` stayed active).
+
+Updated `client.ispaused()` in `source/ui/viewmodel/src/lua_libraries.cpp` to
+return `not C.session.running and not C.session.borrowed()`, and added one
+`scriptsIdleM_` turn inside `SessionViewModel::borrowMachine` right after
+positioning to the first frame so yielded scripts wake before frame `from` and
+draw on the first encoded frame too.
+
+**Tested.** `encodeVideo` in `test_vm` pauses the emulator, parks a Lua script
+in `while client.ispaused() do emu.yield() end`, encodes frames `0..9` with
+Capture Lua enabled, and verifies `gui.drawPixel` shapes are captured on all
+10 frames including frame 0 and `client.ispaused()` reads `false` during encode
+and `true` afterward (`0 checks failed`). Reverting `client.ispaused()` fails
+the test (`nonEmpty=0`, `first=no`).

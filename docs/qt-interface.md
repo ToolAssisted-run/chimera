@@ -170,7 +170,10 @@ Chimera's window: Qt 6.12, QML views over C++ view models. The code is in
   that and the roll's least, issue 729; both bars remembered and put back by
   Restore Defaults), its boxes framed, Branches and Markers as Chimera's
   grids (column titles, grid lines, bold text, its colours), their icon
-  buttons and tooltips (the hotkeys named), a branch dragged by its number
+  buttons and tooltips (the hotkeys named), inactive branch rows coloured
+  from each branch's own saved state and lag flag rather than the active
+  movie's greenzone (green when saved and not lag, red when lag, plain
+  without a saved state; user-decided, 2026-12-16, issue 840), a branch dragged by its number
   into another's place, a new branch named with the number after the
   highest any branch of the project has had ("Branch 7"; never a number a
   removed branch had; the count kept in the project's TAStudio part as

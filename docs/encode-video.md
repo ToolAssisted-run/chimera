@@ -235,6 +235,13 @@ and that the emulator was handed back on the frame it was borrowed from. It
 counts them with the ffmpeg the build ships, not a system ffprobe: a gate must
 not depend on a tool the machine happens to have, and a CI runner has none.
 
+While the encode is running, `client.encodingvideo()` returns `true` and
+`client.ispaused()` returns `false`, and any Lua script waiting on
+`emu.yield()` while paused gets a turn before the first frame is encoded so
+scripts draw over every encoded frame including frame 0. Once the encode
+finishes or is stopped, the machine is handed back and `client.ispaused()`
+returns to reflecting whether live playback is paused.
+
 The command line's `--dump-type` / `--dump-name` / `--dump-length` still exist
 and still work; that is a different thing, for a build machine dumping a run
 nobody is watching.

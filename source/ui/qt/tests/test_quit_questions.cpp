@@ -18,6 +18,7 @@
  * application's event loop, which ends when the quit goes through. The
  * clicks and keys are real ones, through Qt's test module.
  *   test-quit-questions <work folder> <package> <game's project> */
+#include <QPointer>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -40,6 +41,7 @@
 #include "chimera/vm/piano_roll_vm.hpp"
 #include "chimera/vm/ram_watch_vm.hpp"
 #include "chimera/vm/session_vm.hpp"
+#include "../core_windows.hpp"
 #include "../file_places.hpp"
 #include "../portal_file_chooser.hpp"
 #include "../qml_view_model.hpp"
@@ -207,6 +209,8 @@ int main(int argc, char **argv)
 	QtDispatcher d(&app);
 	vm::InputLog inputs;
 	vm::SessionViewModel session(d, inputs);
+	session.cacheFolder.set((work / "cache").string());
+	qt::CoreWindows coreWindows(session);
 	vm::PianoRollViewModel roll(d, inputs, session);
 	vm::MacroToolViewModel macros(d, roll, session);
 	vm::RamWatchViewModel watches(d, session);
@@ -471,6 +475,25 @@ int main(int argc, char **argv)
 		CHECK(QTest::qWaitFor([&] { return quitWent(); }, 3000));
 		std::printf("the main window closed, RAM Watch floating: %d quits, RAM Watch %s\n", seen.quits, ramWatch->isVisible() ? "shown" : "closed");
 		CHECK(seen.quits >= 1 && !ramWatch->isVisible() && !main->isVisible());
+	}));
+	/* closing the main window while a core window (Export Save Data) and a
+	 * floating tool window are open ends the program and closes every window
+	 * cleanly without leaving any hung (user-decided, 2026-12-16, issue 842) */
+	CHECK(QTest::qWaitFor([&] { return session.coreWindows.get() != "[]"; }, 10000));
+	CHECK(run("the main window closed, a core window and floating tool open", [&] {
+		const QString openErr = coreWindows.open(QStringLiteral("kit.savedata"));
+		CHECK(openErr.isEmpty());
+		QPointer<QQuickWindow> coreWin = coreWindows.window(QStringLiteral("kit.savedata"));
+		CHECK(coreWin != nullptr);
+		if (coreWin != nullptr) CHECK(QTest::qWaitForWindowExposed(coreWin));
+		ramWatch->show();
+		CHECK(QTest::qWaitForWindowExposed(ramWatch));
+		main->close();
+		CHECK(QTest::qWaitFor([&] { return quitWent(); }, 3000));
+		const bool coreClosed = coreWin.isNull() || !coreWin->isVisible();
+		std::printf("the main window closed, core window + floating tool: %d quits, core window %s, RAM Watch %s\n",
+		            seen.quits, coreClosed ? "closed" : "shown", ramWatch->isVisible() ? "shown" : "closed");
+		CHECK(seen.quits >= 1 && coreClosed && !ramWatch->isVisible() && !main->isVisible());
 	}));
 	ramWatch->setTransientParent(main);
 

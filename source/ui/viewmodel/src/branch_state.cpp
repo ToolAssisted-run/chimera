@@ -59,7 +59,7 @@ bool writeNote(const fs::path &path, const Note &note)
 		const bool whole = n != 0 && note.picture.pixels.size() == n;
 		out << kFirstLine << "\n"
 			<< "machine " << note.machine << "\n"
-			<< "frame " << note.frame << "\n"
+			<< "frame " << note.frame << " " << (note.lag ? 1 : 0) << "\n"
 			<< "picture " << (whole ? note.picture.width : 0) << " " << (whole ? note.picture.height : 0) << " " << aspect << " "
 			<< shown << "\n";
 		if (whole)
@@ -87,7 +87,13 @@ bool readNote(const fs::path &path, Note &out)
 		std::string key;
 		words >> key;
 		if (key == "machine") words >> n.machine;
-		else if (key == "frame") words >> n.frame;
+		else if (key == "frame")
+		{
+			words >> n.frame;
+			int lag = 0;
+			/* older notes end after the frame number */
+			if (words >> lag) n.lag = lag != 0;
+		}
 		else if (key == "picture")
 		{
 			words >> w >> h >> aspect;

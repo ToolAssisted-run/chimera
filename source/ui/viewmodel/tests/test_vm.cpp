@@ -45,6 +45,7 @@
 #include "chimera/vm/cores_vm.hpp"
 #include "chimera/vm/firmware.hpp"
 #include "chimera/vm/hex_editor_vm.hpp"
+#include "chimera/vm/branch_state.hpp"
 #include "chimera/vm/branches_vm.hpp"
 #include "chimera/vm/gamepads.hpp"
 #include "chimera/vm/help_vm.hpp"
@@ -6447,6 +6448,126 @@ bool branchAfterReopen(const char *package, const char *rom)
 	CHECK(session.frameCounterText.get() == "10/9 (Finished)");
 	session.recordingMode.set(true);
 	CHECK(session.frameCounterText.get() == "10/9");
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return true;
+}
+
+/* Inactive branch rows keep the state and lag flag saved with each branch,
+ * rather than asking the active branch's greenzone (user-decided, 2026-12-16,
+ * issue 840): editing an earlier frame leaves them coloured as they were
+ * made, reopening restores them from their notes, and a branch without a
+ * state stays plain until replayed to and refreshed. */
+bool branchRowColors(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-branch-colors-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	/* note round-trip: lag flag false, lag flag true, and an older note without a lag word */
+	{
+		Picture::Frame pic;
+		pic.width = 4;
+		pic.height = 4;
+		pic.shownWidth = 4;
+		pic.shownHeight = 4;
+		pic.pixels.assign(16, 0xFF112233u);
+		branch_state::Note out, read;
+		out.machine = "machine-a";
+		out.frame = 12;
+		out.picture = pic;
+		out.lag = false;
+		const fs::path p0 = dir / "n0.note", p1 = dir / "n1.note";
+		CHECK(branch_state::writeNote(p0, out) && branch_state::readNote(p0, read) && !read.lag && read.frame == 12);
+		out.lag = true;
+		CHECK(branch_state::writeNote(p1, out) && branch_state::readNote(p1, read) && read.lag && read.frame == 12);
+		std::ifstream in(p1, std::ios::binary);
+		std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		in.close();
+		const size_t at = all.find("\nframe 12 1\n");
+		CHECK(at != std::string::npos);
+		if (at != std::string::npos)
+		{
+			all.replace(at, 12, "\nframe 12\n");
+			std::ofstream(p1, std::ios::binary | std::ios::trunc) << all;
+		}
+		branch_state::Note legacy;
+		CHECK(branch_state::readNote(p1, legacy) && legacy.frame == 12 && !legacy.lag);
+	}
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	session.recordingMode.set(true);
+	const fs::path project = dir / "walker.chimeraProject";
+	CHECK(session.run("saveProject", {project.string()}, error).has_value());
+	CHECK(d.until([&] { return session.projectPath.get() == project.string() && session.hasProject.get(); }, 20));
+	RowModel *rows = branches.rowLists()[0].model;
+	CHECK(rows != nullptr && rows->columnCount() == 6 && rows->columnName(5) == "zone");
+	auto zoneOf = [&](int64_t r) {
+		std::string z;
+		fromValue(rows->cell(r, 5), z);
+		return z;
+	};
+	auto advanceTo = [&](int64_t f) {
+		for (int64_t n = f - session.frame.get(); n > 0; n--) session.run("frameAdvance", {}, error);
+		return d.until([&] { return session.frame.get() == f && roll.frameCount.get() >= f; }, 20);
+	};
+	/* 0: frame 5, normal (green) */
+	CHECK(advanceTo(5));
+	CHECK(branches.run("create", {std::string("green")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == 1; }, 20));
+	/* 1: frame 8, lag frame */
+	CHECK(advanceTo(8));
+	CHECK(session.run("setIsLagged", {true}, error).has_value());
+	CHECK(branches.run("create", {std::string("lag")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == 2; }, 20));
+	/* 2: frame 10, normal (state deleted before reopen, then replayed) */
+	CHECK(advanceTo(10));
+	CHECK(branches.run("create", {std::string("missing")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == 3; }, 20));
+	/* 3: frame 12 after a memory write outside the movie (no state kept) */
+	CHECK(advanceTo(11));
+	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{0x800}, std::string("\x5A")}, error).has_value());
+	CHECK(advanceTo(12));
+	CHECK(branches.run("create", {std::string("stateless")}, error).has_value());
+	CHECK(d.until([&] { return branches.made.get() == 4; }, 20));
+	std::printf("branch row colors after create: 0=%s 1=%s 2=%s 3=%s\n",
+		zoneOf(0).c_str(), zoneOf(1).c_str(), zoneOf(2).c_str(), zoneOf(3).c_str());
+	CHECK(zoneOf(0) == "green" && zoneOf(1) == "lag" && zoneOf(2) == "green" && zoneOf(3).empty());
+	/* editing an earlier frame drops greenEnd below all saved branches, yet their colours stay */
+	CHECK(roll.run("toggle", {int64_t{1}, int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return roll.greenEnd.get() <= 1; }, 20));
+	CHECK(zoneOf(0) == "green" && zoneOf(1) == "lag" && zoneOf(2) == "green" && zoneOf(3).empty());
+	/* save, remove branch 2's state file, and reopen: 0 green, 1 lag, 2 plain */
+	std::string state2;
+	fromValue(rows->cell(2, 4), state2);
+	CHECK(!state2.empty());
+	CHECK(session.run("saveProject", {}, error).has_value());
+	CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	for (fs::recursive_directory_iterator it(dir / "cache"), end; it != end; ++it)
+		if (it->path().filename() == state2 + ".state") fs::remove(it->path());
+	const int64_t opens = session.opens.get();
+	session.run("openProject", {project.string(), std::string(package)}, error);
+	CHECK(d.until([&] { return session.opens.get() > opens && session.projectPath.get() == project.string() && session.isOpen.get(); }, 60));
+	CHECK(branches.count.get() == 4);
+	std::printf("branch row colors after reopen: 0=%s 1=%s 2=%s 3=%s\n",
+		zoneOf(0).c_str(), zoneOf(1).c_str(), zoneOf(2).c_str(), zoneOf(3).c_str());
+	CHECK(zoneOf(0) == "green" && zoneOf(1) == "lag" && zoneOf(2).empty() && zoneOf(3).empty());
+	/* loading branch 2 replays and refreshes its state: its row turns green */
+	const int64_t loadsWas = branches.loads.get();
+	CHECK(branches.run("load", {int64_t{2}}, error).has_value());
+	CHECK(d.until([&] { return branches.loads.get() > loadsWas && session.frame.get() == 10; }, 30));
+	CHECK(zoneOf(0) == "green" && zoneOf(1) == "lag" && zoneOf(2) == "green");
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	removeTree(dir);
@@ -16048,10 +16169,13 @@ bool encodeVideo(const char *package, const char *rom)
 	 * what is drawn over it put in; scripts have their turns as it plays */
 	{
 		LuaBridge lua;
+		GuiOverlayViewModel gui(d);
 		lua.add(session);
+		lua.add(gui);
 		lua.toScripts = [&session](const std::function<void()> &job) { return session.onMachineThreadWait(job); };
 		lua.toWindow = [&session](const std::function<void()> &job) { return session.onWindowWait(job); };
 		session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+		session.setScriptIdle([&lua] { return lua.running(); }, [&lua] { lua.yieldTurn(); });
 		CHECK(lua.run("ended = 0 event.onframeend(function() ended = ended + 1 end)", "count", error));
 		int composed = 0, withOsd = 0, elsewhere = 0, w = 0, h = 0;
 		double shownW = 0, shownH = 0;
@@ -16106,6 +16230,46 @@ bool encodeVideo(const char *package, const char *rom)
 		CHECK(machineW == 128 && machineH == 120 && shownW == 256 && shownH == 240 && w == 768 && h == 720);
 		const std::string osdRaw = readFile(dir / "osd.raw");
 		CHECK(osdRaw.size() == static_cast<size_t>(w) * h * 4 * 10 && std::memcmp(osdRaw.data(), "\x56\x34\x12\xFF", 4) == 0);
+		/* paused script waiting on `while client.ispaused() do emu.yield() end` wakes
+		 * for Encode Video and draws on every encoded frame including frame 0 (issue 843) */
+		{
+			CHECK(!session.running.get());
+			CHECK(lua.run("pausedAtEnd = true\n"
+						  "while true do\n"
+						  "  gui.drawPixel(1, 1, 0xFF00FF00)\n"
+						  "  while client.ispaused() do emu.yield() end\n"
+						  "  pausedAtEnd = client.ispaused()\n"
+						  "  emu.frameadvance()\n"
+						  "end",
+				"paused_loop", error));
+			lua.yieldTurn();
+			d.pump();
+			int nonEmpty = 0;
+			bool firstNonEmpty = false;
+			int frameIdx = 0;
+			encoder.compose = [&](std::vector<uint32_t> &, int32_t &, int32_t &, double, double, bool) {
+				d.pump();
+				const bool hasShapes = gui.allShapes().find("\"rect\"") != std::string::npos;
+				if (frameIdx == 0) firstNonEmpty = hasShapes;
+				if (hasShapes) nonEmpty++;
+				frameIdx++;
+			};
+			encoder.captureOsd.set(false);
+			encoder.captureLua.set(true);
+			encoder.commandLine.set("-an -f rawvideo -pix_fmt bgra");
+			encoder.output.set((dir / "lua_paused.raw").string());
+			encoder.fromFrame.set(0);
+			encoder.toFrame.set(9);
+			CHECK(encoder.run("start", {}, error).has_value());
+			CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
+			said.clear();
+			CHECK(lua.run("print(tostring(pausedAtEnd) .. ',' .. tostring(client.ispaused()))", "paused_check", error));
+			std::printf("encode paused lua script: phase=%s frames=%d nonEmpty=%d first=%s state=%s\n",
+				encoder.phase.get().c_str(), frameIdx, nonEmpty, firstNonEmpty ? "yes" : "no",
+				said.empty() ? "" : said.back().c_str());
+			CHECK(encoder.phase.get() == "done" && firstNonEmpty && nonEmpty == 10 && !said.empty() && said.back() == "false,true");
+		}
+		session.setScriptIdle({}, {});
 		session.setScriptTurns({}, {});
 		encoder.compose = nullptr;
 		encoder.captureLua.set(false);
@@ -22111,6 +22275,7 @@ int main(int argc, char **argv)
 		else if (name == "newProjectIdMachines") ran = newProjectIdMachines(argv[1], argv[2]);
 		else if (name == "createForAgent" && argc >= 8) ran = createForAgent(argv[1], argv[2], argv[7], argv[6]);
 		else if (name == "branchAfterReopen") ran = branchAfterReopen(argv[1], argv[2]);
+		else if (name == "branchRowColors") ran = branchRowColors(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
@@ -22155,6 +22320,7 @@ int main(int argc, char **argv)
 		else if (name == "pictureHandover") ran = pictureHandover();
 		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
 		else if (name == "encodeLargest") ran = encodeLargest(argv[1], argv[2]);
+		else if (name == "encodeVideo") ran = encodeVideo(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
@@ -22267,6 +22433,7 @@ int main(int argc, char **argv)
 			ranMachine = cacheManager(argv[1], argv[2]) && ranMachine;
 			ranMachine = tastudioSettings(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
+			ranMachine = branchRowColors(argv[1], argv[2]) && ranMachine;
 			ranMachine = branchNumbers(argv[1], argv[2]) && ranMachine;
 			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
 			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
