@@ -28405,3 +28405,20 @@ in `270.1 ms` patched (matching `269.5 ms` for the first 2,000 lines, with `0`
 model resets). Each new test was verified to fail before its fix (or with its
 fix disabled) and pass after. Windows native fullscreen window-manager ordering
 was modeled in offscreen Qt tests and not run on a physical Windows desktop.
+
+## Remove BizHawk Christmas snow easter egg (user-decided, 2026-12-20)
+
+Chimera previously carried over BizHawk's "Snowy null core" easter egg, which
+replaced Chimera's idle mark with white-noise snow from December 20 through
+December 26 by default and exposed four settings (`snowWhen`, `snowIntensity`,
+`snowBias`, `snowFramerate`) in Config > Display > Misc and Lua's
+`client.getconfig` (`SnowyNullCore`).
+
+Decided by the owner on 2026-12-20: remove the legacy BizHawk Christmas snow
+easter egg completely so Chimera always shows its own idle mark when no core is
+open. Removed the snow properties and pixel generator from `IdleEyeViewModel`,
+the `Snowy null core` section and unused `Tenths` helper from
+`DisplayConfig.qml`, the `idleEye` persistence and Lua registration from
+`main.cpp`, `SnowyNullCore` from `config_names.cpp`, the 13 snow translation
+keys from all 26 `languages/*.json` files, and the snow references from
+`docs/qt-interface.md` and tests.

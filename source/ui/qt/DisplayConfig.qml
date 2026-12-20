@@ -1,13 +1,12 @@
 // Chimera's Display Configuration (Config > Display): Scaling & Filtering
 // (prescaling, the final filter, the aspect ratio, cropping, the text over the
-// picture, Defaults), Misc (Display Features, window titles, the snowy null
-// core) and Window (the chrome windowed and full screen, double-click full
-// screen). Each tab is a grid of rows, as a core's settings are (issue 527):
-// the option's name and its control side by side, under headings, and what
-// the row under the pointer, or else the row last chosen, does and takes in a
-// box under the grid. Its values are a copy: OK keeps them, Cancel lets them
-// go. Layout and bindings only, over the display view model and the
-// session's switches.
+// picture, Defaults), Misc (Display Features, window titles) and Window (the
+// chrome windowed and full screen, double-click full screen). Each tab is a
+// grid of rows, as a core's settings are (issue 527): the option's name and
+// its control side by side, under headings, and what the row under the
+// pointer, or else the row last chosen, does and takes in a box under the
+// grid. Its values are a copy: OK keeps them, Cancel lets them go. Layout and
+// bindings only, over the display view model and the session's switches.
 //
 import QtQuick
 import QtQuick.Controls
@@ -18,7 +17,6 @@ ApplicationWindow {
     objectName: "displayWindow"
     required property QtObject vm
     required property QtObject session
-    required property QtObject idleEye
     property Window mainWindow: null
     title: qsTrId("display_config.display_configuration")
     width: 720
@@ -29,8 +27,6 @@ ApplicationWindow {
     transientParent: win.mainWindow
 
     // the display view model's settings the window shows, and the session's two
-    // the idle picture's: Chimera's Snowy null core
-    readonly property var eyeNames: ["snowWhen", "snowIntensity", "snowBias", "snowFramerate"]
     readonly property var vmNames: ["finalFilter", "prescale", "autoPrescale", "scaleOsd", "osdFollowsWindow", "osdTextSize", "letterbox", "integerScale", "aspectMode", "customWidth", "customHeight", "ratioX",
         "ratioY", "cropLeft", "cropTop", "cropRight", "cropBottom", "minimalDisplay", "staticWindowTitles", "titleSuffix", "captionWindowed",
         "menuWindowed", "frameWindowed", "saveWindowPosition", "stayOnTop", "mouseCaptureForcesTop", "menuFullscreen", "statusBarFullscreen",
@@ -46,7 +42,6 @@ ApplicationWindow {
         win.chosen = null
         const p = {}
         for (const n of win.vmNames) p[n] = win.vm[n]
-        for (const n of win.eyeNames) p[n] = win.idleEye[n]
         p.displayNothing = win.session.displayNothing
         p.showStatusBar = win.session.showStatusBar
         win.picked = p
@@ -63,7 +58,6 @@ ApplicationWindow {
     }
     function keep() {
         for (const n of win.vmNames) win.vm[n] = win.picked[n]
-        for (const n of win.eyeNames) win.idleEye[n] = win.picked[n]
         win.session.displayNothing = win.picked.displayNothing
         win.session.showStatusBar = win.picked.showStatusBar
     }
@@ -153,21 +147,6 @@ ApplicationWindow {
         currentIndex: win.picked[setting] !== undefined ? win.picked[setting] : -1
         onActivated: (i) => win.pick(setting, i)
         Layout.fillWidth: true
-    }
-    // a number with decimals, as Chimera's boxes: counted in units (a tenth, a quarter)
-    component Tenths: SpinBox {
-        id: tenths
-        required property string setting
-        property int places: 1
-        property real unit: Math.pow(10, -places)
-        editable: true
-        value: Math.round((win.picked[setting] || 0) / unit)
-        onValueModified: win.pick(setting, value * unit)
-        // parseFloat, not Number(): a component named Number here once took that name (issue 518)
-        textFromValue: (v, locale) => (v * tenths.unit).toFixed(tenths.places)
-        valueFromText: (text, locale) => Math.round(parseFloat(text) / tenths.unit)
-        validator: DoubleValidator { decimals: tenths.places }
-        Layout.preferredWidth: 110
     }
     component NumberBox: SpinBox {
         required property string setting
@@ -306,39 +285,6 @@ ApplicationWindow {
                         onTextEdited: win.pick("titleSuffix", text)
                         Layout.fillWidth: true
                     }
-                }
-                // Chimera's Snowy null core: the picture with nothing open
-                Heading { text: qsTrId("display_config.snowy_null_core") }
-                OptionRow {
-                    label: qsTrId("display_config.draw_snow"); about: qsTrId("display_config.snow_when_about")
-                    ComboBox {
-                        // the view model's numbers: 0 never, 1 always, 2 the week of Christmas
-                        model: [qsTrId("display_config.never"), qsTrId("display_config.always"), qsTrId("display_config.during_christmas_dec_20th_through_26th")]
-                        currentIndex: win.picked.snowWhen !== undefined ? win.picked.snowWhen : -1
-                        onActivated: (i) => win.pick("snowWhen", i)
-                        Layout.fillWidth: true
-                    }
-                }
-                OptionRow {
-                    label: qsTrId("display_config.snow_brightness"); about: qsTrId("display_config.snow_intensity_about")
-                    enabled: win.picked.snowWhen !== 0
-                    Tenths { setting: "snowIntensity"; from: 1; to: 10; places: 1 }
-                }
-                OptionRow {
-                    label: qsTrId("display_config.snow_bias"); about: qsTrId("display_config.snow_bias_about")
-                    enabled: win.picked.snowWhen !== 0
-                    Tenths { setting: "snowBias"; from: -8; to: 8; places: 2; unit: 0.25 }
-                }
-                OptionRow {
-                    label: qsTrId("display_config.snow_frame_rate"); about: qsTrId("display_config.snow_framerate_about")
-                    enabled: win.picked.snowWhen !== 0
-                    Slider {
-                        from: 1; to: 20; stepSize: 1; snapMode: Slider.SnapAlways
-                        value: win.picked.snowFramerate || 10
-                        onMoved: win.pick("snowFramerate", Math.round(value))
-                        Layout.fillWidth: true
-                    }
-                    Label { text: qsTrId("display_config.framerate_hz").arg((60 / (win.picked.snowFramerate || 10)).toFixed(1)) }
                 }
             }
             // Window

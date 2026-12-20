@@ -74,7 +74,7 @@ int main(int argc, char **argv)
 			"  property string direct: qsTrId(\"common.file\")\n"
 			"  property string made: qsTrId(\"common.\" + \"file\")\n"
 			"  property string called: label(\"file\")\n"
-			"  property string filled: qsTrId(\"display_config.framerate_hz\").arg(60)\n"
+			"  property string filled: qsTrId(\"branches.default_name\").arg(60)\n"
 			"  function label(name) { return qsTrId(\"common.\" + name) }\n"
 			"}\n", QUrl());
 		QObject *o = component.create();
