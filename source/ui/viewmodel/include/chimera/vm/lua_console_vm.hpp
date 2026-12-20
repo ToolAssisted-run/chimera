@@ -189,7 +189,7 @@ private:
 	LuaBridge::Seen seen_;
 	std::function<void(const std::string &)> echo_;
 	std::vector<Entry> entries_;
-	std::vector<std::string> output_;
+	std::deque<std::string> output_;
 	std::vector<Function> functions_;
 	std::vector<std::string> history_;
 	int64_t historyAt_ = -1;

@@ -128,19 +128,45 @@ ApplicationWindow {
     }
     // Move with Main Window: the main window dragged brings this one along,
     // keeping its place beside it; this one dragged moves alone, and so does
-    // the main window dragged with Shift held, as Chimera's
+    // the main window dragged with Shift held, as Chimera's. Fullscreen and
+    // maximize transitions can move the main window before visibility settles,
+    // so moves are coalesced and ignored during visibility transitions (issue 856).
     property real mainX: 0
     property real mainY: 0
+    property bool followPending: false
+    property bool ignoreMainMove: false
+    Timer {
+        id: mainStateSettle
+        interval: 200
+        onTriggered: {
+            tas.mainX = tas.mainWindow.x
+            tas.mainY = tas.mainWindow.y
+            tas.ignoreMainMove = false
+        }
+    }
     Connections {
         target: tas.mainWindow
-        function onXChanged() { tas.followMain() }
-        function onYChanged() { tas.followMain() }
+        function onVisibilityChanged() {
+            tas.ignoreMainMove = true
+            tas.mainX = tas.mainWindow.x
+            tas.mainY = tas.mainWindow.y
+            mainStateSettle.restart()
+        }
+        function onXChanged() { tas.scheduleFollowMain() }
+        function onYChanged() { tas.scheduleFollowMain() }
     }
-    function followMain() {
+    function scheduleFollowMain() {
+        if (tas.followPending) return
+        tas.followPending = true
+        Qt.callLater(tas.applyFollowMain)
+    }
+    function applyFollowMain() {
+        tas.followPending = false
         const main = tas.mainWindow
         const dx = main.x - tas.mainX, dy = main.y - tas.mainY
         tas.mainX = main.x
         tas.mainY = main.y
+        if (tas.ignoreMainMove || main.switchingVisibility) return
         if (!tas.visible || !tas.pianoRoll.moveWithMainWindow || tas.keyNamer.shiftHeld()) return
         if (main.visibility !== Window.Windowed || tas.visibility !== Window.Windowed) return
         tas.x += dx

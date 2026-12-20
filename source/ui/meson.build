@@ -1362,6 +1362,17 @@ endif
     )
     test('lua console drop', test_lua_console_drop, args: [meson.current_build_dir() / 'lua-console-drop-test'],
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # Lua Console Output past 10,000 lines keeps running cleanly with no full model resets (issue 857)
+    test_lua_console_output = executable(
+      'test-lua-console-output',
+      ['qt/tests/test_lua_console_output.cpp', 'qt/qml_view_model.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('lua console output', test_lua_console_output,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # a .wch file dropped on RAM Watch opens as File > Open does, asking
     # about unsaved changes first (issue 623)
     test_ram_watch_drop = executable(
@@ -1536,6 +1547,21 @@ endif
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
     test('window placer', test_window_placer, env: ['QT_QPA_PLATFORM=offscreen'], timeout: 60)
+    # TAStudio stays in place when the main window enters or leaves fullscreen (issue 856)
+    test_tastudio_fullscreen = executable(
+      'test-tastudio-fullscreen',
+      ['qt/tests/test_tastudio_fullscreen.cpp', 'qt/piano_roll_item.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp',
+        'qt/theme_palette.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp', 'qt/key_names.cpp', 'qt/window_placer.cpp',
+        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/picture_item.hpp', 'qt/qml_view_model.hpp',
+          'qt/theme_palette.hpp', 'qt/clipboard_relay.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/key_names.hpp', 'qt/window_placer.hpp'],
+          dependencies: [qt_dep]),
+        qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('tastudio fullscreen', test_tastudio_fullscreen,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin', 'ALSOFT_DRIVERS=null'], timeout: 60)
   endif
   # single instance mode's hand-over of the files named, in Chimera's payload
   test_single_instance = executable(

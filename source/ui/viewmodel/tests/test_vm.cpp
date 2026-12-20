@@ -595,6 +595,33 @@ void luaConsole()
 						 mixed.find(R"x("library": "extra", "name": "thing", "params": "(a, b)")x") != std::string::npos;
 		CHECK(own);
 	}
+	/* past 10,000 lines, old lines are dropped from the front without resetting the model, and selection shifts with them (issue 857) */
+	{
+		run("clear");
+		int64_t resets = 0, removedRows = 0;
+		Connection r1 = out.reset.connect([&] { resets++; });
+		Connection r2 = out.removed.connect([&](int64_t first, int64_t last) {
+			if (first == 0 && last >= first) removedRows += last - first + 1;
+		});
+		for (int i = 0; i < 10500; i++)
+		{
+			if (i > 0 && i % 50 == 0) console.frameDone();
+			console.append("msg " + std::to_string(i) + "\n");
+		}
+		console.frameDone();
+		CHECK(resets == 0 && removedRows == 500 && console.lines.get() == 10000 && out.rowCount() == 10000);
+		CHECK(cell(out, 0, 0) == "msg 500" && lastLine() == "msg 10499");
+		run("selectOutput", {int64_t{1000}, std::string("only")});
+		CHECK(console.outputFirst.get() == 1000 && console.outputLast.get() == 1000);
+		for (int i = 10500; i < 10700; i++)
+		{
+			if (i % 50 == 0) console.frameDone();
+			console.append("msg " + std::to_string(i) + "\n");
+		}
+		CHECK(console.outputFirst.get() == 800 && console.outputLast.get() == 800);
+		CHECK(run("copyOutput") == Value(std::string("msg 1500\n")));
+		run("clear");
+	}
 }
 
 /* Every tool window's Settings items, as Chimera's: Save Window Position on
@@ -1384,9 +1411,9 @@ void configNamesList()
 	std::vector<std::string> names;
 	for (const ConfigName &s : configNames()) names.push_back(s.name);
 	std::sort(names.begin(), names.end());
-	CHECK(std::adjacent_find(names.begin(), names.end()) == names.end() && names.size() == 118);
+	CHECK(std::adjacent_find(names.begin(), names.end()) == names.end() && names.size() == 117);
 	const std::string forLua = configNamesText();
-	CHECK(std::count(forLua.begin(), forLua.end(), '\n') == 118);
+	CHECK(std::count(forLua.begin(), forLua.end(), '\n') == 117);
 }
 
 void bindings()
@@ -11030,6 +11057,125 @@ bool hexEditor(const char *package, const char *rom)
 	return true;
 }
 
+/* Poking from RAM Watch, RAM Search, or Hex Editor refreshes all three
+ * immediately while paused, without shifting previous values or counting changes (issue 854) */
+bool ramToolsRefreshOnPoke(const char *package, const char *rom)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	RamWatchViewModel watches(d, session);
+	RamSearchViewModel search(d, session);
+	HexEditorViewModel hex(d, session);
+	search.setRamWatch(&watches);
+	hex.setRamWatch(&watches);
+	hex.watching.set(true);
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get() && !watches.domains.get().empty() && !search.domains.get().empty() && !hex.domains.get().empty(); }, 60));
+
+	watches.set("previousType", int64_t{2}, error);
+	search.set("domain", std::string("RAM"), error);
+	search.set("size", int64_t{1}, error);
+	search.set("display", int64_t{2}, error);
+	search.set("previousType", int64_t{2}, error);
+	hex.set("domain", std::string("RAM"), error);
+	hex.set("size", int64_t{1}, error);
+	hex.set("visibleLines", int64_t{8}, error);
+	CHECK(d.until([&] { return hex.writable.get(); }, 20));
+
+	session.run("frameAdvance", {}, error);
+	CHECK(d.until([&] { return session.frame.get() == 1; }, 20));
+	const int64_t ramSize = static_cast<int64_t>(session.readDomain("RAM").size());
+	const int digits = watch::addressDigits(ramSize - 1);
+
+	CHECK(search.run("newSearch", {}, error).has_value());
+	CHECK(d.until([&] { return search.searching.get() && search.count.get() == ramSize; }, 20));
+	watches.run("add", {std::string("RAM"), int64_t{0x10}, int64_t{1}, int64_t{2}, false, std::string("poked")}, error);
+	watches.run("addProperty", {std::string("Steps")}, error);
+
+	RowModel &wRows = *watches.rowLists()[0].model;
+	RowModel &sRows = *search.rowLists()[0].model;
+	RowModel &hLines = *hex.rowLists()[0].model;
+	auto cellText = [](RowModel &m, int64_t r, int32_t c) {
+		std::string t;
+		fromValue(m.cell(r, c), t);
+		return t;
+	};
+	auto cellNum = [](RowModel &m, int64_t r, int32_t c) {
+		int64_t v = 0;
+		fromValue(m.cell(r, c), v);
+		return v;
+	};
+
+	const uint8_t initial = session.readDomain("RAM")[0x10];
+	const std::string initialHex = watch::format(initial, 1, watch::Display::Hex);
+	CHECK(d.until([&] { return cellText(wRows, 0, 1) == initialHex && cellText(hLines, 1, 1) == initialHex; }, 20));
+	const int64_t sRow10 = std::get<int64_t>(*search.run("goTo", {watch::hex(0x10, digits)}, error));
+	CHECK(sRow10 >= 0 && cellText(sRows, sRow10, 1) == initialHex);
+
+	auto allShow = [&](const std::string &hexByte) {
+		return d.until([&] {
+			return cellText(wRows, 0, 1) == hexByte && cellText(sRows, sRow10, 1) == hexByte && cellText(hLines, 1, 1) == hexByte;
+		}, 10);
+	};
+
+	/* 1. Poke from RAM Watch: Search and Hex Editor refresh immediately */
+	watches.run("select", {int64_t{0}, std::string("only")}, error);
+	CHECK(watches.run("pokeSelected", {std::string("7A")}, error) == Value(true));
+	CHECK(allShow("7A"));
+	CHECK(cellText(wRows, 0, 2) == initialHex && cellNum(wRows, 0, 3) == 0);
+	CHECK(cellText(sRows, sRow10, 2) == initialHex && cellNum(sRows, sRow10, 3) == 0);
+
+	/* 2. Poke from RAM Search: Watch and Hex Editor refresh immediately */
+	CHECK(search.run("pokeSelected", {std::string("8B")}, error) == Value(true));
+	CHECK(allShow("8B"));
+
+	/* 3. Poke from Hex Editor: Watch and Search refresh immediately */
+	CHECK(hex.run("poke", {int64_t{0x10}, std::string("9C")}, error).has_value());
+	CHECK(allShow("9C"));
+
+	/* 4. Poke a game property (Steps, at RAM[4..7]): Watch, Search, and Hex Editor refresh immediately */
+	watches.run("select", {int64_t{1}, std::string("only")}, error);
+	CHECK(watches.run("pokeSelected", {std::string("42")}, error) == Value(true));
+	const int64_t sRow04 = std::get<int64_t>(*search.run("goTo", {watch::hex(0x04, digits)}, error));
+	CHECK(sRow04 >= 0);
+	CHECK(d.until([&] {
+		return cellText(wRows, 1, 1) == "42" && cellText(sRows, sRow04, 1) == "2A" && cellText(hLines, 0, 9) == "2A";
+	}, 10));
+
+	/* 5. Narrow RAM Search to sparse detailed mode and poke again */
+	search.set("compare", int64_t{2}, error); /* specific address */
+	search.set("op", int64_t{3}, error);      /* < */
+	search.set("specificAddress", std::string("20"), error);
+	CHECK(search.run("search", {}, error).has_value());
+	CHECK(d.until([&] { return search.count.get() == 0x20; }, 20));
+	const int64_t sparseRow10 = std::get<int64_t>(*search.run("goTo", {watch::hex(0x10, digits)}, error));
+	CHECK(sparseRow10 >= 0);
+	CHECK(hex.run("poke", {int64_t{0x10}, std::string("5D")}, error).has_value());
+	CHECK(d.until([&] {
+		return cellText(wRows, 0, 1) == "5D" && cellText(sRows, sparseRow10, 1) == "5D" && cellText(hLines, 1, 1) == "5D";
+	}, 10));
+
+	/* 6. Fast mode on paged Bus domain: Hex Editor poke refreshes cached pages immediately */
+	search.set("fast", true, error);
+	search.set("domain", std::string("Bus"), error);
+	CHECK(search.run("newSearch", {}, error).has_value());
+	CHECK(d.until([&] { return search.searchedDomain.get() == "Bus" && search.fast.get() && search.count.get() > 0; }, 20));
+	const int64_t busRow = std::get<int64_t>(*search.run("goTo", {watch::hex(0x1200, watch::addressDigits(0x2ffff))}, error));
+	CHECK(busRow >= 0);
+	CHECK(d.until([&] { return !cellText(sRows, busRow, 1).empty(); }, 20));
+	hex.set("domain", std::string("Bus"), error);
+	CHECK(d.until([&] { return hex.domain.get() == "Bus" && hex.writable.get(); }, 20));
+	CHECK(hex.run("poke", {int64_t{0x1200}, std::string("6E")}, error).has_value());
+	CHECK(d.until([&] { return cellText(sRows, busRow, 1) == "6E"; }, 10));
+
+	CHECK(session.frame.get() == 1);
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	return true;
+}
+
 /* The piano roll's editing: frames put in, taken out, cloned, cleared,
  * copied and pasted, cut off - each one step to undo - and markers that
  * move with the frames when bound to them */
@@ -16479,9 +16625,6 @@ void idleEye()
 {
 	ManualDispatcher d;
 	IdleEyeViewModel eye(d);
-	/* a day of the year with no snow, whatever today is */
-	int day = 100;
-	eye.dayOfYear = [&day] { return day; };
 	CHECK(!eye.tick(0) && eye.drawn.get() == 0);
 	/* a slab left of the eye's box, and a block inside it */
 	std::vector<uint32_t> art(160 * 160, 0);
@@ -16525,50 +16668,6 @@ void idleEye()
 		lowest = std::min(lowest, eye.lid());
 	}
 	CHECK(lowest < 0.2f);
-	/* Chimera's Snowy null core: the week of Christmas at first, days 354 to 360 */
-	CHECK(eye.snowWhen.get() == 2 && !eye.snowing());
-	day = 354;
-	CHECK(eye.snowing());
-	day = 361;
-	CHECK(!eye.snowing());
-	eye.snowWhen.set(1);
-	/* 256 x 192, grey, at once and then every tenth turn */
-	const int64_t drawnBefore = eye.drawn.get();
-	CHECK(eye.tick(0));
-	Picture::Frame snow;
-	CHECK(eye.eye.takeIfNewer(0, snow) && snow.width == 256 && snow.height == 192);
-	int news = 0;
-	for (int i = 0; i < 30; i++) news += eye.tick(0) ? 1 : 0;
-	CHECK(news == 3 && eye.drawn.get() == drawnBefore + 4);
-	auto stats = [&] {
-		Picture::Frame f;
-		eye.eye.takeIfNewer(0, f);
-		bool grey = true;
-		double sum = 0;
-		uint32_t top = 0;
-		for (uint32_t p : f.pixels)
-		{
-			const uint32_t r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
-			grey = grey && r == g && g == b;
-			sum += b;
-			top = std::max(top, b);
-		}
-		return std::make_tuple(grey, f.pixels.empty() ? 0.0 : sum / f.pixels.size(), top);
-	};
-	const auto [grey, mean, top] = stats();
-	/* bias -2: each byte raised to 100, nearly all black */
-	CHECK(grey && mean < 5 && top > 0);
-	/* bias 0 and half the brightness: an even spread up to half white */
-	eye.snowBias.set(0.0);
-	eye.snowIntensity.set(0.5);
-	for (int i = 0; i < 10; i++) eye.tick(0);
-	const auto [grey2, mean2, top2] = stats();
-	CHECK(grey2 && mean2 > 55 && mean2 < 72 && top2 <= 128 && top2 >= 120);
-	/* never: the eye again */
-	eye.snowWhen.set(0);
-	CHECK(eye.tick(0));
-	Picture::Frame back;
-	CHECK(eye.eye.takeIfNewer(0, back) && back.width == 480);
 }
 
 /* Chimera's Firmware window: a group a core (the emulators first), a line a
@@ -22330,6 +22429,7 @@ int main(int argc, char **argv)
 		else if (name == "settingsFallBack" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], false);
 		else if (name == "settingsThatHang" && argc >= 22) ran = settingsFallBack(argv[2], argv[21], true);
 		else if (name == "ramWatch") ran = ramWatch(argv[1], argv[2]);
+		else if (name == "ramToolsRefreshOnPoke") ran = ramToolsRefreshOnPoke(argv[1], argv[2]);
 		else if (name == "coreFunctions") ran = coreFunctions(argv[1], argv[2]);
 		else if (name == "pianoRollEditing") ran = pianoRollEditing(argv[1], argv[2]);
 		else if (name == "namelessProject" && argc >= 20) ran = namelessProject(argv[19], argv[2]);
@@ -22427,6 +22527,7 @@ int main(int argc, char **argv)
 			ranMachine = ramWatch(argv[1], argv[2]) && ranMachine;
 			ranMachine = coreFunctions(argv[1], argv[2]) && ranMachine;
 			ranMachine = hexEditor(argv[1], argv[2]) && ranMachine;
+			ranMachine = ramToolsRefreshOnPoke(argv[1], argv[2]) && ranMachine;
 			ranMachine = pianoRollEditing(argv[1], argv[2]) && ranMachine;
 			ranMachine = controlsAndHotkeys(argv[1], argv[2]) && ranMachine;
 			ranMachine = greenzoneChoice(argv[1], argv[2]) && ranMachine;

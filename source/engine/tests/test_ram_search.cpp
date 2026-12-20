@@ -823,10 +823,44 @@ void aByteOrderSwitchKeepsSparseValues()
 	}
 }
 
+/* Refreshing current values after a poke while paused (issue 854): updates what
+ * row() returns in both dense and sparse detailed modes without moving previous
+ * values or counting changes. */
+void refreshCurrentUpdatesWithoutCountingChanges()
+{
+	std::vector<uint8_t> mem(8192, 0);
+	for (size_t i = 0; i < mem.size(); i++) mem[i] = (uint8_t)(i & 0xFF);
+	for (int pointer = 0; pointer < 2; pointer++)
+	{
+		RS rs(pointer ? mem.data() : nullptr, pointer ? nullptr : Harness::readFn, &mem, (int64_t)mem.size());
+		rs.start(1, false, false, true);
+		assert(rs.isDense());
+		const uint8_t before = mem[0x10];
+		mem[0x10] = 0x7A;
+		RS::Row row;
+		assert(rs.row(0x10, row) && row.current == before && row.previous == before && row.changes == 0);
+		rs.refreshCurrent();
+		assert(rs.row(0x10, row) && row.current == 0x7A && row.previous == before && row.changes == 0);
+
+		/* narrow to sparse detailed mode and poke again */
+		RS::Query q;
+		q.compare = RS::CmpSpecificAddress;
+		q.op = RS::OpLessThan;
+		q.value = 32;
+		rs.search(q, RS::PrevLastSearch);
+		assert(!rs.isDense() && rs.count() == 32);
+		mem[0x10] = 0x5D;
+		assert(rs.row(0x10, row) && row.current == 0x7A && row.previous == 0x7A && row.changes == 0);
+		rs.refreshCurrent();
+		assert(rs.row(0x10, row) && row.current == 0x5D && row.previous == 0x7A && row.changes == 0);
+	}
+}
+
 int main()
 {
 	runningOutLeavesTheSearchAsItWas();
 	aByteOrderSwitchKeepsSparseValues();
+	refreshCurrentUpdatesWithoutCountingChanges();
 	undoKeepsToItsBudget();
 	aDetailedFrameWalksOnlyWhatChanged();
 	aBusIsReadAWindowAtATime();

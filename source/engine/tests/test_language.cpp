@@ -269,7 +269,7 @@ int main()
 		assert(ce_language_use("xx") == 0 && std::strcmp(ce_language_in_use(), "fr") == 0);
 		assert(std::strcmp(ce_text("common.file", -1, nullptr, 0), "&Fichier") == 0);
 		const char *args[] = {"60"};
-		assert(std::strcmp(ce_language_use("en") == 1 ? ce_text("display_config.framerate_hz", -1, args, 1) : "", "Framerate: 60 Hz") == 0);
+		assert(std::strcmp(ce_language_use("en") == 1 ? ce_text("branches.default_name", -1, args, 1) : "", "Branch 60") == 0);
 	}
 
 	std::printf("language tables: %zu, every key in every one\n", lang::languages().size());

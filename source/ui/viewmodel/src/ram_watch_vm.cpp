@@ -573,6 +573,11 @@ RamWatchViewModel::RamWatchViewModel(Dispatcher &dispatcher, SessionViewModel &s
 						const int32_t index = s != nullptr ? ce_session_property_find(s, w.property.c_str(), &element) : -1;
 						if (index < 0) why = tr("ram_watch.no_property", {w.property});
 						else if (ce_session_property_set_text(s, index, element, text.c_str()) != 0) why = ce_session_last_error(s);
+						else
+						{
+							session_.dropStatesAfterOnMachine(ce_session_frame(s));
+							session_.notifyMemoryChangedOnMachine(s);
+						}
 					});
 					if (!why.empty()) refused += (refused.empty() ? "" : "\n") + w.property + ": " + why;
 					/* a frozen property is frozen at what was poked, as Chimera's RAM Poke does */
@@ -747,10 +752,11 @@ RamWatchViewModel::RamWatchViewModel(Dispatcher &dispatcher, SessionViewModel &s
 			return {};
 		});
 
-	hooks_ = session_.addMachineHooks([this](ce_session *s) { readOnMachine(s, false); },
+	hooks_ = session_.addMachineHooks([this](ce_session *s) { readOnMachine(s, ReadKind::Frame); },
 		[this](ce_session *) {
 			for (Watch &w : watchesM_) w.readable = false;
-		});
+		},
+		[this](ce_session *s) { readOnMachine(s, ReadKind::Poked); });
 	showWatch_ = showOnScreen.changed.connect([this] { refreshOnScreen(); });
 	opensWatch_ = session_.opens.changed.connect([this] { refreshDomains(); });
 	freezesWatch_ = session_.freezesChanged.connect([this] {
@@ -803,7 +809,7 @@ void RamWatchViewModel::refreshDomains()
 			w.seen = false;
 			w.changes = 0;
 		}
-		readOnMachine(s, true);
+		readOnMachine(s, ReadKind::ListChanged);
 	});
 }
 
@@ -813,7 +819,7 @@ RamWatchViewModel::~RamWatchViewModel()
 	session_.onMachineWait([](ce_session *) {});
 }
 
-void RamWatchViewModel::readProperty(ce_session *s, Watch &w, bool fresh)
+void RamWatchViewModel::readProperty(ce_session *s, Watch &w, ReadKind kind)
 {
 	uint32_t element = 0;
 	const int32_t index = ce_session_property_find(s, w.property.c_str(), &element);
@@ -833,7 +839,7 @@ void RamWatchViewModel::readProperty(ce_session *s, Watch &w, bool fresh)
 		/* the table is read on a first read only: a property keeps its domain */
 		json::Json table;
 		std::string jerr;
-		if (const char *t = (fresh || !w.readable) ? ce_session_property_table(s) : nullptr; t != nullptr && json::parse(t, table, jerr))
+		if (const char *t = (kind == ReadKind::ListChanged || !w.readable) ? ce_session_property_table(s) : nullptr; t != nullptr && json::parse(t, table, jerr))
 			if (const json::Json *list = table.find("properties"); list != nullptr && static_cast<size_t>(index) < list->items.size())
 			{
 				const json::Json &p = list->items[static_cast<size_t>(index)];
@@ -854,7 +860,12 @@ void RamWatchViewModel::readProperty(ce_session *s, Watch &w, bool fresh)
 		w.seen = true;
 		return;
 	}
-	if (fresh) return;
+	if (kind == ReadKind::ListChanged) return;
+	if (kind == ReadKind::Poked)
+	{
+		w.valueText = now;
+		return;
+	}
 	switch (previousTypeM_)
 	{
 	case 0: w.valueText = now; break;
@@ -985,7 +996,7 @@ void RamWatchViewModel::listChanged(bool edit)
 	session_.onMachine([this, list = watches_, serial](ce_session *s) {
 		watchesM_ = list;
 		serialM_ = serial;
-		readOnMachine(s, true);
+		readOnMachine(s, ReadKind::ListChanged);
 	});
 	rows_.reset.emit();
 	refreshOnScreen();
@@ -996,7 +1007,7 @@ void RamWatchViewModel::listChanged(bool edit)
 	showFileState(false);
 }
 
-void RamWatchViewModel::readOnMachine(ce_session *s, bool fresh)
+void RamWatchViewModel::readOnMachine(ce_session *s, ReadKind kind)
 {
 	if (s == nullptr) return;
 	std::map<std::string, int32_t> byName;
@@ -1006,7 +1017,7 @@ void RamWatchViewModel::readOnMachine(ce_session *s, bool fresh)
 		if (w.separator) continue;
 		if (!w.property.empty())
 		{
-			readProperty(s, w, fresh);
+			readProperty(s, w, kind);
 			continue;
 		}
 		const auto found = byName.find(w.domain);
@@ -1031,7 +1042,13 @@ void RamWatchViewModel::readOnMachine(ce_session *s, bool fresh)
 			continue;
 		}
 		/* the list changed, the machine did not move */
-		if (fresh) continue;
+		if (kind == ReadKind::ListChanged) continue;
+		/* a poke while paused updates what is shown without moving previous or change counts */
+		if (kind == ReadKind::Poked)
+		{
+			w.value = now;
+			continue;
+		}
 		switch (previousTypeM_)
 		{
 		case 0: /* the first value seen stays the previous one */

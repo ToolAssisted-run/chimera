@@ -657,7 +657,8 @@ RamSearchViewModel::RamSearchViewModel(Dispatcher &dispatcher, SessionViewModel 
 	lastWay_ = way();
 	paramsChanged();
 
-	hooks_ = session_.addMachineHooks([this](ce_session *s) { afterFrameOnMachine(s); }, [this](ce_session *) { dropOnMachine(); });
+	hooks_ = session_.addMachineHooks([this](ce_session *s) { afterFrameOnMachine(s); }, [this](ce_session *) { dropOnMachine(); },
+		[this](ce_session *s) { afterMemoryChangeOnMachine(s); });
 	/* each machine opened: its domains */
 	freezesWatch_ = session_.freezesChanged.connect([this] { freezesShown(); });
 	opensWatch_ = session_.opens.changed.connect([this] {
@@ -1028,6 +1029,21 @@ void RamSearchViewModel::afterFrameOnMachine(ce_session *s)
 		later([this] {
 			refreshPosted_ = false;
 			previewCleared_ = false;
+			if (rows_ > 0) results_.changed.emit(0, rows_ - 1);
+		});
+}
+
+void RamSearchViewModel::afterMemoryChangeOnMachine(ce_session *s)
+{
+	{
+		std::lock_guard<std::mutex> lock(rsM_);
+		if (rs_ == nullptr) return;
+		ce_ramsearch_refresh_current(rs_);
+	}
+	pagesOnMachine(s);
+	if (!refreshPosted_.exchange(true))
+		later([this] {
+			refreshPosted_ = false;
 			if (rows_ > 0) results_.changed.emit(0, rows_ - 1);
 		});
 }

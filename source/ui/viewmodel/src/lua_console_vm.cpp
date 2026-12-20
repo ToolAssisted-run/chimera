@@ -1102,16 +1102,30 @@ void LuaConsoleViewModel::append(const std::string &written)
 		if (!ended) break;
 		at = nl + 1;
 	}
-	if (output_.size() > kMostLines)
-	{
-		output_.erase(output_.begin(), output_.begin() + static_cast<long>(output_.size() - kMostLines));
-		lines.set(static_cast<int64_t>(output_.size()));
-		rows_.reset.emit();
-		return;
-	}
-	lines.set(static_cast<int64_t>(output_.size()));
 	if (grewLast && before > 0) rows_.changed.emit(before - 1, before - 1);
 	if (static_cast<int64_t>(output_.size()) > before) rows_.appended.emit(before, static_cast<int64_t>(output_.size()) - 1);
+	if (output_.size() > kMostLines)
+	{
+		const auto drop = static_cast<int64_t>(output_.size() - kMostLines);
+		for (int64_t i = 0; i < drop; i++) output_.pop_front();
+		if (outputAnchor_ >= 0) outputAnchor_ = outputAnchor_ >= drop ? outputAnchor_ - drop : -1;
+		if (outputLast.get() >= 0)
+		{
+			const int64_t last = outputLast.get() - drop;
+			if (last < 0)
+			{
+				outputFirst.set(-1);
+				outputLast.set(-1);
+			}
+			else
+			{
+				outputFirst.set(std::max<int64_t>(0, outputFirst.get() - drop));
+				outputLast.set(last);
+			}
+		}
+		rows_.removed.emit(0, drop - 1);
+	}
+	lines.set(static_cast<int64_t>(output_.size()));
 }
 
 std::string LuaConsoleViewModel::Scripts::columnName(int32_t column) const

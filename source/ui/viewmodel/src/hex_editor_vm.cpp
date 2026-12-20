@@ -582,6 +582,9 @@ HexEditorViewModel::HexEditorViewModel(Dispatcher &dispatcher, SessionViewModel 
 		[this](ce_session *) {
 			lastM_.clear();
 			lastFromM_ = -1;
+		},
+		[this](ce_session *s) {
+			if (watchingM_.load()) readOnMachine(s);
 		});
 	auto moved = [this] {
 		if (topLine.get() < 0) topLine.set(0);
@@ -773,7 +776,8 @@ bool HexEditorViewModel::writeNow(int64_t at, const std::vector<uint8_t> &bytes,
 		}
 		/* the states after this frame were made without it */
 		session_.dropStatesAfterOnMachine(ce_session_frame(s));
-		readOnMachine(s);
+		session_.notifyMemoryChangedOnMachine(s);
+		if (!watchingM_.load()) readOnMachine(s);
 	});
 	if (!why.empty())
 	{

@@ -42,7 +42,7 @@ ApplicationWindow {
     }
     // Save Window Position, Stay on Top, Float From Main Window
     WindowOptions { id: windowOptions; window: win; tool: "luaConsole"; vm: win.toolWindows; mainWindow: win.mainWindow }
-    onVisibleChanged: if (visible) windowOptions.placeBack(false)
+    onVisibleChanged: if (visible) { windowOptions.placeBack(false); output.queueScrollToEnd() }
 
 
     // Chimera asks before a saved session with changes is let go
@@ -477,7 +477,20 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar { id: outputBar }
                     // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                     readonly property real rowWidth: width - (outputBar.visible ? outputBar.width : 0)
-                    onCountChanged: positionViewAtEnd()
+                    property bool scrollPending: false
+                    function queueScrollToEnd() {
+                        if (!win.visible || output.scrollPending) return
+                        output.scrollPending = true
+                        Qt.callLater(() => {
+                            output.scrollPending = false
+                            if (win.visible && output.count > 0) output.positionViewAtEnd()
+                        })
+                    }
+                    Connections {
+                        target: output.model
+                        function onRowsGrew() { output.queueScrollToEnd() }
+                        function onRowsReset() { output.queueScrollToEnd() }
+                    }
                     delegate: Rectangle {
                         id: outLine
                         required property int index
