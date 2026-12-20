@@ -141,6 +141,7 @@ private:
 		int32_t previous, bool undo, const std::vector<uint64_t> &exclude);
 	void searchOnMachine(const Params &p);
 	void afterFrameOnMachine(ce_session *s);
+	void afterMemoryChangeOnMachine(ce_session *s);
 	void dropOnMachine();
 	void reportOnMachine(const std::string &text, bool keepPicks = false);
 	/* a job on the open search, on the machine's thread; what it says is reported */

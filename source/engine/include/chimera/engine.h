@@ -2455,6 +2455,11 @@ CE_API int32_t ce_ramsearch_update(ce_ramsearch *rs, int32_t previous_type);
  * counted as one change. 1 when it updated, 0 when nothing differed, -1 out
  * of memory. */
 CE_API int32_t ce_ramsearch_catch_up(ce_ramsearch *rs, int32_t previous_type);
+/* Updates the current values of a detailed search from live memory without
+ * changing previous values or change counts (a poke while paused, issue 854).
+ * Does nothing in fast mode, where row reads already peek live memory.
+ * 0 on success, -1 out of memory. */
+CE_API int32_t ce_ramsearch_refresh_current(ce_ramsearch *rs);
 CE_API int32_t ce_ramsearch_set_previous_to_current(ce_ramsearch *rs);
 CE_API void ce_ramsearch_clear_change_counts(ce_ramsearch *rs);
 CE_API void ce_ramsearch_set_big_endian(ce_ramsearch *rs, int32_t big_endian);

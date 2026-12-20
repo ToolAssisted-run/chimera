@@ -28351,3 +28351,57 @@ forms). `sh tests/synth/run-witness.sh` passes `133 ok, 0 failed, 1 known`.
 Negative control: disabling the raw sector write `std::memcpy` in
 `source/engine/source/media_fat12.cpp` causes `engine_media` to fail (`SIGABRT`
 in `blankFloppyAndSectorWrites()`).
+
+## Memory tools refresh on poke, TAStudio stays in place across fullscreen, and Lua Console keeps steady speed past 10,000 lines (2026-12-20, issues 854, 856, 857)
+
+Three separate window defects reported on Windows were fixed together:
+
+1. **Immediate poke refresh across RAM Watch, RAM Search, and Hex Editor
+   (issue 854).** Poking an address from RAM Watch or RAM Search called
+   `SessionViewModel`'s `writeMemory` command without notifying any open memory
+   tool, and poking from Hex Editor refreshed only Hex Editor. In Detailed mode,
+   `CeRamSearch::row()` reads `current` from its cached snapshot rather than
+   live memory, while calling `ce_ramsearch_update` would wrongly move previous
+   values and increment change counts. Added
+   `ce_ramsearch_refresh_current(ce_ramsearch *rs)` in
+   `source/engine/include/chimera/engine.h` and `CeRamSearch::refreshCurrent()`
+   to re-read live memory into the detailed snapshot without altering previous
+   values or change counts. Extended `SessionViewModel::addMachineHooks` with an
+   optional `memoryChanged` callback and added `notifyMemoryChangedOnMachine`,
+   called after `writeMemory`, Hex Editor's `writeNow`, and RAM Watch's game
+   property pokes. RAM Watch (`ReadKind::Poked`), RAM Search
+   (`afterMemoryChangeOnMachine`, which also refreshes cached bus pages), and
+   Hex Editor (when open) now update their displayed values immediately while
+   paused without altering previous values or change counts.
+2. **TAStudio staying in place on fullscreen transitions (issue 856).** When the
+   main window enters or leaves fullscreen (or maximizes) on Windows, the
+   operating system can move the window before Qt's `visibility` property
+   settles, so TAStudio's "Move with Main Window" handler shifted TAStudio by
+   that jump and pushed its title bar off the top of the screen. `Main.qml` now
+   routes fullscreen toggles through `toggleFullScreen()`, setting a short
+   `switchingVisibility` settle window (`200 ms`), and `TAStudio.qml` listens to
+   `mainWindow.onVisibilityChanged`, coalesces `x`/`y` changes via
+   `Qt.callLater`, and ignores main-window moves while visibility is changing or
+   either window is not windowed.
+3. **Lua Console output past 10,000 lines (issue 857).** `LuaConsoleViewModel`
+   kept its output lines in a `std::vector` and erased from the front with a
+   full `rows_.reset.emit()` on every append past `10,000` lines, while
+   `LuaConsole.qml` called `positionViewAtEnd()` synchronously on every
+   `onCountChanged`. Output lines now live in a `std::deque<std::string>`.
+   `append()` emits `changed`/`appended` first so `QmlRows` stays aligned, then
+   pops excess lines from the front, shifts the output selection indices, and
+   emits `rows_.removed.emit(0, drop - 1)` with zero full model resets.
+   `LuaConsole.qml` coalesces scrolling to the end via `Qt.callLater` on
+   `rowsGrew`, `rowsReset`, and becoming visible.
+
+**Tested.** Added engine test `refreshCurrentUpdatesWithoutCountingChanges` in
+`source/engine/tests/test_ram_search.cpp` (dense and sparse detailed mode,
+pointer and callback readers), view-model tests `ramToolsRefreshOnPoke` and the
+10,500-line `luaConsole` checks in `source/ui/viewmodel/tests/test_vm.cpp`, and
+Qt window tests `test-tastudio-fullscreen` (`10 checks, 0 failed`) and
+`test-lua-console-output` (`7 checks, 0 failed`). In `test-lua-console-output`,
+appending 2,000 lines past 10,000 timed out past `72,000 ms` unpatched and ran
+in `270.1 ms` patched (matching `269.5 ms` for the first 2,000 lines, with `0`
+model resets). Each new test was verified to fail before its fix (or with its
+fix disabled) and pass after. Windows native fullscreen window-manager ordering
+was modeled in offscreen Qt tests and not run on a physical Windows desktop.

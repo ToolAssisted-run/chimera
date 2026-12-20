@@ -1424,6 +1424,7 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 					}
 					ce_session_domain_write(s, i, address, reinterpret_cast<const uint8_t *>(bytes.data()), static_cast<int64_t>(bytes.size()));
 					dropStatesAfterOnMachine(frameM_);
+					notifyMemoryChangedOnMachine(s);
 					return;
 				}
 				why = tr("session.no_domain", {domain});
@@ -6677,10 +6678,12 @@ void SessionViewModel::scriptTurnOnMachine(const std::function<void()> &turn)
 	inScriptTurnM_ = false;
 }
 
-int SessionViewModel::addMachineHooks(MachineJob frame, MachineJob closing)
+int SessionViewModel::addMachineHooks(MachineJob frame, MachineJob closing, MachineJob memoryChanged)
 {
 	const int id = nextHook_++;
-	submit([this, id, frame = std::move(frame), closing = std::move(closing)] { hooksM_.push_back({id, frame, closing}); });
+	submit([this, id, frame = std::move(frame), closing = std::move(closing), memoryChanged = std::move(memoryChanged)] {
+		hooksM_.push_back({id, frame, closing, memoryChanged});
+	});
 	return id;
 }
 
@@ -8854,6 +8857,13 @@ void SessionViewModel::dropStatesAfterOnMachine(int64_t frame)
 	greenEndM_ = std::min(greenEndM_, frame);
 	forgetGameTimeAfterOnMachine(frame);
 	report(-1, -1, -1, -1, -1);
+}
+
+void SessionViewModel::notifyMemoryChangedOnMachine(ce_session *s)
+{
+	if (s == nullptr) return;
+	for (const Hooks &h : hooksM_)
+		if (h.memoryChanged) h.memoryChanged(s);
 }
 
 void SessionViewModel::forgetGameTimeAfterOnMachine(int64_t frame)

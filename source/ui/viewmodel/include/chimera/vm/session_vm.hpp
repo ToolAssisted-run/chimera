@@ -883,6 +883,10 @@ public:
 	/* On the machine's thread: the machine was changed by hand (a poke) at
 	 * the frame it is on, so the stored states after it no longer hold */
 	void dropStatesAfterOnMachine(int64_t frame);
+	/* On the machine's thread: memory was written by hand (a poke from RAM
+	 * Watch, RAM Search, or Hex Editor), so open memory tools refresh their
+	 * displayed values right away without moving previous values or counts */
+	void notifyMemoryChangedOnMachine(ce_session *s);
 
 	/* For other view models (RAM Search, RAM Watch, a hex editor) whose
 	 * work is the machine's: run it on the machine's thread, with the open
@@ -983,9 +987,10 @@ public:
 	 * until it is first saved, which is when it is asked where it goes. */
 	void openMadeProjectOnMachine(ce_project *p, const std::string &package);
 	/* frame runs after every frame (seeks' too), closing just before a
-	 * machine goes (its memory with it). removeMachineHooks waits until the
+	 * machine goes (its memory with it), and memoryChanged after a hand write
+	 * to memory while the machine is open. removeMachineHooks waits until the
 	 * machine's thread has let go of them. */
-	int addMachineHooks(MachineJob frame, MachineJob closing);
+	int addMachineHooks(MachineJob frame, MachineJob closing, MachineJob memoryChanged = {});
 	/* the machine's thread, in a frame hook: whether the frame just run was a lag frame */
 	bool lastFrameLagOnMachine() const { return lastLagM_; }
 	void removeMachineHooks(int id);
@@ -1643,7 +1648,7 @@ private:
 	struct Hooks
 	{
 		int id;
-		MachineJob frame, closing;
+		MachineJob frame, closing, memoryChanged;
 	};
 	std::vector<Hooks> hooksM_;
 	std::atomic<int> nextHook_{1};

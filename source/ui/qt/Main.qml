@@ -92,8 +92,17 @@ ApplicationWindow {
          | (root.display.stayOnTop || (root.capturing && root.display.mouseCaptureForcesTop) ? Qt.WindowStaysOnTopHint : 0)
     // Chimera's --chromeless: no menu, status bar or frame, full screen or not
     property bool chromeless: false
+    // True while entering or leaving fullscreen so TAStudio does not follow transient geometry jumps (issue 856)
+    property bool switchingVisibility: false
+    Timer { id: visibilitySettle; interval: 200; onTriggered: root.switchingVisibility = false }
+    function toggleFullScreen() {
+        root.switchingVisibility = true
+        visibilitySettle.restart()
+        root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+    }
     function synchChrome() { root.menuBar.visible = !root.chromeless && (root.visibility === Window.FullScreen ? root.display.menuFullscreen : root.display.menuWindowed) }
     onVisibilityChanged: {
+        if (root.switchingVisibility) visibilitySettle.restart()
         root.synchChrome()
         // a size that waited for the window to be windowed again
         if (root.visibility === Window.Windowed && root.resizePending) {
@@ -410,7 +419,7 @@ ApplicationWindow {
     Connections {
         target: root.hotkeyRelay
         function onPressed(action) {
-            if (action === "Full Screen") root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+            if (action === "Full Screen") root.toggleFullScreen()
             else if (action === "Exit Program") root.quitProgram()
             else if (action === "Load Last Project") {
                 const last = root.session.recentProjects.split("\n")[0]
@@ -605,7 +614,7 @@ ApplicationWindow {
                         }
                     }
                 }
-                Action { property string hotkey: "Full Screen"; text: qsTrId("main.switch_to_fullscreen"); icon.source: "qrc:/chimera/menu/Fullscreen.png"; onTriggered: root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen }
+                Action { property string hotkey: "Full Screen"; text: qsTrId("main.switch_to_fullscreen"); icon.source: "qrc:/chimera/menu/Fullscreen.png"; onTriggered: root.toggleFullScreen() }
                 Action { property string hotkey: "Display FPS"; text: qsTrId("main.display_fps"); checkable: true; checked: root.session.showFps; onTriggered: root.session.showFps = checked }
                 Action { text: qsTrId("main.display_average_fps"); checkable: true; checked: root.session.showAverageFps; onTriggered: root.session.showAverageFps = checked }
                 Action { text: qsTrId("main.reset_average_fps"); enabled: root.session.showAverageFps; onTriggered: root.session.run("resetAverageFps") }
@@ -1317,7 +1326,7 @@ ApplicationWindow {
                 const shift = root.keyNamer.shiftHeld()
                 if (!root.display.allowDoubleClickFullscreen && !shift) return
                 if (!shift && root.controls.run("hasBinding", ["WMouse L"]) === true) return
-                root.visibility = root.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+                root.toggleFullScreen()
             }
         }
         // Capture Mouse: the real pointer is hidden and put back in the middle of the picture, so the capture

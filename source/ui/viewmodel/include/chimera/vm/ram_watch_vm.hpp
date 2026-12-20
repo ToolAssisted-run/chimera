@@ -136,8 +136,9 @@ private:
 	/* the machine's domains and system, for the list and its file */
 	void refreshDomains();
 	/* the machine's thread */
-	void readOnMachine(ce_session *s, bool fresh);
-	void readProperty(ce_session *s, Watch &w, bool fresh);
+	enum class ReadKind { Frame, ListChanged, Poked };
+	void readOnMachine(ce_session *s, ReadKind kind);
+	void readProperty(ce_session *s, Watch &w, ReadKind kind);
 
 	/* Undo and Redo (issue 682). The list as it was after each change to
 	 * it: its watches, the file it was in, and a number that tells whether
