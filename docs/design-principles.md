@@ -28406,19 +28406,51 @@ model resets). Each new test was verified to fail before its fix (or with its
 fix disabled) and pass after. Windows native fullscreen window-manager ordering
 was modeled in offscreen Qt tests and not run on a physical Windows desktop.
 
-## Remove BizHawk Christmas snow easter egg (user-decided, 2026-12-20)
+## The snowy null core becomes falling snow (2026-12-20)
 
-Chimera previously carried over BizHawk's "Snowy null core" easter egg, which
-replaced Chimera's idle mark with white-noise snow from December 20 through
-December 26 by default and exposed four settings (`snowWhen`, `snowIntensity`,
-`snowBias`, `snowFramerate`) in Config > Display > Misc and Lua's
-`client.getconfig` (`SnowyNullCore`).
+Commit 5ca72beb removed the Snowy null core (white noise instead of Chimera's
+idle mark, from December 20th to 26th by default). This change, made at the
+request of a contributor (not the owner, so it is a proposal and not marked as
+the owner's decision), takes the same place back with falling snow
+instead of noise. The noise, with its brightness, bias and rate settings and
+their texts, stays removed; it is not an option beside the new snow. The
+BizHawk-compatible setting name `SnowyNullCore` (Never, Always, WeekOfChristmas)
+is kept and now reads and writes the new snow's "when".
 
-Decided by the owner on 2026-12-20: remove the legacy BizHawk Christmas snow
-easter egg completely so Chimera always shows its own idle mark when no core is
-open. Removed the snow properties and pixel generator from `IdleEyeViewModel`,
-the `Snowy null core` section and unused `Tenths` helper from
-`DisplayConfig.qml`, the `idleEye` persistence and Lua registration from
-`main.cpp`, `SnowyNullCore` from `config_names.cpp`, the 13 snow translation
-keys from all 26 `languages/*.json` files, and the snow references from
-`docs/qt-interface.md` and tests.
+1. **When** (Display Configuration, Misc, Falling snow): never, always, or the
+   week of Christmas (days 354 to 360), the last at first, as the noise was.
+2. **Depth and piling**: the far flakes (the small, dim ones) fall behind the
+   eye, which hides them, and the near ones (the large, bright ones) fall in
+   front of it. This replaced a three-way choice (behind, in front, piling),
+   because behind and in front looked too alike on a flat picture. The mark is
+   drawn brighter while it snows (about a third of white, against a tenth),
+   or a hidden flake would show no difference. One option, "Snow piles up on
+   the eye" (on at first), makes near flakes that reach the mark settle into
+   it. Piling up works on the picture the eye draws: each column keeps the first
+   pixel the mark covers, the drift slumps where it is steeper than snow
+   stands and sheds over the mark's edges. Because the snow lies on whatever
+   the mark covers, it rides down with the eyelid when the eye blinks and does
+   not follow a glance sideways.
+3. **How it moves**: 220 flakes of three depths (near ones are bigger, brighter
+   and faster), each drawn as a soft disc so that it moves between pixels
+   smoothly, and swaying from side to side. The idle picture makes a new
+   picture every sixtieth of a second while it snows. To keep that even, the
+   window's turns now follow the screen's frames (a `FrameAnimation` that
+   collects the time passed and takes a turn each sixtieth of a second) rather
+   than a 16 ms timer, which drifts against the screen and made snow stutter.
+   On a screen faster than 60 Hz a turn is still taken sixty times a second.
+
+The two settings, `fallingSnowWhen` and `fallingSnowPiles`, are properties of
+the idle eye's view model, so Lua and the tests reach them, and the window
+remembers them. The eight new texts are in all 26 language tables; the ten
+texts of the noise were removed from all of them.
+
+**Tested** (macOS arm64, Qt's offscreen platform where a window is needed): the
+view model test `idleEyeFallingSnow` checks the days, a new picture on each of
+60 turns, that near flakes show over the eye at full brightness, that piles form only
+when the option is on, and that the eye is back to its faint self when the snow
+stops. The piling check was made to fail on purpose (piling switched off) and
+did. That far flakes are hidden by the eye is seen in screenshots, not tested.
+
+**Not proved:** the smoothness on a screen of a high refresh rate, and the
+Windows and Linux builds.

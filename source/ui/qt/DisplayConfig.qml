@@ -1,12 +1,13 @@
 // Chimera's Display Configuration (Config > Display): Scaling & Filtering
 // (prescaling, the final filter, the aspect ratio, cropping, the text over the
-// picture, Defaults), Misc (Display Features, window titles) and Window (the
-// chrome windowed and full screen, double-click full screen). Each tab is a
-// grid of rows, as a core's settings are (issue 527): the option's name and
-// its control side by side, under headings, and what the row under the
-// pointer, or else the row last chosen, does and takes in a box under the
-// grid. Its values are a copy: OK keeps them, Cancel lets them go. Layout and
-// bindings only, over the display view model and the session's switches.
+// picture, Defaults), Misc (Display Features, window titles, the falling
+// snow) and Window (the chrome windowed and full screen, double-click full
+// screen). Each tab is a grid of rows, as a core's settings are (issue 527):
+// the option's name and its control side by side, under headings, and what
+// the row under the pointer, or else the row last chosen, does and takes in a
+// box under the grid. Its values are a copy: OK keeps them, Cancel lets them
+// go. Layout and bindings only, over the display view model and the
+// session's switches.
 //
 import QtQuick
 import QtQuick.Controls
@@ -17,6 +18,7 @@ ApplicationWindow {
     objectName: "displayWindow"
     required property QtObject vm
     required property QtObject session
+    required property QtObject idleEye
     property Window mainWindow: null
     title: qsTrId("display_config.display_configuration")
     width: 720
@@ -27,6 +29,8 @@ ApplicationWindow {
     transientParent: win.mainWindow
 
     // the display view model's settings the window shows, and the session's two
+    // the idle picture's: the falling snow
+    readonly property var eyeNames: ["fallingSnowWhen", "fallingSnowPiles"]
     readonly property var vmNames: ["finalFilter", "prescale", "autoPrescale", "scaleOsd", "osdFollowsWindow", "osdTextSize", "letterbox", "integerScale", "aspectMode", "customWidth", "customHeight", "ratioX",
         "ratioY", "cropLeft", "cropTop", "cropRight", "cropBottom", "minimalDisplay", "staticWindowTitles", "titleSuffix", "captionWindowed",
         "menuWindowed", "frameWindowed", "saveWindowPosition", "stayOnTop", "mouseCaptureForcesTop", "menuFullscreen", "statusBarFullscreen",
@@ -42,6 +46,7 @@ ApplicationWindow {
         win.chosen = null
         const p = {}
         for (const n of win.vmNames) p[n] = win.vm[n]
+        for (const n of win.eyeNames) p[n] = win.idleEye[n]
         p.displayNothing = win.session.displayNothing
         p.showStatusBar = win.session.showStatusBar
         win.picked = p
@@ -58,6 +63,7 @@ ApplicationWindow {
     }
     function keep() {
         for (const n of win.vmNames) win.vm[n] = win.picked[n]
+        for (const n of win.eyeNames) win.idleEye[n] = win.picked[n]
         win.session.displayNothing = win.picked.displayNothing
         win.session.showStatusBar = win.picked.showStatusBar
     }
@@ -285,6 +291,23 @@ ApplicationWindow {
                         onTextEdited: win.pick("titleSuffix", text)
                         Layout.fillWidth: true
                     }
+                }
+                // falling snow over the idle eye
+                Heading { text: qsTrId("display_config.falling_snow_heading") }
+                OptionRow {
+                    label: qsTrId("display_config.falling_snow"); about: qsTrId("display_config.falling_snow_about")
+                    ComboBox {
+                        // the view model's numbers: 0 never, 1 always, 2 the week of Christmas
+                        model: [qsTrId("display_config.never"), qsTrId("display_config.always"), qsTrId("display_config.during_christmas_dec_20th_through_26th")]
+                        currentIndex: win.picked.fallingSnowWhen !== undefined ? win.picked.fallingSnowWhen : -1
+                        onActivated: (i) => win.pick("fallingSnowWhen", i)
+                        Layout.fillWidth: true
+                    }
+                }
+                OptionRow {
+                    label: qsTrId("display_config.snow_piles_up"); about: qsTrId("display_config.snow_piles_up_about")
+                    enabled: win.picked.fallingSnowWhen !== 0
+                    Box { setting: "fallingSnowPiles" }
                 }
             }
             // Window

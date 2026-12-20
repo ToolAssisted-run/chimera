@@ -1411,9 +1411,9 @@ void configNamesList()
 	std::vector<std::string> names;
 	for (const ConfigName &s : configNames()) names.push_back(s.name);
 	std::sort(names.begin(), names.end());
-	CHECK(std::adjacent_find(names.begin(), names.end()) == names.end() && names.size() == 117);
+	CHECK(std::adjacent_find(names.begin(), names.end()) == names.end() && names.size() == 118);
 	const std::string forLua = configNamesText();
-	CHECK(std::count(forLua.begin(), forLua.end(), '\n') == 117);
+	CHECK(std::count(forLua.begin(), forLua.end(), '\n') == 118);
 }
 
 void bindings()
@@ -16625,6 +16625,10 @@ void idleEye()
 {
 	ManualDispatcher d;
 	IdleEyeViewModel eye(d);
+	/* a day of the year with no snow, whatever today is */
+	int day = 100;
+	eye.dayOfYear = [&day] { return day; };
+	eye.fallingSnowWhen.set(0);
 	CHECK(!eye.tick(0) && eye.drawn.get() == 0);
 	/* a slab left of the eye's box, and a block inside it */
 	std::vector<uint32_t> art(160 * 160, 0);
@@ -16668,6 +16672,95 @@ void idleEye()
 		lowest = std::min(lowest, eye.lid());
 	}
 	CHECK(lowest < 0.2f);
+}
+
+/* the falling snow in the idle picture: when it falls, a picture every turn, and the
+ * three places it can be: behind the eye, in front of it, and piling up on it */
+void idleEyeFallingSnow()
+{
+	ManualDispatcher d;
+	IdleEyeViewModel eye(d);
+	int day = 100;
+	eye.dayOfYear = [&day] { return day; };
+	/* a slab and a block, the block being the eye: on screen the block is x 226 to 254, y 166 to 194 */
+	std::vector<uint32_t> art(160 * 160, 0);
+	for (int y = 70; y < 90; y++)
+		for (int x = 0; x < 160; x++)
+			if ((x >= 10 && x < 30) || (x >= 70 && x < 90)) art[static_cast<size_t>(y) * 160 + x] = 0xFFFFFFFFu;
+	eye.setMark(160, art);
+	CHECK(eye.fallingSnowWhen.get() == 2 && eye.fallingSnowPiles.get());
+	eye.fallingSnowWhen.set(0);
+	CHECK(eye.tick(0));
+	/* never: the still eye makes no more pictures */
+	int64_t before = eye.drawn.get();
+	for (int i = 0; i < 30; i++) eye.tick(0);
+	CHECK(eye.drawn.get() - before < 10 && !eye.fallingSnowing());
+	/* the week of Christmas, days 354 to 360, and always */
+	eye.fallingSnowWhen.set(2);
+	CHECK(!eye.fallingSnowing());
+	day = 354;
+	CHECK(eye.fallingSnowing());
+	day = 360;
+	CHECK(eye.fallingSnowing());
+	day = 361;
+	CHECK(!eye.fallingSnowing());
+	eye.fallingSnowWhen.set(1);
+	CHECK(eye.fallingSnowing());
+	/* a new picture on every one of sixty turns */
+	before = eye.drawn.get();
+	int made = 0;
+	for (int i = 0; i < 60; i++) made += eye.tick(0) ? 1 : 0;
+	CHECK(made == 60 && eye.drawn.get() == before + 60);
+	/* the brightest pixel inside the eye's block, and the bright pixels in a band just above it */
+	struct Seen { uint32_t inside = 0; int above = 0; double mean = 0; };
+	auto run = [&](bool piles, int turns) {
+		ManualDispatcher d2;
+		IdleEyeViewModel e(d2);
+		e.dayOfYear = [] { return 100; };
+		e.setMark(160, art);
+		e.fallingSnowWhen.set(1);
+		e.fallingSnowPiles.set(piles);
+		Seen seen;
+		Picture::Frame f;
+		for (int i = 0; i < turns; i++)
+		{
+			e.tick(0);
+			/* with the eye wide open: while it blinks, the block is not there */
+			if (!e.eye.takeIfNewer(0, f) || e.lid() < 1.0f) continue;
+			for (int y = 172; y < 188; y++)
+				for (int x = 232; x < 248; x++)
+					seen.inside = std::max(seen.inside, f.pixels[static_cast<size_t>(y) * f.width + x] & 0xFF);
+		}
+		for (int y = 158; y < 166; y++)
+			for (int x = 228; x < 252; x++)
+				if ((f.pixels[static_cast<size_t>(y) * f.width + x] & 0xFF) > 150) seen.above++;
+		double sum = 0;
+		for (uint32_t p : f.pixels) sum += p & 0xFF;
+		seen.mean = sum / f.pixels.size();
+		if (const char *dump = std::getenv("CHIMERA_SNOW_DUMP"))
+		{
+			std::FILE *out = std::fopen((std::string(dump) + std::to_string(piles) + ".ppm").c_str(), "wb");
+			std::fprintf(out, "P6 %d %d 255\n", f.width, f.height);
+			for (uint32_t p : f.pixels) { const unsigned char c[3] = {static_cast<unsigned char>(p >> 16), static_cast<unsigned char>(p >> 8), static_cast<unsigned char>(p)}; std::fwrite(c, 1, 3, out); }
+			std::fclose(out);
+		}
+		return seen;
+	};
+	const Seen bare = run(false, 1500), piled = run(true, 3600);
+	std::printf("idle eye snow: flakes over the eye up to %u, bright pixels above the eye: without piles %d, with %d, mean grey %.2f %.2f\n",
+		bare.inside, bare.above, piled.above, bare.mean, piled.mean);
+	/* the near flakes show over the eye at full brightness */
+	CHECK(bare.inside > 200);
+	/* snow piles up on the eye only when asked to (and it is by default) */
+	CHECK(piled.above >= 40 && bare.above < 25);
+	/* the snow over, the eye is faint again */
+	eye.fallingSnowWhen.set(0);
+	CHECK(eye.tick(0));
+	Picture::Frame after;
+	CHECK(eye.eye.takeIfNewer(0, after));
+	uint32_t top = 0;
+	for (uint32_t p : after.pixels) top = std::max(top, p & 0xFF);
+	CHECK(top > 0 && top <= 30);
 }
 
 /* Chimera's Firmware window: a group a core (the emulators first), a line a
@@ -22385,6 +22478,7 @@ int main(int argc, char **argv)
 		bool ran = false;
 		if (name == "coreWindows") ran = coreWindows(argv[1], argv[2]);
 		else if (name == "formsClosedRowByRow") ran = formsClosedRowByRow();
+		else if (name == "idleEyeSnow") { idleEye(); idleEyeFallingSnow(); ran = true; }
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
 		else if (name == "optionalFirmware") ran = optionalFirmware(argv[1], argv[2]);
@@ -22497,6 +22591,7 @@ int main(int argc, char **argv)
 	europeanClock();
 	crashNotes();
 	idleEye();
+	idleEyeFallingSnow();
 	nutMuxer();
 	encoderSuggestsProjectName();
 	formsClosedRowByRow();
