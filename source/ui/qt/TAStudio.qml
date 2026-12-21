@@ -391,24 +391,28 @@ ApplicationWindow {
                                         function onOpensChanged() { tas.status = qsTrId("tastudio.tastudio_engaged") } }
     Connections { target: tas.clipboard; function onFailed() { tas.status = qsTrId("common.clipboard_busy") } }
 
+    // moving keyboard focus to another control in TAStudio unpicks any analog cell (issue 860)
+    function focusInsideRoll(item) {
+        for (let p = item; p !== null && p !== undefined; p = p.parent) {
+            for (let i = 0; i < rollRepeater.count; i++) {
+                if (p === rollRepeater.itemAt(i)) return true
+            }
+        }
+        return false
+    }
+    onActiveFocusItemChanged: {
+        if (tas.pianoRoll.pickedAxis < 0) return
+        if (!tas.activeFocusItem || tas.activeFocusItem === tas.contentItem) return
+        if (!tas.focusInsideRoll(tas.activeFocusItem)) tas.pianoRoll.run("unpick")
+    }
+
     SplitView {
         id: splitView
         anchors.fill: parent
         orientation: Qt.Horizontal
-        // clicking anywhere outside the active inline editor commits it (buttons with TabFocus don't move focus on click)
-        TapHandler {
-            grabPermissions: PointerHandler.ApprovesTakeOverByAnything
-            onPressedChanged: if (pressed && tas.mainRoll) {
-                for (let i = 0; i < rollRepeater.count; i++) {
-                    const roll = rollRepeater.itemAt(i)
-                    if (!roll || !roll.inlineEditing) continue
-                    const pt = roll.mapFromItem(splitView, point.position)
-                    if (!roll.inlineContains(pt)) roll.commitInline()
-                }
-            }
-        }
 
         Item {
+            id: rollsPanel
             SplitView.fillWidth: true
             SplitView.minimumWidth: 120
             // TAStudio's column menu, on a column's name
@@ -573,9 +577,10 @@ ApplicationWindow {
                                 axisInput.selectAll()
                             }
 
-                            function commitAndClose() {
+                            function commitAndClose(refocusRoll) {
                                 if (!editing) return
                                 editing = false
+                                if (refocusRoll) oneRoll.forceActiveFocus()
                                 visible = false
                                 const s = axisInput.text.trim()
                                 if (s !== "" && s !== "-") {
@@ -590,8 +595,8 @@ ApplicationWindow {
                             function cancelAndClose() {
                                 if (!editing) return
                                 editing = false
-                                visible = false
                                 oneRoll.forceActiveFocus()
+                                visible = false
                             }
 
                             TextInput {
@@ -607,9 +612,9 @@ ApplicationWindow {
                                 selectByMouse: true
                                 clip: true
                                 validator: RegularExpressionValidator { regularExpression: axisEditorBox.editMin < 0 ? /^-?\d*$/ : /^\d*$/ }
-                                onAccepted: { axisEditorBox.commitAndClose(); oneRoll.forceActiveFocus() }
+                                onAccepted: axisEditorBox.commitAndClose(true)
                                 Keys.onEscapePressed: (event) => { event.accepted = true; axisEditorBox.cancelAndClose() }
-                                onActiveFocusChanged: if (!activeFocus && axisEditorBox.editing) axisEditorBox.commitAndClose()
+                                onActiveFocusChanged: if (!activeFocus && axisEditorBox.editing) axisEditorBox.commitAndClose(false)
                             }
                         }
                         onColumnMenuRequested: (column, name, autoHeld, x, y) => { oneRoll.use(); columnMenu.name = name; columnMenu.autoHeld = autoHeld; columnMenu.popup() }
@@ -1048,6 +1053,30 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+        }
+    }
+    // passive press watcher above splitView: PointHandler takes only a passive grab
+    // (never stealing clicks from rolls or side-panel controls with TabFocus);
+    // commits any open inline editor when clicking outside it, and unpicks any picked
+    // analog cell when clicking outside the rolls panel (issue 849, issue 860)
+    Item {
+        id: pressWatcher
+        anchors.fill: splitView
+        z: 1000
+        PointHandler {
+            acceptedButtons: Qt.LeftButton
+            grabPermissions: PointerHandler.ApprovesTakeOverByAnything
+            onActiveChanged: if (active && tas.mainRoll) {
+                for (let i = 0; i < rollRepeater.count; i++) {
+                    const roll = rollRepeater.itemAt(i)
+                    if (!roll || !roll.inlineEditing) continue
+                    const pt = roll.mapFromItem(pressWatcher, point.position)
+                    if (!roll.inlineContains(pt)) roll.commitInline()
+                }
+                const inRolls = rollsPanel.mapFromItem(pressWatcher, point.position)
+                const outsideRolls = inRolls.x < 0 || inRolls.x >= rollsPanel.width || inRolls.y < 0 || inRolls.y >= rollsPanel.height
+                if (outsideRolls && tas.pianoRoll.pickedAxis >= 0) tas.pianoRoll.run("unpick")
             }
         }
     }

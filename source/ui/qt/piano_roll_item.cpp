@@ -732,6 +732,18 @@ void PianoRollItem::paint(QPainter *p)
 		{
 			const int cx = colX(c), cw = colW(c);
 			if (cw == 0) continue; /* hidden */
+			/* draw the picked analog cell's border behind the text, 1 pixel thin
+			 * and translucent, so it frames the cell without obscuring the bottom
+			 * of numeric digits (issue 860) */
+			if (row == pickedRow_ && c == pickedColumn_ && cw > 2 && rowHeight_ > 2)
+			{
+				QColor border = k.lit;
+				border.setAlpha(180);
+				p->fillRect(cx + 1, y + 1, cw - 1, 1, border);
+				p->fillRect(cx + 1, y + rowHeight_ - 1, cw - 1, 1, border);
+				p->fillRect(cx + 1, y + 2, 1, rowHeight_ - 3, border);
+				p->fillRect(cx + cw - 1, y + 2, 1, rowHeight_ - 3, border);
+			}
 			const QString columnName = queries_ ? QString::fromStdString(rows.columnName(c)) : QString();
 			icon(row, columnName, QRect(cx, y, cw, rowHeight_));
 			QString said = ask(1, row, columnName);
@@ -766,11 +778,6 @@ void PianoRollItem::paint(QPainter *p)
 				p->setPen(k.hint);
 				label(QRect(cx + 4, y, cw - 4, rowHeight_), left, title(c), true);
 				p->setFont(font_);
-			}
-			if (row == pickedRow_ && c == pickedColumn_)
-			{
-				p->setPen(QPen(k.lit, 2));
-				p->drawRect(cx + 1, y + 1, cw - 2, rowHeight_ - 2);
 			}
 		}
 		/* the script's own columns: what it says, nothing else */
@@ -920,6 +927,7 @@ void PianoRollItem::mousePressEvent(QMouseEvent *e)
 		row = rowOnLine(static_cast<qint64>((at.y() - hs) / rowHeight_));
 		if (row >= rowCount())
 		{
+			Q_EMIT emptyPressed();
 			e->accept();
 			return;
 		}
@@ -941,6 +949,7 @@ void PianoRollItem::mousePressEvent(QMouseEvent *e)
 		{
 			/* a marker taken up by its frame number, to drop on another (Chimera's Alt + Drag) */
 			markerDrag_ = row;
+			Q_EMIT frameNumberPressed();
 		}
 		else
 		{

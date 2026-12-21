@@ -79,10 +79,10 @@ def own_object(body, key):
     return None
 
 
-# the lists whose columns can be wider than they are, by file and object name (issue 796)
+# the lists whose columns can be wider than they are, by file and object name (issue 796, issue 861)
 sideways_lists = {("RamWatch.qml", "ramWatchList"), ("RamSearch.qml", "ramSearchList"), ("FirmwareConfig.qml", "firmwareList"),
                   ("NewProject.qml", "firmwareList"), ("PrecompiledModules.qml", "precompiledList"),
-                  ("ProjectFiles.qml", "projectFileList")}
+                  ("ProjectFiles.qml", "projectFileList"), ("LuaConsole.qml", "luaFunctionsList")}
 sideways_found = set()
 
 

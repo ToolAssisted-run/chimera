@@ -28454,3 +28454,106 @@ did. That far flakes are hidden by the eye is seen in screenshots, not tested.
 
 **Not proved:** the smoothness on a screen of a high refresh rate, and the
 Windows and Linux builds.
+
+## TAStudio analog cell unpick and border, and Lua Functions List grid (2026-12-21, issues 860 and 861)
+
+Two Qt interface fixes in the same commit:
+
+- **TAStudio analog cell highlight and unpicking (issue 860).** Commit
+  `0a9bd8a5` (issue 849) added unpicking on button clicks, frame-number clicks,
+  empty-space clicks to the right of the frame column, and Escape, but clicking
+  empty space below the last frame in the frame-number column, Alt-pressing a
+  marker, clicking side-panel controls (such as Playback buttons or checkboxes
+  using `Qt.TabFocus`), or moving keyboard focus to another control in TAStudio
+  left the analog cell highlighted. In addition, `PianoRollItem::paint` drew an
+  opaque 2-pixel outline on top of the cell text, hiding the bottom of numeric
+  values.
+  - `PianoRollItem::mousePressEvent` now emits `emptyPressed` below the last
+    frame in the frame-number column and `frameNumberPressed` on Alt-marker
+    drags.
+  - `TAStudio.qml` now unpicks when keyboard focus moves to another control in
+    the TAStudio window (`onActiveFocusItemChanged`), and uses a passive
+    `PointHandler` above `splitView` so clicking controls outside the rolls
+    panel unpicks (and commits any active inline edit) without stealing clicks
+    from `TabFocus` controls.
+  - `PianoRollItem::paint` now draws the picked analog cell's border behind the
+    text as a 1-pixel translucent inner edge (alpha 180) so numeric values stay
+    unobstructed.
+- **Lua Functions List grid and scroll bars (issue 861).** `Help > Lua
+  Functions List` in `LuaConsole.qml` still used a fixed `readonly` column
+  width array totaling 796 pixels inside a 760-pixel window and an unclipped
+  heading row of plain `Label` items, with no column resizing, no horizontal
+  scroll bar, and no `underBars` backing. As a result, columns could not be
+  resized, the headings extended to the right edge of the window, text ran
+  under the vertical scroll bar, and shrinking the window pushed the vertical
+  scroll bar and its thumb off-screen.
+  - `functionsListWindow` now uses `ColumnHeading` inside a clipped heading
+    strip that moves with `docList.contentX`, resizes columns by dragging
+    heading edges, stretches the last column to align cleanly with the right
+    edge, opens at 830 pixels wide so all five columns fit beside the vertical
+    scroll bar, and uses the standard sideways-scrolling list setup (`underBars`,
+    `contentWidth`, `ScrollBar.horizontal`, `bottomMargin`, `rightMargin`, and
+    `win.gridColour` grid lines), checked by `source/ui/qt/tests/list-rows.py`.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- Negative controls before the fixes: `roll analog edit` failed 5 checks
+  (unpicking below frame numbers, side-panel click, keyboard focus change, and
+  both border-thickness/opacity checks); `lua functions window` failed 6 checks
+  (missing resizable headings and sideways list wiring); `list rows qml` failed
+  6 checks on `LuaConsole.qml:docList`.
+- After the fixes: `roll analog edit` passed (`62 checks, 0 failed`),
+  `lua functions window` passed (`42 checks, 0 failed`, `0` QML warnings,
+  `0` pixels bleeding under scroll bars in both light and dark palettes),
+  `list rows qml` passed (`0 failed`), `window texts` and `window room` passed.
+- Not proved locally: live Windows 11 desktop rendering and X11 tests skipped
+  locally for missing `libxcb-cursor0` (covered by pull request CI).
+
+## Paused Lua emu.yield() drawing replaces per-pass shapes and caps draw lists (2026-12-21, issue 862)
+
+A Lua script that loops on `emu.yield()` while the emulator is paused and draws
+with `gui.*` on every pass grew memory without bound and crashed Qt QML
+(`Qt6Qml.dll` access violation `0xc0000005`) once stopped and another script
+started. Three gaps combined:
+
+1. `LuaBridge::yieldTurn()` resumed `emu.yield()` scripts without clearing
+   their previous pass's shapes or pushing updates through
+   `__chimera_frame_end()`, so every pass appended to the global Lua `shapes`
+   table until millions of draw objects accumulated.
+2. Stopping a script left its shapes in `shapes`, so starting another script
+   serialized the entire accumulated table into JSON and passed a multi-hundred
+   megabyte array into `Main.qml`'s `JSON.parse(root.guiOverlay.shapes)`.
+3. `gui.*` had no per-pass cap on queued shapes.
+
+What changed:
+- `source/ui/viewmodel/src/lua_libraries.cpp` tracks the owning script id for
+  each shape (`shapeOwners`), caps `shapes` at 65,536 entries per pass/frame,
+  and exposes `__chimera_yield_begin(id)` and `__chimera_gui_clear_script(id)`.
+  On the first `gui.*` draw after a paused `emu.yield()` turn begins, that
+  script's own previous shapes are cleared before adding the new pass's shapes.
+  A script that draws once before entering `while client.ispaused() do
+  emu.yield() end` (issue 843) does not draw during the yield turns and keeps
+  its shapes untouched; concurrent scripts stay isolated.
+- `source/ui/viewmodel/src/lua_bridge.{hpp,cpp}` calls
+  `__chimera_yield_begin(id)` before resuming each yielding script in
+  `yieldTurn()`, pushes changed shapes at the end of `yieldTurn()` via
+  `__chimera_frame_end()` (which short-circuits when unchanged), tracks whether
+  a script ever yielded (`everYielded`), and clears a script's shapes plus
+  collects Lua garbage when a running or yielded script stops (while preserving
+  shapes drawn by immediate one-shot `run_lua` snippets until cleared or the
+  next frame).
+- `source/ui/qt/Main.qml` wraps `luaCanvas.shapes` JSON parsing in `try/catch`
+  so malformed or oversized payloads cannot break the QML binding.
+
+**Tested** (Linux x86-64):
+- Negative control before the fix: `luaYieldDrawing` in `test_vm` failed 14
+  checks; after 100 paused yield passes of 200 rectangles, Lua heap grew from
+  `3,081.2 KB` to `8,983.4 KB` (`10,513.0 KB` after stop with `2.36 MB` of JSON
+  still retained), and 70,000 draws in one pass reached `100,207` shapes.
+- After the fix: `luaYieldDrawing` passed (`1,942 checks, 0 failed`): `200`
+  rects + `1` text live in `gui.shapes` across 150 yield turns, Lua heap stayed
+  flat (`400.3 KB` -> `400.3 KB` over +100 passes), stopping the script cleared
+  `gui.shapes` to `"[]"` and lowered Lua heap to `326.1 KB`, pre-loop
+  drawings and concurrent frame/yield scripts stayed intact, and 70,000 draws
+  capped at `65,536`.
+- Not proved locally: running the Windows 11 `Qt6Qml.dll` crash reproduction
+  under `chimera.exe` with commercial *Pokemon Snap* on ares.

@@ -227,6 +227,8 @@ private:
 		bool stopAfter = false;
 		/* where it waits, it waits for a frame (emu.frameadvance), not for the window's next turn */
 		bool frameWait = false;
+		/* true once its coroutine has yielded at least once (distinguishes running scripts from one-shot snippets) */
+		bool everYielded = false;
 	};
 
 	static int index(lua_State *L);
@@ -248,7 +250,7 @@ private:
 	/* the bodies of the calls above, on the scripts' thread */
 	int64_t startHere(const std::string &path, std::string &error);
 	int64_t startCodeHere(const std::string &code, const std::string &chunkName, const std::string &directory, std::string &error);
-	void stopHere(int64_t script);
+	void stopHere(int64_t script, bool clearShapes = false);
 	void stopAllHere();
 	void executeHere(const std::string &command);
 	bool runForAgentHere(const std::string &code, const std::string &directory, std::string &results, std::string &error, double seconds);
@@ -258,7 +260,7 @@ private:
 	std::map<int64_t, std::string> agentFailed_;
 	void frameDoneHere();
 	/* the running scripts go on, those waiting for a frame only when `frames` */
-	bool resumeRunning(bool frames);
+	bool resumeRunning(bool frames, bool *ran = nullptr);
 	std::string askHere(const char *name, const std::vector<Value> &args);
 	/* a global function of the libraries' called, if it is there */
 	void callHook(const char *name);

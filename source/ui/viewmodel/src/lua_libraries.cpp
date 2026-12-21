@@ -1265,6 +1265,25 @@ function gameinfo.isstatusbad() return false end
 -- go when the next frame begins, so a script draws each frame, as Chimera's
 gui = {}
 local shapes = {}
+local shapeOwners = {}
+-- armed per script before each paused emu.yield() turn: if the script draws on
+-- that pass, its previous pass's shapes are discarded first so memory stays flat,
+-- while a script that drew once before a pause-wait loop keeps its drawing (issues 843, 862)
+local yieldFresh = {}
+-- hard cap per frame/pass so a runaway draw loop cannot build an unbounded list
+-- and overflow Qt QML's JSON parser (issue 862)
+local maxShapes = 65536
+local function clearScriptShapes(scriptId)
+	local kept, owners = {}, {}
+	for i = 1, #shapes do
+		if shapeOwners[i] ~= scriptId then
+			local n = #kept + 1
+			kept[n] = shapes[i]
+			owners[n] = shapeOwners[i]
+		end
+	end
+	shapes, shapeOwners = kept, owners
+end
 local foreground, background, textBackground = "#FFFFFFFF", "", ""
 local function colour(c, fallback)
 	if c == nil then return fallback end
@@ -1300,8 +1319,16 @@ local function surfaceOf(name)
 	error(tr("lua.no_surface", tostring(name)), 3)
 end
 local function add(t, surface)
+	local owner = __chimera_script or 0
+	if yieldFresh[owner] then
+		yieldFresh[owner] = nil
+		clearScriptShapes(owner)
+	end
+	if #shapes >= maxShapes then return end
 	if surfaceOf(surface) == "client" then t.surface = "client" end
-	shapes[#shapes + 1] = t
+	local n = #shapes + 1
+	shapes[n] = t
+	shapeOwners[n] = owner
 end
 function gui.drawRectangle(x, y, w, h, line, fill, surface)
 	add({k = "rect", x = x, y = y, w = w, h = h, line = colour(line, foreground), fill = colour(fill, background)}, surface)
@@ -1371,16 +1398,30 @@ end
 -- what was drawn on a surface (the one in use unless named); gui.text's stays
 function gui.clearGraphics(surface)
 	local which = surfaceOf(surface)
-	local kept = {}
-	for _, s in ipairs(shapes) do
-		if s.k == "screentext" or (s.surface or "emucore") ~= which then kept[#kept + 1] = s end
+	local kept, owners = {}, {}
+	for i = 1, #shapes do
+		local s = shapes[i]
+		if s.k == "screentext" or (s.surface or "emucore") ~= which then
+			local n = #kept + 1
+			kept[n] = s
+			owners[n] = shapeOwners[i]
+		end
 	end
-	shapes = kept
+	shapes, shapeOwners = kept, owners
+	yieldFresh[__chimera_script or 0] = nil
 end
 function gui.cleartext()
-	local kept = {}
-	for _, s in ipairs(shapes) do if s.k ~= "screentext" then kept[#kept + 1] = s end end
-	shapes = kept
+	local kept, owners = {}, {}
+	for i = 1, #shapes do
+		local s = shapes[i]
+		if s.k ~= "screentext" then
+			local n = #kept + 1
+			kept[n] = s
+			owners[n] = shapeOwners[i]
+		end
+	end
+	shapes, shapeOwners = kept, owners
+	yieldFresh[__chimera_script or 0] = nil
 end
 function gui.addmessage(text) C.gui.addMessage(tostring(text)) end
 function gui.defaultForeground(c) foreground = colour(c, "#FFFFFFFF") end
@@ -1402,7 +1443,12 @@ end
 function gui.DrawFinish() end
 -- the images are read again the next time they are drawn
 function gui.clearImageCache() imageEpoch = imageEpoch + 1 end
-function __chimera_frame_begin() shapes = {} end
+function __chimera_frame_begin()
+	shapes, shapeOwners, yieldFresh = {}, {}, {}
+end
+function __chimera_yield_begin(id)
+	yieldFresh[id] = true
+end
 -- What the scripts drew goes to the window at the end of every frame, and the
 -- machine waits for the window to take it. Only when it is not what the window
 -- has already: with nothing drawn, every frame waited for the window all the
@@ -1416,6 +1462,11 @@ function __chimera_frame_end()
 		C.gui.shapes = now
 		shapesShown = now
 	end
+end
+function __chimera_gui_clear_script(id)
+	yieldFresh[id] = nil
+	clearScriptShapes(id)
+	__chimera_frame_end()
 end
 
 -- SQL: a SQLite database, as Chimera's -----------------------------------

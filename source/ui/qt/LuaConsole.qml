@@ -653,17 +653,36 @@ ApplicationWindow {
         id: functionsListWindow
         objectName: "luaFunctionsListWindow"
         title: qsTrId("lua_console.lua_functions")
-        width: 760
+        // wide enough at first for all five columns beside the vertical scroll bar (issue 861)
+        width: 830
         height: 360
-        minimumWidth: 200
-        minimumHeight: 80
+        minimumWidth: 260
+        minimumHeight: 160
         property var entries: []
         // Chimera's sort: by library, then name, at first; a column's name sorts by it
         property int sortColumn: 1
         property bool descending: false
         property int picked: -1
         readonly property var keys: ["returns", "library", "name", "params", "description"]
-        readonly property var widths: [64, 72, 160, 200, 300]
+        // column widths: dragging a heading's right edge resizes its column (issue 861)
+        property var widths: [64, 72, 160, 200, 300]
+        readonly property real columnsWidth: functionsListWindow.widths.reduce((sum, w) => sum + w, 0)
+        readonly property var columnLines: {
+            const xs = []
+            let x = 0
+            for (let i = 0; i < functionsListWindow.widths.length - 1; i++) {
+                x += functionsListWindow.widths[i]
+                xs.push(x)
+            }
+            return xs
+        }
+        // the last column takes any spare room so the headings and rows align cleanly with the list's right edge
+        function shownWidth(index, room) {
+            if (index < functionsListWindow.widths.length - 1) return functionsListWindow.widths[index]
+            let left = 0
+            for (let i = 0; i < index; i++) left += functionsListWindow.widths[i]
+            return Math.max(functionsListWindow.widths[index], room - left)
+        }
         onVisibleChanged: if (visible) {
             const all = JSON.parse(win.vm.run("functionsList") || "[]")
             all.sort((a, b) => a.library.localeCompare(b.library) || a.name.localeCompare(b.name))
@@ -701,26 +720,39 @@ ApplicationWindow {
             anchors.fill: parent
             anchors.margins: 8
             Rectangle {
+                id: docBox
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: palette.base
                 border.color: palette.mid
+                clip: true
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 1
                     spacing: 0
-                    Row {
-                        Repeater {
-                            model: [qsTrId("lua_console.return"), qsTrId("lua_console.library"), qsTrId("common.name"), qsTrId("lua_console.parameters"), qsTrId("lua_console.description")]
-                            delegate: Label {
-                                required property int index
-                                required property string modelData
-                                text: modelData
-                                width: functionsListWindow.widths[index]
-                                leftPadding: 4; topPadding: 2; bottomPadding: 2
-                                elide: Text.ElideRight
-                                background: Rectangle { color: palette.button; border.color: palette.mid }
-                                TapHandler { onTapped: functionsListWindow.sortBy(parent.index) }
+                    // the headings, which move sideways with the rows (issue 796, issue 861); a heading's
+                    // right edge dragged makes its column wider or narrower, and a click sorts by it
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: docHeadings.implicitHeight
+                        clip: true
+                        Row {
+                            id: docHeadings
+                            objectName: "luaFunctionsHeadings"
+                            x: -docList.contentX
+                            Repeater {
+                                model: [qsTrId("lua_console.return"), qsTrId("lua_console.library"), qsTrId("common.name"), qsTrId("lua_console.parameters"), qsTrId("lua_console.description")]
+                                delegate: ColumnHeading {
+                                    required property int index
+                                    required property string modelData
+                                    objectName: "luaFunctionsHeading" + index
+                                    text: modelData
+                                    width: functionsListWindow.shownWidth(index, docList.width)
+                                    textColour: win.themeColor("HeaderText", String(palette.buttonText))
+                                    background: Rectangle { color: win.themeColor("HeaderBackground", String(palette.button)); border.color: palette.mid }
+                                    onClicked: functionsListWindow.sortBy(index)
+                                    onResizing: (w) => { const all = functionsListWindow.widths.slice(); all[index] = w; functionsListWindow.widths = all }
+                                }
                             }
                         }
                     }
@@ -728,18 +760,30 @@ ApplicationWindow {
                         boundsBehavior: Flickable.StopAtBounds
                         id: docList
                         objectName: "luaFunctionsList"
+                        // what its rows lie on, drawn under its scroll bars: rows pass under the bar along the bottom (issue 826, issue 861)
+                        readonly property color underBars: docBox.color
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
                         ScrollBar.vertical: ScrollBar { id: docBar }
                         // the rows end where the scroll bar begins while it is shown, not under it (issue 724)
                         readonly property real rowWidth: width - (docBar.visible ? docBar.width : 0)
+                        // columns wider than the list: a scroll bar along the bottom, and the rows as wide as the
+                        // columns; the last row scrolls above that bar, and the last column out from under the bar
+                        // down the side (issue 796, issue 861). How far it scrolls, and whether that bar is there, go by the
+                        // list's width less the side bar's width, whether that bar shows or not: going by whether it
+                        // shows, which hangs on the scrolling room, was a binding loop
+                        contentWidth: Math.max(functionsListWindow.columnsWidth, width - docBar.width)
+                        flickableDirection: Flickable.AutoFlickIfNeeded
+                        ScrollBar.horizontal: ScrollBar { id: docAcross; objectName: "luaFunctionsAcross"; policy: functionsListWindow.columnsWidth > docList.width - docBar.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                        bottomMargin: docAcross.visible ? docAcross.height : 0
+                        rightMargin: docBar.width
                         model: functionsListWindow.shown
                         delegate: Rectangle {
                             id: doc
                             required property var modelData
                             required property int index
-                            width: docList.rowWidth
+                            width: Math.max(functionsListWindow.columnsWidth, docList.rowWidth)
                             height: 20
                             readonly property bool isPicked: doc.index === functionsListWindow.picked
                             color: doc.isPicked ? palette.highlight : "transparent"
@@ -748,16 +792,23 @@ ApplicationWindow {
                             ToolTip.delay: 800
                             ToolTip.text: doc.modelData.description
                             HoverHandler { id: docHover }
+                            // the grid, as Chimera's lists draw it: a line under every row and between the columns
+                            Repeater {
+                                model: functionsListWindow.columnLines
+                                delegate: Rectangle { required property real modelData; x: modelData; width: 1; height: doc.height; color: win.gridColour }
+                            }
+                            Rectangle { y: doc.height - 1; width: doc.width; height: 1; color: win.gridColour }
                             Row {
                                 anchors.verticalCenter: parent.verticalCenter
-                                Label { text: doc.modelData.returns; width: functionsListWindow.widths[0]; leftPadding: 4; elide: Text.ElideRight; color: doc.ink }
-                                Label { text: doc.modelData.library; width: functionsListWindow.widths[1]; leftPadding: 4; elide: Text.ElideRight; color: doc.ink }
+                                Label { objectName: "luaFunctionsCell0"; text: doc.modelData.returns; width: functionsListWindow.shownWidth(0, doc.width); leftPadding: 4; rightPadding: 4; elide: Text.ElideRight; color: doc.ink }
+                                Label { objectName: "luaFunctionsCell1"; text: doc.modelData.library; width: functionsListWindow.shownWidth(1, doc.width); leftPadding: 4; rightPadding: 4; elide: Text.ElideRight; color: doc.ink }
                                 Label {
+                                    objectName: "luaFunctionsCell2"
                                     text: (doc.modelData.unavailable ? qsTrId("lua_console.not_available") : "") + (doc.modelData.deprecated ? qsTrId("lua_console.deprecated") : "") + doc.modelData.name
-                                    width: functionsListWindow.widths[2]; leftPadding: 4; elide: Text.ElideRight; color: doc.ink
+                                    width: functionsListWindow.shownWidth(2, doc.width); leftPadding: 4; rightPadding: 4; elide: Text.ElideRight; color: doc.ink
                                 }
-                                Label { text: doc.modelData.params; width: functionsListWindow.widths[3]; leftPadding: 4; elide: Text.ElideRight; color: doc.ink }
-                                Label { text: doc.modelData.description; width: functionsListWindow.widths[4]; leftPadding: 4; elide: Text.ElideRight; color: doc.ink }
+                                Label { objectName: "luaFunctionsCell3"; text: doc.modelData.params; width: functionsListWindow.shownWidth(3, doc.width); leftPadding: 4; rightPadding: 4; elide: Text.ElideRight; color: doc.ink }
+                                Label { objectName: "luaFunctionsCell4"; text: doc.modelData.description; width: functionsListWindow.shownWidth(4, doc.width); leftPadding: 4; rightPadding: 4; elide: Text.ElideRight; color: doc.ink }
                             }
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -771,7 +822,8 @@ ApplicationWindow {
                 }
             }
             RowLayout {
-                TextField { id: filter; Layout.preferredWidth: 180; onTextChanged: functionsListWindow.picked = -1 }
+                Layout.fillWidth: true
+                TextField { id: filter; Layout.fillWidth: true; Layout.minimumWidth: 40; Layout.preferredWidth: 180; Layout.maximumWidth: 180; onTextChanged: functionsListWindow.picked = -1 }
                 Label { text: qsTrId("lua_console.filter") }
                 Item { Layout.fillWidth: true }
                 Button { text: qsTrId("common.ok_mnemonic"); Layout.preferredWidth: 80; onClicked: functionsListWindow.close() }

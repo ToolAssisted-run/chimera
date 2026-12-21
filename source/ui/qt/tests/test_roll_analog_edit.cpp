@@ -8,8 +8,10 @@
  * a button cell, frame number, empty space, or pressing Escape unpicks the cell. */
 #include <QFont>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPalette>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -325,6 +327,80 @@ int main(int argc, char **argv)
 	for (char ch : {'-', '1', '7'}) QTest::keyClick(tasWin, ch);
 	QTest::keyClick(tasWin, Qt::Key_Return);
 	CHECK(waitUntil([&] { return !editorBox->isVisible() && dialOf(pianoRoll, 2, dialCol) == -17; }));
+	pianoRoll.horizontal.set(false);
+	QTest::qWait(80);
+
+	/* 9. Clicking empty space below the last row in the frame-number column unpicks (issue 860) */
+	QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, cellCenter(2, dialCol));
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == 0 && pianoRoll.pickedFrame.get() == 2; }));
+	const QRectF r7Now = roll->cellRect(7, dialCol);
+	const QPoint belowFrames = roll->mapToScene(QPointF(24.0, std::min(roll->height() - 10.0, r7Now.bottom() + 20.0))).toPoint();
+	QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, belowFrames);
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == -1 && pianoRoll.pickedFrame.get() == -1 && pianoRoll.pickedColumn.get() == -1; }));
+
+	/* 10. Clicking a control in TAStudio's side panel unpicks the analog cell without swallowing the click (issue 860) */
+	QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, cellCenter(2, dialCol));
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == 0 && pianoRoll.pickedFrame.get() == 2; }));
+	QQuickItem *recordingMode = findItem(QStringLiteral("recordingMode"));
+	CHECK(recordingMode != nullptr);
+	if (recordingMode != nullptr)
+	{
+		const bool wasRecording = session.recordingMode.get();
+		const QPoint cbAt = recordingMode->mapToScene(QPointF(10, recordingMode->height() / 2)).toPoint();
+		CHECK(cbAt.x() >= 0 && cbAt.x() < tasWin->width() && cbAt.y() >= 0 && cbAt.y() < tasWin->height());
+		QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, cbAt);
+		CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == -1 && pianoRoll.pickedFrame.get() == -1 && pianoRoll.pickedColumn.get() == -1; }));
+		CHECK(waitUntil([&] { return session.recordingMode.get() != wasRecording; }));
+		session.recordingMode.set(wasRecording);
+	}
+
+	/* 11. Moving keyboard focus to another control in TAStudio unpicks the analog cell (issue 860) */
+	QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, cellCenter(2, dialCol));
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == 0 && pianoRoll.pickedFrame.get() == 2; }));
+	QQuickItem *turboSeek = findItem(QStringLiteral("turboSeek"));
+	CHECK(turboSeek != nullptr);
+	if (turboSeek != nullptr)
+	{
+		turboSeek->forceActiveFocus(Qt::TabFocusReason);
+		CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == -1 && pianoRoll.pickedFrame.get() == -1 && pianoRoll.pickedColumn.get() == -1; }));
+	}
+
+	/* 12. The picked analog cell's border is 1 pixel translucent and drawn behind the digits, so the
+	 * bottom of the integer value is never hidden by a thick opaque stroke (issue 860) */
+	QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier, cellCenter(2, dialCol));
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == 0 && pianoRoll.pickedFrame.get() == 2; }));
+	QTest::qWait(50);
+	const QImage imgPicked = tasWin->grabWindow();
+	QTest::keyClick(tasWin, Qt::Key_Escape);
+	CHECK(waitUntil([&] { return pianoRoll.pickedAxis.get() == -1; }));
+	QTest::qWait(50);
+	const QImage imgUnpicked = tasWin->grabWindow();
+	const QRectF c2Scene(roll->mapToScene(roll->cellRect(2, dialCol).topLeft()), roll->cellRect(2, dialCol).size());
+	const QColor lit = QGuiApplication::palette().color(QPalette::Highlight);
+	const QColor bgUnpicked = imgUnpicked.pixelColor(static_cast<int>(c2Scene.left()) + 3, static_cast<int>(c2Scene.top()) + 3);
+	const QColor ink = QGuiApplication::palette().color(QPalette::HighlightedText);
+	const int x0 = static_cast<int>(c2Scene.left()), y0 = static_cast<int>(c2Scene.top());
+	const int x1 = static_cast<int>(c2Scene.right()) - 1, y1 = static_cast<int>(c2Scene.bottom()) - 1;
+	/* the inner bottom edge is drawn when picked and gone when unpicked, and is translucent (not solid lit) */
+	const QColor pickedBottom = imgPicked.pixelColor(x0 + 3, y1);
+	const QColor unpickedBottom = imgUnpicked.pixelColor(x0 + 3, y1);
+	const QColor pickedAboveBottom = imgPicked.pixelColor(x0 + 3, y1 - 1);
+	CHECK(pickedBottom != unpickedBottom);
+	CHECK(pickedBottom != lit);
+	/* row y1 - 1 is interior fill, not a second border pixel: same color as the interior above it */
+	CHECK(pickedAboveBottom == imgPicked.pixelColor(x0 + 3, y0 + 3));
+	/* every core text glyph pixel from the unpicked cell keeps its exact ink color when picked */
+	int inkPixels = 0, obscuredInk = 0;
+	for (int py = y0 + 1; py <= y1; py++)
+		for (int px = x0 + 2; px < x1 - 1; px++)
+			if (imgUnpicked.pixelColor(px, py) == ink && imgUnpicked.pixelColor(px, py) != bgUnpicked)
+			{
+				inkPixels++;
+				if (imgPicked.pixelColor(px, py) != ink) obscuredInk++;
+			}
+	std::printf("picked analog cell (%d,%d..%d,%d): inkPixels=%d obscuredInk=%d bottom=%s above=%s lit=%s\n",
+		x0, y0, x1, y1, inkPixels, obscuredInk, qPrintable(pickedBottom.name()), qPrintable(pickedAboveBottom.name()), qPrintable(lit.name()));
+	CHECK(inkPixels > 0 && obscuredInk == 0);
 
 	session.run("close", {}, error);
 	waitUntil([&] { return !session.isOpen.get(); }, 2000);

@@ -697,11 +697,12 @@ int64_t LuaBridge::startCodeHere(const std::string &code, const std::string &chu
 	published();
 	if (!ok)
 	{
-		stopHere(id);
+		stopHere(id, true);
 		return 0;
 	}
 	const Script *now = find(id);
-	if (now != nullptr && (now->stopAfter || (now->thread == LUA_NOREF && !keeps(id)))) stopHere(id);
+	if (now != nullptr && (now->stopAfter || (now->thread == LUA_NOREF && !keeps(id))))
+		stopHere(id, now->everYielded || now->stopAfter);
 	return id;
 }
 
@@ -737,7 +738,11 @@ bool LuaBridge::resume(int64_t id, std::string &error)
 	lua_pop(L_, 1);
 	/* the script may have been let go while it ran (by its own call) */
 	s = find(id);
-	if (s != nullptr) s->frameWait = frameWait;
+	if (s != nullptr)
+	{
+		s->frameWait = frameWait;
+		if (status == LUA_YIELD) s->everYielded = true;
+	}
 	if (s != nullptr && status != LUA_YIELD)
 	{
 		/* forgotten before it can be collected */
@@ -763,11 +768,11 @@ void LuaBridge::stop(int64_t id)
 	askStop(id);
 	onScripts([&] {
 		stopTaken(id);
-		stopHere(id);
+		stopHere(id, true);
 	});
 }
 
-void LuaBridge::stopHere(int64_t id)
+void LuaBridge::stopHere(int64_t id, bool clearShapes)
 {
 	Script *s = find(id);
 	if (s == nullptr) return;
@@ -779,6 +784,7 @@ void LuaBridge::stopHere(int64_t id)
 		s->stopAfter = true;
 		return;
 	}
+	const bool dropShapes = clearShapes || s->everYielded;
 	s->state = State::Stopped;
 	/* its OnExit functions, then all it registered and its forms, as Chimera's */
 	askHere("__chimera_script_stopped", {Value(id)});
@@ -789,6 +795,12 @@ void LuaBridge::stopHere(int64_t id)
 	scripts_.erase(scripts_.begin() + (s - scripts_.data()));
 	/* the last one: what the scripts left with the libraries goes too */
 	if (scripts_.empty()) callHook("__chimera_scripts_stopped");
+	if (dropShapes)
+	{
+		/* drop any gui.* shapes queued by this script and reclaim Lua heap right away (issue 862) */
+		askHere("__chimera_gui_clear_script", {Value(id)});
+		lua_gc(L_, LUA_GCCOLLECT, 0);
+	}
 	if (onStopped) atWindow([&] { onStopped(id); });
 }
 
@@ -821,7 +833,7 @@ void LuaBridge::stopAllHere()
 {
 	std::vector<int64_t> ids;
 	for (const Script &s : scripts_) ids.push_back(s.id);
-	for (const int64_t id : ids) stopHere(id);
+	for (const int64_t id : ids) stopHere(id, true);
 	/* what the scripts left with the libraries goes with them (said again
 	 * when there were none, or one's OnExit started another) */
 	callHook("__chimera_scripts_stopped");
@@ -1260,10 +1272,16 @@ void LuaBridge::branchLoaded(const std::optional<std::string> &userdata, const s
 
 bool LuaBridge::yieldTurn()
 {
-	return onScripts([&] { return resumeRunning(false); });
+	return onScripts([&] {
+		bool any = false;
+		const bool stopped = resumeRunning(false, &any);
+		/* push updated gui.* shapes drawn while paused; short-circuits when unchanged (issue 862) */
+		if (any) callHook("__chimera_frame_end");
+		return stopped;
+	});
 }
 
-bool LuaBridge::resumeRunning(bool frames)
+bool LuaBridge::resumeRunning(bool frames, bool *ran)
 {
 	/* the running scripts go on, each to its next wait (a list taken first:
 	 * one that starts or stops another does not change it under this loop) */
@@ -1275,20 +1293,24 @@ bool LuaBridge::resumeRunning(bool frames)
 	{
 		const Script *s = find(id);
 		if (s == nullptr || s->state != State::Running) continue;
+		if (ran != nullptr) *ran = true;
+		/* while paused, arm lazy clearing of this script's previous emu.yield() shapes
+		 * on its first draw in this pass so repeated draws replace rather than leak (issue 862) */
+		if (!frames) askHere("__chimera_yield_begin", {Value(id)});
 		std::string error;
 		if (!resume(id, error))
 		{
 			log("script stopped: " + error);
 			agentFailed_[id] = error;
 			if (onFailed) atWindow([&] { onFailed(id, error); });
-			stopHere(id);
+			stopHere(id, true);
 			stopped = true;
 			continue;
 		}
 		s = find(id);
 		if (s != nullptr && (s->stopAfter || (s->thread == LUA_NOREF && !keeps(id))))
 		{
-			stopHere(id);
+			stopHere(id, true);
 			stopped = true;
 		}
 	}

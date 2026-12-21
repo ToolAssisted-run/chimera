@@ -1373,6 +1373,17 @@ endif
     )
     test('lua console output', test_lua_console_output,
       env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'ALSOFT_DRIVERS=null'], timeout: 60)
+    # Lua Console > Help > Lua Functions List: resizable columns, horizontal scrollbar, no text under scrollbars (issue 861)
+    test_lua_functions_window = executable(
+      'test-lua-functions-window',
+      ['qt/tests/test_lua_functions_window.cpp', 'qt/qml_view_model.cpp', 'qt/translations.cpp',
+        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
+      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      override_options: ['cpp_std=c++20'],
+      cpp_args: ['-DQT_NO_KEYWORDS'],
+    )
+    test('lua functions window', test_lua_functions_window,
+      env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'ALSOFT_DRIVERS=null'], timeout: 60)
     # a .wch file dropped on RAM Watch opens as File > Open does, asking
     # about unsaved changes first (issue 623)
     test_ram_watch_drop = executable(

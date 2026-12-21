@@ -22465,6 +22465,108 @@ static bool pictureHandover()
 	return failures == before;
 }
 
+/* Lua scripts drawing inside emu.yield() while paused replace their previous
+ * pass's shapes instead of accumulating without bound, free their shapes on
+ * stop, stay isolated from other scripts, preserve pre-loop drawings (issue 843),
+ * and cap total shapes per pass so QML JSON parsing cannot overflow (issue 862) */
+void luaYieldDrawing()
+{
+	ManualDispatcher d;
+	GuiOverlayViewModel gui(d);
+	LuaBridge lua;
+	lua.add(gui);
+	auto countOf = [](const std::string &hay, const char *needle) {
+		size_t n = 0;
+		for (size_t at = hay.find(needle); at != std::string::npos; at = hay.find(needle, at + 1)) n++;
+		return n;
+	};
+	std::string error, res;
+
+	/* 1. Yielding script drawing 200 rects + 1 screentext per pass replaces rather than accumulates */
+	const int64_t yieldId = lua.startCode(
+		"pass = 0\n"
+		"while true do\n"
+		"  pass = pass + 1\n"
+		"  for i = 0, 199 do gui.drawRectangle(i, pass, 3, 3, 0xFF00FF00, 0xFF004000) end\n"
+		"  gui.text(4, 4, 'pass ' .. pass)\n"
+		"  emu.yield()\n"
+		"end\n",
+		"yield_draw.lua", "", error);
+	CHECK(yieldId != 0);
+	for (int i = 0; i < 50; i++) lua.yieldTurn();
+	const std::string after50 = gui.shapes.get();
+	const size_t rects50 = countOf(after50, "\"k\":\"rect\"");
+	const size_t texts50 = countOf(after50, "\"k\":\"screentext\"");
+	std::printf("luaYieldDrawing: after 50 yield turns: %zu rects, %zu texts, %zu bytes\n", rects50, texts50, after50.size());
+	CHECK(rects50 == 200 && texts50 == 1 && after50.find("pass 51") != std::string::npos);
+
+	/* Lua heap stays flat across another 100 passes */
+	auto luaKb = [&]() -> double {
+		std::string out, err;
+		if (!lua.runForAgent("collectgarbage('collect') return collectgarbage('count')", "", out, err)) return -1.0;
+		const size_t a = out.find('['), b = out.find(']');
+		if (a == std::string::npos || b == std::string::npos || b <= a + 1) return -1.0;
+		return std::strtod(out.c_str() + a + 1, nullptr);
+	};
+	const double kbBefore = luaKb();
+	for (int i = 0; i < 100; i++) lua.yieldTurn();
+	const double kbAfter = luaKb();
+	std::printf("luaYieldDrawing: Lua heap before=%.1f KB, after +100 passes=%.1f KB\n", kbBefore, kbAfter);
+	CHECK(kbBefore > 0 && kbAfter > 0 && kbAfter - kbBefore < 512.0);
+	CHECK(countOf(gui.shapes.get(), "\"k\":\"rect\"") == 200 && gui.shapes.get().find("pass 151") != std::string::npos);
+
+	/* 2. Stopping the yielding script frees its shapes right away (even while paused) */
+	lua.stop(yieldId);
+	CHECK(gui.shapes.get() == "[]");
+	const double kbStopped = luaKb();
+	std::printf("luaYieldDrawing: after stop: shapes=%zu bytes, Lua heap=%.1f KB\n", gui.shapes.get().size(), kbStopped);
+	CHECK(kbStopped > 0 && kbStopped < kbAfter + 64.0);
+
+	/* 3. Drawing once before a pause-wait emu.yield() loop is preserved across yieldTurn() calls (issue 843) */
+	const int64_t waitId = lua.startCode(
+		"gui.drawPixel(1, 1, 0xFF00FF00)\n"
+		"while true do emu.yield() end\n",
+		"paused_wait.lua", "", error);
+	CHECK(waitId != 0);
+	for (int i = 0; i < 10; i++) lua.yieldTurn();
+	CHECK(countOf(gui.shapes.get(), "\"k\":\"rect\"") == 1);
+	lua.stop(waitId);
+	CHECK(gui.shapes.get() == "[]");
+
+	/* 4. Concurrent frame-waiting script and yielding script stay isolated */
+	const int64_t frameId = lua.startCode(
+		"while true do gui.drawLine(0, 0, 10, 10) emu.frameadvance() end\n",
+		"frame_script.lua", "", error);
+	const int64_t sideId = lua.startCode(
+		"n = 0 while true do n = n + 1 gui.drawBox(n, 0, n + 2, 2) emu.yield() end\n",
+		"yield_script.lua", "", error);
+	CHECK(frameId != 0 && sideId != 0);
+	for (int i = 0; i < 5; i++) lua.yieldTurn();
+	CHECK(countOf(gui.shapes.get(), "\"k\":\"line\"") == 1 && countOf(gui.shapes.get(), "\"k\":\"rect\"") == 1);
+	lua.stop(sideId);
+	CHECK(countOf(gui.shapes.get(), "\"k\":\"line\"") == 1 && countOf(gui.shapes.get(), "\"k\":\"rect\"") == 0);
+	lua.stop(frameId);
+	CHECK(gui.shapes.get() == "[]");
+
+	/* 5. Single-pass shape count is capped at 65,536 so huge draw loops cannot blow QML JSON parsing */
+	const int64_t capId = lua.startCode(
+		"for i = 1, 70000 do gui.drawPixel(i % 100, i // 100) end\n"
+		"emu.yield()\n",
+		"cap_script.lua", "", error);
+	CHECK(capId != 0);
+	const size_t capped = countOf(gui.shapes.get(), "\"k\":\"rect\"");
+	std::printf("luaYieldDrawing: 70000 draws in one pass capped at %zu\n", capped);
+	CHECK(capped == 65536);
+	lua.stop(capId);
+	CHECK(gui.shapes.get() == "[]");
+
+	/* 6. Immediate one-shot runForAgent snippet keeps its shapes until cleared or next frame */
+	CHECK(lua.runForAgent("gui.drawBox(1, 2, 3, 4)", "", res, error));
+	CHECK(countOf(gui.shapes.get(), "\"k\":\"rect\"") == 1);
+	CHECK(lua.runForAgent("gui.clearGraphics()", "", res, error));
+	CHECK(gui.shapes.get() == "[]");
+}
+
 int main(int argc, char **argv)
 {
 	/* unbuffered: a run stopped for its time (a CI runner's) still shows what
@@ -22547,6 +22649,7 @@ int main(int argc, char **argv)
 		else if (name == "reportSaveData" && argc >= 21) ran = reportSaveData(argv[20], argv[2]);
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
+		else if (name == "luaYieldDrawing") luaYieldDrawing(), ran = true;
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
 		return ran && failures == 0 ? 0 : 1;
@@ -22561,6 +22664,7 @@ int main(int argc, char **argv)
 	driveMediaText();
 	longSeekEstimate();
 	luaConsole();
+	luaYieldDrawing();
 	toolWindows();
 	jsonNumbers();
 	projectRendererChoice();
