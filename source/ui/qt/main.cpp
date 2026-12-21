@@ -1019,6 +1019,8 @@ int main(int argc, char **argv)
 			for (int x = 0; x < side; x++) argb[static_cast<size_t>(y) * side + x] = mark.pixel(x, y);
 		idleEye.setMark(side, argb);
 	}
+	for (const char *name : {"fallingSnowWhen", "fallingSnowPiles"})
+		config.keep(idleEye, name);
 	qt::QmlViewModel idleEyeQml(idleEye);
 	/* every installed core's own tools (Tools > Core-Specific Tools): each
 	 * run in a process of its own (one machine to a process), chimera-run
@@ -1502,6 +1504,9 @@ int main(int argc, char **argv)
 	lua.add(macroTool);
 	lua.add(encoder);
 	lua.add(hostInput);
+	/* the falling snow's settings, for client.getconfig (the MCP server's
+	 * are not given to scripts: an agent's script would change what it may do) */
+	lua.add(idleEye);
 	/* a game core's properties by name, for Lua's game library */
 	vm::GamePropertiesViewModel gameProperties(dispatcher, session);
 	lua.add(gameProperties);

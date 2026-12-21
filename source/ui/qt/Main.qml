@@ -1377,15 +1377,23 @@ ApplicationWindow {
             source: root.idleEye.picture("eye")
             smooth: true
             HoverHandler { id: idlePointer }
-            Timer {
-                interval: 16
-                repeat: true
+            // a turn every sixtieth of a second, kept to the screen's own frames
+            // (the falling snow is drawn every turn, so a timer of 16 ms, which
+            // drifts against the screen, would make it stutter)
+            FrameAnimation {
                 running: idleEyePicture.visible
                 property real gaze: 0
+                property real owed: 0
                 onTriggered: {
                     // where the pointer is across the picture; gone off it, the last place holds
                     if (idlePointer.hovered && idleEyePicture.width > 0) gaze = idlePointer.point.position.x / idleEyePicture.width * 2 - 1
-                    root.idleEye.run("tick", [gaze])
+                    // a frame a little short of a turn still counts as one, so a 60 Hz screen gets exactly one a frame;
+                    // a faster screen gets a turn every few frames, a stalled one never more than five at once
+                    owed = Math.min(owed + frameTime, 5 / 60)
+                    while (owed >= 1 / 60 - 0.001) {
+                        owed = Math.max(0, owed - 1 / 60)
+                        root.idleEye.run("tick", [gaze])
+                    }
                 }
             }
         }
@@ -1709,7 +1717,7 @@ ApplicationWindow {
     Customize { id: customizeWindow; vm: root.customize; session: root.session; hotkeys: root.hotkeys; controls: root.controls; mainWindow: root; visible: false }
     MessagesConfig { id: messagesWindow; vm: root.messages; mainWindow: root; themeColor: root.osdColor; visible: false }
     SoundConfig { id: soundWindow; session: root.session; mainWindow: root; visible: false }
-    DisplayConfig { id: displayWindow; vm: root.display; session: root.session; mainWindow: root; visible: false }
+    DisplayConfig { id: displayWindow; vm: root.display; session: root.session; idleEye: root.idleEye; mainWindow: root; visible: false }
     ProjectFiles { session: root.session; mainWindow: root; themeColor: root.osdColor }
     // Work a crash left behind, offered before the project opens, as
     // Chimera's "Recover unsaved work?" asks

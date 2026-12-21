@@ -124,6 +124,7 @@ const std::vector<ConfigName> &configNames()
 		{"DataDirectoryPendingMove", Kind::Plain, "dataFolder.pendingMove", ""},
 		{"Theme", Kind::Plain, "themes.current", ""},
 		{"CompileSessionGigabytes", Kind::Plain, "precompiled.sessionGigabytes", ""},
+		{"SnowyNullCore", Kind::Choice, "idleEye.fallingSnowWhen", "Never|Always|WeekOfChristmas"},
 	};
 	return all;
 }
