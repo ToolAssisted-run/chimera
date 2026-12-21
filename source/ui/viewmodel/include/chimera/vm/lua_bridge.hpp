@@ -278,8 +278,10 @@ private:
 	std::vector<Script> scripts_;
 	int64_t nextId_ = 1;
 	int64_t current_ = 0;
-	/* the script whose coroutine is being resumed, 0 for none */
+	/* the script whose coroutine is being resumed, 0 for none, and every script
+	 * currently active on the call stack (guards against re-entrant resume) */
 	int64_t resuming_ = 0;
+	std::set<int64_t> active_;
 	/* the working folder before a script's was taken */
 	std::string home_;
 	/* what console.write left without a line end, when only onLog listens */

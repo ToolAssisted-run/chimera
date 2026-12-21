@@ -28557,3 +28557,66 @@ What changed:
   capped at `65,536`.
 - Not proved locally: running the Windows 11 `Qt6Qml.dll` crash reproduction
   under `chimera.exe` with commercial *Pokemon Snap* on ares.
+
+## Saving clears the crash-copy state on the machine thread, and Lua skips active coroutines on re-entrant turns (2026-12-21)
+
+Four timing races showed up in CI runs on slow or busy runners:
+
+1. **Spurious crash-recovery write after a save (`rebootKeepsUnsaved`, CI run
+   50746505748 on Windows x64).** `SessionViewModel::saveTo()` wrote the project
+   on the machine thread but left `unsavedM_` true until `savedAt()` ran on the
+   window thread and posted a separate `dropRecoveryOnMachine()` job back to the
+   machine thread. If the crash-copy timer elapsed in that gap, the machine
+   thread started a new background recovery write right after the save; when
+   `dropRecoveryOnMachine()` ran next, it blocked the machine thread inside
+   `finishRecoveryWriteOnMachine()` waiting for that unnecessary write.
+   - `SessionViewModel::saveTo()`, `markChanged()`, `savedAt()`, and
+     `projectSwitched()` now guard `changeGen_` and `unsavedM_` with `m_`.
+     Immediately after `saveProjectOnMachine()` succeeds, if `changeGen_` has
+     not changed since the save was requested, the machine thread clears
+     `unsavedM_` and calls `dropRecoveryOnMachine()` before returning to the
+     loop or posting `savedAt()`.
+2. **Re-entrant Lua coroutine resume (`encodeVideo` paused script test on Linux
+   x64).** The machine thread's idle script timer called `scriptsIdleM_()`
+   without `scriptTurnOnMachine()`, and `LuaBridge::resumeRunning()` /
+   `resume()` did not check whether a script's coroutine was already active on
+   the call stack. When a paused script called a window property (entering
+   `onWindowWait`, which runs waiting machine-thread jobs) while another call
+   invoked `yieldTurn()`, `lua_resume()` ran re-entrantly on the same coroutine,
+   failed with `"cannot resume non-suspended coroutine"`, and stopped the
+   script.
+   - `session_vm.cpp` now runs `scriptsIdleM_` through `scriptTurnOnMachine()`,
+     matching every other script turn.
+   - `LuaBridge` tracks every script id currently inside `lua_resume()` in
+     `active_`, skips active scripts in `resumeRunning()` and `resume()`, and
+     defers `stopHere()` via `stopAfter` for any active script on the stack.
+3. **Window resize settling before Capture OSD encode (`window drawing`).**
+   `source/ui/qt/tests/window-drawing.lua` switched `aspectMode` to 4:3 for a
+   screenshot, restored it, and started `client.encodevideo()` immediately. A
+   queued resize from the temporary 4:3 paint could land on the first encoded
+   frame and split `osd.raw`. The test script now waits for the window area to
+   settle back to its restored size before starting the encode.
+4. **Paused `--measure` runs and `longSeekStopHere` thresholds.**
+   `source/ui/qt/main.cpp` started the `--measure` timer immediately when
+   opening a project paused, so a slow start could take the screenshot while the
+   idle screen was still shown (`osd text size`). It now waits for
+   `session.isOpen` (with the same 30-second fallback used by `--play`) whenever
+   a project or game is given on the command line. In `longSeekStopHere`
+   (`test_vm.cpp`), the long-seek test threshold was lowered from 0.5 s to 0.1 s
+   and the return-seek target is placed at least 25,000 frames past `firstStop`
+   (capped below `far`) so fast CI runners still ask the long-seek question.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- Negative controls before the fixes: `rebootKeepsUnsaved` failed 1 check
+  (`1 recovery write(s) ran after saveProject before savedAt`);
+  `luaYieldDrawing` failed 3 checks when `yieldTurn()` ran re-entrantly inside
+  `toWindow`.
+- After the fixes: `luaYieldDrawing` (`0 failed`), `rebootKeepsUnsaved` (3
+  consecutive runs, `0 failed`), `longSeek` (`0 failed`), `longSeekStopHere`
+  (`0 failed`), `window drawing`, `osd text size`, `gamepad hotkeys`, and
+  `command line` all passed; full `meson test` passed 143 of 148 tests
+  (`view models` passed `9461 checks, 0 failed`, skipping `encodeVideo` locally
+  because `ffmpeg` is absent; the 5 X11 tests failed with exit status 250
+  locally because `libxcb-cursor0` is absent and are verified on CI);
+  `tests/synth/run-witness.sh` passed (`134 ok, 0 failed`);
+  `tools/check-no-network.sh` passed.

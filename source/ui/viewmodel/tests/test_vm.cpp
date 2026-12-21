@@ -5445,8 +5445,10 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 		InputLog inputs;
 		/* a write of the copy kept, held open while `hold` is set, 60 s at the most */
 		std::atomic<bool> hold{false}, held{false};
+		std::atomic<int> recoveryWrites{0};
 		SessionViewModel session(d, inputs);
 		session.beforeRecoveryWrite = [&] {
+			recoveryWrites++;
 			for (int i = 0; hold && i < 6000; i++)
 			{
 				held = true;
@@ -5534,10 +5536,29 @@ bool rebootKeepsUnsaved(const char *package, const char *rom)
 			roll.run("addMarker", {int64_t{4}, std::string("after")}, error);
 		}) && session.unsaved.get());
 		CHECK(save());
+		const fs::path kept = ownKept(dir / "recovery", session.projectId.get());
+		/* Saving clears the unsaved flag and drops the crash copy on the
+		 * machine thread before returning to the loop, so no extra recovery
+		 * write starts while savedAt is still queued for the window thread. */
+		{
+			CHECK(record(13));
+			const int before = recoveryWrites.load();
+			CHECK(d.until([&] { return recoveryWrites.load() > before; }, 10));
+			session.run("saveProject", {project.string()}, error);
+			session.onMachineWait([](ce_session *) {});
+			const int beforeWait = recoveryWrites.load();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+			session.onMachineWait([](ce_session *) {});
+			const int afterWait = recoveryWrites.load();
+			if (afterWait != beforeWait)
+				std::fprintf(stderr, "rebootKeepsUnsaved: %d recovery write(s) ran after saveProject before savedAt\n",
+					afterWait - beforeWait);
+			CHECK(afterWait == beforeWait && !fs::exists(kept));
+			CHECK(d.until([&] { return !session.unsaved.get(); }, 20));
+		}
 		/* The copy kept against a crash: there after a reboot, and what is
 		 * recorded from then on goes in it. A write from before the reboot,
 		 * ending after it, is followed by newer ones and replaces none */
-		const fs::path kept = ownKept(dir / "recovery", session.projectId.get());
 		hold = true;
 		CHECK(record(15) && d.until([&] { return held.load(); }, 10));
 		reboot();
@@ -20076,8 +20097,8 @@ bool longSeekStopHere(const char *package, const char *rom)
 	std::string error;
 	session.cacheFolder.set((dir / "cache").string());
 	/* the synthetic core replays tens of thousands of frames a second: here
-	 * more than half a second is long */
-	session.longSeekSecondsForTests(0.5);
+	 * more than a tenth of a second is long so fast CI runners still ask */
+	session.longSeekSecondsForTests(0.1);
 	openGame(session, package, (dir / "walker.testrom").string(), error);
 	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
 	CHECK(session.run("saveProject", {(dir / "walker.chimeraProject").string()}, error).has_value());
@@ -20222,7 +20243,7 @@ bool longSeekStopHere(const char *package, const char *rom)
 	seekTo(far);
 	const auto pictureFar = pictureNow();
 	{
-		const int64_t back = 60000;
+		const int64_t back = std::min<int64_t>(far - 1000, std::max<int64_t>(60000, firstStop + 25000));
 		Left l = stopAt(back, 3000, [&] { CHECK(session.run("seekAsking", {back}, error).has_value()); });
 		CHECK(l.from > 0 && l.from <= firstStop && l.frame > l.from + 3000 && l.frame < back && !l.running && cancels == 0);
 		CHECK(l.status == said(back, l.frame));
@@ -22565,6 +22586,37 @@ void luaYieldDrawing()
 	CHECK(countOf(gui.shapes.get(), "\"k\":\"rect\"") == 1);
 	CHECK(lua.runForAgent("gui.clearGraphics()", "", res, error));
 	CHECK(gui.shapes.get() == "[]");
+
+	/* 7. Re-entrant yieldTurn() while a yielding script is inside toWindow must
+	 *    skip the active coroutine instead of failing with "cannot resume
+	 *    non-suspended coroutine" and stopping the script. */
+	{
+		bool reentered = false;
+		lua.toWindow = [&](const std::function<void()> &job) {
+			if (!reentered)
+			{
+				reentered = true;
+				lua.yieldTurn();
+			}
+			job();
+			return true;
+		};
+		const int64_t reenterId = lua.startCode(
+			"ticks = 0\n"
+			"while true do\n"
+			"  ticks = ticks + 1\n"
+			"  local _ = chimera.gui.shapes\n"
+			"  emu.yield()\n"
+			"end\n",
+			"reenter_yield.lua", "", error);
+		CHECK(reenterId != 0 && reentered);
+		CHECK(lua.state(reenterId) == LuaBridge::State::Running);
+		for (int i = 0; i < 5; i++) lua.yieldTurn();
+		CHECK(lua.state(reenterId) == LuaBridge::State::Running);
+		CHECK(lua.runForAgent("return ticks", "", res, error) && res == "[6]");
+		lua.stop(reenterId);
+		lua.toWindow = nullptr;
+	}
 }
 
 int main(int argc, char **argv)
