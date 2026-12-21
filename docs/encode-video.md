@@ -52,10 +52,13 @@ before, it kept the first project's name until Chimera was restarted). The
 view model decides this (its `suggestForProject` command); the window only
 asks it when it opens and when the project's file changes.
 
-The window shows how far along it is, how many
-frames a second it is managing and roughly how much longer it will take. Stop
-ends it early and leaves a playable file of what got written. Closing the window
-stops it too: nothing keeps running behind the dialog.
+The window shows how far along it is, both its recent speed over the last
+second and its overall average speed (`42 fps (avg 60 fps)`), and roughly how
+much longer it will take based on the overall average. While encoding, `View >
+Display FPS` in the main window also updates with the live encoding speed every
+half second (user-decided, 2026-12-21, issue 864). Stop ends it early and leaves
+a playable file of what got written. Closing the window stops it too: nothing
+keeps running behind the dialog.
 
 ## When the picture changes size
 

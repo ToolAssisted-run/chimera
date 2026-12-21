@@ -28620,3 +28620,44 @@ Four timing races showed up in CI runs on slow or busy runners:
   locally because `libxcb-cursor0` is absent and are verified on CI);
   `tests/synth/run-witness.sh` passed (`134 ok, 0 failed`);
   `tools/check-no-network.sh` passed.
+
+## Live instant FPS while encoding a video (user-decided, 2026-12-21, issue 864)
+
+While Encode Video was running, `SessionViewModel::borrowMachine()` passed `-1`
+for FPS on every frame, so `View > Display FPS` stayed frozen at its pre-encode
+value (usually `0 fps` when started paused), and the Encode Video status line
+only showed the cumulative average speed since the pass began. The owner
+decided to update both: measure live half-second FPS in `borrowMachine()` for
+`View > Display FPS` and show the rolling recent FPS beside the overall average
+in Encode Video's status line while keeping the overall average for the
+remaining-time estimate.
+
+What changed:
+- `SessionViewModel::borrowMachine()` (`source/ui/viewmodel/src/session_vm.cpp`)
+  resets `fpsSince_` and `fpsFrames_` at the start of each encode pass and
+  when handing the machine back, and reports `fpsFrames_ / secs` every 0.5 s
+  through `report()`, matching normal playback in `advanceOnMachine()`.
+- `EncoderViewModel` (`encoder_vm.{hpp,cpp}`) adds a rolling 1-second sample
+  window (`RecentRate`) and an exposed `instantFramesPerSecond` property.
+  Winding frames (`n == 0`) advance the window origin without diluting the
+  initial speed, and a second pass in "One file at the largest size" resets the
+  window cleanly.
+- `EncoderViewModel::progressText()` accepts an optional `instantFramesPerSecond`
+  argument and formats the live speed followed by `(<session.average_fps>)`
+  (for example, `frame 1,234 / 5,000   42 fps (avg 60 fps)   about 1m 3s
+  remaining`), reusing existing translations across all 26 languages while
+  leaving the 3-argument form compatible.
+- Updated `docs/encode-video.md` and `docs/qt-interface.md`.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- Negative control before the change: `encodeInstantFps` failed 2 checks
+  (`fast=0.0 (0 fps), slow=0.0 (0 fps)`).
+- After the change: `encodeInstantFps` passed (`fast=480.8 (481 fps),
+  slow=26.5 (27 fps), 0 failed`), `nutMuxer` checks for `progressText` and
+  `RecentRate` (winding, steady 100 fps, drop to 20 fps, jump to 200 fps,
+  stall to 0 fps, second-pass reset) passed, full `meson test` passed 143 of
+  148 tests (`view models`: `9479 checks, 0 failed`, `translations`,
+  `window drawing`, and `window texts` passed; `encodeVideo` skipped locally
+  without `ffmpeg` and the 5 X11 tests failed locally with exit 250 for missing
+  `libxcb-cursor0`, both verified on CI), `tests/synth/run-witness.sh` passed
+  (`134 ok, 0 failed`), and `tools/check-no-network.sh` passed.

@@ -4552,6 +4552,9 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 					why = tr("session.closed_while_encoding");
 				}
 			}
+			/* live speed for View > Display FPS while encoding (user-decided, 2026-12-21, issue 864) */
+			fpsSince_ = Clock::now();
+			fpsFrames_ = 0;
 			while (play && s_ != nullptr)
 			{
 				if (borrowStopM_.load())
@@ -4577,8 +4580,18 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 					why = tr("session.machine_stopped");
 					break;
 				}
+				fpsFrames_++;
+				const auto now = Clock::now();
+				double measured = -1;
+				if (const double secs = std::chrono::duration<double>(now - fpsSince_).count(); secs >= 0.5)
+				{
+					measured = fpsFrames_ / secs;
+					lastFpsM_ = measured;
+					fpsFrames_ = 0;
+					fpsSince_ = now;
+				}
 				/* the window's counters follow, as what it draws over the picture may be in the video */
-				report(-1, -1, -1, -1, -1);
+				report(-1, -1, -1, -1, measured);
 				scriptTurnOnMachine(scriptsAfterM_);
 				if (!frame(s_, why))
 				{
@@ -4659,7 +4672,8 @@ void SessionViewModel::borrowMachine(int64_t from, int64_t to, BorrowFrame frame
 				why += (why.empty() ? "" : " ") + tr("session.put_back_by_playing");
 			}
 			runningM_ = wasRunning;
-			due_ = Clock::now();
+			due_ = fpsSince_ = Clock::now();
+			fpsFrames_ = 0;
 			later([this, wasRunning] { running.set(wasRunning); });
 		}
 		fs::remove(restore, ec);
