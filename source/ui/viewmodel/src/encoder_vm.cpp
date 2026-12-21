@@ -118,6 +118,7 @@ struct EncoderViewModel::Job
 	std::vector<uint32_t> composed;
 	int64_t from = 0, to = 0;
 	std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+	RecentRate recentRate{{{0.0, 0}}};
 
 	/* the current file */
 	std::unique_ptr<Subprocess> process;
@@ -448,7 +449,8 @@ EncoderViewModel::EncoderViewModel(Dispatcher &dispatcher, SessionViewModel &ses
 	expose("status", "how it is going, or how it went", status);
 	expose("framesDone", "frames written", framesDone);
 	expose("frameCount", "frames to write", frameCount);
-	expose("framesPerSecond", "frames written a second", framesPerSecond);
+	expose("framesPerSecond", "average frames written a second over the current pass", framesPerSecond);
+	expose("instantFramesPerSecond", "frames written a second over the last second", instantFramesPerSecond);
 	expose("secondsLeft", "roughly how much longer", secondsLeft);
 	expose("levelLeft", "the sound's left peak lately, 0 to 1", levelLeft);
 	expose("levelRight", "the sound's right peak lately, 0 to 1", levelRight);
@@ -615,6 +617,9 @@ EncoderViewModel::EncoderViewModel(Dispatcher &dispatcher, SessionViewModel &ses
 			phase.set("encoding");
 			framesDone.set(0);
 			frameCount.set(job->to - job->from + 1);
+			framesPerSecond.set(0);
+			instantFramesPerSecond.set(0);
+			secondsLeft.set(0);
 			status.set(tr("encoder.winding", {std::to_string(job->from)}));
 			session_.borrowMachine(
 				job->from, job->to, [job](ce_session *s, std::string &why) { return job->frame(s, why); },
@@ -689,30 +694,68 @@ EncoderViewModel::~EncoderViewModel()
 	if (job_) session_.stopBorrow();
 }
 
+void EncoderViewModel::RecentRate::reset(double nowSeconds, int64_t frames)
+{
+	samples.clear();
+	samples.emplace_back(nowSeconds, frames);
+}
+
+double EncoderViewModel::RecentRate::update(double nowSeconds, int64_t frames)
+{
+	if (samples.empty() || frames < samples.back().second)
+	{
+		reset(nowSeconds, frames);
+		return 0.0;
+	}
+	if (frames == 0)
+	{
+		/* still winding to the first frame: move the origin forward so winding
+		 * time does not dilute the initial instant FPS */
+		reset(nowSeconds, 0);
+		return 0.0;
+	}
+	if (nowSeconds > samples.back().first)
+		samples.emplace_back(nowSeconds, frames);
+	else
+		samples.back().second = frames;
+	while (samples.size() > 2 && nowSeconds - samples[1].first >= kWindowSeconds - 1e-9)
+		samples.erase(samples.begin());
+	const double dt = nowSeconds - samples.front().first;
+	const int64_t dn = frames - samples.front().second;
+	return dt > 0 ? static_cast<double>(dn) / dt : 0.0;
+}
+
 void EncoderViewModel::poll()
 {
 	if (!job_) return;
+	const auto now = std::chrono::steady_clock::now();
 	/* a second pass: its own count of frames, and its own speed */
 	const int pass = job_->pass.load();
 	if (pass != job_->shownPass)
 	{
-		if (job_->shownPass != 0) job_->started = std::chrono::steady_clock::now();
+		if (job_->shownPass != 0)
+		{
+			job_->started = now;
+			job_->recentRate.reset(0.0, 0);
+		}
 		job_->shownPass = pass;
 	}
 	const int64_t n = session_.borrowedFrames();
 	framesDone.set(n);
-	const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - job_->started).count();
+	const double secs = std::chrono::duration<double>(now - job_->started).count();
 	const double fps = secs > 0 ? n / secs : 0;
+	const double instant = job_->recentRate.update(secs, n);
 	framesPerSecond.set(fps);
+	instantFramesPerSecond.set(instant);
 	secondsLeft.set(fps > 0 ? (frameCount.get() - n) / fps : 0);
 	/* One file at the largest size says which of its two steps this is */
 	if (job_->largest && pass == 1)
 	{
-		if (n > 0) status.set(tr("encoder.step_measuring", {progressText(n, frameCount.get(), fps)}));
+		if (n > 0) status.set(tr("encoder.step_measuring", {progressText(n, frameCount.get(), fps, instant)}));
 	}
 	else if (job_->largest && job_->fitted)
-		status.set(tr("encoder.step_writing", {std::to_string(job_->fitW), std::to_string(job_->fitH), progressText(n, frameCount.get(), fps)}));
-	else if (n > 0) status.set(progressText(n, frameCount.get(), fps));
+		status.set(tr("encoder.step_writing", {std::to_string(job_->fitW), std::to_string(job_->fitH), progressText(n, frameCount.get(), fps, instant)}));
+	else if (n > 0) status.set(progressText(n, frameCount.get(), fps, instant));
 	double l = 0, r = 0;
 	{
 		std::lock_guard<std::mutex> lock(job_->levelsM);
@@ -725,7 +768,7 @@ void EncoderViewModel::poll()
 	levelRight.set(std::max(r, levelRight.get() * 0.6));
 }
 
-std::string EncoderViewModel::progressText(int64_t done, int64_t total, double framesPerSecond)
+std::string EncoderViewModel::progressText(int64_t done, int64_t total, double framesPerSecond, double instantFramesPerSecond)
 {
 	/* a count as Chimera's N0 writes it: 1,234 */
 	auto grouped = [](int64_t n) {
@@ -733,7 +776,10 @@ std::string EncoderViewModel::progressText(int64_t done, int64_t total, double f
 		for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3) text.insert(static_cast<size_t>(at), ",");
 		return n < 0 ? "-" + text : text;
 	};
-	std::string text = tr("encoder.progress", {grouped(done), grouped(total), grouped(std::llround(framesPerSecond))});
+	const double shownFps = instantFramesPerSecond >= 0 ? instantFramesPerSecond : framesPerSecond;
+	std::string text = tr("encoder.progress", {grouped(done), grouped(total), grouped(std::llround(shownFps))});
+	if (instantFramesPerSecond >= 0)
+		text += " (" + tr("session.average_fps", {grouped(std::llround(framesPerSecond))}) + ")";
 	if (framesPerSecond > 0)
 	{
 		const int64_t left = static_cast<int64_t>(static_cast<double>(std::max<int64_t>(0, total - done)) / framesPerSecond);

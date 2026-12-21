@@ -42,9 +42,18 @@ public:
 	 * vw x vh, as {wide, high} in lowest terms ({1, 1} when it cannot be said) */
 	static std::pair<int64_t, int64_t> pixelShape(int32_t sw, int32_t sh, int32_t vw, int32_t vh);
 	/* how far an encode is, as Chimera's window says it:
-	 * "frame 1,234 / 5,000   60 fps   about 1m 4s remaining" (no time left
-	 * said until a speed is known) */
-	static std::string progressText(int64_t done, int64_t total, double framesPerSecond);
+	 * "frame 1,234 / 5,000   42 fps (avg 60 fps)   about 1m 3s remaining"
+	 * when instantFramesPerSecond >= 0 (user-decided, 2026-12-21, issue 864),
+	 * or a single speed when omitted (no time left said until average speed > 0) */
+	static std::string progressText(int64_t done, int64_t total, double framesPerSecond, double instantFramesPerSecond = -1);
+	/* Rolling 1-second frame-rate window for Encode Video's instant FPS */
+	struct RecentRate
+	{
+		static constexpr double kWindowSeconds = 1.0;
+		std::vector<std::pair<double, int64_t>> samples;
+		void reset(double nowSeconds = 0.0, int64_t frames = 0);
+		double update(double nowSeconds, int64_t frames);
+	};
 	/* the ffmpeg the encode runs: CHIMERA_FFMPEG, else beside the program,
 	 * else the build's; "" when there is none */
 	std::string ffmpegPath() const;
@@ -82,7 +91,7 @@ public:
 	 * writing after that; an encode of one step stays 0 */
 	Property<int64_t> step{0};
 	Property<int64_t> framesDone{0}, frameCount{0};
-	Property<double> framesPerSecond{0}, secondsLeft{0};
+	Property<double> framesPerSecond{0}, instantFramesPerSecond{0}, secondsLeft{0};
 	/* the sound's peaks lately, 0 to 1 a side: the speakers are quiet while encoding */
 	Property<double> levelLeft{0}, levelRight{0};
 	/* the file last written, to open */

@@ -15990,6 +15990,73 @@ bool encodeFromPowerOn(const char *package, const char *rom)
 	return true;
 }
 
+/* View > Display FPS updates with live instant FPS while Encode Video borrows
+ * the machine (user-decided, 2026-12-21, issue 864), tracking speed changes
+ * across the encode instead of staying frozen at its pre-encode value. */
+bool encodeInstantFps(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-encode-fps-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	session.showFps.set(true);
+	PianoRollViewModel roll(d, inputs, session);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get() && session.hasProject.get(); }, 60));
+	CHECK(roll.run("fill", {int64_t{5000}}, error).has_value());
+	CHECK(d.until([&] { return roll.frameCount.get() >= 5000; }, 20));
+	CHECK(session.fps.get() == 0.0);
+
+	std::atomic<bool> slowPhase{false};
+	int ended = -1;
+	std::string why;
+	session.borrowMachine(
+		0, 4999,
+		[&](ce_session *, std::string &) {
+			if (slowPhase.load())
+				std::this_thread::sleep_for(std::chrono::milliseconds(40));
+			else
+			{
+				const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+				while (std::chrono::steady_clock::now() < until) std::this_thread::yield();
+			}
+			return true;
+		},
+		[] {},
+		[&](int e, std::string w) {
+			ended = e;
+			why = std::move(w);
+		});
+
+	const bool sawFast = d.until([&] { return session.fps.get() > 80.0 || ended >= 0; }, 10);
+	const double fastFps = session.fps.get();
+	const std::string fastText = session.fpsText.get();
+	slowPhase.store(true);
+	const bool sawSlow = sawFast && ended < 0 &&
+		d.until([&] { return (session.fps.get() > 5.0 && session.fps.get() < 45.0 && session.fps.get() < fastFps * 0.5) || ended >= 0; }, 10);
+	const double slowFps = session.fps.get();
+	const std::string slowText = session.fpsText.get();
+	session.stopBorrow();
+	CHECK(d.until([&] { return ended >= 0; }, 20));
+	std::printf("encode instant fps: fast=%.1f (%s), slow=%.1f (%s), ended=%d\n",
+		fastFps, fastText.c_str(), slowFps, slowText.c_str(), ended);
+	CHECK(sawFast && fastFps > 80.0 && fastText.size() > 4 && fastText != "0 fps" && fastText.substr(fastText.size() - 4) == " fps");
+	CHECK(sawSlow && slowFps > 5.0 && slowFps < 45.0 && slowFps < fastFps * 0.5 && slowText != fastText);
+	CHECK(session.isOpen.get() && !session.running.get());
+
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return true;
+}
+
 /* Encode Video's One file at the largest size (user-decided, 2026-12-13,
  * issue 815). The synthetic core's picture changes size every ten frames
  * (its changingSize setting): 128x120, then 64x60. Without the option the
@@ -16369,6 +16436,8 @@ bool encodeVideo(const char *package, const char *rom)
 		CHECK(lua.run("ended = 0 event.onframeend(function() ended = ended + 1 end)", "count", error));
 		int composed = 0, withOsd = 0, elsewhere = 0, w = 0, h = 0;
 		double shownW = 0, shownH = 0;
+		std::string polledStatus;
+		double polledInstant = 0, polledAvg = 0;
 		const auto window = std::this_thread::get_id();
 		encoder.compose = [&](std::vector<uint32_t> &pixels, int32_t &pw, int32_t &ph, double sw, double sh, bool osd) {
 			composed++;
@@ -16386,6 +16455,14 @@ bool encodeVideo(const char *package, const char *rom)
 			w = pw;
 			h = ph;
 			pixels[0] = 0xFF123456u;
+			if (composed == 5)
+			{
+				std::string pollErr;
+				encoder.run("poll", {}, pollErr);
+				polledStatus = encoder.status.get();
+				polledInstant = encoder.instantFramesPerSecond.get();
+				polledAvg = encoder.framesPerSecond.get();
+			}
 		};
 		encoder.captureLua.set(true);
 		encoder.audioSync.set(false);
@@ -16396,6 +16473,7 @@ bool encodeVideo(const char *package, const char *rom)
 		CHECK(encoder.run("start", {}, error).has_value());
 		CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
 		CHECK(encoder.phase.get() == "done" && composed == 10 && withOsd == 0 && elsewhere == 0 && w > 0 && h > 0);
+		CHECK(polledInstant > 0 && polledAvg > 0 && polledStatus.find("(avg ") != std::string::npos);
 		/* in every frame of the file */
 		const std::string raw = readFile(dir / "lua.raw");
 		bool marked = raw.size() == static_cast<size_t>(w) * h * 4 * 10;
@@ -16588,6 +16666,36 @@ void nutMuxer()
 	CHECK(EncoderViewModel::progressText(5, 10, 0) == "frame 5 / 10   0 fps");
 	CHECK(EncoderViewModel::progressText(100, 222100, 60) == "frame 100 / 222,100   60 fps   about 1h 1m remaining");
 	CHECK(EncoderViewModel::progressText(9, 10, 2) == "frame 9 / 10   2 fps   about 0s remaining");
+	/* instant FPS beside average FPS in Encode Video status (user-decided, 2026-12-21, issue 864) */
+	CHECK(EncoderViewModel::progressText(1234, 5000, 59.6, 42.3) == "frame 1,234 / 5,000   42 fps (avg 60 fps)   about 1m 3s remaining");
+	CHECK(EncoderViewModel::progressText(5, 10, 0, 0) == "frame 5 / 10   0 fps (avg 0 fps)");
+	CHECK(EncoderViewModel::progressText(1234, 5000, 59.6, 0) == "frame 1,234 / 5,000   0 fps (avg 60 fps)   about 1m 3s remaining");
+	/* rolling 1-second rate window ignores winding, tracks drops and speedups, and resets on a new pass */
+	{
+		EncoderViewModel::RecentRate rate;
+		rate.reset(0.0, 0);
+		CHECK(rate.update(1.0, 0) == 0.0);
+		CHECK(rate.update(2.0, 0) == 0.0);
+		/* first frames after 2 s of winding: 12 frames in 0.2 s -> 60 fps */
+		CHECK(std::fabs(rate.update(2.2, 12) - 60.0) < 0.01);
+		/* steady 100 fps for 10 seconds */
+		rate.reset(0.0, 0);
+		double last = 0;
+		for (int i = 1; i <= 50; i++) last = rate.update(i * 0.2, i * 20);
+		CHECK(std::fabs(last - 100.0) < 0.01);
+		/* sudden drop to 20 fps: within 1 s instant falls to 20 while cumulative avg is still ~93 fps */
+		for (int i = 1; i <= 5; i++) last = rate.update(10.0 + i * 0.2, 1000 + i * 4);
+		CHECK(std::fabs(last - 20.0) < 0.01);
+		/* sudden speedup to 200 fps: within 1 s instant climbs to 200 */
+		for (int i = 1; i <= 5; i++) last = rate.update(11.0 + i * 0.2, 1020 + i * 40);
+		CHECK(std::fabs(last - 200.0) < 0.01);
+		/* stalled for 1 s: instant drops to 0 */
+		for (int i = 1; i <= 5; i++) last = rate.update(12.0 + i * 0.2, 1220);
+		CHECK(last == 0.0);
+		/* second pass starts back at frame 0: resets cleanly */
+		CHECK(rate.update(13.2, 0) == 0.0);
+		CHECK(std::fabs(rate.update(13.4, 10) - 50.0) < 0.01);
+	}
 }
 
 /* Encode Video's suggested file (issue 816): named for the open project, in
@@ -22692,6 +22800,7 @@ int main(int argc, char **argv)
 		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
 		else if (name == "encodeLargest") ran = encodeLargest(argv[1], argv[2]);
 		else if (name == "encodeVideo") ran = encodeVideo(argv[1], argv[2]);
+		else if (name == "encodeInstantFps") ran = encodeInstantFps(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;
 		else if (name == "mcpTools") mcpTools(), ran = true;
@@ -22800,6 +22909,7 @@ int main(int argc, char **argv)
 			ranMachine = turboSeekCancel(argv[1], argv[2]) && ranMachine;
 			ranMachine = encodeVideo(argv[1], argv[2]) && ranMachine;
 			ranMachine = encodeFromPowerOn(argv[1], argv[2]) && ranMachine;
+			ranMachine = encodeInstantFps(argv[1], argv[2]) && ranMachine;
 			ranMachine = luaTastudio(argv[1], argv[2]) && ranMachine;
 			ranMachine = throttles(argv[1], argv[2]) && ranMachine;
 			ranMachine = autoholdAndAutofire(argv[1], argv[2]) && ranMachine;
