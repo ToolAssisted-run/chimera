@@ -95,6 +95,9 @@ while (chimera.pianoRoll.frameCount < 5 or not chimera.session.unsaved) and os.t
 SAVED = """
 client.pause()
 tastudio.setrecording(false)
+local p = os.time()
+while not client.ispaused() and os.time() < p + 10 do emu.yield() end
+for _ = 1, 5 do emu.yield() end
 chimera.session.saveProject()
 local s = os.time()
 while chimera.session.unsaved and os.time() < s + 20 do emu.yield() end
