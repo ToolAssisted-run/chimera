@@ -708,6 +708,7 @@ int64_t LuaBridge::startCodeHere(const std::string &code, const std::string &chu
 
 bool LuaBridge::resume(int64_t id, std::string &error)
 {
+	if (active_.count(id) != 0) return true;
 	Script *s = find(id);
 	if (s == nullptr || s->thread == LUA_NOREF) return true;
 	lua_rawgeti(L_, LUA_REGISTRYINDEX, s->thread);
@@ -715,6 +716,7 @@ bool LuaBridge::resume(int64_t id, std::string &error)
 	const int64_t was = enterScript(id);
 	const int64_t outer = resuming_;
 	resuming_ = id;
+	active_.insert(id);
 	int results = 0;
 	int status = LUA_ERRRUN;
 	if (co != nullptr)
@@ -722,6 +724,7 @@ bool LuaBridge::resume(int64_t id, std::string &error)
 		const Running running(*this);
 		status = lua_resume(co, L_, 0, &results);
 	}
+	active_.erase(id);
 	resuming_ = outer;
 	enterScript(was);
 	bool ok = true;
@@ -778,7 +781,7 @@ void LuaBridge::stopHere(int64_t id, bool clearShapes)
 	if (s == nullptr) return;
 	/* already being stopped (an OnExit function of its own asking again) */
 	if (s->state == State::Stopped) return;
-	if (resuming_ == id)
+	if (resuming_ == id || active_.count(id) != 0)
 	{
 		/* its own code asked: it stops once that code waits or ends */
 		s->stopAfter = true;
@@ -1291,6 +1294,7 @@ bool LuaBridge::resumeRunning(bool frames, bool *ran)
 	bool stopped = false;
 	for (const int64_t id : ids)
 	{
+		if (active_.count(id) != 0) continue;
 		const Script *s = find(id);
 		if (s == nullptr || s->state != State::Running) continue;
 		if (ran != nullptr) *ran = true;

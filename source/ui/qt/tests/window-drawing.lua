@@ -18,6 +18,7 @@ end
 -- two screenshots (issue 697): the machine's 128x120 in its own shape, then
 -- with Display's ratio at 4:3; no frame runs between them,
 -- so both are of the same one
+local wantW, wantH = client.screenwidth(), client.screenheight()
 client.screenshot(os.getenv("CHIMERA_DRAW_SHOT") .. "-own.png")
 local mode = chimera.display.aspectMode
 chimera.display.ratioX = 4
@@ -25,6 +26,17 @@ chimera.display.ratioY = 3
 chimera.display.aspectMode = 3
 client.screenshot(os.getenv("CHIMERA_DRAW_SHOT") .. "-4to3.png")
 chimera.display.aspectMode = mode
+-- Let the window settle back to its restored size after the temporary 4:3
+-- switch so a queued resize cannot land mid-encode and split osd.raw.
+for _ = 1, 2 do
+	draw()
+	emu.frameadvance()
+end
+for _ = 1, 60 do
+	if client.screenwidth() == wantW and client.screenheight() == wantH then break end
+	draw()
+	emu.frameadvance()
+end
 local watch = client.gettool("ramwatch")
 for address = 0, 2 do watch.add(memory.getcurrentmemorydomain(), address, 1, 0, false, "") end
 client.gettool("ramsearch").newSearch()

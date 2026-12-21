@@ -2236,6 +2236,25 @@ int main(int argc, char **argv)
 				finish();
 			});
 		}
+		else if (anyProject || !gameGiven.isEmpty())
+		{
+			/* paused with a project or game on the command line: wait for it to
+			 * open before starting the measure timer so a slow CI runner does
+			 * not take the screenshot before the game appears */
+			auto armed = std::make_shared<bool>(false);
+			auto arm = [&session, &app, armed, measureMs, finish] {
+				if (!session.isOpen.get() || *armed) return;
+				*armed = true;
+				QTimer::singleShot(measureMs, &app, finish);
+			};
+			measureWatch = session.isOpen.changed.connect(arm);
+			arm();
+			QTimer::singleShot(30000, &app, [armed, finish] {
+				if (*armed) return;
+				*armed = true;
+				finish();
+			});
+		}
 		else
 			QTimer::singleShot(measureMs, &app, finish);
 	}

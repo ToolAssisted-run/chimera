@@ -2872,8 +2872,8 @@ void SessionViewModel::loop()
 				scriptTurnOnMachine(scriptsBeforeM_);
 				scriptTurnOnMachine(scriptsAfterM_);
 			}
-			else if (scriptsNowOnMachine())
-				scriptsIdleM_();
+			else
+				scriptTurnOnMachine(scriptsIdleM_);
 			continue;
 		}
 		if (keepTick)
@@ -7726,9 +7726,32 @@ void SessionViewModel::passOnMachine(int64_t frames, bool stepping, bool goingBa
 
 void SessionViewModel::saveTo(const std::string &path)
 {
-	const uint64_t gen = changeGen_;
+	uint64_t gen = 0;
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		gen = changeGen_;
+	}
 	submit([this, path, gen] {
-		if (saveProjectOnMachine(path)) later([this, gen] { savedAt(gen); });
+		if (saveProjectOnMachine(path))
+		{
+			/* Clear the unsaved flag and remove the crash copy on the machine
+			 * thread before returning to the loop if nothing changed on the
+			 * window thread since the save started. Otherwise unsavedM_ stays
+			 * true until savedAt runs on the window thread and a due recovery
+			 * write can start right after the save, blocking the drop job on
+			 * the machine thread. */
+			bool clean = false;
+			{
+				std::lock_guard<std::mutex> lock(m_);
+				if (changeGen_ == gen)
+				{
+					unsavedM_.store(false);
+					clean = true;
+				}
+			}
+			if (clean) dropRecoveryOnMachine(recoveryDirOf(projectM_));
+			later([this, gen] { savedAt(gen); });
+		}
 		else later([this] { saveFailures.set(saveFailures.get() + 1); });
 	});
 }
@@ -7760,13 +7783,13 @@ std::string SessionViewModel::backupPathFor(const std::string &projectFile) cons
 void SessionViewModel::markChanged()
 {
 	if (!hasProject.get()) return;
-	changeGen_++;
-	unsavedM_.store(true);
-	if (!unsaved.get()) unsaved.set(true);
-	/* the machine keeps the work against a crash from now: a paused one is woken to */
 	{
 		std::lock_guard<std::mutex> lock(m_);
+		changeGen_++;
+		unsavedM_.store(true);
 	}
+	if (!unsaved.get()) unsaved.set(true);
+	/* the machine keeps the work against a crash from now: a paused one is woken to */
 	cv_.notify_all();
 }
 
@@ -7774,22 +7797,19 @@ void SessionViewModel::savedAt(uint64_t gen)
 {
 	/* a change made while the save was on its way is still unsaved */
 	if (gen != changeGen_) return;
-	unsavedM_.store(false);
 	unsaved.set(false);
-	/* the work kept against a crash is in the project now; one kept between
-	 * the save and this goes too, and a change since is kept again at once */
-	submit([this] {
-		if (!unsavedM_.load()) dropRecoveryOnMachine(recoveryDirOf(projectM_));
-	});
 }
 
 void SessionViewModel::projectSwitched()
 {
 	/* a project opens read only, as Chimera's TAStudio does */
 	recordingMode.set(false);
-	changeGen_++;
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		changeGen_++;
+		unsavedM_.store(false);
+	}
 	unsavedWaiting_ = false;
-	unsavedM_.store(false);
 	unsaved.set(false);
 }
 
