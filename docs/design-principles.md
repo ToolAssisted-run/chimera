@@ -28661,3 +28661,67 @@ What changed:
   without `ffmpeg` and the 5 X11 tests failed locally with exit 250 for missing
   `libxcb-cursor0`, both verified on CI), `tests/synth/run-witness.sh` passed
   (`134 ok, 0 failed`), and `tools/check-no-network.sh` passed.
+
+## Rewinding can leave the game playing (user-decided, 2026-12-24, issue 868)
+
+Rewinding always left the game paused afterwards: holding the Rewind hotkey
+stopped playback and never resumed it on release, and TAStudio's `<` step-back
+button and right-click plus wheel up went through the regular seek path, which
+always paused. A user asked for an option in TAStudio settings to keep the game
+unpaused when rewinding or loading states.
+
+Branch loading (Chimera's savestates in TAStudio) already has "Keep playing
+after loading a branch" in TAStudio Settings > Misc (user-decided, 2026-12-09,
+issue 786). The owner decided to add a separate "Keep playing after rewinding"
+checkbox right below it, off by default, covering the Rewind hotkey, TAStudio's
+`<` button, and right-click + wheel up.
+
+**What changed.**
+- `SessionViewModel` (`source/ui/viewmodel/include/chimera/vm/session_vm.hpp`,
+  `source/ui/viewmodel/src/session_vm.cpp`) adds `keepPlayingAfterRewind`
+  (default `false`, persisted in `config` via `source/ui/qt/main.cpp`), a
+  `rewindBack` command for TAStudio's `<` button, and shared helpers
+  `playingByItselfOnMachine()` and `resumePlayingOnMachine()`.
+- `TAStudioSettings.qml` adds "Keep playing after rewinding" with tooltip under
+  "Keep playing after loading a branch" on the Misc tab, with translations in
+  all 26 language files (`languages/*.json`). `TAStudio.qml`'s `<` button now
+  calls `session.run("rewindBack")`.
+- Off, nothing changes: rewinding always pauses.
+- On, when the game is playing by itself (running, not in a seek or restore,
+  and not running because Frame Advance is held):
+  - **Rewind hotkey** (`holdRewind`): remembers that the game was playing when
+    Rewind goes down, steps back while held, and resumes playing when Rewind is
+    released. Rewinding while paused stays paused. Pressing Pause, Frame
+    Advance, a seek, or loading a branch while holding Rewind cancels the
+    pending resume.
+  - **TAStudio `<` button (`rewindBack`) and right-click + wheel up
+    (`wheelSeek` with `notches > 0`)**: seeks back and resumes playing once
+    landed, including after a replay with Turbo Seek off, a multi-piece Turbo
+    seek, or a long seek confirmed through its dialog (Cancel puts the game
+    back playing; Stop here stays paused where it stopped). Stepping back while
+    paused stays paused.
+  - **Unchanged**: right-click + wheel down (frame advance forward) and
+    ordinary seeks (clicking a frame, markers, Jump To) still pause.
+  - **"Automatically pause at end of movie"** works the same as for branch
+    loads: landing before the movie's end pauses when playback reaches the end.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- New test `view models, rewind keeps playing` (`rewindKeepsPlaying` in
+  `source/ui/viewmodel/tests/test_vm.cpp`, registered in
+  `source/ui/meson.build`): passes (`0 checks failed`), covering option off
+  (hotkey, `<`, wheel up all pause), option on while playing (hotkey, `<` with
+  Turbo Seek on and off on an empty greenzone, wheel up, long rewind seek
+  confirmed/cancelled/stopped), option on while paused, Pause pressed during
+  held Rewind, Rewind during held Frame Advance, wheel down, and ordinary
+  `seekAsking`.
+- Negative control: disabling resume in `holdRewind` and `seekAsAskedOnMachine`
+  caused `view models, rewind keeps playing` to fail 6 checks across the
+  hotkey, `<`, and wheel-up paths before timing out.
+- `view models, branch keeps playing` passed (`0 checks failed`), `window
+  texts` passed (`3487 checks, 0 failed`), `translations` passed (`43 checks,
+  0 failed`), full `meson test` passed 144 of 149 tests (the 5 X11 tests failed
+  locally with exit 250 for missing `libxcb-cursor0`, verified on CI),
+  `tests/synth/run-witness.sh` passed (`134 ok, 0 failed`),
+  `tools/check-no-network.sh` passed, and `tools/check-texts.py` passed (`0
+  texts in the code`). Not tried by hand in the desktop window or on Windows
+  or macOS locally (CI builds and tests Linux, Windows, and macOS).

@@ -1285,6 +1285,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		pauseAtEnd, true);
 	expose("rewindStep", "how many frames a step of rewind goes back", rewindStep, true);
 	expose("rewindStepFast", "how many frames a step of rewind goes back while fast forwarding", rewindStepFast, true);
+	expose("keepPlayingAfterRewind", "rewinding while the game plays (Rewind hotkey, TAStudio's < button, or "
+		"right-click + wheel up) goes on playing once let go or landed; rewinding while paused stays paused. Off, "
+		"rewinding pauses (issue 868)", keepPlayingAfterRewind, true);
 	expose("autosaveSeconds", "save a project with changes by itself every so many seconds; 0 never", autosaveSeconds, true);
 	expose("autosaveAsBackup", "the autosave writes a backup (no greenzone) instead of the project's own file",
 		autosaveAsBackup, true);
@@ -1300,6 +1303,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 	rewindFastWatch_ = rewindStepFast.changed.connect([this] {
 		if (rewindStepFast.get() < 1) rewindStepFast.set(1);
 		rewindStepFastM_.store(rewindStepFast.get());
+	});
+	keepPlayingAfterRewindWatch_ = keepPlayingAfterRewind.changed.connect([this] {
+		keepPlayingAfterRewindM_.store(keepPlayingAfterRewind.get());
 	});
 	autosaveWatch_ = autosaveSeconds.changed.connect([this] {
 		if (autosaveSeconds.get() < 0) autosaveSeconds.set(0);
@@ -2056,6 +2062,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		submit([this] {
 			if (s_ == nullptr) return;
 			endTurboSeekOnMachine();
+			rewindResumeM_ = false;
+			resumeAfterSeekM_ = false;
+			if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 			runningM_ = true;
 			/* played on, a seek that plays is over: the machine runs on past it */
 			pauseOnFrameM_ = -1;
@@ -2069,6 +2078,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		[this](const Args &, std::string &) -> Value {
 		submit([this] {
 			endTurboSeekOnMachine();
+			rewindResumeM_ = false;
+			resumeAfterSeekM_ = false;
+			if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 			runningM_ = false;
 			runOnAfterRestoreM_ = false;
 			pauseOnFrameM_ = -1;
@@ -2082,6 +2094,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 		submit([this] {
 			if (s_ == nullptr) return;
 			endTurboSeekOnMachine();
+			rewindResumeM_ = false;
+			resumeAfterSeekM_ = false;
+			if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 			runningM_ = false;
 			runOnAfterRestoreM_ = false;
 			passOnMachine(1, true, false);
@@ -2231,6 +2246,17 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			submit([this] { stopLongSeekOnMachine(); });
 			return {};
 		});
+	command("rewindBack", "goes back one frame (TAStudio's < button): asks first when long, and keeps playing "
+		"afterwards when keepPlayingAfterRewind is on and the game was playing (issue 868)", {},
+		[this](const Args &, std::string &) -> Value {
+			submit([this] {
+				if (s_ == nullptr) return;
+				const int64_t at = ce_session_frame(s_);
+				if (at <= 0) return;
+				seekAskingOnMachine(at - 1, true);
+			});
+			return {};
+		}, &isOpen);
 	/* the first notch from the frame the machine is on: a target kept from an
 	 * earlier hold took the person back there after they had moved on */
 	command("wheelSeek", "the wheel turned with the right button held over TAStudio, as Chimera's: a frame back a notch "
@@ -2243,8 +2269,9 @@ SessionViewModel::SessionViewModel(Dispatcher &dispatcher, InputLog &inputs)
 			const int64_t from = first || wheelTarget_ < 0 ? frame.get() : wheelTarget_;
 			const int64_t target = std::max<int64_t>(0, from - notches);
 			wheelTarget_ = target;
-			/* the person's: a long one asks first (issue 595) */
-			submit([this, target] { seekAskingOnMachine(target); });
+			/* the person's: a long one asks first (issue 595); turning up rewinds (issue 868) */
+			const bool rewinding = notches > 0;
+			submit([this, target, rewinding] { seekAskingOnMachine(target, rewinding); });
 			return target;
 		}, &isOpen);
 	command("seekToRestore", "goes back to the frame the first of a run of edits found the machine on (Chimera's green arrow)",
@@ -2567,6 +2594,8 @@ void SessionViewModel::holdFrameAdvance(bool down)
 		if (down)
 		{
 			endTurboSeekOnMachine();
+			rewindResumeM_ = false;
+			resumeAfterSeekM_ = false;
 			runningM_ = false;
 			/* Skip Lag Frames: on past lag frames, a few seconds' worth at most */
 			steppingM_ = true;
@@ -2608,8 +2637,16 @@ void SessionViewModel::holdRewind(bool down)
 		if (s_ == nullptr) return;
 		if (down)
 		{
+			/* Keep playing after rewinding (user-decided, 2026-12-24, issue 868):
+			 * remember whether the game was playing by itself when Rewind went
+			 * down, so releasing it resumes playing from where rewind stopped. */
+			const bool resume = holdM_ == Hold::Rewind
+				? rewindResumeM_
+				: keepPlayingAfterRewindM_.load() && (playingByItselfOnMachine() || resumeAfterSeekM_);
 			endTurboSeekOnMachine();
 			runningM_ = false;
+			resumeAfterSeekM_ = false;
+			rewindResumeM_ = resume;
 			later([this] { running.set(false); });
 			if (frameM_ > 0) seekOnMachine(std::max<int64_t>(0, frameM_ - (fastM_ || turboM_ ? rewindStepFastM_.load() : rewindStepM_.load())));
 			holdM_ = Hold::Rewind;
@@ -2617,7 +2654,12 @@ void SessionViewModel::holdRewind(bool down)
 			due_ = Clock::now() + std::chrono::milliseconds(500);
 		}
 		else if (holdM_ == Hold::Rewind)
+		{
+			const bool resume = rewindResumeM_ && keepPlayingAfterRewindM_.load();
+			rewindResumeM_ = false;
 			holdM_ = Hold::None;
+			if (resume) resumePlayingOnMachine();
+		}
 	});
 }
 
@@ -2976,6 +3018,9 @@ void SessionViewModel::freeSessionOnMachine()
 	if (s_ == nullptr) return;
 	/* a turbo seek under way was this machine's, and so were a long seek and a question about one */
 	turboSeekToM_ = -1;
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	if (longSeekM_) endLongSeekOnMachine();
 	dropQuestionOnMachine();
 	for (const Hooks &h : hooksM_)
@@ -3188,15 +3233,19 @@ int64_t SessionViewModel::clockOnMachine() const
 	return clock < 0 ? CE_CLOCK_START_DEFAULT : clock;
 }
 
-void SessionViewModel::seekAsAskedOnMachine(int64_t target)
+void SessionViewModel::seekAsAskedOnMachine(int64_t target, bool playOn)
 {
+	const bool resume = playOn && keepPlayingAfterRewindM_.load() && (playingByItselfOnMachine() || resumeAfterSeekM_);
+	rewindResumeM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	restoreToM_ = -1;
 	runOnAfterRestoreM_ = false;
 	turboSeekToM_ = -1;
 	runningM_ = false;
 	pauseOnFrameM_ = -1;
 	mcpFastM_ = false;
-	later([this] { running.set(false); seekingTo.set(-1); });
+	resumeAfterSeekM_ = resume;
+	if (!resume) later([this] { running.set(false); seekingTo.set(-1); });
 	/* Turbo seek off, as Chimera's: what the greenzone holds is gone to at
 	 * once (from its state at or before the frame), and the rest is played at
 	 * the machine's own speed, every frame drawn */
@@ -3218,7 +3267,16 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 				else seekOnMachine(std::max<int64_t>(stored + 1, 0), false);
 			}
 			const int64_t at = ce_session_frame(s_);
-			if (at == target) return;
+			if (at == target)
+			{
+				if (resumeAfterSeekM_)
+				{
+					resumeAfterSeekM_ = false;
+					if (keepPlayingAfterRewindM_.load()) resumePlayingOnMachine();
+					else later([this] { running.set(false); seekingTo.set(-1); });
+				}
+				return;
+			}
 			if (at < target)
 			{
 				extendOnMachine(target, false);
@@ -3242,6 +3300,11 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 		{
 			if (from != length) seekOnMachine(length, false, false);
 			if (ce_session_frame(s_) == length) extendOnMachine(target, true);
+			else
+			{
+				resumeAfterSeekM_ = false;
+				if (resume) later([this] { running.set(false); seekingTo.set(-1); });
+			}
 			return;
 		}
 		if (end - 1 - start > kTurboPieceFrames)
@@ -3253,11 +3316,23 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target)
 			turboBegan_ = Clock::now();
 			/* its progress counted from where the replay sets off: going back, the frame it
 			 * was on is past the target, and the status line showed none (issue 595) */
-			later([this, start, target] { seekFrom.set(start); seekingTo.set(target); });
+			later([this, start, target, resume] {
+				if (resume) running.set(false);
+				seekFrom.set(start);
+				seekingTo.set(target);
+			});
 			return;
 		}
 	}
 	seekOnMachine(target);
+	if (resumeAfterSeekM_)
+	{
+		resumeAfterSeekM_ = false;
+		if (s_ != nullptr && ce_session_frame(s_) == target && keepPlayingAfterRewindM_.load())
+			resumePlayingOnMachine();
+		else
+			later([this] { running.set(false); seekingTo.set(-1); });
+	}
 }
 
 void SessionViewModel::extendOnMachine(int64_t target, bool fast)
@@ -3282,6 +3357,9 @@ void SessionViewModel::restoreOnMachine(int64_t target)
 	 * runs on once there (restoredOnMachine, issue 454) */
 	restoreToM_ = -1;
 	turboSeekToM_ = -1;
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	runningM_ = false;
 	pauseOnFrameM_ = -1;
 	mcpFastM_ = false;
@@ -3381,6 +3459,12 @@ void SessionViewModel::turboSeekPieceOnMachine()
 		}
 		seekOnMachine(target, !restoring);
 		if (restoring) restoredOnMachine();
+		else if (resumeAfterSeekM_)
+		{
+			resumeAfterSeekM_ = false;
+			if (s_ != nullptr && ce_session_frame(s_) == target && keepPlayingAfterRewindM_.load())
+				resumePlayingOnMachine();
+		}
 		const int64_t ran = target - turboFrom_;
 		const double ms = std::chrono::duration<double, std::milli>(Clock::now() - turboBegan_).count();
 		later([this, ran, ms] {
@@ -3397,6 +3481,7 @@ void SessionViewModel::turboSeekPieceOnMachine()
 		/* stopped (rewind let go, the window closing): where it reached, with
 		 * one frame more for its picture, as any replay stopped (issue 559) */
 		turboSeekToM_ = -1;
+		resumeAfterSeekM_ = false;
 		landHereOnMachine();
 		if (restoring) restoredOnMachine();
 		later([this] { seekingTo.set(-1); });
@@ -3407,6 +3492,7 @@ void SessionViewModel::turboSeekPieceOnMachine()
 		/* the window edited the movie under it, or it cannot go on: it lands where it is
 		 * (a way back after an edit as if there, so the edit's turn goes on to its frame) */
 		turboSeekToM_ = -1;
+		resumeAfterSeekM_ = false;
 		seekOnMachine(std::min<int64_t>(target, ce_session_frame(s_)), !restoring);
 		if (restoring) restoredOnMachine();
 		later([this] { seekingTo.set(-1); });
@@ -3545,7 +3631,7 @@ SessionViewModel::SeekPlan SessionViewModel::planSeekOnMachine(int64_t target, b
 	return p;
 }
 
-void SessionViewModel::seekAskingOnMachine(int64_t target)
+void SessionViewModel::seekAskingOnMachine(int64_t target, bool playOn)
 {
 	if (s_ == nullptr) return;
 	/* a question about another seek is let go: the person has asked for this one */
@@ -3559,13 +3645,14 @@ void SessionViewModel::seekAskingOnMachine(int64_t target)
 	std::vector<uint8_t> probe;
 	if (!isLongSeek(plan.seconds, longSeekSecondsM_.load()) || !stateInMemoryOnMachine(probe))
 	{
-		seekAsAskedOnMachine(target);
+		seekAsAskedOnMachine(target, playOn);
 		return;
 	}
 	probe = {};
 	/* asked, and nothing moves until it is answered: the machine runs on if it was running */
 	Asked asked;
 	asked.target = target;
+	asked.playOn = playOn;
 	askOnMachine(std::move(asked), seekQuestion(false, turboSeekM_.load(), ce_session_measured_fps(s_, 0), target, plan.from,
 		plan.frames, plan.fps, plan.seconds), plan);
 }
@@ -3603,10 +3690,10 @@ void SessionViewModel::answerOnMachine(bool go)
 	if (!go || s_ == nullptr) return;
 	/* a branch's load: the person's, which the branches go on with */
 	if (asked.go) later(asked.go);
-	else longSeekOnMachine(asked.target);
+	else longSeekOnMachine(asked.target, asked.playOn);
 }
 
-void SessionViewModel::longSeekOnMachine(int64_t target)
+void SessionViewModel::longSeekOnMachine(int64_t target, bool playOn)
 {
 	if (s_ == nullptr) return;
 	const bool turbo = turboSeekM_.load();
@@ -3616,11 +3703,12 @@ void SessionViewModel::longSeekOnMachine(int64_t target)
 	LongSeek ls;
 	if (!isLongSeek(plan.seconds, longSeekSecondsM_.load()) || !keepStartOnMachine(ls))
 	{
-		seekAsAskedOnMachine(target);
+		seekAsAskedOnMachine(target, playOn);
 		return;
 	}
 	ls.target = target;
 	ls.turbo = turbo;
+	ls.resumeAfter = playOn && keepPlayingAfterRewindM_.load() && ls.wasRunning;
 	beginLongSeekOnMachine(std::move(ls), plan);
 }
 
@@ -3653,7 +3741,7 @@ bool SessionViewModel::keepStartOnMachine(LongSeek &ls)
 	ls.moves = movesM_;
 	ls.rerecords = ce_session_rerecords(s_);
 	/* running by itself, not on its way somewhere: it runs on once back */
-	ls.wasRunning = runningM_ && pauseOnFrameM_ < 0 && turboSeekToM_ < 0 && restoreToM_ < 0;
+	ls.wasRunning = playingByItselfOnMachine() || resumeAfterSeekM_;
 	screen.takeIfNewer(UINT64_MAX, ls.picture);
 	return true;
 }
@@ -3661,6 +3749,8 @@ bool SessionViewModel::keepStartOnMachine(LongSeek &ls)
 void SessionViewModel::beginLongSeekOnMachine(LongSeek ls, const SeekPlan &plan)
 {
 	/* what a seek asked for ends: a seek or a way back under way, the machine running, a long seek before it */
+	rewindResumeM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	restoreToM_ = -1;
 	runOnAfterRestoreM_ = false;
 	turboSeekToM_ = -1;
@@ -3668,6 +3758,7 @@ void SessionViewModel::beginLongSeekOnMachine(LongSeek ls, const SeekPlan &plan)
 	pauseOnFrameM_ = -1;
 	mcpFastM_ = false;
 	if (longSeekM_) endLongSeekOnMachine();
+	resumeAfterSeekM_ = ls.resumeAfter;
 	const int64_t target = ls.target, from = plan.from;
 	const bool turbo = ls.turbo;
 	ls.from = from;
@@ -3691,6 +3782,7 @@ void SessionViewModel::beginLongSeekOnMachine(LongSeek ls, const SeekPlan &plan)
 			const std::string why = tr("session.could_not_seek", {std::to_string(from), ce_session_last_error(s_)});
 			later([this, why] { status.set(why); });
 			frameM_ = ce_session_frame(s_);
+			resumeAfterSeekM_ = false;
 			endLongSeekOnMachine();
 			later([this] { seekingTo.set(-1); running.set(false); });
 			report(-1, -1, -1, -1, -1);
@@ -3796,6 +3888,8 @@ void SessionViewModel::cancelLongSeekOnMachine()
 	runningM_ = false;
 	restoreToM_ = -1;
 	runOnAfterRestoreM_ = false;
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
 	const int64_t reached = ce_session_frame(s_);
 	/* a branch's load: the movie before it, back */
 	if (ls.movie)
@@ -3869,6 +3963,8 @@ void SessionViewModel::stopLongSeekOnMachine()
 	endTurboSeekOnMachine();
 	runningM_ = false;
 	runOnAfterRestoreM_ = false;
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
 	pauseOnFrameM_ = playedSeekToM_ = -1;
 	/* a played seek run unthrottled may have stopped on a frame it did not
 	 * draw: drawn before the window is told, as every pause is (issue 794) */
@@ -5820,7 +5916,10 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 	 * 786): a machine playing by itself, not on its way somewhere, plays on
 	 * from the branch's frame. It runs no frame while the load is made, and
 	 * the window is not told it paused. */
-	playOn = playOn && runningM_ && pauseOnFrameM_ < 0 && turboSeekToM_ < 0 && restoreToM_ < 0;
+	playOn = playOn && playingByItselfOnMachine();
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	runningM_ = false;
 	if (!playOn) later([this] { running.set(false); });
 	bool fromState = false;
@@ -5927,6 +6026,28 @@ void SessionViewModel::loadBranchOnMachine(const Branch &b, const std::function<
 	report(-1, -1, -1, -1, -1);
 }
 
+bool SessionViewModel::playingByItselfOnMachine() const
+{
+	return runningM_ && pauseOnFrameM_ < 0 && turboSeekToM_ < 0 && restoreToM_ < 0 && !holdRunning_;
+}
+
+void SessionViewModel::resumePlayingOnMachine()
+{
+	if (s_ == nullptr) return;
+	/* as play: nothing on its way somewhere, the speed measured afresh */
+	restoreToM_ = turboSeekToM_ = pauseOnFrameM_ = -1;
+	runOnAfterRestoreM_ = false;
+	runningM_ = true;
+	/* "automatically pause at end of movie" pauses on the frame the movie
+	 * runs out on as it is played to: landed before the end, it pauses there;
+	 * landed on the end, it plays on past it, as a machine already at the end
+	 * does */
+	doPauseM_ = ce_session_frame(s_) < ce_session_movie_length(s_);
+	due_ = fpsSince_ = Clock::now();
+	fpsFrames_ = 0;
+	later([this] { running.set(true); seekingTo.set(-1); });
+}
+
 void SessionViewModel::playOnAfterBranchOnMachine(int64_t frame)
 {
 	if (s_ == nullptr || ce_session_frame(s_) != frame)
@@ -5934,18 +6055,7 @@ void SessionViewModel::playOnAfterBranchOnMachine(int64_t frame)
 		later([this] { running.set(false); });
 		return;
 	}
-	/* as play: nothing on its way somewhere, the speed measured afresh */
-	restoreToM_ = turboSeekToM_ = pauseOnFrameM_ = -1;
-	runOnAfterRestoreM_ = false;
-	runningM_ = true;
-	/* "automatically pause at end of movie" pauses on the frame the movie
-	 * runs out on as it is played to: landed before the branch's end, it
-	 * pauses there; landed on the end, it plays on past it, as a machine
-	 * already at the end does */
-	doPauseM_ = ce_session_frame(s_) < ce_session_movie_length(s_);
-	due_ = fpsSince_ = Clock::now();
-	fpsFrames_ = 0;
-	later([this] { running.set(true); seekingTo.set(-1); });
+	resumePlayingOnMachine();
 }
 
 bool SessionViewModel::refreshBranchStateOnMachine(const Branch &b, const Picture::Frame &fallback, bool &lagOut)
@@ -8411,17 +8521,24 @@ int32_t SessionViewModel::advanceOnMachine()
 		drawPausedFrameOnMachine();
 		later([this] { running.set(false); seekingTo.set(-1); });
 	}
-	/* a seek that plays (Turbo seek off) stops on its frame */
+	/* a seek that plays (Turbo seek off) stops on its frame, unless a rewind
+	 * step/wheel-up seek is set to keep playing (issue 868) */
 	if (pauseOnFrameM_ >= 0 && ce_session_frame(s_) >= pauseOnFrameM_)
 	{
 		const bool restoring = restoringOnMachine();
+		const bool resume = !restoring && resumeAfterSeekM_ && keepPlayingAfterRewindM_.load();
+		resumeAfterSeekM_ = false;
 		pauseOnFrameM_ = -1;
 		runningM_ = false;
-		/* a way back after an edit may run on from here: not drawn now */
-		if (!restoring) drawPausedFrameOnMachine();
-		later([this] { running.set(false); seekingTo.set(-1); });
-		/* after the stop: a way back after an edit may run on */
-		if (restoring) restoredOnMachine();
+		/* a way back after an edit, or a rewind that plays on, runs on from here */
+		if (!restoring && !resume) drawPausedFrameOnMachine();
+		if (resume) resumePlayingOnMachine();
+		else
+		{
+			later([this] { running.set(false); seekingTo.set(-1); });
+			/* after the stop: a way back after an edit may run on */
+			if (restoring) restoredOnMachine();
+		}
 	}
 	/* the step reports what it changed; here the frames added and the rate */
 	double measured = -1;
@@ -8448,6 +8565,9 @@ int32_t SessionViewModel::advanceOnMachine()
 void SessionViewModel::machineStoppedOnMachine(const char *death)
 {
 	runningM_ = false;
+	rewindResumeM_ = false;
+	resumeAfterSeekM_ = false;
+	if (holdM_ == Hold::Rewind) holdM_ = Hold::None;
 	diedM_ = true;
 	/* as Chimera's: a frozen address may be what stopped the core, and it would be written again on
 	 * the first frame after going back; the freezes are switched off, not removed */

@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Manter o quadro de cada marcador na greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuar jogando depois de carregar uma ramificação",
 		"tastudio_settings.keep_playing_after_loading_about": "Uma ramificação carregada enquanto o jogo roda continua a partir do quadro da ramificação; uma carregada em pausa continua em pausa. Desativado, carregar uma ramificação pausa o jogo. O carregamento por um script pausa de qualquer forma.",
+		"tastudio_settings.keep_playing_after_rewinding": "Continuar jogando depois de retroceder",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Retroceder enquanto o jogo roda continua jogando ao soltar ou voltar um passo; retroceder em pausa continua em pausa. Desativado, retroceder pausa o jogo.",
 		"tastudio_settings.lag_frames_to_hide": "Quadros de lag a ocultar:",
 		"tastudio_settings.load_branch_by_double_clicking": "Carregar ramificação com clique duplo",
 		"tastudio_settings.loop_to": "Voltar para: %1",

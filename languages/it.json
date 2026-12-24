@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Mantieni il fotogramma di ogni marcatore nella greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Continua a giocare dopo il caricamento di un ramo",
 		"tastudio_settings.keep_playing_after_loading_about": "Un ramo caricato mentre il gioco è in esecuzione prosegue dal fotogramma del ramo; uno caricato in pausa resta in pausa. Disattivato, caricare un ramo mette in pausa. Il caricamento da uno script mette sempre in pausa.",
+		"tastudio_settings.keep_playing_after_rewinding": "Continua a giocare dopo il riavvolgimento",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Riavvolgere mentre il gioco è in esecuzione continua a giocare una volta rilasciato o fatto un passo indietro; riavvolgere in pausa resta in pausa. Disattivato, riavvolgere mette in pausa.",
 		"tastudio_settings.lag_frames_to_hide": "Fotogrammi di lag da nascondere:",
 		"tastudio_settings.load_branch_by_double_clicking": "Carica il ramo con doppio clic",
 		"tastudio_settings.loop_to": "Torna a: %1",

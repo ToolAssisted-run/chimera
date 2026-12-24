@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Διατήρηση του καρέ κάθε δείκτη στη greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Συνέχιση παιχνιδιού μετά τη φόρτωση κλάδου",
 		"tastudio_settings.keep_playing_after_loading_about": "Ένας κλάδος που φορτώνεται ενώ το παιχνίδι τρέχει συνεχίζει από το καρέ του κλάδου· ένας που φορτώνεται σε παύση μένει σε παύση. Απενεργοποιημένο, η φόρτωση κλάδου θέτει σε παύση. Η φόρτωση από σενάριο θέτει πάντα σε παύση.",
+		"tastudio_settings.keep_playing_after_rewinding": "Συνέχιση παιχνιδιού μετά την επαναφορά",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Η επαναφορά ενώ το παιχνίδι τρέχει συνεχίζει το παιχνίδι μόλις αφήσετε το πλήκτρο ή κάνετε βήμα πίσω· η επαναφορά σε παύση μένει σε παύση. Απενεργοποιημένο, η επαναφορά θέτει σε παύση.",
 		"tastudio_settings.lag_frames_to_hide": "Καρέ καθυστέρησης προς απόκρυψη:",
 		"tastudio_settings.load_branch_by_double_clicking": "Φόρτωση κλάδου με διπλό κλικ",
 		"tastudio_settings.loop_to": "Επανάληψη έως: %1",

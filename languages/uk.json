@@ -2697,6 +2697,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Зберігати кадр кожного маркера в Greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Продовжувати гру після завантаження гілки",
 		"tastudio_settings.keep_playing_after_loading_about": "Гілка, завантажена під час гри, продовжує відтворення з кадру гілки; завантажена на паузі лишається на паузі. Якщо вимкнено, завантаження гілки ставить гру на паузу. Завантаження скриптом ставить на паузу в будь-якому разі.",
+		"tastudio_settings.keep_playing_after_rewinding": "Продовжувати гру після перемотки назад",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Перемотка назад під час гри продовжує відтворення після відпускання клавіші або кроку назад; перемотка на паузі лишається на паузі. Якщо вимкнено, перемотка назад ставить гру на паузу.",
 		"tastudio_settings.lag_frames_to_hide": "Кадри затримки для приховування:",
 		"tastudio_settings.load_branch_by_double_clicking": "Завантажувати гілку подвійним клацанням",
 		"tastudio_settings.loop_to": "Зациклити до: %1",

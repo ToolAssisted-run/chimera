@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Garder l'image de chaque marqueur dans la greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuer à jouer après le chargement d'une branche",
 		"tastudio_settings.keep_playing_after_loading_about": "Une branche chargée pendant que le jeu tourne continue depuis l'image de la branche ; une branche chargée en pause reste en pause. Désactivé, charger une branche met en pause. Le chargement par un script met en pause dans tous les cas.",
+		"tastudio_settings.keep_playing_after_rewinding": "Continuer à jouer après le retour en arrière",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Revenir en arrière pendant que le jeu tourne continue de jouer dès que vous relâchez ou reculez d'un pas ; revenir en arrière en pause reste en pause. Désactivé, revenir en arrière met en pause.",
 		"tastudio_settings.lag_frames_to_hide": "Images de lag à masquer :",
 		"tastudio_settings.load_branch_by_double_clicking": "Charger une branche par double-clic",
 		"tastudio_settings.loop_to": "Revenir à : %1",

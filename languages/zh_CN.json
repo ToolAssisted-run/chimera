@@ -2601,6 +2601,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "在绿区中保留每个标记的帧",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "加载分支后继续运行",
 		"tastudio_settings.keep_playing_after_loading_about": "游戏运行时加载的分支会从该分支的帧继续运行；暂停时加载的分支保持暂停。关闭时，加载分支会暂停。脚本的加载总是暂停。",
+		"tastudio_settings.keep_playing_after_rewinding": "倒带后继续运行",
+		"tastudio_settings.keep_playing_after_rewinding_about": "游戏运行时倒带，在松开或后退一步后会继续运行；暂停时倒带保持暂停。关闭时，倒带会暂停。",
 		"tastudio_settings.lag_frames_to_hide": "要隐藏的延迟帧：",
 		"tastudio_settings.load_branch_by_double_clicking": "双击载入分支",
 		"tastudio_settings.loop_to": "循环到：%1",

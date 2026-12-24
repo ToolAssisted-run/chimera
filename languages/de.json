@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Bild jedes Markers in der Greenzone behalten",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Nach dem Laden eines Zweigs weiterspielen",
 		"tastudio_settings.keep_playing_after_loading_about": "Ein Zweig, der geladen wird, während das Spiel läuft, läuft ab dem Bild des Zweigs weiter; einer, der im pausierten Zustand geladen wird, bleibt pausiert. Ausgeschaltet pausiert das Laden eines Zweigs. Das Laden durch ein Skript pausiert in jedem Fall.",
+		"tastudio_settings.keep_playing_after_rewinding": "Nach dem Zurückspulen weiterspielen",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Zurückspulen, während das Spiel läuft, spielt weiter, sobald man loslässt oder einen Schritt zurückgeht; Zurückspulen im pausierten Zustand bleibt pausiert. Ausgeschaltet pausiert Zurückspulen.",
 		"tastudio_settings.lag_frames_to_hide": "Auszublendende Lag-Frames:",
 		"tastudio_settings.load_branch_by_double_clicking": "Zweig per Doppelklick laden",
 		"tastudio_settings.loop_to": "Zurück zu: %1",

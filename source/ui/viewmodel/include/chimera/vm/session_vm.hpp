@@ -585,6 +585,11 @@ public:
 	Property<bool> pauseAtEnd{false};
 	Property<int64_t> rewindStep{1};
 	Property<int64_t> rewindStepFast{4};
+	/* TAStudio's "Keep playing after rewinding" (user-decided, 2026-12-24,
+	 * issue 868): off at first. On, rewinding while the game plays (the Rewind
+	 * hotkey, TAStudio's < button, or right-click + wheel up) goes on playing
+	 * once let go or landed; rewinding while paused stays paused. */
+	Property<bool> keepPlayingAfterRewind{false};
 	Property<int64_t> autosaveSeconds{1800};
 	Property<bool> autosaveAsBackup{false};
 	Property<bool> backupOnSave{false};
@@ -1287,10 +1292,11 @@ private:
 	std::vector<uint8_t> statesBuf_;
 	Connection recordingWatch_;
 	std::atomic<int64_t> rewindStepM_{1}, rewindStepFastM_{4}, autosaveMsM_{1800000}, crashCopyMsM_{60000};
+	std::atomic<bool> keepPlayingAfterRewindM_{false};
 	Clock::time_point autosaveDue_{};
 	/* the last frame run was not the movie's end (pausing there is once) */
 	bool doPauseM_ = false;
-	Connection pauseWatch_, rewindWatch_, rewindFastWatch_, autosaveWatch_, crashCopyWatch_;
+	Connection pauseWatch_, rewindWatch_, rewindFastWatch_, keepPlayingAfterRewindWatch_, autosaveWatch_, crashCopyWatch_;
 	/* Chimera's state history check: from frame 0, at each frame the
 	 * history holds, the machine saved, put back from the history and saved
 	 * again, the two compared; the first that differ said, and written to
@@ -1344,8 +1350,9 @@ private:
 	bool mcpMoveOnMachine();
 	void mcpAnswerOnMachine(uint64_t id, const std::string &text, bool isError);
 	std::string mcpStatusOnMachine() const;
-	/* TAStudio's seek: what greenzone holds at once, the rest played unless Turbo seek */
-	void seekAsAskedOnMachine(int64_t target);
+	/* TAStudio's seek: what greenzone holds at once, the rest played unless Turbo seek;
+	 * playOn (issue 868): a rewind step made while the game plays resumes playing once landed */
+	void seekAsAskedOnMachine(int64_t target, bool playOn = false);
 	/* A long seek (issue 595). What a seek to `target` would cost now, with
 	 * Turbo seek or played; a branch's movie parting from this one at
 	 * `parts` keeps only the states up to there. Nothing for frame 0, the
@@ -1358,12 +1365,13 @@ private:
 	};
 	SeekPlan planSeekOnMachine(int64_t target, bool turbo, int64_t parts = -1) const;
 	/* the window's seek: asked first when long, else as seekAsAskedOnMachine */
-	void seekAskingOnMachine(int64_t target);
+	void seekAskingOnMachine(int64_t target, bool playOn = false);
 	/* the question waiting for the person: a seek's frame, or a branch's load
 	 * (its `go`, run on the view's thread on a yes) */
 	struct Asked
 	{
 		int64_t target = -1;
+		bool playOn = false;
 		std::function<void()> go;
 	};
 	std::optional<Asked> askedM_;
@@ -1382,7 +1390,7 @@ private:
 	struct LongSeek
 	{
 		int64_t target = -1, from = 0, startFrame = 0;
-		bool turbo = true, wasRunning = false;
+		bool turbo = true, wasRunning = false, resumeAfter = false;
 		std::vector<uint8_t> state;
 		Picture::Frame picture;
 		uint64_t moves = 0, rerecords = 0;
@@ -1399,7 +1407,7 @@ private:
 	std::atomic<int64_t> longSeekMemoryM_{-1};
 	Connection longSeekAskWatch_;
 	/* the person said yes to a seek: asked again, then gone as a long seek */
-	void longSeekOnMachine(int64_t target);
+	void longSeekOnMachine(int64_t target, bool playOn = false);
 	/* the machine's state, copied into memory: false when it does not fit
 	 * (it cannot be saved, or its copy cannot be had) */
 	bool stateInMemoryOnMachine(std::vector<uint8_t> &out);
@@ -1435,6 +1443,10 @@ private:
 	 * machine that was playing by itself plays on; elsewhere (a replay that
 	 * stopped short) it stays paused */
 	void playOnAfterBranchOnMachine(int64_t frame);
+	/* machine playing by itself, not on its way to a frame or held by Frame Advance */
+	bool playingByItselfOnMachine() const;
+	/* play on from the frame the machine is on (issues 786, 868) */
+	void resumePlayingOnMachine();
 	/* where two movies part (ce_movie_log_divergent_point), -1 for nowhere */
 	static int64_t partsAt(const std::string &now, const std::string &next);
 	/* a turbo seek's frame when it began, to know whether it moved */
@@ -1862,6 +1874,9 @@ private:
 	Hold holdM_ = Hold::None;
 	Clock::time_point holdSince_{};
 	bool holdRunning_ = false, fastM_ = false;
+	/* Keep playing after rewinding (issue 868): whether releasing Rewind or
+	 * landing a rewind step/wheel-up seek resumes playing */
+	bool rewindResumeM_ = false, resumeAfterSeekM_ = false;
 	Clock::time_point due_{};
 	Clock::duration period_ = std::chrono::microseconds(16667);
 	int64_t fpsFrames_ = 0;

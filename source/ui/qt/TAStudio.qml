@@ -752,7 +752,7 @@ ApplicationWindow {
                                 autoRepeat: true
                                 autoRepeatDelay: 1000
                                 autoRepeatInterval: 100
-                                onClicked: tas.session.run("seekAsking", [tas.pianoRoll.currentFrame - 1])
+                                onClicked: tas.session.run("rewindBack")
                             }
                             PlayButton {
                                 text: "> ||"

@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Her işaretçinin karesini yeşil bölgede tut",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Dal yüklendikten sonra oynamaya devam et",
 		"tastudio_settings.keep_playing_after_loading_about": "Oyun oynarken yüklenen bir dal, dalın karesinden oynamaya devam eder; duraklatılmışken yüklenen duraklatılmış kalır. Kapalıyken dal yüklemek oyunu duraklatır. Bir betiğin yüklemesi her durumda duraklatır.",
+		"tastudio_settings.keep_playing_after_rewinding": "Geri sardıktan sonra oynamaya devam et",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Oyun oynarken geri sarmak, tuşu bıraktığınızda veya bir adım geri gittiğinizde oynamaya devam eder; duraklatılmışken geri sarmak duraklatılmış kalır. Kapalıyken geri sarmak oyunu duraklatır.",
 		"tastudio_settings.lag_frames_to_hide": "Gizlenecek gecikme kareleri:",
 		"tastudio_settings.load_branch_by_double_clicking": "Dalı çift tıklayarak yükle",
 		"tastudio_settings.loop_to": "Döngü başı: %1",

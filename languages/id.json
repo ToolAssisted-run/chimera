@@ -2601,6 +2601,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Simpan bingkai setiap penanda di greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Tetap bermain setelah memuat cabang",
 		"tastudio_settings.keep_playing_after_loading_about": "Cabang yang dimuat saat game berjalan terus berjalan dari frame cabang; yang dimuat saat dijeda tetap dijeda. Jika mati, memuat cabang menjeda game. Pemuatan oleh skrip selalu menjeda.",
+		"tastudio_settings.keep_playing_after_rewinding": "Tetap bermain setelah mundur",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Mundur saat game berjalan terus bermain begitu Anda melepas atau melangkah mundur; mundur saat dijeda tetap dijeda. Jika mati, mundur menjeda game.",
 		"tastudio_settings.lag_frames_to_hide": "Frame lag yang disembunyikan:",
 		"tastudio_settings.load_branch_by_double_clicking": "Muat cabang dengan klik dua kali",
 		"tastudio_settings.loop_to": "Ulang ke: %1",
