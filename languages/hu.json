@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Minden jelölő képkockájának megtartása a zöldzónában",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Játék folytatása ág betöltése után",
 		"tastudio_settings.keep_playing_after_loading_about": "A játék futása közben betöltött ág az ág képkockájától fut tovább; a szüneteltetve betöltött ág szüneteltetve marad. Kikapcsolva az ág betöltése szünetelteti a játékot. Szkript általi betöltés mindig szüneteltet.",
+		"tastudio_settings.keep_playing_after_rewinding": "Játék folytatása visszatekerés után",
+		"tastudio_settings.keep_playing_after_rewinding_about": "A játék futása közbeni visszatekerés elengedés vagy visszalépés után folytatja a játékot; szüneteltetve a visszatekerés szüneteltetve marad. Kikapcsolva a visszatekerés szünetelteti a játékot.",
 		"tastudio_settings.lag_frames_to_hide": "Elrejtendő késleltetési képkockák:",
 		"tastudio_settings.load_branch_by_double_clicking": "Ág betöltése dupla kattintással",
 		"tastudio_settings.loop_to": "Visszaugrás ide: %1",

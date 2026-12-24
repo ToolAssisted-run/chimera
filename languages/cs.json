@@ -2697,6 +2697,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Uchovávat snímek každé značky v greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Po načtení větve pokračovat ve hře",
 		"tastudio_settings.keep_playing_after_loading_about": "Větev načtená během hry pokračuje ve hře od snímku větve; větev načtená při pozastavení zůstane pozastavená. Vypnuto, načtení větve hru pozastaví. Načtení skriptem hru pozastaví vždy.",
+		"tastudio_settings.keep_playing_after_rewinding": "Po přetočení zpět pokračovat ve hře",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Přetočení zpět během hry pokračuje ve hře po uvolnění nebo kroku zpět; přetočení zpět při pozastavení zůstane pozastavené. Vypnuto, přetočení zpět hru pozastaví.",
 		"tastudio_settings.lag_frames_to_hide": "Snímky zpoždění ke skrytí:",
 		"tastudio_settings.load_branch_by_double_clicking": "Načíst větev dvojklikem",
 		"tastudio_settings.loop_to": "Smyčka na: %1",

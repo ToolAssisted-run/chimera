@@ -439,6 +439,17 @@ test(
   timeout: 120,
 )
 
+# rewinding while the game plays: paused after, or playing on with
+# TAStudio Settings' "Keep playing after rewinding" (user-decided,
+# 2026-12-24, issue 868)
+test(
+  'view models, rewind keeps playing',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=rewindKeepsPlaying'],
+  timeout: 120,
+)
+
 # the picture after a pause and after each Frame Advance is the frame's own,
 # unthrottled and with Turbo held too (issue 794); a test of its own, as the
 # view models' test is most of its time limit already

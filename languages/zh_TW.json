@@ -2601,6 +2601,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "在綠區中保留每個標記的影格",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "載入分支後繼續執行",
 		"tastudio_settings.keep_playing_after_loading_about": "遊戲執行時載入的分支會從該分支的影格繼續執行；暫停時載入的分支保持暫停。關閉時，載入分支會暫停。腳本的載入一律暫停。",
+		"tastudio_settings.keep_playing_after_rewinding": "倒轉後繼續執行",
+		"tastudio_settings.keep_playing_after_rewinding_about": "遊戲執行時倒轉，在放開或後退一步後會繼續執行；暫停時倒轉保持暫停。關閉時，倒轉會暫停。",
 		"tastudio_settings.lag_frames_to_hide": "要隱藏的延遲影格：",
 		"tastudio_settings.load_branch_by_double_clicking": "雙擊載入分支",
 		"tastudio_settings.loop_to": "循環至：%1",

@@ -6395,6 +6395,199 @@ bool branchKeepsPlaying(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* TAStudio's "Keep playing after rewinding" (user-decided, 2026-12-24,
+ * issue 868): off, rewinding pauses the machine, as before; on, rewinding
+ * while the game plays (the Rewind hotkey, TAStudio's < button, or
+ * right-click + wheel up) goes on playing once let go or landed, while
+ * rewinding while paused stays paused. Ordinary seeks, wheel down, and
+ * rewinding during held Frame Advance still pause. */
+bool rewindKeepsPlaying(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-rewind-playing-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(!session.keepPlayingAfterRewind.get());
+	auto settle = [&](double seconds) { d.until([] { return false; }, seconds); };
+	/* 120 frames recorded so playback can run and pause at end of movie */
+	session.recordingMode.set(true);
+	for (int i = 0; i < 120; i++) session.run("frameAdvance", {}, error);
+	CHECK(d.until([&] { return session.frame.get() == 120 && inputs.size() == 120; }, 30));
+	session.recordingMode.set(false);
+	auto play = [&](int64_t from) {
+		session.run("pause", {}, error);
+		CHECK(session.run("seek", {from}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == from && !session.running.get() && session.seekingTo.get() == -1; }, 30));
+		CHECK(session.run("play", {}, error).has_value());
+		CHECK(d.until([&] { return session.running.get() && session.frame.get() > from + 2; }, 30));
+	};
+	/* option off: Rewind hotkey, < button (rewindBack), and wheel up all pause */
+	session.pauseAtEnd.set(true);
+	play(30);
+	const int64_t beforeOff = session.frame.get();
+	session.holdRewind(true);
+	CHECK(d.until([&] { return !session.running.get() && session.frame.get() < beforeOff; }, 20));
+	session.holdRewind(false);
+	settle(0.3);
+	std::printf("rewind keeps playing: off, hotkey while playing: frame %lld, %s\n",
+		static_cast<long long>(session.frame.get()), session.running.get() ? "playing" : "paused");
+	CHECK(!session.running.get());
+	play(30);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	settle(0.3);
+	CHECK(!session.running.get());
+	play(30);
+	CHECK(session.run("wheelSeek", {int64_t{2}, true}, error).has_value());
+	settle(0.3);
+	CHECK(!session.running.get());
+	/* option on: Rewind hotkey while playing resumes after release and pauses at movie end */
+	session.keepPlayingAfterRewind.set(true);
+	session.rewindStep.set(5);
+	play(40);
+	const int64_t beforeKey = session.frame.get();
+	session.holdRewind(true);
+	CHECK(d.until([&] { return !session.running.get() && session.frame.get() < beforeKey; }, 20));
+	const int64_t rewoundTo = session.frame.get();
+	session.holdRewind(false);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > rewoundTo + 2 && session.frame.get() < 120; }, 30));
+	const int64_t seenKey = session.frame.get();
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	settle(0.3);
+	std::printf("rewind keeps playing: on, hotkey while playing: rewound to %lld, seen playing on %lld, paused at end %lld\n",
+		static_cast<long long>(rewoundTo), static_cast<long long>(seenKey), static_cast<long long>(session.frame.get()));
+	CHECK(session.frame.get() == 120 && inputs.size() == 120);
+	/* option on, Rewind hotkey while paused: stays paused */
+	CHECK(session.run("seek", {int64_t{30}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 30 && !session.running.get(); }, 20));
+	session.holdRewind(true);
+	CHECK(d.until([&] { return session.frame.get() < 30; }, 20));
+	session.holdRewind(false);
+	settle(0.3);
+	CHECK(!session.running.get() && session.frame.get() == 25);
+	/* option on, Pause pressed while holding Rewind: releasing Rewind does not unpause */
+	play(40);
+	session.holdRewind(true);
+	CHECK(d.until([&] { return !session.running.get(); }, 20));
+	session.run("pause", {}, error);
+	session.holdRewind(false);
+	settle(0.3);
+	CHECK(!session.running.get());
+	/* option on, Rewind pressed during held Frame Advance (not playing by itself): stays paused */
+	CHECK(session.run("seek", {int64_t{30}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 30 && !session.running.get(); }, 20));
+	session.holdFrameAdvance(true);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 32; }, 20));
+	const int64_t advAt = session.frame.get();
+	session.holdRewind(true);
+	CHECK(d.until([&] { return !session.running.get() && session.frame.get() < advAt; }, 20));
+	session.holdRewind(false);
+	session.holdFrameAdvance(false);
+	settle(0.3);
+	CHECK(!session.running.get());
+	/* option on, TAStudio's < button (rewindBack) while playing: Turbo seek on */
+	play(30);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 40 && session.frame.get() < 120; }, 30));
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	CHECK(session.frame.get() == 120);
+	/* option on, < button while paused: stays paused on frame - 1 */
+	CHECK(session.run("seek", {int64_t{30}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 30 && !session.running.get(); }, 20));
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 29; }, 20));
+	settle(0.3);
+	CHECK(!session.running.get() && session.frame.get() == 29);
+	/* option on, RMB + wheel up while playing keeps playing; wheel down pauses */
+	play(30);
+	CHECK(session.run("wheelSeek", {int64_t{3}, true}, error).has_value());
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > 40 && session.frame.get() < 120; }, 30));
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	CHECK(session.frame.get() == 120);
+	play(30);
+	CHECK(session.run("wheelSeek", {int64_t{-1}, true}, error).has_value());
+	settle(0.3);
+	CHECK(!session.running.get());
+	/* option on, wheel up while paused stays paused */
+	CHECK(session.run("seek", {int64_t{30}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 30 && !session.running.get(); }, 20));
+	CHECK(session.run("wheelSeek", {int64_t{3}, true}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 27; }, 20));
+	settle(0.3);
+	CHECK(!session.running.get() && session.frame.get() == 27);
+	/* option on, ordinary seekAsking (clicking a frame) still pauses */
+	play(30);
+	CHECK(session.run("seekAsking", {int64_t{15}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 15 && session.seekingTo.get() == -1; }, 20));
+	settle(0.3);
+	CHECK(!session.running.get() && session.frame.get() == 15);
+	/* option on, Turbo seek off with no stored states past frame 0: rewindBack replays then keeps playing */
+	session.turboSeek.set(false);
+	session.greenzonePeriod.set(0);
+	CHECK(session.run("seek", {int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 0 && !session.running.get(); }, 20));
+	CHECK(session.run("clearGreenzone", {}, error).has_value());
+	CHECK(d.until([&] { return session.greenzoneStates.get() <= 1; }, 20));
+	play(15);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until([&] { return session.running.get() && session.seekingTo.get() == -1 && session.frame.get() > 30 && session.frame.get() < 120; }, 30));
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	std::printf("rewind keeps playing: on, < button with Turbo seek off and empty greenzone: played to %lld\n",
+		static_cast<long long>(session.frame.get()));
+	CHECK(session.frame.get() == 120);
+	/* option on, long rewind seek (> kTurboPieceFrames) with its dialog: Yes plays on once landed */
+	session.turboSeek.set(true);
+	session.longSeekSecondsForTests(1e-6);
+	auto asked = [&] { return !session.longSeekQuestion.get().empty(); };
+	play(75);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until(asked, 30));
+	CHECK(session.run("answerLongSeek", {true}, error).has_value());
+	CHECK(d.until([&] { return session.longSeekTo.get() == -1 && session.running.get() && session.frame.get() > 80 && session.frame.get() < 120; }, 30));
+	std::printf("rewind keeps playing: on, long rewind seek landed and playing on frame %lld\n",
+		static_cast<long long>(session.frame.get()));
+	CHECK(d.until([&] { return !session.running.get(); }, 30));
+	CHECK(session.frame.get() == 120);
+	/* Cancel on a long rewind seek puts the game back where it was, playing */
+	session.turboSeek.set(false);
+	play(25);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until(asked, 30));
+	CHECK(session.run("answerLongSeek", {true}, error).has_value());
+	CHECK(d.until([&] { return session.longSeekTo.get() >= 0; }, 30));
+	CHECK(session.run("cancelLongSeek", {}, error).has_value());
+	CHECK(d.until([&] { return session.longSeekTo.get() == -1; }, 30));
+	const int64_t back = session.frame.get();
+	CHECK(back >= 25 && back < 120);
+	CHECK(d.until([&] { return session.running.get() && session.frame.get() > back + 2; }, 30));
+	std::printf("rewind keeps playing: on, long rewind seek cancelled: back on %lld, playing on %lld\n",
+		static_cast<long long>(back), static_cast<long long>(session.frame.get()));
+	/* Stop here on a long rewind seek stays paused where it stopped */
+	play(40);
+	CHECK(session.run("rewindBack", {}, error).has_value());
+	CHECK(d.until(asked, 30));
+	CHECK(session.run("answerLongSeek", {true}, error).has_value());
+	CHECK(d.until([&] { return session.longSeekTo.get() >= 0 && session.frame.get() > 2; }, 30));
+	CHECK(session.run("stopLongSeek", {}, error).has_value());
+	CHECK(d.until([&] { return session.longSeekTo.get() == -1; }, 30));
+	settle(0.3);
+	CHECK(!session.running.get() && session.frame.get() < 40);
+	std::printf("rewind keeps playing: on, long rewind seek stopped here: paused on %lld\n",
+		static_cast<long long>(session.frame.get()));
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	removeTree(dir);
+	return failures == before;
+}
+
 bool branchAfterReopen(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
@@ -22756,6 +22949,7 @@ int main(int argc, char **argv)
 		else if (name == "branchRowColors") ran = branchRowColors(argv[1], argv[2]);
 		else if (name == "branchNumbers") ran = branchNumbers(argv[1], argv[2]);
 		else if (name == "branchKeepsPlaying") ran = branchKeepsPlaying(argv[1], argv[2]);
+		else if (name == "rewindKeepsPlaying") ran = rewindKeepsPlaying(argv[1], argv[2]);
 		else if (name == "greenzoneOffRewind") ran = greenzoneOffRewind(argv[1], argv[2]);
 		else if (name == "seekPastEndStart") ran = seekPastEndStart(argv[1], argv[2]);
 		else if (name == "heldMemory") ran = heldMemory(argv[1], argv[2]);

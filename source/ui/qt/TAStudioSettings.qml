@@ -54,6 +54,7 @@ ApplicationWindow {
     property bool branchPreviewOsd
     property bool oldBranches
     property bool keepPlaying
+    property bool keepPlayingRewind
     property bool copyFrameNumbers
     property int maxUndo
     property int rewindStep
@@ -77,7 +78,7 @@ ApplicationWindow {
         win.autosaveSeconds = s.autosaveSeconds; win.autosaveAsBackup = s.autosaveAsBackup; win.backupOnSave = s.backupOnSave
         win.followAlways = r.followAlways; win.followScroll = r.followScroll; win.wheelRows = r.wheelRows; win.scrollSync = r.scrollSync; win.editHidden = r.editHiddenColumns
         win.bindMarkers = r.bindMarkers; win.pauseAtEnd = s.pauseAtEnd; win.branchDoubleClick = b.loadOnDoubleClick
-        win.branchPreviewSide = b.previewSide; win.branchPreviewOsd = b.previewWithOsd; win.oldBranches = b.oldControlScheme; win.keepPlaying = b.keepPlayingAfterLoad; win.copyFrameNumbers = r.copyFrameNumbers
+        win.branchPreviewSide = b.previewSide; win.branchPreviewOsd = b.previewWithOsd; win.oldBranches = b.oldControlScheme; win.keepPlaying = b.keepPlayingAfterLoad; win.keepPlayingRewind = s.keepPlayingAfterRewind; win.copyFrameNumbers = r.copyFrameNumbers
         win.maxUndo = r.maxUndoSteps; win.rewindStep = s.rewindStep; win.rewindStepFast = s.rewindStepFast
         win.longSeekAskSeconds = s.longSeekAskSeconds; win.crashCopySeconds = s.crashCopySeconds
         win.markersKeepStates = r.markersKeepStates; win.patternMode = r.patternMode; win.patternKind = r.patternKind
@@ -136,7 +137,7 @@ ApplicationWindow {
         s.autosaveSeconds = win.autosaveSeconds; s.autosaveAsBackup = win.autosaveAsBackup; s.backupOnSave = win.backupOnSave
         r.followAlways = win.followAlways; r.wheelRows = win.wheelRows; r.scrollSync = win.scrollSync; r.followScroll = win.followScroll
         r.editHiddenColumns = win.editHidden; r.bindMarkers = win.bindMarkers; s.pauseAtEnd = win.pauseAtEnd
-        b.loadOnDoubleClick = win.branchDoubleClick; b.previewSide = win.branchPreviewSide; b.previewWithOsd = win.branchPreviewOsd; b.oldControlScheme = win.oldBranches; b.keepPlayingAfterLoad = win.keepPlaying
+        b.loadOnDoubleClick = win.branchDoubleClick; b.previewSide = win.branchPreviewSide; b.previewWithOsd = win.branchPreviewOsd; b.oldControlScheme = win.oldBranches; b.keepPlayingAfterLoad = win.keepPlaying; s.keepPlayingAfterRewind = win.keepPlayingRewind
         r.copyFrameNumbers = win.copyFrameNumbers; r.maxUndoSteps = win.maxUndo
         s.rewindStep = win.rewindStep; s.rewindStepFast = win.rewindStepFast; r.markersKeepStates = win.markersKeepStates
         s.markerFramesInGreenzone = win.markerFramesInGreenzone
@@ -519,6 +520,16 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.delay: 600
                     ToolTip.text: qsTrId("tastudio_settings.keep_playing_after_loading_about")
+                }
+                // rewinding while the game plays goes on playing afterwards, off at first (user-decided, 2026-12-24, issue 868)
+                Check {
+                    objectName: "keepPlayingAfterRewind"
+                    text: qsTrId("tastudio_settings.keep_playing_after_rewinding")
+                    checked: win.keepPlayingRewind
+                    onToggled: win.keepPlayingRewind = checked
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTrId("tastudio_settings.keep_playing_after_rewinding_about")
                 }
                 Check { text: qsTrId("tastudio_settings.markers_keep_states_by_default"); checked: win.markersKeepStates; onToggled: win.markersKeepStates = checked }
                 // every marker's frame in the greenzone, whatever its period (owner, 2026-11-08)

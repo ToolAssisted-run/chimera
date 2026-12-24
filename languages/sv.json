@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Behåll varje markörs bildruta i greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Fortsätt spela efter att en gren läses in",
 		"tastudio_settings.keep_playing_after_loading_about": "En gren som läses in medan spelet körs spelar vidare från grenens bildruta; en som läses in pausad förblir pausad. Av pausar inläsning av en gren spelet. Ett skripts inläsning pausar alltid.",
+		"tastudio_settings.keep_playing_after_rewinding": "Fortsätt spela efter att ha spolat bakåt",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Att spola bakåt medan spelet körs spelar vidare när du släpper eller går ett steg bakåt; att spola bakåt i pausat läge förblir pausat. Av pausar tillbakaspolning spelet.",
 		"tastudio_settings.lag_frames_to_hide": "Lagbildrutor att dölja:",
 		"tastudio_settings.load_branch_by_double_clicking": "Läs in gren genom dubbelklick",
 		"tastudio_settings.loop_to": "Loopa till: %1",

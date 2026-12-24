@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Conservar el fotograma de cada marcador en la greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Seguir jugando después de cargar una rama",
 		"tastudio_settings.keep_playing_after_loading_about": "Una rama cargada mientras el juego se ejecuta sigue desde el fotograma de la rama; una cargada en pausa sigue en pausa. Desactivado, cargar una rama pausa el juego. La carga de un script pausa en cualquier caso.",
+		"tastudio_settings.keep_playing_after_rewinding": "Seguir jugando después de rebobinar",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Rebobinar mientras el juego se ejecuta sigue jugando al soltar o retroceder un paso; rebobinar en pausa sigue en pausa. Desactivado, rebobinar pausa el juego.",
 		"tastudio_settings.lag_frames_to_hide": "Fotogramas de lag que ocultar:",
 		"tastudio_settings.load_branch_by_double_clicking": "Cargar rama con doble clic",
 		"tastudio_settings.loop_to": "Volver a: %1",

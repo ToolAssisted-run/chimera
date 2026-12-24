@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Behold hver markørs bilde i greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Fortsett å spille etter innlasting av en gren",
 		"tastudio_settings.keep_playing_after_loading_about": "En gren som lastes inn mens spillet kjører, spiller videre fra grenens bilde; en som lastes inn på pause, forblir på pause. Av setter innlasting av en gren spillet på pause. Et skripts innlasting setter alltid på pause.",
+		"tastudio_settings.keep_playing_after_rewinding": "Fortsett å spille etter tilbakespoling",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Tilbakespoling mens spillet kjører spiller videre når du slipper eller går ett steg tilbake; tilbakespoling på pause forblir på pause. Av setter tilbakespoling spillet på pause.",
 		"tastudio_settings.lag_frames_to_hide": "Lag-bilder som skal skjules:",
 		"tastudio_settings.load_branch_by_double_clicking": "Last inn gren ved dobbeltklikk",
 		"tastudio_settings.loop_to": "Løkke til: %1",

@@ -2697,6 +2697,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Păstrează cadrul fiecărui marcaj în greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Continuă jocul după încărcarea unei ramuri",
 		"tastudio_settings.keep_playing_after_loading_about": "O ramură încărcată în timp ce jocul rulează continuă de la cadrul ramurii; una încărcată în pauză rămâne în pauză. Dezactivat, încărcarea unei ramuri pune jocul în pauză. Încărcarea de către un script pune mereu în pauză.",
+		"tastudio_settings.keep_playing_after_rewinding": "Continuă jocul după derularea înapoi",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Derularea înapoi în timp ce jocul rulează continuă jocul după eliberare sau un pas înapoi; derularea înapoi în pauză rămâne în pauză. Dezactivat, derularea înapoi pune jocul în pauză.",
 		"tastudio_settings.lag_frames_to_hide": "Cadre de întârziere de ascuns:",
 		"tastudio_settings.load_branch_by_double_clicking": "Încarcă ramura prin dublu clic",
 		"tastudio_settings.loop_to": "Buclă până la: %1",

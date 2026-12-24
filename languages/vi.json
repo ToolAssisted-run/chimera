@@ -2601,6 +2601,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Giữ khung hình của mọi điểm đánh dấu trong greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Tiếp tục chơi sau khi tải nhánh",
 		"tastudio_settings.keep_playing_after_loading_about": "Nhánh được tải khi trò chơi đang chạy sẽ tiếp tục chạy từ khung hình của nhánh; nhánh được tải khi tạm dừng vẫn tạm dừng. Khi tắt, tải nhánh sẽ tạm dừng. Việc tải bằng script luôn tạm dừng.",
+		"tastudio_settings.keep_playing_after_rewinding": "Tiếp tục chơi sau khi tua lùi",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Tua lùi khi trò chơi đang chạy sẽ tiếp tục chạy khi bạn thả phím hoặc lùi một bước; tua lùi khi tạm dừng vẫn tạm dừng. Khi tắt, tua lùi sẽ tạm dừng.",
 		"tastudio_settings.lag_frames_to_hide": "Khung trễ cần ẩn:",
 		"tastudio_settings.load_branch_by_double_clicking": "Tải nhánh bằng cách nhấp đúp",
 		"tastudio_settings.loop_to": "Lặp đến: %1",

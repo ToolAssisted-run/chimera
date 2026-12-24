@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Keep every marker's frame in the greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Keep playing after loading a branch",
 		"tastudio_settings.keep_playing_after_loading_about": "A branch loaded while the game plays goes on playing from the branch's frame; one loaded while paused stays paused. Off, loading a branch pauses. A script's load pauses either way.",
+		"tastudio_settings.keep_playing_after_rewinding": "Keep playing after rewinding",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Rewinding while the game plays goes on playing once you let go or step back; rewinding while paused stays paused. Off, rewinding pauses.",
 		"tastudio_settings.lag_frames_to_hide": "Lag frames to hide:",
 		"tastudio_settings.load_branch_by_double_clicking": "Load branch by double clicking",
 		"tastudio_settings.loop_to": "Loop to: %1",

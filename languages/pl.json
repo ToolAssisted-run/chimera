@@ -2697,6 +2697,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Zachowuj klatkę każdego znacznika w greenzone",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Kontynuuj grę po wczytaniu gałęzi",
 		"tastudio_settings.keep_playing_after_loading_about": "Gałąź wczytana podczas gry gra dalej od klatki gałęzi; gałąź wczytana w pauzie pozostaje w pauzie. Wyłączone: wczytanie gałęzi wstrzymuje grę. Wczytanie przez skrypt zawsze wstrzymuje.",
+		"tastudio_settings.keep_playing_after_rewinding": "Kontynuuj grę po cofaniu",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Cofanie podczas gry wznawia grę po puszczeniu klawisza lub cofnięciu o krok; cofanie w pauzie pozostaje w pauzie. Wyłączone: cofanie wstrzymuje grę.",
 		"tastudio_settings.lag_frames_to_hide": "Klatki opóźnienia do ukrycia:",
 		"tastudio_settings.load_branch_by_double_clicking": "Wczytuj gałąź przez dwukrotne kliknięcie",
 		"tastudio_settings.loop_to": "Zapętl do: %1",

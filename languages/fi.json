@@ -2649,6 +2649,8 @@
 		"tastudio_settings.keep_every_marker_s_frame_in_the": "Säilytä jokaisen merkin ruutu vihreällä vyöhykkeellä",
 		"tastudio_settings.keep_playing_after_loading_a_branch": "Jatka pelaamista haaran lataamisen jälkeen",
 		"tastudio_settings.keep_playing_after_loading_about": "Haara, joka ladataan pelin käydessä, jatkuu haaran ruudusta; tauolla ladattu haara pysyy tauolla. Pois päältä haaran lataaminen pysäyttää pelin. Skriptin lataus pysäyttää aina.",
+		"tastudio_settings.keep_playing_after_rewinding": "Jatka pelaamista takaisinkelauksen jälkeen",
+		"tastudio_settings.keep_playing_after_rewinding_about": "Takaisinkelaus pelin käydessä jatkaa pelaamista, kun päästät irti tai siirryt askeleen taaksepäin; tauolla takaisinkelaus pysyy tauolla. Pois päältä takaisinkelaus pysäyttää pelin.",
 		"tastudio_settings.lag_frames_to_hide": "Piilotettavat viivekuvat:",
 		"tastudio_settings.load_branch_by_double_clicking": "Lataa haara kaksoisnapsauttamalla",
 		"tastudio_settings.loop_to": "Silmukka kohtaan: %1",
