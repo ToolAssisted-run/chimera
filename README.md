@@ -96,6 +96,7 @@ Made, published and supported by this project. Report a problem with one in [Chi
 | [DOSBox-X](https://github.com/ToolAssisted-run/chimera-core-dosbox-x) | MS-DOS, Windows 3.1 / 95 / 98 |
 | [PCem](https://github.com/ToolAssisted-run/chimera-core-pcem) | MS-DOS, Windows 3.1 / 95 / 98, Windows XP, Linux (x86) |
 | [86Box](https://github.com/ToolAssisted-run/chimera-core-86box) | IBM PC compatibles: IBM PC, XT and AT, a 486 and a Pentium board (MS-DOS) |
+| [PCBox](https://github.com/ToolAssisted-run/chimera-core-pcbox) | IBM PC compatibles: classic PC/XT/AT, 486, Pentium, Pentium II/III (i440BX) and Pentium 4 (i845) boards with NVIDIA RIVA TNT / GeForce 256 / GeForce2 cards (CPU software and Vulkan compute) |
 | [QEMU](https://github.com/ToolAssisted-run/chimera-core-qemu) | IBM PC compatibles: a Pentium III-class PC with VGA, Sound Blaster 16 and floppy (MS-DOS, Windows 98, Linux) |
 | [Geardox](https://github.com/ToolAssisted-run/chimera-core-geardox) | IBM PC compatibles: twelve PC/AT machines from a 386SX-20 to a Pentium 200 (MS-DOS) |
 | [Ruffle](https://github.com/ToolAssisted-run/chimera-core-ruffle) | Flash |

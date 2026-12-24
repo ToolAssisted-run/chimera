@@ -233,6 +233,14 @@
       "repo": "ToolAssisted-run/chimera-core-86box"
     },
     {
+      "id": "pcbox",
+      "name": "PCBox",
+      "systems": [
+        { "id": "PC", "name": "IBM PC compatible" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-pcbox"
+    },
+    {
       "id": "qemu",
       "name": "QEMU",
       "systems": [
