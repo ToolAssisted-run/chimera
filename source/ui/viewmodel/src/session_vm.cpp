@@ -3252,6 +3252,7 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target, bool playOn)
 	if (!turboSeekM_.load() && s_ != nullptr)
 	{
 		const int64_t from = ce_session_frame(s_), length = ce_session_movie_length(s_);
+		const bool behindEdit = ce_session_edits_waiting(s_, from) != 0;
 		const int64_t stored = target > 0 ? ce_session_greenzone_nearest(s_, target - 1) : 0;
 		if (stored < target - 1 || target > length)
 		{
@@ -3261,7 +3262,7 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target, bool playOn)
 			 * at the movie's end has no frame after it: it is loaded and nothing is run. Going there
 			 * adds no frame to the movie - it added an empty one, played without the input held
 			 * (owner, 2026-12-01). */
-			if (target < from || stored > from)
+			if (behindEdit || target < from || stored > from)
 			{
 				if (stored >= length) seekOnMachine(stored, false, false);
 				else seekOnMachine(std::max<int64_t>(stored + 1, 0), false);
@@ -3290,12 +3291,13 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target, bool playOn)
 	if (turboSeekM_.load() && s_ != nullptr && target > 0)
 	{
 		const int64_t from = ce_session_frame(s_), length = ce_session_movie_length(s_);
+		const bool behindEdit = ce_session_edits_waiting(s_, from) != 0;
 		/* Past the end, the frames the movie has go as Turbo seek goes, to its end without
 		 * drawing; the frames added after it are played one by one, each as playing would add
 		 * it, and only the last drawn (owner, 2026-12-01) */
 		const int64_t end = std::min(target, length);
 		const int64_t stored = ce_session_greenzone_nearest(s_, end - 1);
-		const int64_t start = stored >= 0 && (stored > from || from > end - 1) ? stored : from;
+		const int64_t start = stored >= 0 && (behindEdit || stored > from || from > end - 1) ? stored : from;
 		if (target > length && end - 1 - start <= kTurboPieceFrames)
 		{
 			if (from != length) seekOnMachine(length, false, false);
@@ -3436,7 +3438,7 @@ void SessionViewModel::turboSeekPieceOnMachine()
 	const int64_t length = ce_session_movie_length(s_);
 	const bool extends = !restoring && !(longSeekM_ && longSeekM_->movie) && target > length;
 	const int64_t end = extends ? length : target;
-	const int64_t base = at >= turboFrom_ && at < end ? at : turboFrom_;
+	const int64_t base = ce_session_edits_waiting(s_, at) == 0 && at >= turboFrom_ && at < end ? at : turboFrom_;
 	const int64_t next = std::min(end - 1, std::max<int64_t>(base, 0) + turboPiece_);
 	if (next <= base || base >= end - 1)
 	{
@@ -3613,7 +3615,7 @@ SessionViewModel::SeekPlan SessionViewModel::planSeekOnMachine(int64_t target, b
 	/* the states that hold: those before an edit the machine has not gone
 	 * back for yet, and before where another movie parts from this one */
 	int64_t keptTo = target - 1;
-	bool onTheWay = greenEndM_ >= at;
+	bool onTheWay = greenEndM_ >= at && ce_session_edits_waiting(s_, at) == 0;
 	if (greenEndM_ < at) keptTo = std::min(keptTo, greenEndM_);
 	if (parts >= 0)
 	{

@@ -1300,6 +1300,10 @@ same code whatever the period.
   to set off from the machine's own frame, past the target, so its first
   piece was the whole replay in one call. A long seek cancelled keeps the
   states it stored on the way: they are states of the movie as it is.
+  `ce_session_greenzone_nearest` excludes states past a pending input edit
+  (`editedFrom`) because seeking will drop them before restoring, so seek
+  planning and chunked seeking see the real replay distance instead of a stale
+  state near the target (2026-12-24, issue 872).
 
 Measured with `chimera-run --record --frames 11000` on snes9x (The Last
 Super), seconds, two runs each:

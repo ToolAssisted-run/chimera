@@ -499,6 +499,16 @@ test(
   timeout: 300,
 )
 
+# seeking far ahead after an un-applied edit must not see stale greenzone states
+# past the edit and block silently without the long-seek dialog or seeking progress (issue 872)
+test(
+  'view models, seek feedback after edit',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=seekFeedbackAfterEdit'],
+  timeout: 120,
+)
+
 # the states a Turbo seek stores are the ones playing stores, and pass the
 # state history check (2026-12-10); a test of its own, as the view models'
 # test is most of its time limit already
