@@ -28725,3 +28725,67 @@ checkbox right below it, off by default, covering the Rewind hotkey, TAStudio's
   `tools/check-no-network.sh` passed, and `tools/check-texts.py` passed (`0
   texts in the code`). Not tried by hand in the desktop window or on Windows
   or macOS locally (CI builds and tests Linux, Windows, and macOS).
+
+## Seeking after an un-applied edit keeps its dialog and progress (2026-12-24, issue 872)
+
+A user reported that clicking a marker or a row a couple thousand frames ahead
+in TAStudio sometimes gave no visual feedback while seeking (no "Going to
+frame X" dialog and no seeking progress), and after waiting the emulator
+suddenly arrived at the target frame.
+
+**Why it happened.** When TAStudio edits a frame in the movie log, the engine
+records the earliest edited frame in `editedFrom` and defers dropping
+invalidated savestates in the greenzone history until the machine next advances
+or seeks (`takeEdits()`). If the edit is at or ahead of the current frame, the
+machine does not need to roll back, so `takeEdits()` does not run right away
+and the history still holds the old savestates after the edit (including
+pinned marker states). Previously:
+
+- `ce_session_greenzone_nearest` did not check `editedFrom` and returned a
+  stale savestate near the target frame.
+- `planSeekOnMachine` only clamped its search frame when `greenEndM_ < at`, so
+  for an edit at or ahead of the current frame it saw a stale savestate a few
+  frames before the target and skipped the long-seek warning and progress
+  dialog.
+- `seekAsAskedOnMachine` also saw that stale savestate, decided the seek was
+  shorter than one chunk (`kTurboPieceFrames`, 60 frames), skipped chunked
+  turbo seeking (`seekingTo` stayed `-1`), and called `seekOnMachine` directly.
+  Inside `ce_session_seek`, `takeEdits()` finally dropped all stale states past
+  the edit and replayed thousands of frames synchronously in one blocking call
+  with no UI feedback.
+- Similarly, when the machine was already past an un-applied edit
+  (`ce_session_edits_waiting(s_, from) != 0`), `seekAsAskedOnMachine` and
+  `turboSeekPieceOnMachine` still tried to start from `from` instead of the
+  nearest valid state before the edit.
+
+**What changed.**
+- `source/engine/source/session.cpp` and `source/engine/include/chimera/engine.h`:
+  `ce_session_greenzone_nearest` clamps its query frame to `editedFrom` when a
+  pending edit is recorded (internal callers holding `movieLock` or counting
+  rerecords right after `takeEdits()` use `greenzoneNearestRaw`). `staleFrom`
+  is intentionally not used to clamp `ce_session_greenzone_nearest` because the
+  history is already invalidated when `staleFrom` is set and a newly loaded
+  history can validly hold states ahead of a stale machine position.
+- `source/ui/viewmodel/src/session_vm.cpp`: `planSeekOnMachine`,
+  `seekAsAskedOnMachine` (both Turbo Seek on and off), and
+  `turboSeekPieceOnMachine` check `ce_session_edits_waiting` so seeks when the
+  machine is past an un-applied edit start from the nearest valid state before
+  the edit instead of blocking inside one call.
+- Updated `docs/state-manager.md`.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- Negative control before the fix: new test `view models, seek feedback after
+  edit` (`seekFeedbackAfterEdit` in `source/ui/viewmodel/tests/test_vm.cpp`,
+  registered in `source/ui/meson.build`) failed all 5 checks
+  (`nearest(4999)` returned stale `4990` after an edit at `1050`,
+  `seekAsking(5000)` planned 10 frames instead of 3,950, and unasked Turbo,
+  non-Turbo, and behind-edit seeks all saw `seekingTo=-1`).
+- After the fix: `view models, seek feedback after edit` passed (`0 checks
+  failed`), `seek past the end` passed (updated the un-applied edit check with
+  Turbo Seek off to expect frame 3 instead of stale frame 5), `view models`
+  passed (`9547 checks, 0 failed`), `view models, long seek stop here`,
+  `view models, rewind keeps playing`, and `view models, turbo seek states`
+  passed, `tests/synth/run-witness.sh` passed (`134 ok, 0 failed`),
+  `tools/check-no-network.sh` passed, and `tools/check-texts.py` passed
+  (`0 texts in the code`). Not tried on Windows or with `ares` N64 locally;
+  CI builds and tests Linux, Windows, and macOS.

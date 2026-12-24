@@ -18032,10 +18032,12 @@ event.onframeend(function() turns[#turns + 1] = emu.framecount() .. (joypad.getw
 				keep(std::string("played on from a seek past the end: ") + how, rows);
 			}
 
-	/* An edit not honoured yet, the states after it still listed: the engine
-	 * drops them first, so the machine is the new movie's. Told of the edit
-	 * only by the engine, it stays on the end; told by the window too, the
-	 * edit's own turn then takes it back to the edit (no autoRestore). */
+	/* An edit not honoured yet, the states after it no longer offered (issue
+	 * 872): with Turbo seek off, the seek starts from the last valid state at
+	 * frame 2 (landing on frame 3, then playing forward from there, so the
+	 * queued pause stops on frame 3 with the edited movie's RAM). Told by the
+	 * window too, the edit's own turn then takes it back to frame 2 (no
+	 * autoRestore). */
 	for (const bool window : {false, true})
 	{
 		begin(0);
@@ -18050,7 +18052,7 @@ event.onframeend(function() turns[#turns + 1] = emu.framecount() .. (joypad.getw
 		if (window) session.edited(2);
 		go.set_value();
 		settle(0.5);
-		const int64_t at = window ? 2 : L;
+		const int64_t at = window ? 2 : 3;
 		CHECK(session.frame.get() == at && !session.running.get() && rowsNow() == edited);
 		keep(window ? "an edit not honoured yet, the window's turn after it" : "an edit not honoured yet",
 			{edited.begin(), edited.begin() + static_cast<std::ptrdiff_t>(at)});
@@ -20648,6 +20650,158 @@ bool longSeekStopHere(const char *package, const char *rom)
 	return failures == before;
 }
 
+/* Seeking far ahead after an edit at or ahead of the current frame (issue 872):
+ * edits wait in the engine until the machine moves or seeks, so before they
+ * are taken the history still holds states past the edit. Querying the
+ * greenzone for the nearest state must ignore those stale states, and a seek
+ * when the machine itself is past an un-applied edit must start from a valid
+ * stored state before the edit - otherwise planning sees a stale state next to
+ * the target, skips both the long-seek dialog and chunked seeking, and blocks
+ * inside one synchronous replay with no UI feedback. */
+bool seekFeedbackAfterEdit(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	const int before = failures;
+	std::error_code ec;
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-seek-edit-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	fs::copy_file(rom, dir / "walker.testrom");
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, (dir / "walker.testrom").string(), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(session.run("saveProject", {(dir / "walker.chimeraProject").string()}, error).has_value());
+	CHECK(d.until([&] { return session.hasProject.get(); }, 20));
+
+	const int64_t length = 6000;
+	CHECK(roll.run("fill", {length}, error).has_value());
+	CHECK(d.until([&] { return roll.frameCount.get() >= length; }, 20));
+	session.greenzonePeriod.set(10);
+	session.turboSeek.set(true);
+	CHECK(roll.run("addMarker", {int64_t{5000}, std::string("far")}, error).has_value());
+
+	auto settle = [&] { d.until([] { return false; }, 0.2); };
+	auto asked = [&] { return !session.longSeekQuestion.get().empty(); };
+	auto seekAndWait = [&](int64_t to) {
+		CHECK(session.run("seek", {to}, error).has_value());
+		CHECK(d.until([&] { return session.frame.get() == to && session.seekingTo.get() == -1; }, 60));
+		settle();
+	};
+
+	/* Build greenzone states all the way to frame 6,000, including the pinned
+	 * marker at frame 5,000, then move back to frame 1,000. */
+	seekAndWait(6000);
+	seekAndWait(1000);
+	const int64_t rerecordsBefore = session.rerecords.get();
+
+	/* 1. Edit ahead of the current frame (1,050 while paused at 1,000): the
+	 * machine does not move, so takeEdits() has not run yet. Nearest state for
+	 * frame 4,999 must not return any stale state after 1,050. */
+	CHECK(roll.run("toggle", {int64_t{1050}, int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return session.greenEnd.get() == 1050; }, 20));
+	int64_t nearAfterEdit = -1;
+	session.onMachineWait([&](ce_session *s) {
+		if (s != nullptr) nearAfterEdit = ce_session_greenzone_nearest(s, 4999);
+	});
+	std::printf("seek feedback after edit: nearest(4999) after edit at 1050 = %lld\n", static_cast<long long>(nearAfterEdit));
+	CHECK(nearAfterEdit == 1050);
+
+	/* 2. Clicking a marker/row at 5,000 with a threshold between the stale
+	 * distance (10 frames) and the real distance (3,950 frames): must ask
+	 * first with the full un-cached distance from 1,050, then show the
+	 * "Going to frame 5000" progress dialog when confirmed, and count the
+	 * rerecord once the edit is taken. */
+	double replayFps = 0;
+	session.onMachineWait([&](ce_session *s) {
+		if (s != nullptr) replayFps = ce_session_measured_fps(s, 0);
+	});
+	session.longSeekSecondsForTests(replayFps > 0 ? 1000.0 / replayFps : 1e-6);
+	int64_t seenLongSeekTo = -1;
+	Connection longWatch = session.longSeekTo.changed.connect([&] {
+		if (session.longSeekTo.get() >= 0) seenLongSeekTo = session.longSeekTo.get();
+	});
+	CHECK(session.run("seekAsking", {int64_t{5000}}, error).has_value());
+	CHECK(d.until(asked, 20));
+	std::printf("seek feedback after edit: asked from %lld to %lld (%lld frames)\n",
+		static_cast<long long>(session.askedSeekFrom.get()),
+		static_cast<long long>(session.askedSeekTo.get()),
+		static_cast<long long>(session.askedSeekFrames.get()));
+	CHECK(session.askedSeekTo.get() == 5000 && session.askedSeekFrom.get() == 1050 && session.askedSeekFrames.get() == 3950);
+	CHECK(session.run("answerLongSeek", {true}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 5000 && session.longSeekTo.get() == -1 && session.seekingTo.get() == -1; }, 60));
+	CHECK(seenLongSeekTo == 5000);
+	CHECK(session.rerecords.get() == rerecordsBefore + 1);
+
+	/* 3. Below the long-seek threshold (longSeekAskSeconds = 0), edit AT the
+	 * current frame (1,000) and seek ahead to 5,000 with Turbo seek on: must
+	 * enter chunked turbo seeking and expose seekingTo/seekFrom so TAStudio's
+	 * status strip shows seeking feedback instead of blocking silently. */
+	seekAndWait(1000);
+	CHECK(roll.run("toggle", {int64_t{1000}, int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return session.greenEnd.get() == 1000; }, 20));
+	session.longSeekAskSeconds.set(0);
+	int64_t seenSeekingTo = -1, seenSeekFrom = -1;
+	Connection seekWatch = session.seekingTo.changed.connect([&] {
+		if (session.seekingTo.get() >= 0)
+		{
+			seenSeekingTo = session.seekingTo.get();
+			seenSeekFrom = session.seekFrom.get();
+		}
+	});
+	CHECK(session.run("seekAsking", {int64_t{5000}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 5000 && session.seekingTo.get() == -1; }, 60));
+	std::printf("seek feedback after edit: turbo unasked saw seekingTo=%lld seekFrom=%lld\n",
+		static_cast<long long>(seenSeekingTo), static_cast<long long>(seenSeekFrom));
+	CHECK(seenSeekingTo == 5000 && seenSeekFrom == 1000);
+
+	/* 4. With Turbo seek off and an un-taken edit ahead of the current frame,
+	 * seeking to 5,000 must play forward with seekingTo set rather than
+	 * blocking inside a synchronous seek. */
+	seekAndWait(1000);
+	CHECK(roll.run("toggle", {int64_t{1050}, int64_t{0}}, error).has_value());
+	CHECK(d.until([&] { return session.greenEnd.get() == 1050; }, 20));
+	session.turboSeek.set(false);
+	seenSeekingTo = -1;
+	seenSeekFrom = -1;
+	CHECK(session.run("seekAsking", {int64_t{5000}}, error).has_value());
+	CHECK(d.until([&] { return session.seekingTo.get() == 5000 && session.running.get(); }, 20));
+	CHECK(seenSeekingTo == 5000 && seenSeekFrom >= 1050 && seenSeekFrom <= 1051);
+	CHECK(session.run("pause", {}, error).has_value());
+	CHECK(d.until([&] { return !session.running.get() && session.seekingTo.get() == -1; }, 20));
+
+	/* 5. Machine standing past an un-taken edit (at frame 5,000 after an edit
+	 * at frame 1,000): seeking nearby to 5,010 with Turbo seek on must start
+	 * chunked seeking from frame 1,000 rather than blocking inside one call. */
+	session.turboSeek.set(true);
+	seekAndWait(5000);
+	session.onMachineWait([&](ce_session *s) {
+		if (s == nullptr) return;
+		std::vector<uint8_t> buttons(static_cast<size_t>(ce_session_button_count(s)), 0);
+		buttons[0] = 1;
+		ce_session_movie_set(s, 1000, buttons.data(), nullptr);
+	});
+	seenSeekingTo = -1;
+	seenSeekFrom = -1;
+	int64_t lowestDuringSeek = 5010;
+	Connection frameWatch = session.frame.changed.connect([&] {
+		if (session.seekingTo.get() == 5010) lowestDuringSeek = std::min(lowestDuringSeek, session.frame.get());
+	});
+	CHECK(session.run("seek", {int64_t{5010}}, error).has_value());
+	CHECK(d.until([&] { return session.frame.get() == 5010 && session.seekingTo.get() == -1; }, 60));
+	std::printf("seek feedback after edit: behind edit saw seekingTo=%lld seekFrom=%lld lowest=%lld\n",
+		static_cast<long long>(seenSeekingTo), static_cast<long long>(seenSeekFrom), static_cast<long long>(lowestDuringSeek));
+	CHECK(seenSeekingTo == 5010 && seenSeekFrom == 1000 && lowestDuringSeek < 5000);
+
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+	fs::remove_all(dir, ec);
+	return failures == before;
+}
+
 /* A machine a GPU drew keeps no greenzone past its session unless its package
  * says its states load in a later one, and it went without a word: the
  * project opened at frame 0 with its budget unused, as if it kept nothing. It
@@ -22936,6 +23090,7 @@ int main(int argc, char **argv)
 		else if (name == "idleEyeSnow") { idleEye(); idleEyeFallingSnow(); ran = true; }
 		else if (name == "longSeek") ran = longSeek(argv[1], argv[2]);
 		else if (name == "longSeekStopHere") ran = longSeekStopHere(argv[1], argv[2]);
+		else if (name == "seekFeedbackAfterEdit") ran = seekFeedbackAfterEdit(argv[1], argv[2]);
 		else if (name == "optionalFirmware") ran = optionalFirmware(argv[1], argv[2]);
 		else if (name == "historyCheckDomains") ran = historyCheckDomains(argv[1], argv[2]);
 		else if (name == "turboSeekStoredStates") ran = turboSeekStoredStates(argv[1], argv[2]);
