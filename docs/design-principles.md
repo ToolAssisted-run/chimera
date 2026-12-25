@@ -28871,3 +28871,77 @@ engine and view models cross-compiled with `mingw-w64`):
   build/meson-windows` with `-Dqt_ui=disabled`, 180/180 targets). Windows Qt
   UI, Windows runtime execution, and macOS were not run locally; CI verifies
   all six builds.
+
+## Controller Configuration layout and full core control audit (2026-12-25, issue 877)
+
+A user reported that opening Controller Configuration (including via TAStudio's
+Settings > Columns) for Nintendo 64 and switching to the Analog Controls tab
+cut off the right side of the controls (`Flip Axis` and the Sensitivity and
+Deadzone sliders), and asked for a full check across every control tab for
+every core.
+
+**Why it happened.**
+- `ControllerConfig.qml` had a fixed window width of 932 pixels. Whenever the
+  right-hand side column (`334` pixels, shown whenever a core has a controller
+  picture or any gamepad is plugged in) was visible, the tab frame only had
+  about 562 pixels left.
+- `AnalogPanel` placed `Bind!` in the same grid column as the `Sensitivity`
+  label (`110` pixels wide), wasting 35 pixels between `Bind!` and `Unbind!`,
+  and estimated the axis-name column width with `axis.length * 8 + 30`. Even
+  for Nintendo 64 (`P1 Gamepad X-Axis`, 17 characters) in English, a row needed
+  more than 600 pixels, cutting off `Flip Axis` and the sliders. Because the
+  column used `x: 4` inside the `ScrollView`, `contentWidth` also stopped 4
+  pixels short of the right edge.
+- Hardcoded widths (`75` pixels on `Bind!`, `Unbind!`, `Flip Axis`, `Misc...`,
+  `Save`, and `Cancel`; `110` pixels on `Sensitivity` and `Deadzone`),
+  unwrapped bottom-row tips, and an unwrapped pointer-sensitivity label clipped
+  text and pushed bottom buttons off the window in wider languages (such as
+  Catalan, German, Greek, and Russian).
+- `KeyPanel` estimated button label widths with `shown.length * 9` instead of
+  actual font metrics, and cores with many player tabs (up to 13 tabs on
+  Mednafen Saturn, 9 on DuckStation/PCSX2/Snes9x/GPGX/MAME) had no scroll
+  arrows on the player `TabBar`.
+
+**Audit across all 77 official cores and 26+ languages.** Scanned all 77
+official core configurations (53 declaring analog axes): longest analog axis
+names are 19 characters (`P1 Turn Speed Frac.` in DSDA, `P1 Stick Horizontal`
+in Opera; up to 80 axes in one tab in DSDA and 20 in Supermodel); longest
+button names are up to 30 characters with prefix (`P1 Expansion Hyper Shot 1
+Jump` in Mesen, `P1 Cheetah 125 Rotate Right` in MAME Home); up to 13 player
+tabs (Mednafen Saturn) and up to 606 buttons in one tab (Amstrad CPC).
+
+**What changed.**
+- `source/ui/qt/ControllerConfig.qml`:
+  - Rebuilt `AnalogPanel` as a compact three-column `GridLayout` per axis
+    (binding field/boxes, axis name column, and stacked action-button row plus
+    aligned Sensitivity/Deadzone slider rows) wrapped in a padded item so
+    `ScrollView` `contentWidth` and `contentHeight` always reach every control.
+  - Measured `AnalogPanel` axis names, slider labels, and button widths
+    off-screen in the active font and language (just as `HotkeyConfig.qml`
+    does), sizing `ControllerConfig` on open (`fitWidth()`, clamped to the
+    screen) so the top tabs, analog controls, and side column fit whole without
+    horizontal scrolling on normal screens, while still scrolling cleanly when
+    narrowed to `minimumWidth` or on narrow screens.
+  - Replaced `KeyPanel`'s `shown.length * 9` guess with actual rendered
+    `Label.implicitWidth`, added `clip: true` on both `TabBar`s and `<` / `>`
+    scroll buttons with `ensureCurrentVisible()` on the player `TabBar` when
+    tabs overflow, wrapped the pointer-sensitivity label and bottom-row tips
+    (matching `HotkeyConfig.qml`), sized all action buttons to their content,
+    and stacked `"Button labels:"` above its `ComboBox` in the Gamepads box.
+- `source/ui/qt/tests/test_window_texts.cpp`: added `controllerConfig` checks
+  covering the N64 + Xbox 360 gamepad case across all 26+ languages (including
+  the hidden-at-startup `Main.qml` lifecycle) plus an extreme core fixture
+  (13 player tabs, 60 buttons, 20 axes, 30-character button name, 19-character
+  axis name, with and without a gamepad) in 7 representative wide languages.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend):
+- Negative control before the fix: `window texts` failed on unmodified
+  `ControllerConfig.qml` (`Flip Axis` right edge at `621` and sliders at `623`
+  past `viewRight=589`, `contentWidth=604` vs `608` needed, and Catalan
+  bottom buttons pushed to `x=938..1175` outside the `932px` window).
+- After the fix: `window texts` passed (`4904 checks, 0 failed`, zero QML
+  warnings; visual screenshots inspected for English and German N64 and
+  extreme fixtures), `texts` passed (`0 texts in the code`),
+  `tools/check-no-network.sh`, `tools/check-includes.py`, and
+  `tools/check-machine-changes.py` passed. Windows and macOS were not run
+  locally and are verified on CI.
