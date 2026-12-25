@@ -1,6 +1,7 @@
 <p align="center">
 	<a href="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml"><img src="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://img.shields.io/github/downloads/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
+	<a href="#cores"><img src="https://img.shields.io/badge/cores-84%20official%20%2B%206%20third--party-2DB3A6" alt="Cores"></a>
 	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://img.shields.io/discord/1537060793894314097?logo=discord&logoColor=white&label=discord&color=5865F2" alt="toolAssisted.run on Discord"></a>
 </p>
 
@@ -19,9 +20,8 @@
 <p align="center">Chimera is a modular frontend for creating tool-assisted speedruns (TAS).</p>
 
 <p align="center">
-	<a href="https://github.com/ToolAssisted-run/chimera"><img src="docs/star.svg" alt="Enjoying Chimera? Give it a star on GitHub. Stars help other players find the project." width="560"></a>
-	<br>
-	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://img.shields.io/github/stars/ToolAssisted-run/chimera?style=for-the-badge&logo=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars"></a>
+	<a href="https://github.com/ToolAssisted-run/chimera"><img src="docs/star.svg" alt="Enjoying Chimera? Give it a star on GitHub" height="28" align="middle"></a>
+	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://img.shields.io/github/stars/ToolAssisted-run/chimera?style=for-the-badge&logo=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars" height="28" align="middle"></a>
 </p>
 
 ## Goals
@@ -35,6 +35,26 @@
 ## Cores
 
 Chimera does not include cores and does not download them. To use a core, download its `.chimeraCore` package from the core's own project (linked below) or build it yourself, and put it in the `cores` folder beside Chimera.
+
+| Category | Official cores (84) |
+| --- | --- |
+| **Multi-system** (3) | [Mesen](https://github.com/ToolAssisted-run/chimera-core-mesen) &middot; [ares](https://github.com/ToolAssisted-run/chimera-core-ares) &middot; [Mednafen](https://github.com/ToolAssisted-run/chimera-core-mednafen) |
+| **Nintendo** (11) | [quickerNES](https://github.com/ToolAssisted-run/chimera-core-quickernes) &middot; [QuickerNesHawk](https://github.com/ToolAssisted-run/chimera-core-quickerneshawk) &middot; [Snes9x](https://github.com/ToolAssisted-run/chimera-core-snes9x) &middot; [bsnes v115](https://github.com/ToolAssisted-run/chimera-core-bsnes115) &middot; [Dolphin](https://github.com/ToolAssisted-run/chimera-core-dolphin) &middot; [Cemu](https://github.com/ToolAssisted-run/chimera-core-cemu) &middot; [Azahar](https://github.com/ToolAssisted-run/chimera-core-azahar) &middot; [melonDS](https://github.com/ToolAssisted-run/chimera-core-melonds) &middot; [Gambatte](https://github.com/ToolAssisted-run/chimera-core-gambatte) &middot; [Gearboy](https://github.com/ToolAssisted-run/chimera-core-gearboy) &middot; [mGBA](https://github.com/ToolAssisted-run/chimera-core-mgba) |
+| **Sega** (5) | [Genesis Plus GX](https://github.com/ToolAssisted-run/chimera-core-gpgx) &middot; [Gearsystem](https://github.com/ToolAssisted-run/chimera-core-gearsystem) &middot; [Flycast](https://github.com/ToolAssisted-run/chimera-core-flycast) &middot; [Supermodel](https://github.com/ToolAssisted-run/chimera-core-supermodel) &middot; [Odin](https://github.com/ToolAssisted-run/chimera-core-odin) |
+| **PlayStation & Xbox** (8) | [DuckStation](https://github.com/ToolAssisted-run/chimera-core-duckstation) &middot; [Pokket](https://github.com/ToolAssisted-run/chimera-core-pokket) &middot; [PCSX2](https://github.com/ToolAssisted-run/chimera-core-pcsx2) &middot; [PPSSPP](https://github.com/ToolAssisted-run/chimera-core-ppsspp) &middot; [Vita3K](https://github.com/ToolAssisted-run/chimera-core-vita3k) &middot; [RPCS3](https://github.com/ToolAssisted-run/chimera-core-rpcs3) &middot; [xemu](https://github.com/ToolAssisted-run/chimera-core-xemu) &middot; [Xenia](https://github.com/ToolAssisted-run/chimera-core-xenia) |
+| **Arcade** (2) | [FBNeo](https://github.com/ToolAssisted-run/chimera-core-fbneo) &middot; [MAME](https://github.com/ToolAssisted-run/chimera-core-mame) |
+| **Classic Consoles & Handhelds** (9) | [Geargrafx](https://github.com/ToolAssisted-run/chimera-core-geargrafx) &middot; [Gearlynx](https://github.com/ToolAssisted-run/chimera-core-gearlynx) &middot; [MAME Home Systems](https://github.com/ToolAssisted-run/chimera-core-mamehome) &middot; [XaviXEmu](https://github.com/ToolAssisted-run/chimera-core-xavixemu) &middot; [Opera](https://github.com/ToolAssisted-run/chimera-core-opera) &middot; [Zeebx](https://github.com/ToolAssisted-run/chimera-core-zeebx) &middot; [Stella](https://github.com/ToolAssisted-run/chimera-core-stella) &middot; [Gearcoleco](https://github.com/ToolAssisted-run/chimera-core-gearcoleco) &middot; [Virtual Jaguar](https://github.com/ToolAssisted-run/chimera-core-virtualjaguar) |
+| **PC & Home Computers** (14) | [AppleWin](https://github.com/ToolAssisted-run/chimera-core-applewin) &middot; [PUAE](https://github.com/ToolAssisted-run/chimera-core-puae) &middot; [VICE](https://github.com/ToolAssisted-run/chimera-core-vice) &middot; [Fuse](https://github.com/ToolAssisted-run/chimera-core-fuse) &middot; [ZEsarUX](https://github.com/ToolAssisted-run/chimera-core-zesarux) &middot; [blueMSX](https://github.com/ToolAssisted-run/chimera-core-bluemsx) &middot; [MAME X68000](https://github.com/ToolAssisted-run/chimera-core-x68k) &middot; [Geartowns](https://github.com/ToolAssisted-run/chimera-core-geartowns) &middot; [DOSBox-X](https://github.com/ToolAssisted-run/chimera-core-dosbox-x) &middot; [PCem](https://github.com/ToolAssisted-run/chimera-core-pcem) &middot; [86Box](https://github.com/ToolAssisted-run/chimera-core-86box) &middot; [PCBox](https://github.com/ToolAssisted-run/chimera-core-pcbox) &middot; [QEMU](https://github.com/ToolAssisted-run/chimera-core-qemu) &middot; [Geardox](https://github.com/ToolAssisted-run/chimera-core-geardox) |
+| **Fantasy, Mobile & Game Engines** (14) | [Cadmium](https://github.com/ToolAssisted-run/chimera-core-cadmium) &middot; [TIC-80](https://github.com/ToolAssisted-run/chimera-core-tic80) &middot; [Uzem](https://github.com/ToolAssisted-run/chimera-core-uzem) &middot; [Ruffle](https://github.com/ToolAssisted-run/chimera-core-ruffle) &middot; [EKA2L1](https://github.com/ToolAssisted-run/chimera-core-eka2l1) &middot; [touchHLE](https://github.com/ToolAssisted-run/chimera-core-touchhle) &middot; [FreeJ2ME-Plus](https://github.com/ToolAssisted-run/chimera-core-freej2me) &middot; [Godot 4.7](https://github.com/ToolAssisted-run/chimera-core-godot47) &middot; [Godot 4.6](https://github.com/ToolAssisted-run/chimera-core-godot46) &middot; [Godot 4.5](https://github.com/ToolAssisted-run/chimera-core-godot45) &middot; [Godot 4.4](https://github.com/ToolAssisted-run/chimera-core-godot44) &middot; [OpenBOR](https://github.com/ToolAssisted-run/chimera-core-openbor) &middot; [Ikemen GO](https://github.com/ToolAssisted-run/chimera-core-ikemen) &middot; [ScummVM](https://github.com/ToolAssisted-run/chimera-core-scummvm) |
+| **Games** (18) | [SDLPoP](https://github.com/ToolAssisted-run/chimera-core-sdlpop) &middot; [SDLPoP2](https://github.com/ToolAssisted-run/chimera-core-sdlpop2) &middot; [OpenSamurai](https://github.com/ToolAssisted-run/chimera-core-opensamurai) &middot; [SyndicatFX](https://github.com/ToolAssisted-run/chimera-core-syndicatfx) &middot; [rawgl](https://github.com/ToolAssisted-run/chimera-core-rawgl) &middot; [RSDKv3](https://github.com/ToolAssisted-run/chimera-core-rsdkv3) &middot; [RSDKv4](https://github.com/ToolAssisted-run/chimera-core-rsdkv4) &middot; [RSDKv5](https://github.com/ToolAssisted-run/chimera-core-rsdkv5) &middot; [RSDKv5U](https://github.com/ToolAssisted-run/chimera-core-rsdkv5u) &middot; [Sonic 3 A.I.R.](https://github.com/ToolAssisted-run/chimera-core-sonic3air) &middot; [DSDA-Doom](https://github.com/ToolAssisted-run/chimera-core-dsda) &middot; [UZDoom](https://github.com/ToolAssisted-run/chimera-core-uzdoom) &middot; [Open4DBoxing](https://github.com/ToolAssisted-run/chimera-core-open4dboxing) &middot; [fheroes2](https://github.com/ToolAssisted-run/chimera-core-fheroes2) &middot; [TheXTech](https://github.com/ToolAssisted-run/chimera-core-thextech) &middot; [OpenGMK](https://github.com/ToolAssisted-run/chimera-core-opengmk) &middot; [OpenSurge](https://github.com/ToolAssisted-run/chimera-core-opensurge) &middot; [Codename Engine](https://github.com/ToolAssisted-run/chimera-core-codenameengine) |
+
+| Category | Third-party cores (6) |
+| --- | --- |
+| **Emulation** (5) | [UnrealSpeccyP](https://github.com/CloakTheLurker/chimera-core-unrealspeccyp) ([CloakTheLurker](https://github.com/CloakTheLurker)) &middot; [Eden](https://github.com/mayonnaisegoodfellas/chimera-core-eden) ([mayonnaisegoodfellas](https://github.com/mayonnaisegoodfellas)) &middot; [Gens-Rerecording](https://github.com/DmytroM1998/chimera-core-gens) ([DmytroM1998](https://github.com/DmytroM1998)) &middot; [NP2kai](https://github.com/ShinobiWannabe/chimera-core-np2kai) ([ShinobiWannabe](https://github.com/ShinobiWannabe)) &middot; [ZX-Poly](https://github.com/CloakTheLurker/chimera-core-zxpoly) ([CloakTheLurker](https://github.com/CloakTheLurker)) |
+| **Games** (1) | [SRB2](https://github.com/P-AS/chimera-core-srb2) ([P-AS](https://github.com/P-AS)) |
+
+<details>
+<summary><strong>Full list of cores and supported systems (84 official, 6 third-party)</strong></summary>
 
 ### Official cores
 
@@ -155,6 +175,8 @@ Made and published by other people from their own repositories, and listed here 
 | Core | Author | Games |
 | --- | --- | --- |
 | [SRB2](https://github.com/P-AS/chimera-core-srb2) | [P-AS](https://github.com/P-AS) | Sonic Robo Blast 2 |
+
+</details>
 
 ## Getting a build
 
