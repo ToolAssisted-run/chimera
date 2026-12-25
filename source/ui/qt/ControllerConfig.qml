@@ -24,9 +24,20 @@ ApplicationWindow {
     property Window over: null
     property var themeColor: (role, fallback) => fallback
     title: win.controls.title
-    width: 932
+    // wide enough for the tabs, analog controls and side column (issue 877),
+    // clamped to the screen; never narrower than the bottom row needs in any language
+    readonly property real desiredLeftWidth: Math.ceil(Math.max(
+        560,
+        kinds.contentWidth + 12,
+        win.axisGroups.length > 0 ? win.analogContentWidth + sideBar.implicitWidth + 10 : 0
+    ))
+    readonly property real desiredWidth: Math.ceil(Math.max(
+        932,
+        24 + desiredLeftWidth + (sideColumn.visible ? 6 + sideColumn.Layout.preferredWidth : 0)
+    ))
+    width: Math.max(win.minimumWidth, Math.min(win.desiredWidth, Math.min(Screen.width, Screen.desktopAvailableWidth) - 16))
     height: 572
-    minimumWidth: 932
+    minimumWidth: Math.max(780, Math.ceil(buttonRow.implicitWidth - tipsFlow.Layout.preferredWidth + 240 + 24))
     minimumHeight: 572
     modality: Qt.platform.os === "osx" ? Qt.WindowModal : Qt.ApplicationModal // a sheet on a Mac, which keeps an application-modal window over other apps (#541)
     transientParent: win.over !== null ? win.over : win.mainWindow
@@ -36,18 +47,39 @@ ApplicationWindow {
     // the analog control catching an axis (-1: none)
     property int axisCatch: -1
 
+    // measured sizes for Analog Controls in the active language and font, so the
+    // window opens wide enough before the Analog Controls tab is even clicked (issue 877)
+    readonly property int analogBoxWidth: 165
+    readonly property int analogNameWidth: Math.ceil(Math.max(112, analogNameMeasure.implicitWidth))
+    readonly property int sliderLabelWidth: Math.ceil(sliderLabelMeasure.implicitWidth)
+    readonly property int bindButtonWidth: Math.ceil(Math.max(75, sampleBind.implicitWidth, sampleCancel.implicitWidth))
+    readonly property int unbindButtonWidth: Math.ceil(Math.max(75, sampleUnbind.implicitWidth))
+    readonly property int flipButtonWidth: Math.ceil(Math.max(75, sampleFlip.implicitWidth))
+    readonly property int analogRightWidth: Math.ceil(Math.max(
+        bindButtonWidth + 6 + unbindButtonWidth + 6 + flipButtonWidth,
+        sliderLabelWidth + 6 + 150
+    ))
+    readonly property int analogContentWidth: analogBoxWidth + 6 + analogNameWidth + 6 + analogRightWidth + 8
+
+    function fitWidth() {
+        const screenRoom = Math.min(Screen.width, Screen.desktopAvailableWidth) - 16
+        win.width = Math.max(win.minimumWidth, Math.min(win.desiredWidth, screenRoom))
+    }
+
     onVisibleChanged: {
         // the pads looked at while it is open, so a binding shows what the pad in use prints
         win.session.run("watchPads", [visible])
         if (visible) {
             win.controls.run("edit")
             kinds.currentIndex = 0
+            win.fitWidth()
         } else {
             win.stopCatching()
             if (win.controls.editing) win.controls.run("cancel")
             win.over = null
         }
     }
+    onDesiredWidthChanged: if (win.visible) Qt.callLater(win.fitWidth)
     function stopCatching() {
         win.axisCatch = -1
         win.session.run("stopCatchPad")
@@ -96,11 +128,11 @@ ApplicationWindow {
         required property string group
         property bool everyGroup: false
         clip: true
-        contentWidth: flow.width
+        contentWidth: flow.width + 6
         contentHeight: availableHeight
         readonly property var model: win.controls.rows(panel.table === "autofire" ? "autofire" : "buttons")
-        // Chimera's panel: the label as wide as the longest name, 9 pixels a character
-        property int labelWidth: 0
+        // exact width of the longest shown button name in this tab, in the active font
+        property real labelWidth: 0
         function shownHere(group) { return panel.everyGroup || group === panel.group }
         function focusAfter(at) {
             const n = boxes.count
@@ -112,7 +144,7 @@ ApplicationWindow {
         Flow {
             id: flow
             flow: Flow.TopToBottom
-            height: Math.max(23, panel.availableHeight - 39)
+            height: Math.max(23, panel.availableHeight - bottomBar.implicitHeight - 6)
             spacing: 1
             Repeater {
                 id: boxes
@@ -130,7 +162,6 @@ ApplicationWindow {
                     visible: panel.shownHere(entry.group) && entry.hasColumn
                     spacing: 5
                     function focusField() { entryBox.focusField() }
-                    Component.onCompleted: if (visible) panel.labelWidth = Math.max(panel.labelWidth, entry.shown.length * 9)
                     // a column in TAStudio (the buttons' tab only: autofire is the same buttons)
                     CheckBox {
                         visible: panel.table === "normal"
@@ -159,117 +190,177 @@ ApplicationWindow {
                         next: () => panel.focusAfter(entry.index)
                     }
                     Label {
+                        id: entryLabel
                         text: entry.shown
-                        width: panel.labelWidth + 5
+                        width: Math.max(panel.labelWidth, Math.ceil(implicitWidth)) + 6
                         topPadding: 3
-                        elide: Text.ElideRight
+                        onImplicitWidthChanged: if (entry.visible) panel.labelWidth = Math.max(panel.labelWidth, Math.ceil(implicitWidth))
+                        Component.onCompleted: if (entry.visible) panel.labelWidth = Math.max(panel.labelWidth, Math.ceil(implicitWidth))
                     }
                 }
             }
         }
     }
 
-    // one player's analog controls: a box each, one under another
+    // one player's analog controls: a three-row block each, one under another
     component AnalogPanel: ScrollView {
         id: apanel
         required property string group
         property bool everyGroup: false
-        // the names' column as wide as the longest name listed: "P1 AD Stick X" was cut off (issue 677)
-        property int nameWidth: 112
         clip: true
-        ColumnLayout {
-            spacing: 4
-            x: 4
-            Repeater {
-                model: win.controls.rows("analog")
-                delegate: GridLayout {
-                    id: bind
-                    required property int index
-                    required property string axis
-                    required property string group
-                    required property string value
-                    required property double mult
-                    required property double deadzone
-                    required property string positive
-                    required property string negative
-                    required property bool column
-                    required property bool hasColumn
-                    // a control the running machine lacks is not listed (issue 677)
-                    visible: (apanel.everyGroup || bind.group === apanel.group) && bind.hasColumn
-                    Component.onCompleted: if (visible) apanel.nameWidth = Math.max(apanel.nameWidth, bind.axis.length * 8 + 30)
-                    columns: 5
-                    columnSpacing: 6
-                    rowSpacing: 4
-                    // the axis bound, the control's name, Bind! / Unbind! / Flip Axis
-                    TextField {
-                        text: bind.value; readOnly: true; padding: 2
-                        Layout.preferredWidth: 150; Layout.preferredHeight: 23
-                        onTextChanged: cursorPosition = 0
-                        Component.onCompleted: cursorPosition = 0
-                    }
-                    // the box: a column in TAStudio
-                    RowLayout {
-                        spacing: 2
-                        Layout.preferredWidth: apanel.nameWidth
-                        CheckBox {
-                            enabled: bind.hasColumn
-                            opacity: bind.hasColumn ? 1 : 0
-                            padding: 0
-                            checked: bind.column
-                            focusPolicy: Qt.NoFocus
-                            onClicked: win.controls.run("showColumn", [bind.axis, checked])
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 500
-                            ToolTip.text: qsTrId("controller_config.a_column_in_tastudio")
+        contentWidth: analogWrap.implicitWidth
+        contentHeight: analogWrap.implicitHeight
+        Item {
+            id: analogWrap
+            implicitWidth: analogCol.implicitWidth + 8
+            implicitHeight: analogCol.implicitHeight + 8
+            width: implicitWidth
+            height: implicitHeight
+            ColumnLayout {
+                id: analogCol
+                x: 4
+                y: 4
+                spacing: 6
+                Repeater {
+                    model: win.controls.rows("analog")
+                    delegate: GridLayout {
+                        id: bind
+                        required property int index
+                        required property string axis
+                        required property string group
+                        required property string value
+                        required property double mult
+                        required property double deadzone
+                        required property string positive
+                        required property string negative
+                        required property bool column
+                        required property bool hasColumn
+                        // a control the running machine lacks is not listed (issue 677)
+                        visible: (apanel.everyGroup || bind.group === apanel.group) && bind.hasColumn
+                        columns: 3
+                        columnSpacing: 6
+                        rowSpacing: 4
+                        // row 0: the axis bound, the control's name, Bind! / Unbind! / Flip Axis
+                        TextField {
+                            text: bind.value; readOnly: true; padding: 2
+                            Layout.preferredWidth: win.analogBoxWidth; Layout.preferredHeight: 23
+                            onTextChanged: cursorPosition = 0
+                            Component.onCompleted: cursorPosition = 0
                         }
-                        Label { text: bind.axis; elide: Text.ElideRight; Layout.fillWidth: true }
-                    }
-                    Button {
-                        text: win.axisCatch === bind.index ? qsTrId("controller_config.cancel") : qsTrId("controller_config.bind")
-                        Layout.preferredWidth: 75
-                        onClicked: {
-                            if (win.axisCatch === bind.index) { win.stopCatching(); return }
-                            win.axisCatch = bind.index
-                            win.session.run("catchAxis")
+                        // the box: a column in TAStudio
+                        RowLayout {
+                            spacing: 4
+                            Layout.preferredWidth: win.analogNameWidth
+                            CheckBox {
+                                enabled: bind.hasColumn
+                                opacity: bind.hasColumn ? 1 : 0
+                                padding: 0
+                                checked: bind.column
+                                focusPolicy: Qt.NoFocus
+                                onClicked: win.controls.run("showColumn", [bind.axis, checked])
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 500
+                                ToolTip.text: qsTrId("controller_config.a_column_in_tastudio")
+                            }
+                            Label { text: bind.axis; Layout.fillWidth: true }
                         }
-                    }
-                    Button { text: qsTrId("controller_config.unbind"); Layout.preferredWidth: 75; onClicked: win.controls.run("unbind", [bind.index]) }
-                    Button { text: qsTrId("controller_config.flip_axis"); Layout.preferredWidth: 75; onClicked: win.controls.run("flip", [bind.index]) }
-                    // the key pushing it up, and the sensitivity
-                    BindingBox {
-                        keys: bind.positive; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
-                        press: (name) => win.controls.run("press", ["positive", bind.index, name])
-                        special: (name) => win.controls.run("special", ["positive", bind.index, name])
-                        wheel: true
-                        Layout.preferredWidth: 150
-                    }
-                    Label { text: bind.axis + "+"; Layout.preferredWidth: apanel.nameWidth }
-                    Label { text: qsTrId("controller_config.sensitivity").arg(Math.round(bind.mult * 100)); Layout.preferredWidth: 110 }
-                    Slider {
-                        Layout.columnSpan: 2
-                        Layout.preferredWidth: 160
-                        from: -40; to: 40; stepSize: 1; snapMode: Slider.SnapAlways
-                        value: Math.round(bind.mult * 20)
-                        onMoved: win.controls.run("setAnalog", [bind.index, "mult", value / 20])
-                    }
-                    // the key pushing it down, and the dead zone
-                    BindingBox {
-                        keys: bind.negative; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
-                        press: (name) => win.controls.run("press", ["negative", bind.index, name])
-                        special: (name) => win.controls.run("special", ["negative", bind.index, name])
-                        wheel: true
-                        Layout.preferredWidth: 150
-                    }
-                    Label { text: bind.axis + "-"; Layout.preferredWidth: apanel.nameWidth }
-                    Label { text: qsTrId("controller_config.deadzone").arg(Math.round(bind.deadzone * 100)); Layout.preferredWidth: 110 }
-                    Slider {
-                        Layout.columnSpan: 2
-                        Layout.preferredWidth: 160
-                        from: 0; to: 25; stepSize: 1; snapMode: Slider.SnapAlways
-                        value: Math.round(bind.deadzone * 50)
-                        onMoved: win.controls.run("setAnalog", [bind.index, "deadzone", value / 50])
+                        RowLayout {
+                            spacing: 6
+                            Layout.preferredWidth: win.analogRightWidth
+                            Button {
+                                text: win.axisCatch === bind.index ? qsTrId("controller_config.cancel") : qsTrId("controller_config.bind")
+                                Layout.preferredWidth: win.bindButtonWidth
+                                onClicked: {
+                                    if (win.axisCatch === bind.index) { win.stopCatching(); return }
+                                    win.axisCatch = bind.index
+                                    win.session.run("catchAxis")
+                                }
+                            }
+                            Button { text: qsTrId("controller_config.unbind"); Layout.preferredWidth: win.unbindButtonWidth; onClicked: win.controls.run("unbind", [bind.index]) }
+                            Button { text: qsTrId("controller_config.flip_axis"); Layout.preferredWidth: win.flipButtonWidth; onClicked: win.controls.run("flip", [bind.index]) }
+                            Item { Layout.fillWidth: true }
+                        }
+                        // row 1: the key pushing it up, and the sensitivity
+                        BindingBox {
+                            keys: bind.positive; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
+                            press: (name) => win.controls.run("press", ["positive", bind.index, name])
+                            special: (name) => win.controls.run("special", ["positive", bind.index, name])
+                            wheel: true
+                            Layout.preferredWidth: win.analogBoxWidth
+                        }
+                        Label { text: bind.axis + "+"; Layout.preferredWidth: win.analogNameWidth }
+                        RowLayout {
+                            spacing: 6
+                            Layout.preferredWidth: win.analogRightWidth
+                            Label { text: qsTrId("controller_config.sensitivity").arg(Math.round(bind.mult * 100)); Layout.preferredWidth: win.sliderLabelWidth }
+                            Slider {
+                                Layout.minimumWidth: 120
+                                Layout.preferredWidth: 150
+                                Layout.fillWidth: true
+                                from: -40; to: 40; stepSize: 1; snapMode: Slider.SnapAlways
+                                value: Math.round(bind.mult * 20)
+                                onMoved: win.controls.run("setAnalog", [bind.index, "mult", value / 20])
+                            }
+                        }
+                        // row 2: the key pushing it down, and the dead zone
+                        BindingBox {
+                            keys: bind.negative; session: win.session; keyNamer: win.keyNamer; themeColor: win.themeColor
+                            press: (name) => win.controls.run("press", ["negative", bind.index, name])
+                            special: (name) => win.controls.run("special", ["negative", bind.index, name])
+                            wheel: true
+                            Layout.preferredWidth: win.analogBoxWidth
+                        }
+                        Label { text: bind.axis + "-"; Layout.preferredWidth: win.analogNameWidth }
+                        RowLayout {
+                            spacing: 6
+                            Layout.preferredWidth: win.analogRightWidth
+                            Label { text: qsTrId("controller_config.deadzone").arg(Math.round(bind.deadzone * 100)); Layout.preferredWidth: win.sliderLabelWidth }
+                            Slider {
+                                Layout.minimumWidth: 120
+                                Layout.preferredWidth: 150
+                                Layout.fillWidth: true
+                                from: 0; to: 25; stepSize: 1; snapMode: Slider.SnapAlways
+                                value: Math.round(bind.deadzone * 50)
+                                onMoved: win.controls.run("setAnalog", [bind.index, "deadzone", value / 50])
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    // off-screen measurement items (never shown): exact widths in the active font and language
+    ScrollBar { id: sideBar; orientation: Qt.Vertical; visible: false }
+    ScrollBar { id: bottomBar; orientation: Qt.Horizontal; visible: false }
+    CheckBox { id: checkSample; padding: 0; visible: false }
+    Button { id: sampleBind; text: qsTrId("controller_config.bind"); visible: false }
+    Button { id: sampleCancel; text: qsTrId("controller_config.cancel"); visible: false }
+    Button { id: sampleUnbind; text: qsTrId("controller_config.unbind"); visible: false }
+    Button { id: sampleFlip; text: qsTrId("controller_config.flip_axis"); visible: false }
+    Column {
+        id: sliderLabelMeasure
+        visible: false
+        Label { text: qsTrId("controller_config.sensitivity").arg(-200) }
+        Label { text: qsTrId("controller_config.deadzone").arg(100) }
+    }
+    Column {
+        id: analogNameMeasure
+        visible: false
+        Repeater {
+            model: win.controls.rows("analog")
+            delegate: Column {
+                id: axisSample
+                required property string axis
+                required property bool hasColumn
+                visible: hasColumn
+                Row {
+                    spacing: 4
+                    Item { width: checkSample.implicitWidth; height: 1 }
+                    Label { text: axisSample.axis }
+                }
+                Label { text: axisSample.axis + "+" }
+                Label { text: axisSample.axis + "-" }
             }
         }
     }
@@ -288,6 +379,8 @@ ApplicationWindow {
                 spacing: 0
                 TabBar {
                     id: kinds
+                    objectName: "controllerKindTabs"
+                    clip: true
                     Layout.fillWidth: true
                     TabButton { text: qsTrId("controller_config.normal_controls"); width: implicitWidth }
                     TabButton { text: qsTrId("controller_config.autofire_controls"); width: implicitWidth }
@@ -325,22 +418,64 @@ ApplicationWindow {
                                         wrapMode: Text.Wrap
                                         Layout.fillWidth: true
                                     }
-                                    Button { objectName: "showAllColumns"; text: qsTrId("controller_config.show_all"); onClicked: parent.showAll(true) }
-                                    Button { objectName: "hideAllColumns"; text: qsTrId("controller_config.hide_all"); onClicked: parent.showAll(false) }
+                                    Button {
+                                        objectName: "showAllColumns"
+                                        text: qsTrId("controller_config.show_all")
+                                        Layout.preferredWidth: Math.max(75, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
+                                        onClicked: parent.showAll(true)
+                                    }
+                                    Button {
+                                        objectName: "hideAllColumns"
+                                        text: qsTrId("controller_config.hide_all")
+                                        Layout.preferredWidth: Math.max(75, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
+                                        onClicked: parent.showAll(false)
+                                    }
                                 }
-                                // a tab a player when there is more than one, as Chimera's
-                                TabBar {
-                                    id: groupTabs
+                                // a tab a player when there is more than one, as Chimera's; arrow buttons appear when many players overflow
+                                RowLayout {
                                     visible: kind.groups.length > 1
                                     Layout.fillWidth: true
-                                    Repeater {
-                                        model: kind.groups.length > 1 ? kind.groups : []
-                                        // a group's identifier, "Player 2" or "Console", in the language in use
-                                        delegate: TabButton {
-                                            required property string modelData
-                                            text: modelData.startsWith("Player ") ? qsTrId("controls.group_player").arg(modelData.substring(7)) : qsTrId("controls.group_console")
-                                            width: implicitWidth
+                                    spacing: 2
+                                    ToolButton {
+                                        visible: groupTabs.contentWidth > groupTabs.width + 1
+                                        enabled: groupTabs.currentIndex > 0
+                                        text: "<"
+                                        padding: 2
+                                        Layout.preferredWidth: 22
+                                        onClicked: groupTabs.decrementCurrentIndex()
+                                    }
+                                    TabBar {
+                                        id: groupTabs
+                                        objectName: "controllerGroupTabs"
+                                        clip: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 0
+                                        Layout.fillWidth: true
+                                        function ensureCurrentVisible() {
+                                            if (!contentItem) return
+                                            if (currentIndex <= 0) contentItem.contentX = 0
+                                            else if (contentItem.positionViewAtIndex) contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
                                         }
+                                        onWidthChanged: Qt.callLater(ensureCurrentVisible)
+                                        onCountChanged: Qt.callLater(ensureCurrentVisible)
+                                        onCurrentIndexChanged: Qt.callLater(ensureCurrentVisible)
+                                        Repeater {
+                                            model: kind.groups.length > 1 ? kind.groups : []
+                                            // a group's identifier, "Player 2" or "Console", in the language in use
+                                            delegate: TabButton {
+                                                required property string modelData
+                                                text: modelData.startsWith("Player ") ? qsTrId("controls.group_player").arg(modelData.substring(7)) : qsTrId("controls.group_console")
+                                                width: implicitWidth
+                                            }
+                                        }
+                                    }
+                                    ToolButton {
+                                        visible: groupTabs.contentWidth > groupTabs.width + 1
+                                        enabled: groupTabs.currentIndex < groupTabs.count - 1
+                                        text: ">"
+                                        padding: 2
+                                        Layout.preferredWidth: 22
+                                        onClicked: groupTabs.incrementCurrentIndex()
                                     }
                                 }
                                 StackLayout {
@@ -368,9 +503,14 @@ ApplicationWindow {
                                 // Chimera's relative mouse sensitivity, for every control the pointer's movement moves
                                 RowLayout {
                                     visible: kind.modelData === "analog"
+                                    Layout.fillWidth: true
                                     Layout.topMargin: 4
                                     spacing: 6
-                                    Label { text: qsTrId("controller_config.pointer_movement_rmouse_x_y_sensitivity") }
+                                    Label {
+                                        text: qsTrId("controller_config.pointer_movement_rmouse_x_y_sensitivity")
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                     SpinBox {
                                         objectName: "mouseSensitivity"
                                         from: 1
@@ -444,10 +584,14 @@ ApplicationWindow {
                                     ToolTip.delay: 500
                                     ToolTip.text: qsTrId("controller_config.swap_face_buttons_tip")
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 6
-                                    Label { text: qsTrId("controller_config.button_labels") }
+                                    spacing: 2
+                                    Label {
+                                        text: qsTrId("controller_config.button_labels")
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                     ComboBox {
                                         objectName: "padLayout"
                                         textRole: "text"
@@ -477,12 +621,28 @@ ApplicationWindow {
             }
         }
         RowLayout {
+            id: buttonRow
+            objectName: "controllerButtonRow"
             Layout.fillWidth: true
             spacing: 6
-            Label { text: qsTrId("controller_config.tips") }
-            Label { text: qsTrId("controller_config.escape_clears_a_key_mapping") }
-            Label { text: qsTrId("controller_config.disable_auto_tab_to_multiply_bind") }
-            Item { Layout.fillWidth: true }
+            // the tips' first line in line with the buttons' words, however many lines they take
+            Label {
+                id: tipsHeading
+                text: qsTrId("controller_config.tips")
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: Math.max(0, (saveButton.implicitHeight - tipsHeading.implicitHeight) / 2)
+            }
+            Flow {
+                id: tipsFlow
+                objectName: "controllerTips"
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: tipsHeading.Layout.topMargin
+                Layout.preferredWidth: firstTip.implicitWidth + spacing + secondTip.implicitWidth
+                spacing: 6
+                Label { id: firstTip; objectName: "controllerTip"; width: Math.min(implicitWidth, tipsFlow.width); wrapMode: Text.WordWrap; text: qsTrId("controller_config.escape_clears_a_key_mapping") }
+                Label { id: secondTip; objectName: "controllerTip"; width: Math.min(implicitWidth, tipsFlow.width); wrapMode: Text.WordWrap; text: qsTrId("controller_config.disable_auto_tab_to_multiply_bind") }
+            }
             CheckBox {
                 text: qsTrId("controller_config.auto_tab")
                 checked: win.controls.autoTab
@@ -490,7 +650,7 @@ ApplicationWindow {
             }
             Button {
                 text: qsTrId("controller_config.misc")
-                Layout.preferredWidth: 75
+                Layout.preferredWidth: Math.max(75, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                 onClicked: miscMenu.popup()
                 Menu {
                     delegate: MenuEntry {}
@@ -499,8 +659,17 @@ ApplicationWindow {
                     MenuItem { text: qsTrId("common.clear"); onTriggered: win.controls.run("clear") }
                 }
             }
-            Button { text: qsTrId("common.save"); Layout.preferredWidth: 75; onClicked: win.save() }
-            Button { text: qsTrId("common.cancel_mnemonic"); Layout.preferredWidth: 75; onClicked: win.close() }
+            Button {
+                id: saveButton
+                text: qsTrId("common.save")
+                Layout.preferredWidth: Math.max(75, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
+                onClicked: win.save()
+            }
+            Button {
+                text: qsTrId("common.cancel_mnemonic")
+                Layout.preferredWidth: Math.max(75, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
+                onClicked: win.close()
+            }
         }
     }
 }

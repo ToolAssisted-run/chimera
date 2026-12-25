@@ -635,6 +635,531 @@ void customize(QQmlApplicationEngine &engine, const QString &language)
 	checkTabbedWindow(window, language, "customize", "customizeTabs", "customizeTab", "customizeButtonRow", 2, nullptr);
 }
 
+/* Controller Config fixture (issue 877): drives ControllerConfig.qml with real
+ * core button/axis layouts and connected gamepads across every language without
+ * requiring core packages. */
+struct FixtureButton
+{
+	std::string button, shown, group, keys;
+	bool column = true;
+};
+struct FixtureAxis
+{
+	std::string axis, group, value, positive, negative;
+	double mult = 1.0, deadzone = 0.1;
+	bool column = true;
+};
+
+class FixtureKeyRows : public vm::RowModel
+{
+public:
+	std::vector<FixtureButton> items;
+	int64_t rowCount() const override { return static_cast<int64_t>(items.size()); }
+	int32_t columnCount() const override { return 8; }
+	std::string columnName(int32_t c) const override
+	{
+		static const char *const names[] = {"button", "shown", "group", "keys", "packageKeys", "changed", "column", "hasColumn"};
+		return c >= 0 && c < 8 ? names[c] : "";
+	}
+	vm::Value cell(int64_t row, int32_t c) const override
+	{
+		if (row < 0 || row >= rowCount()) return {};
+		const FixtureButton &b = items[static_cast<size_t>(row)];
+		switch (c)
+		{
+		case 0: return b.button;
+		case 1: return b.shown;
+		case 2: return b.group;
+		case 3: return b.keys;
+		case 4: return b.keys;
+		case 5: return false;
+		case 6: return b.column;
+		case 7: return true;
+		default: return {};
+		}
+	}
+};
+
+class FixtureAnalogRows : public vm::RowModel
+{
+public:
+	std::vector<FixtureAxis> items;
+	int64_t rowCount() const override { return static_cast<int64_t>(items.size()); }
+	int32_t columnCount() const override { return 11; }
+	std::string columnName(int32_t c) const override
+	{
+		static const char *const names[] = {"axis", "group", "value", "mult", "deadzone", "positive", "negative", "changed", "header", "column", "hasColumn"};
+		return c >= 0 && c < 11 ? names[c] : "";
+	}
+	vm::Value cell(int64_t row, int32_t c) const override
+	{
+		if (row < 0 || row >= rowCount()) return {};
+		const FixtureAxis &a = items[static_cast<size_t>(row)];
+		switch (c)
+		{
+		case 0: return a.axis;
+		case 1: return a.group;
+		case 2: return a.value;
+		case 3: return a.mult;
+		case 4: return a.deadzone;
+		case 5: return a.positive;
+		case 6: return a.negative;
+		case 7: return false;
+		case 8: return std::string();
+		case 9: return a.column;
+		case 10: return true;
+		default: return {};
+		}
+	}
+};
+
+class FixtureControlsVm : public vm::ViewModel
+{
+public:
+	explicit FixtureControlsVm(vm::Dispatcher &d) : ViewModel("controls", d)
+	{
+		expose("title", "", title);
+		expose("buttonGroups", "", buttonGroups);
+		expose("axisGroups", "", axisGroups);
+		expose("editing", "", editing);
+		expose("columnsRoll", "", columnsRoll);
+		expose("pictureShown", "", pictureShown);
+		expose("autoTab", "", autoTab, true);
+		expose("mouseSensitivityCopy", "", mouseSensitivityCopy, true);
+		rows("buttons", "", keyRows);
+		rows("autofire", "", keyRows);
+		rows("analog", "", analogRows);
+		for (const char *cmd : {"edit", "save", "cancel", "press", "special", "setAnalog", "caught", "flip", "unbind", "showColumn", "showColumns",
+		                        "loadDefaults", "clear"})
+			command(cmd, "", {}, [this, cmd](const vm::Args &, std::string &) -> vm::Value {
+				if (std::string(cmd) == "edit") editing.set(true);
+				else if (std::string(cmd) == "save" || std::string(cmd) == "cancel") editing.set(false);
+				return false;
+			});
+	}
+
+	void load(std::string t, std::string bGroups, std::string aGroups, std::vector<FixtureButton> btns, std::vector<FixtureAxis> axes,
+	          int64_t pic = 0)
+	{
+		keyRows.items = std::move(btns);
+		analogRows.items = std::move(axes);
+		keyRows.reset.emit();
+		analogRows.reset.emit();
+		title.set(std::move(t));
+		buttonGroups.set(std::move(bGroups));
+		axisGroups.set(std::move(aGroups));
+		pictureShown.set(pic);
+	}
+
+	vm::Property<std::string> title{"Controller Configuration"}, buttonGroups{"[]"}, axisGroups{"[]"};
+	vm::Property<bool> editing{false}, autoTab{true};
+	vm::Property<int64_t> columnsRoll{0}, pictureShown{0}, mouseSensitivityCopy{100};
+	FixtureKeyRows keyRows;
+	FixtureAnalogRows analogRows;
+};
+
+class FixtureSessionVm : public vm::ViewModel
+{
+public:
+	explicit FixtureSessionVm(vm::Dispatcher &d) : ViewModel("session", d)
+	{
+		expose("padModels", "", padModels);
+		expose("padLayouts", "", padLayouts);
+		expose("padSwapped", "", padSwapped);
+		expose("padFaces", "", padFaces);
+		expose("caughtPad", "", caughtPad);
+		for (const char *cmd : {"watchPads", "stopCatchPad", "catchPad", "catchAxis", "setPadSwap", "setPadLayout"})
+			command(cmd, "", {}, [](const vm::Args &, std::string &) -> vm::Value { return {}; });
+	}
+	vm::Property<std::string> padModels{"[]"}, padLayouts{"{}"}, padSwapped{"[]"}, padFaces{""}, caughtPad{""};
+};
+
+void loadN64Fixture(FixtureControlsVm &ctrl, FixtureSessionVm &sess, bool withGamepad)
+{
+	std::vector<FixtureButton> btns;
+	for (int p = 1; p <= 4; p++)
+	{
+		const std::string g = "Player " + std::to_string(p);
+		const std::string px = "P" + std::to_string(p) + " ";
+		for (const char *n : {"D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right", "C-Up", "C-Down", "C-Left", "C-Right", "A", "B", "Z", "Start", "L", "R"})
+			btns.push_back({px + n, px + n, g, p == 1 ? "Z, X1 A" : ""});
+	}
+	btns.push_back({"Reset", "Reset", "Console", ""});
+	btns.push_back({"Power", "Power", "Console", ""});
+	std::vector<FixtureAxis> axes;
+	for (int p = 1; p <= 4; p++)
+	{
+		const std::string g = "Player " + std::to_string(p);
+		const std::string px = "P" + std::to_string(p) + " ";
+		axes.push_back({px + "Gamepad X-Axis", g, p == 1 ? "X1 LeftThumbX Axis" : "", "", "", 1.0, 0.1});
+		axes.push_back({px + "Gamepad Y-Axis", g, p == 1 ? "X1 LeftThumbY Axis" : "", "", "", -1.0, 0.1});
+	}
+	ctrl.load("Nintendo 64 Controller Configuration", R"(["Player 1","Player 2","Player 3","Player 4","Console"])",
+	          R"(["Player 1","Player 2","Player 3","Player 4"])", std::move(btns), std::move(axes), 0);
+	sess.padModels.set(withGamepad ? R"([{"pad":"X1","name":"Xbox 360 Controller","model":"xbox360","detected":"xbox"}])" : "[]");
+}
+
+/* Worst-case control names, tab counts, and row counts from auditing all 77 official cores */
+void loadExtremeFixture(FixtureControlsVm &ctrl, FixtureSessionVm &sess, bool withGamepad)
+{
+	std::vector<FixtureButton> btns;
+	btns.push_back({"P1 Expansion Hyper Shot 1 Jump", "P1 Expansion Hyper Shot 1 Jump", "Player 1", "X1 LeftThumbX Axis"});
+	btns.push_back({"P1 Cheetah 125 Rotate Right", "P1 Cheetah 125 Rotate Right", "Player 1", "Space"});
+	for (int i = 1; i <= 58; i++)
+		btns.push_back({"P1 Key " + std::to_string(i), "P1 Key " + std::to_string(i), "Player 1", ""});
+	for (int p = 2; p <= 12; p++)
+	{
+		const std::string g = "Player " + std::to_string(p);
+		btns.push_back({"P" + std::to_string(p) + " A", "P" + std::to_string(p) + " A", g, ""});
+	}
+	btns.push_back({"Toggle Right Difficulty", "Toggle Right Difficulty", "Console", ""});
+
+	std::vector<FixtureAxis> axes;
+	axes.push_back({"P1 Turn Speed Frac.", "Player 1", "X1 RightTrigger Axis", "Right", "Left", 1.0, 0.1});
+	axes.push_back({"P1 Stick Horizontal", "Player 1", "X1 LeftThumbX Axis", "", "", -1.0, 0.25});
+	axes.push_back({"P1 Stick Altitude", "Player 1", "WMouse X", "", "", 1.5, 0.05});
+	for (int i = 4; i <= 20; i++)
+		axes.push_back({"P1 Axis " + std::to_string(i), "Player 1", "", "", "", 1.0, 0.1});
+	for (int p = 2; p <= 4; p++)
+		axes.push_back({"P" + std::to_string(p) + " Turn Speed Frac.", "Player " + std::to_string(p), "", "", "", 1.0, 0.1});
+	axes.push_back({"Expansion Zapper X", "Console", "WMouse X", "", "", 1.0, 0.0});
+	axes.push_back({"Expansion Zapper Y", "Console", "WMouse Y", "", "", 1.0, 0.0});
+
+	ctrl.load("Extreme Controller Configuration",
+	          R"(["Player 1","Player 2","Player 3","Player 4","Player 5","Player 6","Player 7","Player 8","Player 9","Player 10","Player 11","Player 12","Console"])",
+	          R"(["Player 1","Player 2","Player 3","Player 4","Console"])", std::move(btns), std::move(axes), 0);
+	sess.padModels.set(withGamepad ? R"([{"pad":"X1","name":"Xbox 360 Controller","model":"xbox360","detected":"xbox"}])" : "[]");
+}
+
+void checkControllerConfigWindow(QQuickWindow *window, const QString &language, const char *caseName, bool expectAnalogWholeAtOpen)
+{
+	CHECK(window != nullptr);
+	if (window == nullptr) return;
+	const int screenRoom = std::min(window->screen()->geometry().width(), window->screen()->availableVirtualGeometry().width()) - kFrameRoom;
+
+	auto checkBottomAndTabs = [&](const char *phase) {
+		const QRectF inside(0, 0, window->width(), window->height());
+		QList<QQuickItem *> tabBars;
+		findKind(window->contentItem(), "QQuickTabBar", tabBars);
+		CHECK(!tabBars.isEmpty());
+		if (!tabBars.isEmpty())
+		{
+			/* Top TabBar (Normal / Autofire / Analog Controls) */
+			QQuickItem *kindsBar = tabBars.front();
+			QList<QQuickItem *> tabs;
+			findKind(kindsBar, "QQuickTabButton", tabs);
+			CHECK(tabs.size() == 3);
+			int tabBad = 0;
+			const QRectF barRect = inScene(kindsBar);
+			for (QQuickItem *tb : tabs)
+			{
+				const QRectF r = inScene(tb);
+				if (tb->implicitWidth() > tb->width() + 0.5)
+				{
+					tabBad++;
+					std::fprintf(stderr, "  controller (%s, %s, %s): kind tab \"%s\" impl=%.0f > width=%.0f\n", caseName, qPrintable(language),
+					             phase, qPrintable(tb->property("text").toString()), tb->implicitWidth(), tb->width());
+				}
+				if (std::string(phase) == "open" && window->width() < screenRoom - 2 && r.right() > barRect.right() + 0.5)
+				{
+					tabBad++;
+					std::fprintf(stderr, "  controller (%s, %s, %s): kind tab \"%s\" right=%.0f > barRight=%.0f (win=%d)\n", caseName,
+					             qPrintable(language), phase, qPrintable(tb->property("text").toString()), r.right(), barRect.right(), window->width());
+				}
+			}
+			CHECK(tabBad == 0);
+		}
+
+		/* Bottom row buttons (Misc..., Save, Cancel) and tips */
+		QList<QQuickItem *> buttons;
+		findKind(window->contentItem(), "QQuickButton", buttons);
+		int bottomBad = 0;
+		for (QQuickItem *b : buttons)
+		{
+			/* skip icon-only ToolButtons (e.g. BindingBox dropdown arrow) */
+			if (b->property("text").toString().isEmpty()) continue;
+			const QRectF r = inScene(b);
+			const qreal words = b->property("implicitContentWidth").toReal(), room = b->property("availableWidth").toReal();
+			/* Check every visible button in the window is wide enough for its words */
+			if (words > room + 0.5)
+			{
+				bottomBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): button \"%s\" squeezed words=%.0f > room=%.0f\n", caseName, qPrintable(language),
+				             phase, qPrintable(b->property("text").toString()), words, room);
+			}
+			/* Buttons outside ScrollViews (bottom bar, Show all, Hide all) must stay wholly inside window */
+			QQuickItem *anc = b->parentItem();
+			bool inScroll = false;
+			while (anc != nullptr)
+			{
+				if (anc->inherits("QQuickScrollView")) { inScroll = true; break; }
+				anc = anc->parentItem();
+			}
+			if (!inScroll && !inside.contains(r.adjusted(0.5, 0.5, -0.5, -0.5)))
+			{
+				bottomBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): button \"%s\" at %.0f,%.0f %.0fx%.0f outside window %dx%d\n", caseName,
+				             qPrintable(language), phase, qPrintable(b->property("text").toString()), r.x(), r.y(), r.width(), r.height(),
+				             window->width(), window->height());
+			}
+		}
+		CHECK(bottomBad == 0);
+
+		/* Tips in the bottom row must not overflow the window or truncate */
+		QList<QQuickItem *> tips;
+		findAll(window->contentItem(), QStringLiteral("controllerTip"), tips);
+		int tipBad = 0;
+		for (QQuickItem *tip : tips)
+		{
+			const QRectF r = inScene(tip);
+			const qreal w = tip->property("contentWidth").toReal(), h = tip->property("contentHeight").toReal();
+			if (w > tip->width() + 0.5 || h > tip->height() + 0.5 || tip->property("truncated").toBool() || r.left() < -0.5 ||
+			    r.left() + w > window->width() + 0.5 || r.top() + h > window->height() + 0.5)
+			{
+				tipBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): tip \"%s\" content=%.0fx%.0f box=%.0fx%.0f at %.0f,%.0f win=%dx%d\n", caseName,
+				             qPrintable(language), phase, qPrintable(tip->property("text").toString().left(40)), w, h, tip->width(), tip->height(),
+				             r.left(), r.top(), window->width(), window->height());
+			}
+		}
+		CHECK(tipBad == 0);
+	};
+
+	QList<QQuickItem *> allTabBars;
+	findKind(window->contentItem(), "QQuickTabBar", allTabBars);
+	CHECK(!allTabBars.isEmpty());
+	if (allTabBars.isEmpty()) return;
+	QQuickItem *kindsBar = allTabBars.front();
+
+	/* Check Normal Controls (0) and Autofire Controls (1) */
+	for (int k : {0, 1})
+	{
+		kindsBar->setProperty("currentIndex", k);
+		QTest::qWait(50);
+		QList<QQuickItem *> views;
+		findKind(window->contentItem(), "QQuickScrollView", views);
+		CHECK(!views.isEmpty());
+		if (!views.isEmpty())
+		{
+			QQuickItem *panel = views.front();
+			QList<QQuickItem *> labels;
+			findKind(panel, "QQuickLabel", labels);
+			CHECK(!labels.isEmpty());
+			int keyLabelBad = 0;
+			for (QQuickItem *l : labels)
+			{
+				if (l->property("truncated").toBool() || l->implicitWidth() > l->width() + 0.5)
+				{
+					keyLabelBad++;
+					std::fprintf(stderr, "  controller (%s, %s) tab %d: key label \"%s\" truncated/cut impl=%.0f width=%.0f\n", caseName,
+					             qPrintable(language), k, qPrintable(l->property("text").toString()), l->implicitWidth(), l->width());
+				}
+			}
+			CHECK(keyLabelBad == 0);
+			/* On the 60-button extreme fixture, multi-column Flow must scroll horizontally to reach the last column */
+			if (k == 0 && std::string(caseName).rfind("extreme-", 0) == 0)
+			{
+				QQuickItem *flick = panel->property("contentItem").value<QQuickItem *>();
+				const qreal cw = flick != nullptr ? flick->property("contentWidth").toReal() : 0;
+				const qreal aw = panel->property("availableWidth").toReal();
+				CHECK(cw > aw + 10.0);
+				/* When 13 player tabs overflow, < and > scroll buttons must appear beside (never overlapping) groupTabs */
+				QList<QQuickItem *> groupBars;
+				findAll(window->contentItem(), QStringLiteral("controllerGroupTabs"), groupBars);
+				CHECK(groupBars.size() == 1);
+				if (!groupBars.isEmpty())
+				{
+					QQuickItem *gb = groupBars.front();
+					const bool overflows = gb->property("contentWidth").toReal() > gb->width() + 1.0;
+					QList<QQuickItem *> allBtns;
+					findKind(window->contentItem(), "QQuickToolButton", allBtns);
+					QQuickItem *prevBtn = nullptr, *nextBtn = nullptr;
+					for (QQuickItem *tb : allBtns)
+					{
+						if (tb->property("text").toString() == QStringLiteral("<")) prevBtn = tb;
+						if (tb->property("text").toString() == QStringLiteral(">")) nextBtn = tb;
+					}
+					if (std::string(caseName) == "extreme-pad") CHECK(overflows);
+					if (overflows)
+					{
+						CHECK(prevBtn != nullptr && nextBtn != nullptr);
+						if (prevBtn != nullptr && nextBtn != nullptr)
+						{
+							const QRectF gbr = inScene(gb), pr = inScene(prevBtn), nr = inScene(nextBtn);
+							CHECK(pr.right() <= gbr.left() + 0.5 && gbr.right() <= nr.left() + 0.5);
+						}
+						/* Active tab 0 (Player 1) must start inside groupTabs, not clipped on the left */
+						QList<QQuickItem *> gTabs;
+						findKind(gb, "QQuickTabButton", gTabs);
+						CHECK(!gTabs.isEmpty());
+						if (!gTabs.isEmpty())
+						{
+							const QRectF gbr = inScene(gb), t0 = inScene(gTabs.front());
+							CHECK(t0.left() >= gbr.left() - 0.5);
+						}
+					}
+				}
+				if (pictured(language)) picture(window, QStringLiteral("controller-%1-%2-normal").arg(QString::fromLatin1(caseName)).arg(language));
+			}
+		}
+	}
+
+	/* Check Analog Controls (2) — the exact bug reported in issue 877 */
+	kindsBar->setProperty("currentIndex", 2);
+	QTest::qWait(60);
+	checkBottomAndTabs("open");
+
+	auto checkAnalog = [&](const char *phase, bool mustFitWithoutScroll) {
+		QList<QQuickItem *> views;
+		findKind(window->contentItem(), "QQuickScrollView", views);
+		CHECK(!views.isEmpty());
+		if (views.isEmpty()) return;
+		QQuickItem *panel = views.front();
+		const QRectF panelRect = inScene(panel);
+		const qreal availW = panel->property("availableWidth").toReal();
+		const qreal viewRight = panelRect.left() + availW;
+		QList<QQuickItem *> aButtons, aSliders, aLabels, aFields;
+		findKind(panel, "QQuickButton", aButtons);
+		findKind(panel, "QQuickSlider", aSliders);
+		findKind(panel, "QQuickLabel", aLabels);
+		findKind(panel, "QQuickTextField", aFields);
+		CHECK(!aButtons.isEmpty());
+		CHECK(!aSliders.isEmpty());
+		CHECK(!aLabels.isEmpty());
+
+		int analogBad = 0;
+		qreal maxRight = 0;
+		for (QQuickItem *b : aButtons)
+		{
+			if (b->property("text").toString().isEmpty()) continue;
+			const QRectF r = inScene(b);
+			maxRight = std::max(maxRight, r.right());
+			const qreal words = b->property("implicitContentWidth").toReal(), room = b->property("availableWidth").toReal();
+			if (words > room + 0.5)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog button \"%s\" squeezed words=%.0f > room=%.0f\n", caseName,
+				             qPrintable(language), phase, qPrintable(b->property("text").toString()), words, room);
+			}
+			if (mustFitWithoutScroll && r.right() > viewRight + 0.5)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog button \"%s\" right=%.0f > viewRight=%.0f (win=%d)\n", caseName,
+				             qPrintable(language), phase, qPrintable(b->property("text").toString()), r.right(), viewRight, window->width());
+			}
+		}
+		for (QQuickItem *sl : aSliders)
+		{
+			const QRectF r = inScene(sl);
+			maxRight = std::max(maxRight, r.right());
+			if (r.width() < 119.5)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog slider crushed width=%.0f\n", caseName, qPrintable(language), phase, r.width());
+			}
+			if (mustFitWithoutScroll && r.right() > viewRight + 0.5)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog slider right=%.0f > viewRight=%.0f (win=%d)\n", caseName,
+				             qPrintable(language), phase, r.right(), viewRight, window->width());
+			}
+		}
+		for (QQuickItem *l : aLabels)
+		{
+			const QRectF r = inScene(l);
+			maxRight = std::max(maxRight, r.right());
+			if (l->property("truncated").toBool() || l->implicitWidth() > l->width() + 0.5)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog label \"%s\" cut impl=%.0f > width=%.0f\n", caseName, qPrintable(language),
+				             phase, qPrintable(l->property("text").toString()), l->implicitWidth(), l->width());
+			}
+		}
+		/* When wider than availableWidth (e.g. narrow screen or minimumWidth), ScrollView must offer horizontal scrolling to the whole right edge */
+		if (maxRight > viewRight + 0.5)
+		{
+			QQuickItem *flick = panel->property("contentItem").value<QQuickItem *>();
+			const qreal cw = flick != nullptr ? flick->property("contentWidth").toReal() : 0;
+			const qreal needed = maxRight - panelRect.left();
+			if (cw < needed - 1.0)
+			{
+				analogBad++;
+				std::fprintf(stderr, "  controller (%s, %s, %s): analog overflows (need=%.0f > avail=%.0f) but contentWidth=%.0f cannot scroll to it\n",
+				             caseName, qPrintable(language), phase, needed, availW, cw);
+			}
+		}
+		CHECK(analogBad == 0);
+
+		/* mouseSensitivity row under AnalogPanel must fit inside its Frame and window */
+		QList<QQuickItem *> msList;
+		findAll(window->contentItem(), QStringLiteral("mouseSensitivity"), msList);
+		CHECK(msList.size() == 1);
+		if (!msList.isEmpty())
+		{
+			QQuickItem *ms = msList.front();
+			const QRectF mr = inScene(ms);
+			const QQuickItem *row = ms->parentItem();
+			const QRectF rr = row != nullptr ? inScene(const_cast<QQuickItem *>(row)) : QRectF();
+			const bool ok = mr.right() <= panelRect.right() + 0.5 && mr.right() <= window->width() + 0.5 && rr.right() <= panelRect.right() + 0.5;
+			if (!ok)
+				std::fprintf(stderr, "  controller (%s, %s, %s): mouseSensitivity right=%.0f rowRight=%.0f > panelRight=%.0f\n", caseName,
+				             qPrintable(language), phase, mr.right(), rr.right(), panelRect.right());
+			CHECK(ok);
+		}
+	};
+
+	const bool fitAtOpen = expectAnalogWholeAtOpen && window->width() < screenRoom - 2;
+	checkAnalog("open", fitAtOpen);
+	if (pictured(language)) picture(window, QStringLiteral("controller-%1-%2-analog").arg(QString::fromLatin1(caseName)).arg(language));
+
+	/* Also check at minimumWidth x minimumHeight */
+	window->resize(window->minimumWidth(), window->minimumHeight());
+	QTest::qWait(60);
+	checkBottomAndTabs("min");
+	checkAnalog("min", false);
+}
+
+void controllerConfig(QQmlApplicationEngine &engine, FixtureControlsVm &fCtrl, FixtureSessionVm &fSess, const QString &language)
+{
+	/* 1. Real Main.qml lifecycle: created hidden with no core loaded, then N64 + Xbox 360 gamepad loaded, then shown */
+	fCtrl.load("Controller Configuration", "[]", "[]", {}, {}, 0);
+	fSess.padModels.set("[]");
+	const int before = int(engine.rootObjects().size());
+	engine.loadData("import QtQuick\nimport \"qrc:/chimera\"\nControllerConfig { controls: fControlsVm; keyNamer: namer; session: fSessionVm; visible: false }\n");
+	auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(before));
+	CHECK(window != nullptr);
+	if (window == nullptr) return;
+	loadN64Fixture(fCtrl, fSess, true);
+	QCoreApplication::processEvents();
+	window->show();
+	CHECK(QTest::qWaitForWindowExposed(window));
+	QTest::qWait(50);
+	checkControllerConfigWindow(window, language, "n64-pad", language == QStringLiteral("en"));
+	window->hide();
+
+	/* 2. Extreme core shapes (13 tabs, 60 buttons, 20 axes, longest names across all 77 cores) in representative wide languages */
+	static const QStringList kStressLangs = {QStringLiteral("en"), QStringLiteral("de"), QStringLiteral("el"),
+	                                         QStringLiteral("ru"), QStringLiteral("fi"), QStringLiteral("ca"), QStringLiteral("vi")};
+	if (kStressLangs.contains(language))
+	{
+		loadExtremeFixture(fCtrl, fSess, true);
+		QCoreApplication::processEvents();
+		window->show();
+		CHECK(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(50);
+		checkControllerConfigWindow(window, language, "extreme-pad", language == QStringLiteral("en"));
+		window->hide();
+
+		loadExtremeFixture(fCtrl, fSess, false);
+		QCoreApplication::processEvents();
+		window->show();
+		CHECK(QTest::qWaitForWindowExposed(window));
+		QTest::qWait(50);
+		checkControllerConfigWindow(window, language, "extreme-nopad", language == QStringLiteral("en"));
+		window->hide();
+	}
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -689,8 +1214,10 @@ int main(int argc, char **argv)
 	vm::BranchesViewModel branchesVm(d, inputs, session, rollVm);
 	vm::CustomizeViewModel customizeVm(d, session);
 	vm::ControlsViewModel controlsVm(d, session, &rollVm);
+	FixtureControlsVm fControlsVm(d);
+	FixtureSessionVm fSessionVm(d);
 	qt::QmlViewModel sessionQml(session), hotkeysQml(hotkeyVm), pathsQml(pathVm), rollQml(rollVm), branchesQml(branchesVm), customizeQml(customizeVm),
-		controlsQml(controlsVm);
+		controlsQml(controlsVm), fControlsQml(fControlsVm), fSessionQml(fSessionVm);
 	qt::KeyNamer namer;
 	qt::PortalFileChooser portalChooser;
 	qt::FilePlaces filePlaces;
@@ -713,11 +1240,14 @@ int main(int argc, char **argv)
 		engine->rootContext()->setContextProperty(QStringLiteral("branchesVm"), &branchesQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("customizeVm"), &customizeQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("controlsVm"), &controlsQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("fControlsVm"), &fControlsQml);
+		engine->rootContext()->setContextProperty(QStringLiteral("fSessionVm"), &fSessionQml);
 		engine->rootContext()->setContextProperty(QStringLiteral("namer"), &namer);
 		hotkeys(*engine, language, widest);
 		specialCommands(*engine, language);
 		tastudioSettings(*engine, language);
 		customize(*engine, language);
+		controllerConfig(*engine, fControlsVm, fSessionVm, language);
 		for (QObject *root : engine->rootObjects())
 			if (auto *w = qobject_cast<QQuickWindow *>(root)) w->hide();
 		engine.reset();
