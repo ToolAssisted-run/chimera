@@ -453,10 +453,12 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                         function ensureCurrentVisible() {
                                             if (!contentItem) return
-                                            if (currentIndex <= 0) contentItem.contentX = 0
+                                            if (currentIndex <= 0) contentItem.contentX = contentItem.originX !== undefined ? contentItem.originX : 0
                                             else if (contentItem.positionViewAtIndex) contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
                                         }
+                                        onVisibleChanged: if (visible) Qt.callLater(ensureCurrentVisible)
                                         onWidthChanged: Qt.callLater(ensureCurrentVisible)
+                                        onContentWidthChanged: Qt.callLater(ensureCurrentVisible)
                                         onCountChanged: Qt.callLater(ensureCurrentVisible)
                                         onCurrentIndexChanged: Qt.callLater(ensureCurrentVisible)
                                         Repeater {

@@ -994,8 +994,13 @@ void checkControllerConfigWindow(QQuickWindow *window, const QString &language, 
 						CHECK(!gTabs.isEmpty());
 						if (!gTabs.isEmpty())
 						{
-							const QRectF gbr = inScene(gb), t0 = inScene(gTabs.front());
-							CHECK(t0.left() >= gbr.left() - 0.5);
+							const bool aligned = QTest::qWaitFor([&] {
+								return inScene(gTabs.front()).left() >= inScene(gb).left() - 0.5;
+							}, 500);
+							if (!aligned)
+								std::fprintf(stderr, "  controller (%s, %s): group tab 0 left=%.1f < bar left=%.1f\n",
+								             caseName, qPrintable(language), inScene(gTabs.front()).left(), inScene(gb).left());
+							CHECK(aligned);
 						}
 					}
 				}
