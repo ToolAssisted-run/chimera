@@ -975,6 +975,108 @@ int64_t LuaConsoleViewModel::startForAgent(const std::string &code, std::string 
 	return id;
 }
 
+namespace {
+/* English text sent to an MCP agent, as session_vm.cpp marks it (tools/check-texts.py) */
+std::string forAgent(std::string text) { return text; }
+
+int64_t resolveScriptEntry(const std::string &asked, const std::vector<std::pair<std::string, int64_t>> &scripts,
+	std::string &matchedName, std::string &error)
+{
+	namespace fs = std::filesystem;
+	std::error_code ec;
+	const auto norm = [&](const std::string &p) {
+		const std::u8string u(p.begin(), p.end());
+		const fs::path abs = fs::absolute(fs::path(u), ec).lexically_normal();
+		const std::u8string out = abs.u8string();
+		return std::string(reinterpret_cast<const char *>(out.data()), out.size());
+	};
+	const auto fileNameOf = [](const std::string &p) {
+		const std::u8string u(p.begin(), p.end());
+		const std::u8string fn = fs::path(u).filename().u8string();
+		return std::string(reinterpret_cast<const char *>(fn.data()), fn.size());
+	};
+	const auto stemOf = [](const std::string &p) {
+		const std::u8string u(p.begin(), p.end());
+		const std::u8string st = fs::path(u).stem().u8string();
+		return std::string(reinterpret_cast<const char *>(st.data()), st.size());
+	};
+	const std::string askedNorm = norm(asked);
+	std::vector<size_t> exact, byFile, byStem;
+	for (size_t i = 0; i < scripts.size(); i++)
+	{
+		const std::string &p = scripts[i].first;
+		if (p == asked || norm(p) == askedNorm) exact.push_back(i);
+		else if (fileNameOf(p) == asked) byFile.push_back(i);
+		else if (stemOf(p) == asked) byStem.push_back(i);
+	}
+	const std::vector<size_t> &hits = !exact.empty() ? exact : !byFile.empty() ? byFile : byStem;
+	if (hits.empty())
+	{
+		std::string names;
+		for (const auto &[p, id] : scripts) names += (names.empty() ? "" : ", ") + stemOf(p);
+		error = names.empty()
+			? forAgent("No scripts are loaded in the Lua Console. Start one with lua_script first.")
+			: forAgent("No script called '" + asked + "' is in the Lua Console. Loaded scripts: " + names + ".");
+		return 0;
+	}
+	if (hits.size() > 1)
+	{
+		std::string paths;
+		for (const size_t i : hits) paths += (paths.empty() ? "" : ", ") + scripts[i].first;
+		error = forAgent("More than one script matches '" + asked + "': pass its full path instead (" + paths + ").");
+		return 0;
+	}
+	const auto &[path, id] = scripts[hits.front()];
+	matchedName = stemOf(path);
+	if (id == 0)
+	{
+		error = forAgent("Script '" + matchedName + "' is stopped. Start it with lua_script first.");
+		return 0;
+	}
+	return id;
+}
+} // namespace
+
+bool LuaConsoleViewModel::runInScriptForAgent(const std::string &script, const std::string &code, std::string &results,
+	std::string &error, double seconds)
+{
+	std::vector<std::pair<std::string, int64_t>> loaded;
+	for (const Entry &e : entries_)
+		if (!e.separator) loaded.emplace_back(e.path, e.script);
+	std::string name;
+	const int64_t targetId = resolveScriptEntry(script, loaded, name, error);
+	if (targetId == 0) return false;
+	line("[agent:" + name + "] " + code);
+	const bool ran = lua_.runInScriptForAgent(targetId, code, results, error, seconds);
+	if (!ran) line(error);
+	messages_ = 0;
+	refresh();
+	return ran;
+}
+
+int64_t LuaConsoleViewModel::startInScriptForAgent(const std::string &script, const std::string &code, std::string &error, double seconds)
+{
+	std::vector<std::pair<std::string, int64_t>> loaded;
+	for (const Entry &e : entries_)
+		if (!e.separator) loaded.emplace_back(e.path, e.script);
+	std::string name;
+	const int64_t targetId = resolveScriptEntry(script, loaded, name, error);
+	if (targetId == 0) return 0;
+	line("[agent:" + name + "] " + code);
+	const int64_t id = lua_.startInScriptForAgent(targetId, code, error, seconds);
+	if (id == 0) line(error);
+	messages_ = 0;
+	refresh();
+	return id;
+}
+
+void LuaConsoleViewModel::yieldTurnForAgent()
+{
+	lua_.yieldTurn();
+	messages_ = 0;
+	refresh();
+}
+
 void LuaConsoleViewModel::finishForAgent(int64_t id, bool &ended, std::string &results, std::string &error)
 {
 	lua_.finishForAgent(id, ended, results, error);

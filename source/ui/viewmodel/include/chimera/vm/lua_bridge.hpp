@@ -145,6 +145,13 @@ public:
 	 * what it returned when it ended (ended true), or it is stopped (ended
 	 * false); the error it stopped on, if it did */
 	int64_t startForAgent(const std::string &code, const std::string &directory, std::string &error, double seconds);
+	/* run_lua with script (issue 876): runs code with live read/write access to
+	 * a running or paused script's stack locals, upvalues, registered-callback
+	 * upvalues, and globals, executing under that script's identity without
+	 * stopping or disturbing its coroutine */
+	bool runInScriptForAgent(int64_t targetScript, const std::string &code, std::string &results, std::string &error,
+		double seconds = kAgentSeconds);
+	int64_t startInScriptForAgent(int64_t targetScript, const std::string &code, std::string &error, double seconds);
 	void finishForAgent(int64_t id, bool &ended, std::string &results, std::string &error);
 
 	/* called before every frame: what the scripts drew for the last frame
@@ -237,6 +244,9 @@ private:
 	static int write(lua_State *L);
 	static int enter(lua_State *L);
 	static int folder(lua_State *L);
+	static int scriptEnv(lua_State *L);
+	static int scriptEnvIndex(lua_State *L);
+	static int scriptEnvNewIndex(lua_State *L);
 	static void push(lua_State *L, const Value &v);
 	static bool read(lua_State *L, int at, Value &out);
 	void log(const std::string &line);
@@ -254,6 +264,7 @@ private:
 	void stopAllHere();
 	void executeHere(const std::string &command);
 	bool runForAgentHere(const std::string &code, const std::string &directory, std::string &results, std::string &error, double seconds);
+	bool runInScriptForAgentHere(int64_t targetScript, const std::string &code, std::string &results, std::string &error, double seconds);
 	/* run_lua's limit while its code starts, 0 otherwise: startCodeHere gives the new script a clock */
 	double agentSeconds_ = 0;
 	/* run_lua with frames: the error its script stopped on, by id, until finishForAgent */

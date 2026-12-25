@@ -13578,6 +13578,192 @@ void luaForAgent()
 	CHECK(list.rowCount() == 0 && !lua.running());
 }
 
+/* MCP tools for driving running Lua scripts (issue 876): lua_input sends host
+ * keyboard and pointer state to input.get() / input.getmouse() while paused
+ * (through emu.yield()) and while advancing frames without touching game
+ * controllers, and run_lua(script=...) executes inside a running script's live
+ * local, upvalue and global scope. */
+bool mcpLuaDriving(const char *package, const char *rom)
+{
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	PianoRollViewModel roll(d, inputs, session);
+	BranchesViewModel branches(d, inputs, session, roll);
+	HostInputViewModel hostInput(d, session);
+	LuaBridge lua;
+	lua.add(session);
+	lua.add(roll);
+	lua.add(hostInput);
+	LuaConsoleViewModel console(d, lua);
+	lua.add(console);
+	console.luaFolder.set(scriptFolder().string());
+	McpViewModel mcp(d, session, roll, branches);
+	mcp.lua = &console;
+	mcp.hostInput = &hostInput;
+
+	/* wire scripts to the session's frame turns as the window does */
+	session.setScriptTurns([&lua] { lua.frameStart(); }, [&lua] { lua.frameDone(); });
+	std::string error;
+	openGame(session, package, std::string(rom), error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	CHECK(error.empty());
+	/* add a few movie frames so frames=3 can advance cleanly */
+	roll.run("insertFrames", {int64_t{0}, int64_t{20}}, error);
+	CHECK(d.until([&] { return roll.frameCount.get() >= 20; }, 20));
+
+	/* helper to invoke McpViewModel::host directly via the real engine MCP pipe */
+	const std::string pipeName = "chimera-vm-lua-driving-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+	ce_mcp_name(pipeName.c_str());
+	const char *startErr = nullptr;
+	CHECK(ce_mcp_start(&startErr) == 1);
+	ce_mcp_allow_changes(1);
+	session.mcpServing(true);
+
+	/* Start a paused script looping on emu.yield() with local state & functions */
+	const std::string panelPath = scriptFile(R"LUA(
+local prevKeys = {}
+local prevLeft = false
+local hotkeyCount = 0
+local clicks = {}
+local drags = {}
+local factor = 3
+local state = { count = 7 }
+local function rebuild(n)
+	state.count = state.count + n
+	return state.count * factor
+end
+while true do
+	local k = input.get()
+	local m = input.getmouse()
+	if k["R"] and not prevKeys["R"] then
+		hotkeyCount = hotkeyCount + 1
+		print("hotkey R", hotkeyCount)
+	end
+	if m.Left and not prevLeft then
+		clicks[#clicks + 1] = {x = m.X, y = m.Y, wmouse = k["WMouse L"] == true, ax = input.get_pressed_axes()["WMouse X"]}
+		print("click", m.X, m.Y)
+	elseif m.Left and prevLeft then
+		drags[#drags + 1] = {x = m.X, y = m.Y}
+	end
+	prevKeys = k
+	prevLeft = m.Left
+	emu.yield()
+end
+)LUA", "panel_876");
+	CHECK(console.scriptForAgent(panelPath, false));
+	console.takeOutputForAgent();
+
+	/* Event-callback-only script whose main chunk returns immediately */
+	const std::string watcherPath = scriptFile(R"LUA(
+local hits = 5
+local function onFrame()
+	hits = hits + 10
+end
+event.onframeend(onFrame)
+)LUA", "watcher_876");
+	CHECK(console.scriptForAgent(watcherPath, false));
+
+	/* Frame-advance script checking held key F5 and game controller joypad */
+	const std::string holdPath = scriptFile(R"LUA(
+local f5Frames = 0
+local joyAny = false
+while true do
+	if input.get()["F5"] then f5Frames = f5Frames + 1 end
+	for _, v in pairs(joypad.get()) do if v then joyAny = true end end
+	emu.frameadvance()
+end
+)LUA", "hold_876");
+	CHECK(console.scriptForAgent(holdPath, false));
+
+	/* 1. Plain run_lua cannot see panel_876's locals */
+	std::string res, err;
+	CHECK(console.runForAgent("return rebuild == nil, state == nil", res, err) && res == "[true, true]");
+
+	/* 2. run_lua(script="panel_876") calls local function, reads/mutates local table & local scalar */
+	CHECK(console.runInScriptForAgent("panel_876", "return rebuild(2), state.count", res, err) && res == "[27, 9]");
+	CHECK(console.runInScriptForAgent("panel_876", "factor = 10; return rebuild(1)", res, err) && res == "[100]");
+	console.takeOutputForAgent();
+	CHECK(console.runInScriptForAgent("panel_876", "print('inside', factor); return factor", res, err) && res == "[10]");
+	CHECK(console.takeOutputForAgent().find("inside\t10") != std::string::npos);
+
+	/* 3. An error inside run_lua(script=...) does NOT stop the running script */
+	CHECK(!console.runInScriptForAgent("panel_876", "error('probe error')", res, err) && err.find("probe error") != std::string::npos);
+	CHECK(console.runInScriptForAgent("panel_876", "return factor, state.count", res, err) && res == "[10, 10]");
+
+	/* 4. Event-only script's callback upvalue is readable and writable */
+	CHECK(console.runInScriptForAgent("watcher_876", "return hits", res, err) && res == "[5]");
+	CHECK(console.runInScriptForAgent("watcher_876", "hits = 12; return hits", res, err) && res == "[12]");
+	CHECK(console.runInScriptForAgent("watcher_876", "return hits", res, err) && res == "[12]");
+
+	/* 5. Unknown or stopped script is cleanly refused */
+	CHECK(!console.runInScriptForAgent("no_such_script", "return 1", res, err) && err.find("panel_876") != std::string::npos);
+
+	/* 6. Agent host input overlay (lua_input backend): paused hotkey press, click, drag, jitter isolation, clear */
+	hostInput.mouseX.set(111);
+	hostInput.mouseY.set(222);
+	console.takeOutputForAgent();
+	/* press R across one yield pass, then release across another */
+	hostInput.setAgentKey("R", true);
+	console.yieldTurnForAgent();
+	hostInput.setAgentKey("R", false);
+	console.yieldTurnForAgent();
+	CHECK(console.takeOutputForAgent().find("hotkey R\t1") != std::string::npos);
+	CHECK(console.runInScriptForAgent("panel_876", "return hotkeyCount", res, err) && res == "[1]");
+
+	/* click at (42, 17) while paused */
+	console.takeOutputForAgent();
+	hostInput.setAgentMouse(42, 17, HostInputViewModel::kLeft, 0, std::nullopt, std::nullopt);
+	console.yieldTurnForAgent();
+	hostInput.setAgentMouse(std::nullopt, std::nullopt, 0, HostInputViewModel::kLeft, std::nullopt, std::nullopt);
+	console.yieldTurnForAgent();
+	CHECK(console.takeOutputForAgent().find("click\t42\t17") != std::string::npos);
+	CHECK(console.runInScriptForAgent("panel_876", "return clicks[1].x, clicks[1].y, clicks[1].wmouse, clicks[1].ax", res, err)
+		&& res == "[42, 17, true, 42]");
+
+	/* real mouse jitter does NOT clobber agent mouse while active; drag + wheel work */
+	hostInput.mouseX.set(999);
+	hostInput.setAgentMouse(10, 20, HostInputViewModel::kLeft, 0, std::nullopt, std::nullopt);
+	console.yieldTurnForAgent();
+	hostInput.setAgentMouse(60, 80, 0, 0, std::nullopt, 120);
+	console.yieldTurnForAgent();
+	hostInput.setAgentMouse(std::nullopt, std::nullopt, 0, HostInputViewModel::kLeft, std::nullopt, std::nullopt);
+	console.yieldTurnForAgent();
+	CHECK(console.runInScriptForAgent("panel_876", "return drags[1].x, drags[1].y, input.getmouse().Wheel, input.getmouse().X", res, err)
+		&& res == "[60, 80, 120, 60]");
+
+	/* clearAgentInput hands pointer back to real window properties */
+	hostInput.clearAgentInput();
+	CHECK(console.runForAgent("return input.getmouse().X, input.getmouse().Y", res, err) && res == "[999, 222]");
+
+	/* 7. Key held while advancing frames reaches emu.frameadvance() scripts and not joypad */
+	hostInput.setAgentKey("F5", true);
+	bool playedDone = false;
+	int64_t playedCount = -1;
+	session.mcpPlayFrames(3, [&](int64_t n) {
+		playedCount = n;
+		hostInput.setAgentKey("F5", false);
+		playedDone = true;
+	});
+	CHECK(d.until([&] { return playedDone; }, 60));
+	CHECK(playedCount == 3);
+	CHECK(console.runInScriptForAgent("hold_876", "return f5Frames, joyAny", res, err) && res == "[3, false]");
+	/* watcher_876's event callback also ran 3 frames (12 -> 42) */
+	CHECK(console.runInScriptForAgent("watcher_876", "return hits", res, err) && res == "[42]");
+
+	/* clean up */
+	console.scriptForAgent(panelPath, true);
+	console.scriptForAgent(watcherPath, true);
+	console.scriptForAgent(holdPath, true);
+	ce_mcp_stop();
+	session.mcpServing(false);
+	ce_mcp_name(nullptr);
+	session.setScriptTurns({}, {});
+	session.run("close", {}, error);
+	d.until([&] { return !session.isOpen.get(); }, 20);
+	return true;
+}
+
 /* The MCP server's create_project (issue 355): the agent's answers taken
  * through the New Project form as Chimera's wizard takes them, the project
  * made and opened; what keeps it from being made said in Chimera's words,
@@ -23160,6 +23346,7 @@ int main(int argc, char **argv)
 		else if (name == "saveZip" && argc >= 21) ran = saveZip(argv[20], argv[2]);
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "luaYieldDrawing") luaYieldDrawing(), ran = true;
+		else if (name == "mcpLuaDriving" && argc >= 3) ran = mcpLuaDriving(argv[1], argv[2]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
 		return ran && failures == 0 ? 0 : 1;

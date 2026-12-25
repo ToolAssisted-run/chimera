@@ -133,10 +133,11 @@ McpViewModel::McpViewModel(Dispatcher &dispatcher, SessionViewModel &session, Pi
 		{
 			ce_mcp_stop();
 			session_.mcpServing(false);
-			/* what the agent drew goes with the server (issue 731) */
+			/* what the agent drew and held goes with the server (issues 731, 876) */
 			agentKept_.clear();
 			agentFrame_.clear();
 			showAgentShapes();
+			if (hostInput != nullptr) hostInput->clearAgentInput();
 		}
 		refresh();
 		return {};
@@ -315,6 +316,8 @@ Value McpViewModel::ToolRows::cell(int64_t row, int32_t column) const
 void McpViewModel::refresh()
 {
 	const int32_t s = ce_mcp_state();
+	if (wasConnected_ && s != CE_MCP_CONNECTED && hostInput != nullptr) hostInput->clearAgentInput();
+	wasConnected_ = s == CE_MCP_CONNECTED;
 	const char *client = ce_mcp_client();
 	state.set(s == CE_MCP_CONNECTED ? "connected" : s == CE_MCP_WAITING ? "waiting" : "stopped");
 	/* the connected chimera-mcp's place and build, and whether it is this Chimera's (issue 571) */
@@ -495,6 +498,7 @@ void McpViewModel::luaTool(const std::string &tool, const Json &arguments, const
 	{
 		const std::string code = textOf(arguments, "code");
 		if (trimmed(code).empty()) return refuse("Give 'code': the Lua to run, such as \"return emu.framecount()\".");
+		const std::string scriptName = trimmed(textOf(arguments, "script"));
 		if (showLuaConsole) showLuaConsole();
 		std::string results, error;
 		double seconds = LuaBridge::kAgentSeconds;
@@ -506,7 +510,9 @@ void McpViewModel::luaTool(const std::string &tool, const Json &arguments, const
 		{
 			const int64_t frames = std::clamp<int64_t>(static_cast<int64_t>(f->number()), 1, 600);
 			if (given == nullptr) seconds = std::min(300.0, seconds + static_cast<double>(frames));
-			const int64_t script = lua->startForAgent(code, error, seconds);
+			const int64_t script = scriptName.empty()
+				? lua->startForAgent(code, error, seconds)
+				: lua->startInScriptForAgent(scriptName, code, error, seconds);
 			if (script == 0)
 			{
 				Json out = object();
@@ -532,7 +538,9 @@ void McpViewModel::luaTool(const std::string &tool, const Json &arguments, const
 			});
 			return;
 		}
-		const bool ran = lua->runForAgent(code, results, error, seconds);
+		const bool ran = scriptName.empty()
+			? lua->runForAgent(code, results, error, seconds)
+			: lua->runInScriptForAgent(scriptName, code, results, error, seconds);
 		Json out = object();
 		if (!ran)
 		{
@@ -546,6 +554,165 @@ void McpViewModel::luaTool(const std::string &tool, const Json &arguments, const
 		add(out, "results", values);
 		add(out, "output", Json::string(lua->takeOutputForAgent()));
 		return answer(json::write(out), false);
+	}
+	if (tool == "lua_input")
+	{
+		if (hostInput == nullptr) return refuse("Chimera's main window cannot be asked.");
+		auto readKeys = [&](const char *field, std::vector<std::string> &out) -> bool {
+			const Json *list = arguments.find(field);
+			if (list == nullptr || list->kind == Json::Kind::Null) return true;
+			if (list->kind != Json::Kind::Array) return false;
+			for (const Json &k : list->items)
+			{
+				if (k.kind != Json::Kind::String || trimmed(k.text).empty()) return false;
+				out.push_back(k.text);
+			}
+			return true;
+		};
+		auto buttonBit = [](const std::string &name) -> int64_t {
+			if (name == "left") return HostInputViewModel::kLeft;
+			if (name == "middle") return HostInputViewModel::kMiddle;
+			if (name == "right") return HostInputViewModel::kRight;
+			if (name == "x1") return HostInputViewModel::kX1;
+			if (name == "x2") return HostInputViewModel::kX2;
+			return 0;
+		};
+		const Json *clearTok = arguments.find("clear");
+		if (clearTok != nullptr && clearTok->kind != Json::Kind::Null && clearTok->kind != Json::Kind::Bool)
+			return refuse("'clear' must be true or false.");
+		const bool doClear = clearTok != nullptr && clearTok->boolean;
+		std::vector<std::string> keysDown, keysUp, press;
+		if (!readKeys("keys_down", keysDown)) return refuse("'keys_down' must be a list of non-empty key names.");
+		if (!readKeys("keys_up", keysUp)) return refuse("'keys_up' must be a list of non-empty key names.");
+		if (!readKeys("press", press)) return refuse("'press' must be a list of non-empty key names.");
+
+		bool hasMouse = false;
+		std::optional<int64_t> mx, my, mWheel, mWheelDelta;
+		int64_t btnSet = 0, btnClear = 0, clickBit = 0;
+		if (const Json *m = arguments.find("mouse"); m != nullptr && m->kind != Json::Kind::Null)
+		{
+			if (m->kind != Json::Kind::Object) return refuse("'mouse' must be an object.");
+			hasMouse = true;
+			int64_t v = 0;
+			if (m->find("x") != nullptr)
+			{
+				if (!number(*m, "x", INT32_MIN, INT32_MAX, nullptr, v)) return refuse("'mouse.x' must be a whole number.");
+				mx = v;
+			}
+			if (m->find("y") != nullptr)
+			{
+				if (!number(*m, "y", INT32_MIN, INT32_MAX, nullptr, v)) return refuse("'mouse.y' must be a whole number.");
+				my = v;
+			}
+			if (m->find("wheel") != nullptr)
+			{
+				if (!number(*m, "wheel", INT32_MIN, INT32_MAX, nullptr, v)) return refuse("'mouse.wheel' must be a whole number.");
+				mWheel = v;
+			}
+			if (m->find("wheel_delta") != nullptr)
+			{
+				if (!number(*m, "wheel_delta", INT32_MIN, INT32_MAX, nullptr, v)) return refuse("'mouse.wheel_delta' must be a whole number.");
+				mWheelDelta = v;
+			}
+			if (const Json *btns = m->find("buttons"); btns != nullptr && btns->kind != Json::Kind::Null)
+			{
+				if (btns->kind != Json::Kind::Object) return refuse("'mouse.buttons' must be an object of button names to booleans.");
+				for (const auto &[bname, bval] : btns->members)
+				{
+					const int64_t bit = buttonBit(bname);
+					if (bit == 0 || bval.kind != Json::Kind::Bool)
+						return refuse("'mouse.buttons' takes left, middle, right, x1, x2 with true or false.");
+					if (bval.boolean) btnSet |= bit;
+					else btnClear |= bit;
+				}
+			}
+			if (const Json *clk = m->find("click"); clk != nullptr && clk->kind != Json::Kind::Null)
+			{
+				if (clk->kind != Json::Kind::String || (clickBit = buttonBit(clk->text)) == 0)
+					return refuse("'mouse.click' must be one of left, middle, right, x1, x2.");
+			}
+		}
+		const bool hasFrames = arguments.find("frames") != nullptr && arguments.find("frames")->kind != Json::Kind::Null;
+		int64_t frames = 0;
+		if (hasFrames)
+		{
+			if (!number(arguments, "frames", 1, 600, nullptr, frames)) return refuse("'frames' must be between 1 and 600.");
+			if (!session_.isOpen.get()) return refuse("No project is open in Chimera.");
+		}
+		const int64_t defaultYields = hasFrames ? 0 : 1;
+		int64_t yields = 0;
+		if (!number(arguments, "yields", 0, 60, &defaultYields, yields)) return refuse("'yields' must be between 0 and 60.");
+
+		if (doClear) hostInput->clearAgentInput();
+		for (const std::string &k : keysUp) hostInput->setAgentKey(k, false);
+		for (const std::string &k : keysDown) hostInput->setAgentKey(k, true);
+		std::vector<std::string> tapKeys;
+		for (const std::string &k : press)
+		{
+			if (!hostInput->hasAgentKey(k)) tapKeys.push_back(k);
+			hostInput->setAgentKey(k, true);
+		}
+		int64_t tapButtonBit = 0;
+		if (hasMouse)
+		{
+			if (clickBit != 0 && (btnSet & clickBit) == 0) tapButtonBit = clickBit;
+			hostInput->setAgentMouse(mx, my, btnSet | clickBit, btnClear, mWheel, mWheelDelta);
+		}
+
+		auto releaseTap = [this, tapKeys, tapButtonBit]() {
+			if (hostInput == nullptr) return;
+			for (const std::string &k : tapKeys) hostInput->setAgentKey(k, false);
+			if (tapButtonBit != 0)
+				hostInput->setAgentMouse(std::nullopt, std::nullopt, 0, tapButtonBit, std::nullopt, std::nullopt);
+		};
+		auto buildAnswer = [this](bool withFrames, int64_t framesPlayed, int64_t yieldsRun) -> std::string {
+			Json out = object();
+			Json keys;
+			keys.kind = Json::Kind::Array;
+			for (const std::string &k : hostInput->effectiveKeys()) keys.items.push_back(Json::string(k));
+			add(out, "keys", std::move(keys));
+			const int64_t b = hostInput->effectiveMouseButtons();
+			Json mouse = object();
+			add(mouse, "x", Json::integer(hostInput->effectiveMouseX()));
+			add(mouse, "y", Json::integer(hostInput->effectiveMouseY()));
+			add(mouse, "left", Json::boolean_((b & HostInputViewModel::kLeft) != 0));
+			add(mouse, "middle", Json::boolean_((b & HostInputViewModel::kMiddle) != 0));
+			add(mouse, "right", Json::boolean_((b & HostInputViewModel::kRight) != 0));
+			add(mouse, "x1", Json::boolean_((b & HostInputViewModel::kX1) != 0));
+			add(mouse, "x2", Json::boolean_((b & HostInputViewModel::kX2) != 0));
+			add(mouse, "wheel", Json::integer(hostInput->effectiveMouseWheel()));
+			add(mouse, "agent_active", Json::boolean_(hostInput->agentMouseActive()));
+			add(out, "mouse", std::move(mouse));
+			if (session_.isOpen.get()) add(out, "frame", Json::integer(session_.frame.get()));
+			if (withFrames) add(out, "frames_played", Json::integer(framesPlayed));
+			if (yieldsRun > 0) add(out, "yields_run", Json::integer(yieldsRun));
+			add(out, "output", Json::string(lua->takeOutputForAgent()));
+			return json::write(out);
+		};
+		if (hasFrames)
+		{
+			session_.mcpPlayFrames(frames, [releaseTap, buildAnswer, answer](int64_t played) {
+				releaseTap();
+				answer(buildAnswer(true, std::max<int64_t>(played, 0), 0), false);
+			});
+			return;
+		}
+		int64_t totalYields = 0;
+		for (int64_t i = 0; i < yields; i++)
+		{
+			lua->yieldTurnForAgent();
+			totalYields++;
+		}
+		if (!tapKeys.empty() || tapButtonBit != 0)
+		{
+			releaseTap();
+			if (yields > 0)
+			{
+				lua->yieldTurnForAgent();
+				totalYields++;
+			}
+		}
+		return answer(buildAnswer(false, 0, totalYields), false);
 	}
 	if (tool == "lua_console")
 	{
@@ -731,7 +898,7 @@ void McpViewModel::host(uint64_t id, const std::string &tool, const std::string 
 		if (overlay == nullptr) return refuse("Chimera's main window cannot be asked.");
 		return answer(draw(arguments), false);
 	}
-	if (tool == "lua_functions" || tool == "run_lua" || tool == "lua_script" || tool == "lua_console" || tool == "lua_scripts")
+	if (tool == "lua_functions" || tool == "run_lua" || tool == "lua_input" || tool == "lua_script" || tool == "lua_console" || tool == "lua_scripts")
 		return luaTool(tool, arguments, answer);
 	if (!movie) return refuse("No project is open in Chimera.");
 

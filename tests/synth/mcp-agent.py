@@ -1157,6 +1157,98 @@ if window and changes:
         check("screenshot with_lua gives a picture: %s" % text[:160], False)
     facts("lua_script", path=box, stop=True)
     facts("run_lua", code="client.SetGameExtraPadding(0, 0, 0, 0)")
+
+    # MCP features for driving running Lua scripts (issue 876):
+    # 1. server_info exposes matching chimera_mcp_path and up-to-date state
+    info_now = facts("server_info")
+    check("server_info reports matching chimera_mcp_path",
+          isinstance(info_now.get("chimera_mcp_path"), str) and "chimera-mcp" in info_now.get("chimera_mcp_path", "")
+          and info_now.get("chimera_mcp_up_to_date") is True and "chimera_mcp_mismatch" not in info_now)
+    # 2. lua_input drives paused emu.yield() scripts (keys, clicks, drags, wheel, clear)
+    #    and frame-advancing scripts without touching game controllers;
+    #    run_lua(script=...) calls local functions and mutates locals/upvalues in place
+    panel = os.path.join(folder, "panel876.lua")
+    open(panel, "w").write(
+        "local prevK, prevL, prevX, prevY = {}, false, 0, 0\n"
+        "local hotkeys, clicks, drags = 0, {}, {}\n"
+        "local factor, state = 3, { count = 7 }\n"
+        "local function rebuild(n)\n"
+        "    state.count = state.count + n\n"
+        "    return state.count * factor\n"
+        "end\n"
+        "while true do\n"
+        "    local k, m = input.get(), input.getmouse()\n"
+        "    if k['R'] and not prevK['R'] then hotkeys = hotkeys + 1 print('panel_r', hotkeys) end\n"
+        "    if m.Left and not prevL then clicks[#clicks + 1] = {m.X, m.Y} print('panel_click', m.X, m.Y)\n"
+        "    elseif m.Left and prevL and (m.X ~= prevX or m.Y ~= prevY) then drags[#drags + 1] = {m.X, m.Y} end\n"
+        "    prevK, prevL, prevX, prevY = k, m.Left, m.X, m.Y\n"
+        "    emu.yield()\n"
+        "end\n"
+    )
+    watcher = os.path.join(folder, "watcher876.lua")
+    open(watcher, "w").write("local hits = 5\nevent.onframeend(function() hits = hits + 10 end)\n")
+    hold = os.path.join(folder, "hold876.lua")
+    open(hold, "w").write(
+        "local f5 = 0\n"
+        "while true do\n"
+        "    if input.get()['F5'] then f5 = f5 + 1 end\n"
+        "    emu.frameadvance()\n"
+        "end\n"
+    )
+    facts("lua_script", path=panel)
+    facts("lua_script", path=watcher)
+    facts("lua_script", path=hold)
+    # run_lua without script cannot see panel876's locals; with script it calls/mutates them live
+    check("plain run_lua does not see a script's locals",
+          facts("run_lua", code="return rebuild == nil, state == nil").get("results") == [True, True])
+    in_panel = facts("run_lua", script="panel876", code="return rebuild(2), state.count")
+    check("run_lua with script calls the script's local function and reads its local table",
+          in_panel.get("results") == [27, 9])
+    in_panel2 = facts("run_lua", script="panel876", code="factor = 10; print('set_factor', factor); return rebuild(1)")
+    check("run_lua with script updates local variables in place and returns output",
+          in_panel2.get("results") == [100] and "set_factor\t10" in in_panel2.get("output", ""))
+    err_in, txt_in, _ = call("run_lua", script="panel876", code="error('boom inside')")
+    check("an error in run_lua with script does not stop the running script",
+          err_in and "boom inside" in txt_in
+          and facts("run_lua", script="panel876", code="return factor").get("results") == [10])
+    check("run_lua with script reaches an event-only script's callback upvalues",
+          facts("run_lua", script="watcher876", code="hits = hits + 2; return hits").get("results") == [7])
+    err_miss, txt_miss, _ = call("run_lua", script="no_such_script_876", code="return 1")
+    check("run_lua with an unknown script name is refused cleanly", err_miss and "panel876" in txt_miss)
+    # lua_input while paused: key tap, mouse click, drag + wheel, clear
+    tap = facts("lua_input", press=["R"])
+    check("lua_input press reaches a paused emu.yield() script and releases after",
+          "panel_r\t1" in tap.get("output", "") and "R" not in tap.get("keys", [])
+          and facts("run_lua", script="panel876", code="return hotkeys").get("results") == [1])
+    clk = facts("lua_input", mouse={"x": 33, "y": 44, "click": "left"})
+    check("lua_input mouse click reaches a paused script at the given coordinates",
+          "panel_click\t33\t44" in clk.get("output", "") and clk.get("mouse", {}).get("left") is False
+          and facts("run_lua", script="panel876", code="return clicks[1][1], clicks[1][2]").get("results") == [33, 44])
+    facts("lua_input", mouse={"x": 10, "y": 20, "buttons": {"left": True}})
+    facts("lua_input", mouse={"x": 55, "y": 66, "wheel_delta": 120})
+    drag_end = facts("lua_input", mouse={"buttons": {"left": False}})
+    check("lua_input supports mouse drags and wheel while paused",
+          drag_end.get("mouse", {}).get("wheel") == 120
+          and facts("run_lua", script="panel876", code="return drags[1][1], drags[1][2]").get("results") == [55, 66])
+    cleared = facts("lua_input", clear=True)
+    check("lua_input clear hands mouse control back to the window",
+          cleared.get("mouse", {}).get("agent_active") is False and cleared.get("keys") == [])
+    # lua_input with frames holds across emu.frameadvance() frames then releases
+    facts("seek", frame=10)
+    f5_before = facts("run_lua", script="hold876", code="return f5").get("results")
+    hits_before = facts("run_lua", script="watcher876", code="return hits").get("results")
+    held = facts("lua_input", press=["F5"], frames=2)
+    f5_after = facts("run_lua", script="hold876", code="return f5").get("results")
+    hits_after = facts("run_lua", script="watcher876", code="return hits").get("results")
+    check("lua_input with frames holds keys across the frames played and releases after (held=%s f5=%s->%s hits=%s->%s)" % (
+          held, f5_before, f5_after, hits_before, hits_after),
+          held.get("frames_played") == 2 and "F5" not in held.get("keys", [])
+          and f5_before == [0] and f5_after == [2]
+          and isinstance(hits_before, list) and hits_after == [hits_before[0] + 20])
+    facts("lua_script", path=panel, stop=True)
+    facts("lua_script", path=watcher, stop=True)
+    facts("lua_script", path=hold, stop=True)
+
     # the agent's own drawing over the picture (issue 731), as a script's is drawn: for one frame, or kept
     green, blue, red = "#00FF00", 0xFF0000FF, "#FFFF0000"
     drew = facts("draw", shapes=[{"kind": "rect", "x": 20, "y": 20, "width": 10, "height": 10, "color": "", "fill": green},

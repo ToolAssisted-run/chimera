@@ -93,7 +93,15 @@ public:
 	 * that may wait for frames, and finished once they are played
 	 * (LuaBridge::startForAgent, finishForAgent) */
 	int64_t startForAgent(const std::string &code, std::string &error, double seconds);
+	/* run_lua with script (issue 876): resolves a script by name or path from
+	 * the console list and runs code inside its live local/upvalue/global state */
+	bool runInScriptForAgent(const std::string &script, const std::string &code, std::string &results, std::string &error,
+		double seconds = LuaBridge::kAgentSeconds);
+	int64_t startInScriptForAgent(const std::string &script, const std::string &code, std::string &error, double seconds);
 	void finishForAgent(int64_t id, bool &ended, std::string &results, std::string &error);
+	/* lua_input (issue 876): runs one emu.yield() pass for scripts waiting
+	 * while paused and refreshes console output/state */
+	void yieldTurnForAgent();
 	/* lua_script: a script file started, as Open Script starts one, or
 	 * stopped and taken out of the list; whether it runs now, and when it
 	 * does not, the error it stopped on, if it did (issue 571) */
