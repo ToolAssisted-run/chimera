@@ -224,6 +224,8 @@ def literals(text):
 AGENT_CALLS = {
     "source/ui/viewmodel/src/mcp_vm.cpp": {"refuse", "answer", "Json::string"},
     "source/ui/viewmodel/src/session_vm.cpp": {"mcpAnswer", "mcpAnswerOnMachine", "forAgent"},
+    "source/ui/viewmodel/src/lua_bridge.cpp": {"forAgent"},
+    "source/ui/viewmodel/src/lua_console_vm.cpp": {"forAgent"},
     "source/ui/qt/main.cpp": {"mcpAnswer"},
 }
 

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "chimera/vm/branches_vm.hpp"
+#include "chimera/vm/host_input_vm.hpp"
 #include "chimera/vm/json.hpp"
 #include "chimera/vm/lua_console_vm.hpp"
 #include "chimera/vm/new_project_vm.hpp"
@@ -48,6 +49,8 @@ public:
 	std::function<void(uint64_t)> shownPicture;
 	/* where draw's shapes go (issue 731): over what Lua scripts draw */
 	GuiOverlayViewModel *overlay = nullptr;
+	/* host keyboard and pointer state for Lua's input library (issue 876) */
+	HostInputViewModel *hostInput = nullptr;
 
 	/* "stopped", "waiting" (no agent connected) or "connected" */
 	Property<std::string> state{"stopped"};
@@ -137,6 +140,7 @@ private:
 	Connection agentFrameWatch_;
 	std::string draw(const json::Json &step);
 	void showAgentShapes();
+	bool wasConnected_ = false;
 };
 
 } // namespace chimera::vm

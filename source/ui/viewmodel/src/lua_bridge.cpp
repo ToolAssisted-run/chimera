@@ -196,6 +196,8 @@ LuaBridge::LuaBridge() : L_(luaL_newstate())
 	lua_setglobal(L_, "__chimera_enter");
 	lua_pushcfunction(L_, &LuaBridge::folder);
 	lua_setglobal(L_, "__chimera_folder");
+	lua_pushcfunction(L_, &LuaBridge::scriptEnv);
+	lua_setglobal(L_, "__chimera_script_env");
 	/* bizstring's work (lua_strings.cpp) */
 	lua_pushcfunction(L_, &luaChimeraString);
 	lua_setglobal(L_, "__chimera_string");
@@ -409,6 +411,244 @@ int LuaBridge::folder(lua_State *L)
 	const std::string f = s != nullptr && !s->directory.empty() ? s->directory : b->home_;
 	lua_pushlstring(L, f.data(), f.size());
 	return 1;
+}
+
+namespace {
+bool isUserLuaFrame(const lua_Debug &ar)
+{
+	if (ar.what == nullptr || std::strcmp(ar.what, "C") == 0) return false;
+	if (ar.source != nullptr && std::strcmp(ar.source, "@chimera-libraries") == 0) return false;
+	return true;
+}
+
+bool isVisibleName(const char *name)
+{
+	return name != nullptr && name[0] != '\0' && name[0] != '(' && std::strcmp(name, "_ENV") != 0;
+}
+} // namespace
+
+/* __chimera_script_env(id): a live proxy _ENV table over a running or paused
+ * script's active coroutine locals/upvalues and registered-callback upvalues,
+ * falling back to _G (issue 876). */
+int LuaBridge::scriptEnv(lua_State *L)
+{
+	const lua_Integer targetId = luaL_checkinteger(L, 1);
+	lua_newtable(L);
+	lua_newtable(L);
+	lua_pushinteger(L, targetId);
+	lua_pushcclosure(L, &LuaBridge::scriptEnvIndex, 1);
+	lua_setfield(L, -2, "__index");
+	lua_pushinteger(L, targetId);
+	lua_pushcclosure(L, &LuaBridge::scriptEnvNewIndex, 1);
+	lua_setfield(L, -2, "__newindex");
+	lua_setmetatable(L, -2);
+	return 1;
+}
+
+int LuaBridge::scriptEnvIndex(lua_State *L)
+{
+	LuaBridge *b = bridgeOf(L);
+	const auto targetId = static_cast<int64_t>(lua_tointeger(L, lua_upvalueindex(1)));
+	if (b != nullptr && lua_type(L, 2) == LUA_TSTRING)
+	{
+		const char *want = lua_tostring(L, 2);
+		if (isVisibleName(want))
+		{
+			const Script *s = b->find(targetId);
+			/* 1. Active coroutine stack frames (innermost user Lua frame outward):
+			 * locals first (last matching index wins for block shadowing), then upvalues */
+			if (s != nullptr && s->co != nullptr && s->co != L)
+			{
+				lua_State *co = s->co;
+				const int coTop = lua_gettop(co);
+				if (lua_checkstack(co, 4))
+				{
+					for (int level = 0;; level++)
+					{
+						lua_Debug ar{};
+						if (!lua_getstack(co, level, &ar)) break;
+						if (!lua_getinfo(co, "Sf", &ar)) break;
+						if (isUserLuaFrame(ar))
+						{
+							int foundLocal = 0;
+							for (int idx = 1;; idx++)
+							{
+								const char *lname = lua_getlocal(co, &ar, idx);
+								if (lname == nullptr) break;
+								lua_pop(co, 1);
+								if (isVisibleName(lname) && std::strcmp(lname, want) == 0) foundLocal = idx;
+							}
+							if (foundLocal != 0)
+							{
+								lua_getlocal(co, &ar, foundLocal);
+								lua_xmove(co, L, 1);
+								lua_settop(co, coTop);
+								return 1;
+							}
+							const int fnIdx = lua_gettop(co);
+							for (int u = 1;; u++)
+							{
+								const char *uname = lua_getupvalue(co, fnIdx, u);
+								if (uname == nullptr) break;
+								if (isVisibleName(uname) && std::strcmp(uname, want) == 0)
+								{
+									lua_xmove(co, L, 1);
+									lua_settop(co, coTop);
+									return 1;
+								}
+								lua_pop(co, 1);
+							}
+						}
+						lua_settop(co, coTop);
+					}
+				}
+				lua_settop(co, coTop);
+			}
+			/* 2. Upvalues of callbacks registered by this script (covers event-driven
+			 * scripts whose main coroutine already returned) */
+			const int base = lua_gettop(L);
+			lua_getglobal(L, "__chimera_script_callbacks");
+			if (lua_isfunction(L, -1))
+			{
+				lua_pushinteger(L, static_cast<lua_Integer>(targetId));
+				if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_istable(L, -1))
+				{
+					const int tblIdx = lua_gettop(L);
+					const lua_Unsigned n = lua_rawlen(L, tblIdx);
+					for (lua_Unsigned i = 1; i <= n; i++)
+					{
+						lua_rawgeti(L, tblIdx, static_cast<lua_Integer>(i));
+						if (lua_isfunction(L, -1))
+						{
+							const int fnIdx = lua_gettop(L);
+							for (int u = 1;; u++)
+							{
+								const char *uname = lua_getupvalue(L, fnIdx, u);
+								if (uname == nullptr) break;
+								if (isVisibleName(uname) && std::strcmp(uname, want) == 0)
+								{
+									lua_replace(L, base + 1);
+									lua_settop(L, base + 1);
+									return 1;
+								}
+								lua_pop(L, 1);
+							}
+						}
+						lua_pop(L, 1);
+					}
+				}
+			}
+			lua_settop(L, base);
+		}
+	}
+	/* 3. Globals and Chimera libraries */
+	lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
+	lua_pushvalue(L, 2);
+	lua_gettable(L, -2);
+	return 1;
+}
+
+int LuaBridge::scriptEnvNewIndex(lua_State *L)
+{
+	LuaBridge *b = bridgeOf(L);
+	const auto targetId = static_cast<int64_t>(lua_tointeger(L, lua_upvalueindex(1)));
+	if (b != nullptr && lua_type(L, 2) == LUA_TSTRING)
+	{
+		const char *want = lua_tostring(L, 2);
+		if (isVisibleName(want))
+		{
+			const Script *s = b->find(targetId);
+			if (s != nullptr && s->co != nullptr && s->co != L)
+			{
+				lua_State *co = s->co;
+				const int coTop = lua_gettop(co);
+				if (lua_checkstack(co, 4))
+				{
+					for (int level = 0;; level++)
+					{
+						lua_Debug ar{};
+						if (!lua_getstack(co, level, &ar)) break;
+						if (!lua_getinfo(co, "Sf", &ar)) break;
+						if (isUserLuaFrame(ar))
+						{
+							int foundLocal = 0;
+							for (int idx = 1;; idx++)
+							{
+								const char *lname = lua_getlocal(co, &ar, idx);
+								if (lname == nullptr) break;
+								lua_pop(co, 1);
+								if (isVisibleName(lname) && std::strcmp(lname, want) == 0) foundLocal = idx;
+							}
+							if (foundLocal != 0)
+							{
+								lua_pushvalue(L, 3);
+								lua_xmove(L, co, 1);
+								lua_setlocal(co, &ar, foundLocal);
+								lua_settop(co, coTop);
+								return 0;
+							}
+							const int fnIdx = lua_gettop(co);
+							for (int u = 1;; u++)
+							{
+								const char *uname = lua_getupvalue(co, fnIdx, u);
+								if (uname == nullptr) break;
+								lua_pop(co, 1);
+								if (isVisibleName(uname) && std::strcmp(uname, want) == 0)
+								{
+									lua_pushvalue(L, 3);
+									lua_xmove(L, co, 1);
+									lua_setupvalue(co, fnIdx, u);
+									lua_settop(co, coTop);
+									return 0;
+								}
+							}
+						}
+						lua_settop(co, coTop);
+					}
+				}
+				lua_settop(co, coTop);
+			}
+			const int base = lua_gettop(L);
+			lua_getglobal(L, "__chimera_script_callbacks");
+			if (lua_isfunction(L, -1))
+			{
+				lua_pushinteger(L, static_cast<lua_Integer>(targetId));
+				if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_istable(L, -1))
+				{
+					const int tblIdx = lua_gettop(L);
+					const lua_Unsigned n = lua_rawlen(L, tblIdx);
+					for (lua_Unsigned i = 1; i <= n; i++)
+					{
+						lua_rawgeti(L, tblIdx, static_cast<lua_Integer>(i));
+						if (lua_isfunction(L, -1))
+						{
+							const int fnIdx = lua_gettop(L);
+							for (int u = 1;; u++)
+							{
+								const char *uname = lua_getupvalue(L, fnIdx, u);
+								if (uname == nullptr) break;
+								lua_pop(L, 1);
+								if (isVisibleName(uname) && std::strcmp(uname, want) == 0)
+								{
+									lua_pushvalue(L, 3);
+									lua_setupvalue(L, fnIdx, u);
+									lua_settop(L, base);
+									return 0;
+								}
+							}
+						}
+						lua_pop(L, 1);
+					}
+				}
+			}
+			lua_settop(L, base);
+		}
+	}
+	lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_GLOBALS);
+	lua_pushvalue(L, 2);
+	lua_pushvalue(L, 3);
+	lua_settable(L, -3);
+	return 0;
 }
 
 void LuaBridge::log(const std::string &line) { writeText(line + "\n"); }
@@ -1031,6 +1271,138 @@ int64_t LuaBridge::startForAgent(const std::string &code, const std::string &dir
 		agentSeconds_ = 0;
 		return id;
 	});
+}
+
+namespace {
+/* English text sent to an MCP agent, as session_vm.cpp marks it (tools/check-texts.py) */
+std::string forAgent(std::string text) { return text; }
+
+std::string scriptEvalChunk(int64_t targetScript, const std::string &code, const char *resultVar)
+{
+	std::string level;
+	while (code.find("]" + level + "]") != std::string::npos) level += '=';
+	return "local code = [" + level + "[\n" + code + "\n]" + level + "]\n"
+		"local _id=" + std::to_string(targetScript) + "\n"
+		"local _out='" + std::string(resultVar) + "'\n"
+		R"LUA(local env = __chimera_script_env(_id)
+local run, failed = load('return ' .. code, '=input', 't', env)
+if not run then run, failed = load(code, '=input', 't', env) end
+if not run then error(failed, 0) end
+_G[_out] = table.pack(run())
+)LUA";
+}
+} // namespace
+
+int64_t LuaBridge::startInScriptForAgent(int64_t targetScript, const std::string &code, std::string &error, double seconds)
+{
+	return onScripts([&]() -> int64_t {
+		const Script *target = find(targetScript);
+		if (target == nullptr)
+		{
+			error = forAgent("The script is no longer running.");
+			return 0;
+		}
+		const std::string directory = target->directory;
+		const std::string chunk = scriptEvalChunk(targetScript, code, "__chimera_agent_results");
+		lua_pushnil(L_);
+		lua_setglobal(L_, "__chimera_agent_results");
+		agentSeconds_ = seconds;
+		const int64_t id = startCodeHere(chunk, "run_lua", directory, error);
+		agentSeconds_ = 0;
+		return id;
+	});
+}
+
+bool LuaBridge::runInScriptForAgent(int64_t targetScript, const std::string &code, std::string &results, std::string &error, double seconds)
+{
+	return onScripts([&] { return runInScriptForAgentHere(targetScript, code, results, error, seconds); });
+}
+
+bool LuaBridge::runInScriptForAgentHere(int64_t targetScript, const std::string &code, std::string &results, std::string &error, double seconds)
+{
+	const Script *target = find(targetScript);
+	if (target == nullptr)
+	{
+		error = forAgent("The script is no longer running.");
+		return false;
+	}
+	const std::string chunk = scriptEvalChunk(targetScript, code, "__chimera_run_results");
+	if (luaL_loadbuffer(L_, chunk.data(), chunk.size(), "@run_lua") != LUA_OK)
+	{
+		error = lua_tostring(L_, -1) != nullptr ? lua_tostring(L_, -1) : tr("lua.unknown_error");
+		lua_pop(L_, 1);
+		return false;
+	}
+	lua_State *co = lua_newthread(L_);
+	lua_insert(L_, -2);
+	lua_xmove(L_, co, 1);
+	const int ref = luaL_ref(L_, LUA_REGISTRYINDEX);
+	if (seconds > 0)
+	{
+		char secs[32];
+		std::snprintf(secs, sizeof secs, "%g", seconds);
+		tAgentOutOfTime = tr("lua.agent_out_of_time", {secs});
+		tAgentDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int64_t>(seconds * 1000));
+		lua_sethook(co, agentClock, LUA_MASKCOUNT, kStopCheckEvery);
+	}
+	knowState(co, true);
+	lua_pushnil(L_);
+	lua_setglobal(L_, "__chimera_run_results");
+	lua_pushboolean(L_, 1);
+	lua_setglobal(L_, "__chimera_no_waits");
+	const int64_t was = enterScript(targetScript);
+	int nres = 0;
+	int status = LUA_ERRRUN;
+	{
+		const Running running(*this);
+		status = lua_resume(co, L_, 0, &nres);
+	}
+	enterScript(was);
+	lua_pushnil(L_);
+	lua_setglobal(L_, "__chimera_no_waits");
+	if (status != LUA_OK && status != LUA_YIELD)
+		error = lua_tostring(co, -1) != nullptr ? lua_tostring(co, -1) : tr("lua.unknown_error");
+	if (status == LUA_OK || status == LUA_YIELD) lua_pop(co, nres);
+	knowState(co, false);
+	luaL_unref(L_, LUA_REGISTRYINDEX, ref);
+	published();
+	if (status == LUA_YIELD)
+	{
+		lua_pushnil(L_);
+		lua_setglobal(L_, "__chimera_run_results");
+		error = tr("lua.waited_for_frame");
+		return false;
+	}
+	if (status != LUA_OK)
+	{
+		lua_pushnil(L_);
+		lua_setglobal(L_, "__chimera_run_results");
+		if (error.empty()) error = tr("lua.unknown_error");
+		return false;
+	}
+	json::Json out;
+	out.kind = json::Json::Kind::Array;
+	const int base = lua_gettop(L_);
+	lua_getglobal(L_, "__chimera_run_results");
+	if (lua_istable(L_, -1))
+	{
+		lua_getfield(L_, -1, "n");
+		const auto n = static_cast<int64_t>(lua_tointeger(L_, -1));
+		lua_pop(L_, 1);
+		for (int64_t i = 1; i <= n; i++)
+		{
+			lua_rawgeti(L_, -1, static_cast<lua_Integer>(i));
+			out.items.push_back(luaValue(L_, -1, 0));
+			lua_pop(L_, 1);
+		}
+	}
+	lua_settop(L_, base);
+	lua_pushnil(L_);
+	lua_setglobal(L_, "__chimera_run_results");
+	/* flush any gui.* drawings made by the inspected script call while paused */
+	callHook("__chimera_frame_end");
+	results = json::write(out);
+	return true;
 }
 
 void LuaBridge::finishForAgent(int64_t id, bool &ended, std::string &results, std::string &error)

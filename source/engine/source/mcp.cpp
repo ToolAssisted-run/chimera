@@ -235,9 +235,10 @@ const McpTool kTools[] = {
 	  "(every movie has three of its own: the run's start, its last input and its end).",
 	  kNoArguments, false, true },
 	{ "server_info",
-	  "Which Chimera this is and where it keeps things: its build, the folder it runs from, and the folders it saves "
-	  "projects (Movies), reads cores from and looks for firmware in. Without a window: the build, and the folders this "
-	  "server was started with.",
+	  "Which Chimera this is and where it keeps things: its build, the folder it runs from, the path of the matching "
+	  "chimera-mcp program, and the folders it saves projects (Movies), reads cores from and looks for firmware in. "
+	  "When the connected chimera-mcp is from another build, also names the tools missing or extra because of the "
+	  "mismatch. Without a window: the build, and the folders this server was started with.",
 	  kNoArguments, false, true },
 	{ "list_cores",
 	  "The core packages in the cores folder: for each, its file, the name the core gives itself, its version, the machines it "
@@ -527,16 +528,47 @@ const McpTool kTools[] = {
 	  true, true, false, true },
 	{ "run_lua",
 	  "Runs Lua as a line typed into the Lua Console runs, where the person sees it: every Lua function is there "
-	  "(lua_functions lists them), and what it returns and prints comes back. A function that waits for a frame "
-	  "(emu.frameadvance, emu.yield) needs 'frames': the code then runs across that many frames of the movie, played "
-	  "for it; without, it is for scripts, as in the Lua Console (lua_script runs one). Code still running after "
-	  "'seconds' (10 when left out) is stopped with an error, so a loop that never ends cannot hold Chimera. It can do "
-	  "anything a script can, so it is refused until changes are allowed.",
+	  "(lua_functions lists them), and what it returns and prints comes back. With 'script' (a running or paused "
+	  "script's name or path from lua_scripts), runs with live read/write access to that script's local variables, "
+	  "local functions and registered-callback upvalues, falling back to globals, so you can call its functions or "
+	  "inspect its state directly. A function that waits for a frame (emu.frameadvance, emu.yield) needs 'frames': "
+	  "the code then runs across that many frames of the movie, played for it; without, it is for scripts, as in the "
+	  "Lua Console (lua_script runs one). Code still running after 'seconds' (10 when left out) is stopped with an "
+	  "error, so a loop that never ends cannot hold Chimera. It can do anything a script can, so it is refused until "
+	  "changes are allowed.",
 	  "{\"type\":\"object\",\"properties\":{"
 	  "\"code\":{\"type\":\"string\",\"description\":\"Lua, such as \\\"return emu.framecount()\\\".\"},"
+	  "\"script\":{\"type\":\"string\",\"description\":\"Name or path of a running or paused script from lua_scripts to run inside, with access to its locals, local functions and globals. Console state when left out.\"},"
 	  "\"seconds\":{\"type\":\"number\",\"minimum\":1,\"maximum\":300,\"description\":\"How long the code may run. 10 when left out (with frames, a second more a frame).\"},"
 	  "\"frames\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":600,\"description\":\"Let the code wait for frames (emu.frameadvance): the movie is played up to this many frames from the frame the machine is on, as advance_until plays it, and the answer comes after them, with what the code returned if it ended (it is stopped if it still waits) and what it printed. The playback position moves on.\"}"
 	  "},\"required\":[\"code\"],\"additionalProperties\":false}",
+	  true, true, false, true },
+	{ "lua_input",
+	  "Sends host keyboard and mouse input to running Lua scripts (input.get, input.getmouse, input.get_pressed_axes) "
+	  "without pressing game controller buttons (set_buttons and press_buttons do that). Works while emulation is "
+	  "paused (scripts looping on emu.yield receive the state) and while advancing frames ('frames'). Use 'press' and "
+	  "'mouse.click' for one-shot hotkeys and clicks (held then released), 'keys_down'/'keys_up' and 'mouse.buttons' "
+	  "for sustained holds or drags, and 'clear' to release all agent input and hand the pointer back to the window. "
+	  "Window only. Refused until changes are allowed.",
+	  "{\"type\":\"object\",\"properties\":{"
+	  "\"clear\":{\"type\":\"boolean\",\"description\":\"Release all agent-held keys and restore the window's real mouse state before applying anything else in this call. false when left out.\"},"
+	  "\"keys_down\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Host key names to hold down in input.get() (for example \\\"R\\\", \\\"Space\\\", \\\"F5\\\", \\\"LeftShift\\\", \\\"LeftControl\\\", \\\"Enter\\\", \\\"Up\\\"). Stay held until keys_up or clear.\"},"
+	  "\"keys_up\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Host key names to release.\"},"
+	  "\"press\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Host key names to tap: held across 'frames' (or 'yields' passes while paused), then released so edge-triggered hotkeys see both down and up.\"},"
+	  "\"mouse\":{\"type\":\"object\",\"properties\":{"
+	  "\"x\":{\"type\":\"integer\",\"description\":\"Pointer X coordinate in game pixels, as input.getmouse().X reports.\"},"
+	  "\"y\":{\"type\":\"integer\",\"description\":\"Pointer Y coordinate in game pixels, as input.getmouse().Y reports.\"},"
+	  "\"buttons\":{\"type\":\"object\",\"properties\":{"
+	  "\"left\":{\"type\":\"boolean\"},\"middle\":{\"type\":\"boolean\"},\"right\":{\"type\":\"boolean\"},"
+	  "\"x1\":{\"type\":\"boolean\"},\"x2\":{\"type\":\"boolean\"}"
+	  "},\"additionalProperties\":false,\"description\":\"Mouse buttons to hold (true) or release (false) persistently.\"},"
+	  "\"click\":{\"type\":\"string\",\"enum\":[\"left\",\"middle\",\"right\",\"x1\",\"x2\"],\"description\":\"Tap this mouse button at the pointer position (held then released, like 'press').\"},"
+	  "\"wheel\":{\"type\":\"integer\",\"description\":\"Set input.getmouse().Wheel to this value (notches of 120).\"},"
+	  "\"wheel_delta\":{\"type\":\"integer\",\"description\":\"Add this amount to input.getmouse().Wheel (for example 120 or -120).\"}"
+	  "},\"additionalProperties\":false},"
+	  "\"frames\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":600,\"description\":\"Advance this many movie frames while holding the input, then release any 'press' or 'mouse.click'. When left out, stays on the current frame and runs 'yields' emu.yield() passes.\"},"
+	  "\"yields\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":60,\"description\":\"When 'frames' is left out, how many emu.yield() passes to run so paused scripts observe the input (1 when left out; an extra release pass runs after 'press' or 'mouse.click' when yields > 0).\"}"
+	  "},\"additionalProperties\":false}",
 	  true, true, false, true },
 	{ "lua_script",
 	  "Starts a Lua script file in the Lua Console, as File > Open Script does; it then runs frame after frame. With "
@@ -689,8 +721,8 @@ const McpToolGroup kToolGroups[] = {
 	{ "list_properties", "memory" }, { "get_property", "memory" }, { "set_property", "memory" },
 	{ "search_start", "search" }, { "search_filter", "search" }, { "search_results", "search" },
 	{ "search_undo", "search" }, { "search_steps", "search" },
-	{ "lua_functions", "lua" }, { "run_lua", "lua" }, { "lua_script", "lua" }, { "lua_console", "lua" },
-	{ "lua_scripts", "lua" },
+	{ "lua_functions", "lua" }, { "run_lua", "lua" }, { "lua_input", "lua" }, { "lua_script", "lua" },
+	{ "lua_console", "lua" }, { "lua_scripts", "lua" },
 	{ "list_cores", "projects" }, { "describe_core", "projects" }, { "create_project", "projects" },
 	{ "save_project", "projects" }, { "close_tastudio", "projects" },
 	{ "open_game", "projects" }, { "open_project", "projects" }, { "export_movie", "projects" }, { "close", "projects" },
@@ -1852,6 +1884,8 @@ struct Service
 	 * the window's own chimera-mcp, which that warning names */
 	std::string clientBuild, mismatch, program;
 	std::string clientProgram;         /* where the connected chimera-mcp is, "" when it did not say */
+	std::vector<std::string> clientTools; /* tools the connected chimera-mcp declared in its greeting (issue 876) */
+	bool clientToolsKnown = false;
 	std::deque<WaitingCall> waiting;   /* read by the thread, run by the caller of ce_mcp_service */
 	/* lines for the thread to send, and an answer's log line, written once
 	 * the answer has gone whole (2026-12-05) */
@@ -2160,6 +2194,8 @@ void clientGone(Service &sv, const std::string &how)
 	sv.client.clear();
 	sv.clientBuild.clear();
 	sv.clientProgram.clear();
+	sv.clientTools.clear();
+	sv.clientToolsKnown = false;
 	sv.mismatch.clear();
 }
 
@@ -2222,6 +2258,14 @@ void pipeThread(Service *sv)
 					sv->clientBuild = cJSON_IsString(build) ? build->valuestring : "";
 					const cJSON *path = cJSON_GetObjectItemCaseSensitive(message, "path");
 					sv->clientProgram = cJSON_IsString(path) ? path->valuestring : "";
+					sv->clientTools.clear();
+					const cJSON *clientTools = cJSON_GetObjectItemCaseSensitive(message, "tools");
+					sv->clientToolsKnown = cJSON_IsArray(clientTools);
+					if (sv->clientToolsKnown)
+					{
+						const cJSON *t = nullptr;
+						cJSON_ArrayForEach(t, clientTools) if (cJSON_IsString(t)) sv->clientTools.emplace_back(t->valuestring);
+					}
 					sv->mismatch = cJSON_IsString(build) ? "" : mcpBuildMismatch(true, "", nullptr, sv->program);
 					if (!sv->mismatch.empty()) addLog(*sv, "its chimera-mcp is older than this Chimera: every answer says so");
 					else if (sv->clientBuild != CE_BUILD_COMMIT)
@@ -5065,6 +5109,38 @@ McpResult toolTryInput(Service &sv, ce_session *s, const cJSON *arguments)
 	return result;
 }
 
+/* Structured build mismatch details for status and server_info (issue 876):
+ * NULL when no client is connected or the builds match. Called with sv.lock
+ * held. */
+cJSON *clientMismatchObject(const Service &sv)
+{
+	if (sv.client.empty() || sv.clientBuild == CE_BUILD_COMMIT) return nullptr;
+	cJSON *obj = cJSON_CreateObject();
+	cJSON_AddStringToObject(obj, "chimera_build", CE_BUILD_COMMIT);
+	cJSON_AddStringToObject(obj, "chimera_mcp_build", sv.clientBuild.empty() ? "older" : sv.clientBuild.c_str());
+	if (!sv.program.empty()) cJSON_AddStringToObject(obj, "matching_chimera_mcp", sv.program.c_str());
+	if (!sv.clientProgram.empty()) cJSON_AddStringToObject(obj, "connected_chimera_mcp", sv.clientProgram.c_str());
+	cJSON_AddBoolToObject(obj, "tools_reported", sv.clientToolsKnown);
+	if (sv.clientToolsKnown)
+	{
+		std::vector<std::string> windowTools;
+		for (const McpTool &t : kTools) if (!t.local) windowTools.emplace_back(t.name);
+		cJSON *missing = cJSON_AddArrayToObject(obj, "missing_tools");
+		for (const std::string &t : windowTools)
+			if (std::find(sv.clientTools.begin(), sv.clientTools.end(), t) == sv.clientTools.end())
+				cJSON_AddItemToArray(missing, cJSON_CreateString(t.c_str()));
+		cJSON *extra = cJSON_CreateArray();
+		for (const std::string &t : sv.clientTools)
+			if (std::find(windowTools.begin(), windowTools.end(), t) == windowTools.end())
+				cJSON_AddItemToArray(extra, cJSON_CreateString(t.c_str()));
+		if (cJSON_GetArraySize(extra) > 0) cJSON_AddItemToObject(obj, "extra_tools", extra);
+		else cJSON_Delete(extra);
+	}
+	const std::string warning = mcpBuildMismatch(true, sv.clientBuild, sv.clientToolsKnown ? &sv.clientTools : nullptr, sv.program);
+	if (!warning.empty()) cJSON_AddStringToObject(obj, "warning", warning.c_str());
+	return obj;
+}
+
 McpResult runEngineTool(Service &sv, const std::string &tool, ce_session *s, const ce_movie_log *log,
 	const char *hostStatus, const cJSON *arguments)
 {
@@ -5074,13 +5150,37 @@ McpResult runEngineTool(Service &sv, const std::string &tool, ce_session *s, con
 		/* where there is no window the machine is the agent's own to change */
 		McpResult result = toolStatus(s, log, hostStatus, sv.allowChanges.load() || g_local, sv.wroteMemoryAt,
 			cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(arguments, "controls")));
-		if (s != nullptr && (!sv.watches.empty() || sv.pixelsFollow) && !result.isError)
+		cJSON *mismatchObj = nullptr;
+		if (!g_local && !result.isError)
+		{
+			std::lock_guard<std::mutex> hold(sv.lock);
+			mismatchObj = clientMismatchObject(sv);
+		}
+		if (!result.isError && (mismatchObj != nullptr || (s != nullptr && (!sv.watches.empty() || sv.pixelsFollow))))
 		{
 			cJSON *content = cJSON_Parse(result.content.c_str());
 			const cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(content, 0), "text");
-			if (cJSON_IsString(text)) result.content = mcpTextContent(withPixels(sv, s, withWatches(sv, s, text->valuestring)));
+			if (cJSON_IsString(text))
+			{
+				std::string body = text->valuestring;
+				if (s != nullptr && (!sv.watches.empty() || sv.pixelsFollow))
+					body = withPixels(sv, s, withWatches(sv, s, body));
+				if (mismatchObj != nullptr)
+				{
+					cJSON *obj = cJSON_Parse(body.c_str());
+					if (cJSON_IsObject(obj))
+					{
+						cJSON_AddItemToObject(obj, "chimera_mcp_mismatch", mismatchObj);
+						mismatchObj = nullptr;
+						body = printJson(obj);
+					}
+					cJSON_Delete(obj);
+				}
+				result.content = mcpTextContent(body);
+			}
 			cJSON_Delete(content);
 		}
+		cJSON_Delete(mismatchObj);
 		return result;
 	}
 	if (tool == "get_input") return toolGetInput(s, log, arguments);
@@ -5494,6 +5594,31 @@ void ce_mcp_program(const char *path)
 	Service &sv = service();
 	std::lock_guard<std::mutex> hold(sv.lock);
 	sv.program = path != nullptr ? path : "";
+}
+
+const char *ce_mcp_program_path(void)
+{
+	static thread_local chimera::ThreadString held;
+	Service &sv = service();
+	std::lock_guard<std::mutex> hold(sv.lock);
+	*held = sv.program;
+	return held->c_str();
+}
+
+const char *ce_mcp_client_mismatch(void)
+{
+	static thread_local chimera::ThreadString held;
+	Service &sv = service();
+	std::lock_guard<std::mutex> hold(sv.lock);
+	cJSON *obj = chimera::clientMismatchObject(sv);
+	if (obj == nullptr)
+	{
+		held->clear();
+		return held->c_str();
+	}
+	*held = chimera::printJson(obj);
+	cJSON_Delete(obj);
+	return held->c_str();
 }
 
 const char *ce_mcp_endpoint(void)

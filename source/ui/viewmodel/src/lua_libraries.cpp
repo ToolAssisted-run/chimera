@@ -107,6 +107,14 @@ function __chimera_script_keeps(id)
 	for _, f in ipairs(registered) do if f.script == id and f.event ~= "OnExit" then return true end end
 	return __chimera_forms_open ~= nil and __chimera_forms_open(id)
 end
+-- functions registered by one script, for run_lua(script=...) upvalue lookup (issue 876)
+function __chimera_script_callbacks(id)
+	local out = {}
+	for _, f in ipairs(registered) do
+		if f.script == id and type(f.fn) == "function" then out[#out + 1] = f.fn end
+	end
+	return out
+end
 -- the Registered Functions window's: a line each (event, name, id, script);
 -- one called or removed by its id; those of a script, or all, removed
 function __chimera_registered_stamp() return __chimera_registered_version end
@@ -809,12 +817,16 @@ function input.get()
 	return held
 end
 function input.getmouse()
-	local b = C.input.mouseButtons
-	return {X = C.input.mouseX, Y = C.input.mouseY, Left = b & 1 ~= 0, Middle = b & 2 ~= 0, Right = b & 4 ~= 0,
-		XButton1 = b & 8 ~= 0, XButton2 = b & 16 ~= 0, Wheel = C.input.mouseWheel}
+	local x, y, b, w = string.match(C.input.mouse(), "^(%-?%d+) (%-?%d+) (%-?%d+) (%-?%d+)$")
+	x, y, b, w = tonumber(x) or 0, tonumber(y) or 0, tonumber(b) or 0, tonumber(w) or 0
+	return {X = x, Y = y, Left = b & 1 ~= 0, Middle = b & 2 ~= 0, Right = b & 4 ~= 0,
+		XButton1 = b & 8 ~= 0, XButton2 = b & 16 ~= 0, Wheel = w}
 end
 -- the pointer's place; the gamepads' sticks are not followed here
-function input.get_pressed_axes() return {["WMouse X"] = C.input.mouseX, ["WMouse Y"] = C.input.mouseY} end
+function input.get_pressed_axes()
+	local x, y = string.match(C.input.mouse(), "^(%-?%d+) (%-?%d+)")
+	return {["WMouse X"] = tonumber(x) or 0, ["WMouse Y"] = tonumber(y) or 0}
+end
 
 -- joypad -------------------------------------------------------------------
 joypad = {}

@@ -36,8 +36,11 @@ Built so far:
   step, and `capture_series`, pictures on a schedule of the machine's own
   frames, each saying whether it is blank; `screenshot` says so too.
 - Every Lua function, in the window: `lua_functions` lists them as the Lua
-  Console documents them, `run_lua` runs Lua there and answers what it
-  returned and printed, and `lua_script` starts or stops a script file.
+  Console documents them, `run_lua` runs Lua there (or inside a running or
+  paused script's live scope with `script`) and answers what it returned and
+  printed, `lua_script` starts or stops a script file, and `lua_input` sends
+  host keyboard and pointer input to running Lua scripts without touching
+  game controllers (issue 876).
 - `create_project` in the window: the New Project window, never shown,
   given the agent's answers; missing firmware is listed instead of asked
   for. `list_cores` (with the kinds of file each core opens) and
@@ -173,7 +176,15 @@ other when they connect (2026-11-12):
   2026-11-12 says no build; the window then adds the warning itself, so even
   an old one is told.
 - `server_info` reports `chimera_mcp_build` ("older" for one from before
-  2026-11-12) and `chimera_mcp_up_to_date`.
+  2026-11-12), `chimera_mcp_up_to_date`, `chimera_mcp_path` (the path of this
+  Chimera's matching `chimera-mcp`), and `chimera_mcp_connected_path` (when
+  known). When the builds differ, `server_info` also includes
+  `chimera_mcp_missing_tools`, `chimera_mcp_extra_tools` (when non-empty),
+  and `chimera_mcp_mismatch` (issue 876).
+- `status` in the window also includes `chimera_mcp_mismatch` (with both
+  builds, both paths, `tools_reported`, `missing_tools`, `extra_tools` when
+  non-empty, and `warning`) whenever the connected `chimera-mcp` is from a
+  different build, and omits it when builds match (issue 876).
 - `chimera-mcp --version` prints its build without a window running.
 - The warning is in the instructions `chimera-mcp` gives at `initialize`
   too: it reaches the window then, when one is serving, so the agent knows
@@ -227,7 +238,7 @@ remembered.
 
 ## Choosing the tools
 
-The server in the window offers 56 tools. A person may want an agent to have fewer:
+The server in the window offers 57 tools. A person may want an agent to have fewer:
 a smaller list costs the agent less to read, and keeps it away from what the
 person does not want it to touch (issue 732). The owner decided on
 2026-12-07 that Chimera itself chooses, so it holds for every agent's
@@ -311,7 +322,7 @@ Looking:
 
 | Tool | What it does |
 | --- | --- |
-| `status` | Core, game, frame, movie length, picture size, frame rate, whether changes are allowed, whether the core has stopped, and with `controls` the names of the controls plugged in (left out unless asked since issue 571: the call an agent makes most is shorter without them). In the window also: the project's file and whether it is saved, whether the machine is paused, the speed measured, the project's files with their paths, and each firmware file in use with its path and where it was found (the project's own, a file chosen for the core before, or the Firmware folder). |
+| `status` | Core, game, frame, movie length, picture size, frame rate, whether changes are allowed, whether the core has stopped, and with `controls` the names of the controls plugged in (left out unless asked since issue 571: the call an agent makes most is shorter without them). In the window also: the project's file and whether it is saved, whether the machine is paused, the speed measured, the project's files with their paths, each firmware file in use with its path and where it was found (the project's own, a file chosen for the core before, or the Firmware folder), and `chimera_mcp_mismatch` when the connected `chimera-mcp` is from another build (issue 876). |
 | `controls` | The machine's buttons and axes by name, with each axis's rest value, and the lowest and highest value it takes (`min`, `max`) where its package declares them (issue 731). |
 | `get_input` | The movie's input over a range of frames. With `with_polled: true` (issue 709; off when left out, and the answer is then as it was before issue 691) it also has `polled`, one value for each line (issue 691): `false` for a frame the core called a lag frame, `true` for one it did not, `null` not known. What a lag frame is, is the core's to say. Most cores mean the game did not read its input there, so input written there changes nothing; some mean a frame that drew no new picture, and a setting of the core may choose (Dolphin's Lag frames setting is "picture" unless changed, and its "controller" marks almost no frame). Chimera passes on what the core says. The engine notes it for every frame of the movie it runs, a seek's replay too, and forgets it from an edited frame on. So `null` means the frame has not run in this session since its input, or an earlier frame's, last changed, or that the core cannot say. A project opened on the saved states of an earlier run starts with `null`, and a seek may load a saved state instead of running the frames; `advance_until` from before them runs them. With and without a window. |
 | `screenshot` | With `layers` `with_lua`, the picture as the window shows it: the game, the padding a script asked for and everything Lua draws, brought back to the game's own pixels, with the padding on each side said, so the agent can see its own overlay (issue 571; window only, the window grabs it). Otherwise the picture of the current frame as a PNG, optionally scaled down, with whether it is blank: its commonest colour and how much of it that colour covers (one colour over 99% or more is blank). `region` crops it first; `pixels` answers the colours of the pixels named, as #RRGGBB, and with `image` false no picture is sent (issue 571). |
@@ -324,7 +335,7 @@ Looking:
 | `trace_cpu` | The core's own trace of the instructions it runs over some frames played aside, filtered by text, for a core that keeps one (issue 571; it was "not planned" before). |
 | `list_properties` / `get_property` | A game core's named values (docs/game-cores.md). |
 | `list_branches` / `list_markers` | The project's branches and markers. |
-| `server_info` | This build, the folder it runs from, and the folders for projects, cores, firmware and Lua scripts. Without a window: the build and the folders it was started with. |
+| `server_info` | This build, the folder it runs from, the path of the matching `chimera-mcp` (`chimera_mcp_path`), the connected `chimera-mcp`'s path and build (and `chimera_mcp_missing_tools`, `chimera_mcp_extra_tools`, `chimera_mcp_mismatch` when builds differ, issue 876), and the folders for projects, cores, firmware and Lua scripts. Without a window: the build and the folders it was started with. |
 | `pause` | Pauses the machine and says the frame. |
 | `lua_functions` | Chimera's Lua functions as the Lua Console documents them: name, parameters, what each returns and does. By library, or by words. The library `core` holds the open core's own functions, in its package's words (issue 711). Window only. |
 | `list_cores` / `describe_core` | The core packages in the cores folder, with the machines each is and the kinds of file it opens; and what one declares: settings, firmware, file slots. |
@@ -379,7 +390,8 @@ Changes:
 | `resume` | Lets the machine run, as unpausing does; past the movie's end each frame played is added to it. Window only. |
 | `save_project` | Saves the project where it was saved, or at a path (a relative one is in the Movies folder; without a window, the path must be inside the work folder). A file already there is replaced only with `overwrite`. |
 | `create_project` | Makes a project and opens it, as the New Project window does: the agent gives the core, the machine, the game's files (by slot, or each put where its kind of file goes), settings and firmware. The core's suggested settings for the game are applied first, as on that window's settings page. `renderer` in the settings is one of the machine's renderers; the setting that chooses the machine is refused there, with a pointer to `system`. Firmware is looked for where that window looks and in a folder the agent names; when some is missing nothing is made, and the answer lists each file missing, the files that would do, and where it looked. A project with unsaved changes is replaced only with `discard_unsaved`. Window only; without a window, `open_game`. |
-| `run_lua` | Runs Lua in the Lua Console, where the person sees it, and answers what it returned (a table as a list or an object) and what it printed. Every Lua function is there. It runs as a script does, in a coroutine of its own; the functions that wait for a frame are refused, as on the console's input line. Code still running after `seconds` (10 when not given, at most 300) is stopped with an error, so a loop that never ends cannot hold the window (issue 571). With `frames`, the code may wait for frames: it runs as a script, the movie is played up to that many frames for it (as advance_until plays, never past the end), and the answer comes after them with what it returned if it ended, or that it was stopped still waiting (issue 571). Window only. |
+| `run_lua` | Runs Lua in the Lua Console, where the person sees it, and answers what it returned (a table as a list or an object) and what it printed. Every Lua function is there. With `script` (a running or paused script's name or path from `lua_scripts`), runs with live read/write access to that script's local variables, local functions and registered-callback upvalues, falling back to globals, without stopping or disturbing the target script if the snippet raises an error (issue 876). It runs as a script does, in a coroutine of its own; the functions that wait for a frame are refused, as on the console's input line. Code still running after `seconds` (10 when not given, at most 300) is stopped with an error, so a loop that never ends cannot hold the window (issue 571). With `frames`, the code may wait for frames: it runs as a script, the movie is played up to that many frames for it (as advance_until plays, never past the end), and the answer comes after them with what it returned if it ended, or that it was stopped still waiting (issue 571). Window only. |
+| `lua_input` | Sends host keyboard and pointer input to running Lua scripts (`input.get`, `input.getmouse`, `input.get_pressed_axes`) without touching game controllers (issue 876). Supports one-shot `press` keys and `mouse.click`, sustained `keys_down` / `keys_up` and `mouse` (`x`, `y`, `buttons`, `wheel`, `wheel_delta`), and `clear` to release agent keys and restore the window's real pointer. Works while emulation is paused (`yields`, default 1, runs `emu.yield` turns so paused scripts receive the input; taps release and run one more yield turn) and while advancing frames (`frames`, 1 to 600). Agent input is cleared automatically when the agent disconnects or the server stops. Window only. |
 | `lua_script` | Starts a script file in the Lua Console, as File > Open Script does, or stops it; answers whether it runs and what the console printed since the agent last asked, and for a script that failed to start or stopped on an error, the error with its line (issue 571). Window only. |
 | `lua_console` | What the Lua Console printed, whoever wrote it, from a numbered line on (the last 2000 kept), and the number to ask from next: the agent can read the person's scripts too (issue 571). Window only. |
 | `lua_scripts` | The scripts in the Lua Console's list, the person's and the agent's: each one's file, whether it runs, is paused or is stopped, and the error it last stopped on. Window only. |
@@ -832,6 +844,16 @@ It downloads nothing. Games and firmware are the user's own files.
   `chimera-mcp` killed while one is held, late pictures that answer nothing,
   a `chimera-mcp` whose input is closed while one is held, and a last one
   that connects. Not on Windows, as the window's other MCP tests.
+- Driving Lua scripts and build mismatch visibility (issue 876): `engine_mcp`
+  checks `ce_mcp_program_path`, `ce_mcp_client_mismatch`, and `status`'s
+  `chimera_mcp_mismatch` object across pre-2026-11-12, mismatched (reporting
+  `missing_tools` and `extra_tools`), and matching clients. `view models,
+  mcp lua driving` tests `run_lua` with `script` (coroutine stack locals,
+  local functions, callback upvalues for event-only scripts, error isolation,
+  unknown/stopped/ambiguous script errors) and `lua_input` (paused hotkey
+  taps, pointer clicks, drags, wheel, `clear`, and sustained frame holds
+  leaving game controllers untouched). `mcp window changes` drives all three
+  features end to end against the real Chimera window and `chimera-mcp`.
 - Each check is broken on purpose once and seen to fail (docs/gates.md).
 - Linux and the Windows build both.
 
@@ -883,3 +905,23 @@ The six requests of issue 355 are all built, and every Lua function is
 offered through the server too (in the window, where Lua runs; the
 windowless server has no Lua). Decision 8 changed: the tick box is
 remembered between starts. The server itself still starts stopped (9).
+
+## What was decided (owner, 2026-12-25, issue 876)
+
+All three requests of issue 876 are built:
+
+1. `lua_input` drives host keyboard and pointer state seen by Lua scripts
+   (`input.get`, `input.getmouse`, `input.get_pressed_axes`) through an
+   isolated agent overlay on `HostInputViewModel`, leaving game controllers
+   untouched and working while paused (`emu.yield`) as well as across
+   `frames`.
+2. `run_lua` accepts an optional `script` parameter (name or path from
+   `lua_scripts`) and evaluates the snippet inside a live `_ENV` proxy that
+   reads and writes the target script's coroutine stack locals, stack frame
+   upvalues, and registered-callback upvalues before falling back to `_G`,
+   without disturbing or stopping the target script on error.
+3. Build mismatch visibility is exposed in structured form in `status`
+   (`chimera_mcp_mismatch`, omitted when builds match) and `server_info`
+   (`chimera_mcp_path`, `chimera_mcp_connected_path`,
+   `chimera_mcp_missing_tools`, `chimera_mcp_extra_tools`, and
+   `chimera_mcp_mismatch`).

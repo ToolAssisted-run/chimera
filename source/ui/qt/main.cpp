@@ -1327,6 +1327,7 @@ int main(int argc, char **argv)
 	/* Tools > MCP Server...: an AI agent working on the open project (docs/mcp-server.md) */
 	vm::McpViewModel mcp(dispatcher, session, pianoRoll, branches);
 	mcp.overlay = &guiOverlay;
+	mcp.hostInput = &hostInput;
 	config.keep(mcp, "allowChanges");
 	/* the tools the agent may not use (issue 732): the off list, so a tool a later Chimera adds is on */
 	config.keep(mcp, "toolsOff");
@@ -1367,11 +1368,24 @@ int main(int argc, char **argv)
 		const char *endpoint = ce_mcp_endpoint();
 		add("mcp_name", text(endpoint != nullptr ? endpoint : ""));
 		/* the connected chimera-mcp's build beside this one's: "older" is one from before 2026-11-12 */
+		const char *programPath = ce_mcp_program_path();
+		if (programPath != nullptr && *programPath != '\0') add("chimera_mcp_path", text(programPath));
+		const char *clientProgram = ce_mcp_client_program();
+		if (clientProgram != nullptr && *clientProgram != '\0') add("chimera_mcp_connected_path", text(clientProgram));
 		const char *clientBuild = ce_mcp_client_build();
 		const std::string theirs = clientBuild != nullptr ? clientBuild : "";
 		add("chimera_mcp_build", text(theirs));
 		const vm::json::Json *commit = engine.find("commit");
 		add("chimera_mcp_up_to_date", vm::json::Json::boolean_(commit != nullptr && theirs == commit->text));
+		const char *mismatchJson = ce_mcp_client_mismatch();
+		vm::json::Json mismatchObj;
+		if (mismatchJson != nullptr && *mismatchJson != '\0' && vm::json::parse(mismatchJson, mismatchObj, error) &&
+			mismatchObj.kind == vm::json::Json::Kind::Object)
+		{
+			if (const vm::json::Json *missing = mismatchObj.find("missing_tools")) add("chimera_mcp_missing_tools", *missing);
+			if (const vm::json::Json *extra = mismatchObj.find("extra_tools")) add("chimera_mcp_extra_tools", *extra);
+			add("chimera_mcp_mismatch", std::move(mismatchObj));
+		}
 		return vm::json::write(info);
 	};
 	/* list_cores and describe_core read the cores folder */

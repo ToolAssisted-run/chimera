@@ -2556,6 +2556,15 @@ CE_API int32_t ce_mcp_client_same_build(void);
 /* Where this Chimera's own chimera-mcp is, named to an agent whose
  * chimera-mcp is from another build. */
 CE_API void ce_mcp_program(const char *path);
+/* The path last set with ce_mcp_program, "" when unset. Borrowed until this
+ * thread's next call of it. */
+CE_API const char *ce_mcp_program_path(void);
+/* When the connected chimera-mcp is from another build (issue 876), a JSON
+ * object naming both builds, the matching chimera-mcp path, the connected
+ * chimera-mcp path when known, and the exact missing/extra tools; "" when
+ * none is connected or the builds match. Borrowed until this thread's next
+ * call of it. */
+CE_API const char *ce_mcp_client_mismatch(void);
 /* The pipe's name (Windows) or folder (Linux), for a person to read. */
 CE_API const char *ce_mcp_endpoint(void);
 CE_API void ce_mcp_allow_changes(int32_t on);
