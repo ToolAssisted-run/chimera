@@ -988,7 +988,8 @@ void checkControllerConfigWindow(QQuickWindow *window, const QString &language, 
 							const QRectF gbr = inScene(gb), pr = inScene(prevBtn), nr = inScene(nextBtn);
 							CHECK(pr.right() <= gbr.left() + 0.5 && gbr.right() <= nr.left() + 0.5);
 						}
-						/* Active tab 0 (Player 1) must start inside groupTabs, not clipped on the left */
+						/* Active tab 0 (Player 1) must start inside groupTabs, not clipped on the left,
+						 * and every tab must be laid out in order rather than stacked unpositioned at x=0 */
 						QList<QQuickItem *> gTabs;
 						findKind(gb, "QQuickTabButton", gTabs);
 						CHECK(!gTabs.isEmpty());
@@ -1001,6 +1002,39 @@ void checkControllerConfigWindow(QQuickWindow *window, const QString &language, 
 								std::fprintf(stderr, "  controller (%s, %s): group tab 0 left=%.1f < bar left=%.1f\n",
 								             caseName, qPrintable(language), inScene(gTabs.front()).left(), inScene(gb).left());
 							CHECK(aligned);
+							int stacked = 0;
+							for (int ti = 1; ti < gTabs.size(); ti++)
+							{
+								const qreal prevL = inScene(gTabs[ti - 1]).left(), curL = inScene(gTabs[ti]).left();
+								if (curL <= prevL + 0.5)
+								{
+									stacked++;
+									std::fprintf(stderr, "  controller (%s, %s): group tab %d \"%s\" left=%.1f <= prev tab %d left=%.1f\n",
+									             caseName, qPrintable(language), ti, qPrintable(gTabs[ti]->property("text").toString()),
+									             curL, ti - 1, prevL);
+								}
+							}
+							CHECK(stacked == 0);
+							/* Scrolling to the last tab and back to 0 must keep each active tab wholly inside groupTabs */
+							const int lastIdx = int(gTabs.size()) - 1;
+							gb->setProperty("currentIndex", lastIdx);
+							const bool lastVisible = QTest::qWaitFor([&] {
+								const QRectF b = inScene(gb), t = inScene(gTabs.back());
+								return t.left() >= b.left() - 0.5 && t.right() <= b.right() + 0.5;
+							}, 500);
+							if (!lastVisible)
+								std::fprintf(stderr, "  controller (%s, %s): last group tab %.1f..%.1f outside bar %.1f..%.1f\n",
+								             caseName, qPrintable(language), inScene(gTabs.back()).left(), inScene(gTabs.back()).right(),
+								             inScene(gb).left(), inScene(gb).right());
+							CHECK(lastVisible);
+							gb->setProperty("currentIndex", 0);
+							const bool firstVisible = QTest::qWaitFor([&] {
+								return inScene(gTabs.front()).left() >= inScene(gb).left() - 0.5;
+							}, 500);
+							if (!firstVisible)
+								std::fprintf(stderr, "  controller (%s, %s): returned tab 0 left=%.1f < bar left=%.1f\n",
+								             caseName, qPrintable(language), inScene(gTabs.front()).left(), inScene(gb).left());
+							CHECK(firstVisible);
 						}
 					}
 				}

@@ -451,10 +451,25 @@ ApplicationWindow {
                                         Layout.minimumWidth: 0
                                         Layout.preferredWidth: 0
                                         Layout.fillWidth: true
+                                        // Use a plain ListView without Fusion's 40px highlight margin (which
+                                        // can shift tab 0 off the left edge when tabs resize or overflow) and
+                                        // with a wide cacheBuffer so far-off tabs are laid out in order instead
+                                        // of sitting unpositioned at x=0 on top of Player 1
+                                        contentItem: ListView {
+                                            model: groupTabs.contentModel
+                                            currentIndex: groupTabs.currentIndex
+                                            spacing: groupTabs.spacing
+                                            orientation: ListView.Horizontal
+                                            boundsBehavior: Flickable.StopAtBounds
+                                            flickableDirection: Flickable.AutoFlickIfNeeded
+                                            highlightMoveDuration: 0
+                                            highlightRangeMode: ListView.NoHighlightRange
+                                            cacheBuffer: 100000
+                                        }
                                         function ensureCurrentVisible() {
                                             if (!contentItem) return
-                                            if (currentIndex <= 0) contentItem.contentX = contentItem.originX !== undefined ? contentItem.originX : 0
-                                            else if (contentItem.positionViewAtIndex) contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
+                                            if (currentIndex <= 0 || contentWidth <= width) contentItem.contentX = contentItem.originX
+                                            else contentItem.positionViewAtIndex(currentIndex, ListView.Contain)
                                         }
                                         onVisibleChanged: if (visible) Qt.callLater(ensureCurrentVisible)
                                         onWidthChanged: Qt.callLater(ensureCurrentVisible)
