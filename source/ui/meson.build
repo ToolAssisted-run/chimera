@@ -509,6 +509,16 @@ test(
   timeout: 120,
 )
 
+# MCP tools for driving running Lua scripts: lua_input (keys + mouse while paused
+# and while advancing frames) and run_lua(script=...) in a script's live state (issue 876)
+test(
+  'view models, mcp lua driving',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=mcpLuaDriving'],
+  timeout: 120,
+)
+
 # the states a Turbo seek stores are the ones playing stores, and pass the
 # state history check (2026-12-10); a test of its own, as the view models'
 # test is most of its time limit already

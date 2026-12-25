@@ -28789,3 +28789,85 @@ pinned marker states). Previously:
   `tools/check-no-network.sh` passed, and `tools/check-texts.py` passed
   (`0 texts in the code`). Not tried on Windows or with `ares` N64 locally;
   CI builds and tests Linux, Windows, and macOS.
+
+## Driving Lua scripts and reporting MCP build mismatches (user-decided, 2026-12-25, issue 876)
+
+Issue 876 asked for three MCP additions for driving interactive Lua tools and
+diagnosing mismatched `chimera-mcp` builds. The owner chose to implement all
+three requests in one change:
+
+1. **Host keyboard and mouse input for Lua scripts (`lua_input`).** Existing
+   input tools (`set_buttons`, `press_buttons`, `set_input`) author emulated
+   game controllers. Interactive Lua scripts instead poll host keyboard keys
+   and pointer coordinates via `input.get()`, `input.getmouse()`, and
+   `input.get_pressed_axes()`, often while emulation is paused inside an
+   `emu.yield()` loop.
+   - **Design:** Added an isolated agent overlay on `HostInputViewModel`
+     (`agentKeys_`, `agentMouseActive_`, `agentMouseX_/Y_/Buttons_/Wheel_`)
+     that merges agent keys with real host keys and overrides the mouse state
+     only while active, exposed atomically via the `mouse` command (`"x y
+     buttons wheel"`) that `lua_libraries.cpp` reads for `input.getmouse()`
+     and `input.get_pressed_axes()`. Gamepads and movie input are untouched.
+   - **Tool:** `lua_input` (window only, `changes: true`, group `"lua"`,
+     bringing the window tool count from 56 to 57) supports `press`,
+     `keys_down`, `keys_up`, `mouse` (`x`, `y`, `buttons`, `click`, `wheel`,
+     `wheel_delta`), `frames` (1 to 600), `yields` (0 to 60, default 1 when
+     `frames` is omitted, running `emu.yield` turns while paused, plus one
+     release yield turn for `press`/`mouse.click`), and `clear`. Agent input
+     is cleared automatically when the agent disconnects or the MCP server
+     stops so no key or pointer button can stay stuck.
+
+2. **Running `run_lua` inside a running or paused script's live scope.**
+   Chimera runs every Lua script as a coroutine inside one shared Lua state,
+   so script-local helpers and state live on the script's coroutine stack
+   frames or as upvalues of its registered event callbacks. Plain `run_lua`
+   could not reach them without modifying the script to expose globals.
+   - **Design:** `run_lua` takes an optional `script` parameter (exact path,
+     filename, or stem name matching an entry in `lua_scripts`).
+     `LuaConsoleViewModel` resolves the entry and rejects missing, stopped, or
+     ambiguous names cleanly. `LuaBridge` binds the snippet's `_ENV` to a live
+     proxy (`__chimera_script_env(targetId)`) whose `__index` and `__newindex`
+     search (1) innermost-to-outermost non-C, non-`@chimera-libraries` stack
+     frames on the target script's coroutine (locals with block-shadowing
+     precedence, then frame upvalues), (2) upvalues of callbacks registered by
+     that script via `__chimera_script_callbacks(targetId)` for event-only
+     scripts whose main chunk has already returned, and (3) `_G` as fallback.
+     Errors inside the snippet are returned to the agent without stopping or
+     disturbing the target script. Works both synchronously and with `frames`.
+
+3. **Structured build mismatch reporting in `status` and `server_info`.**
+   `chimera-mcp` has sent its `"tools"` array in its greeting since
+   2026-11-12, but the engine previously discarded it and only emitted a prose
+   warning on mismatch.
+   - **Design:** Stored the connected `chimera-mcp`'s tool list in `mcp.cpp`
+     (cleared on disconnect and new greetings), added `ce_mcp_program_path()`
+     and `ce_mcp_client_mismatch()` to `engine.h`, attached
+     `chimera_mcp_mismatch` (builds, matching and connected paths,
+     `tools_reported`, `missing_tools`, `extra_tools` when non-empty, and
+     `warning`) to `status` in the window whenever builds differ (omitted when
+     they match), and extended `server_info` with `chimera_mcp_path`,
+     `chimera_mcp_connected_path`, `chimera_mcp_missing_tools`,
+     `chimera_mcp_extra_tools`, and `chimera_mcp_mismatch`.
+   - Updated `docs/mcp-server.md` and added `forAgent` in `lua_bridge.cpp` and
+     `lua_console_vm.cpp` to `AGENT_CALLS` in `tools/check-texts.py`.
+
+**Tested** (Linux x86-64, Qt 6.12 offscreen software backend; Windows x86-64
+engine and view models cross-compiled with `mingw-w64`):
+- Deliberate-failure check: breaking `clientMismatchObject`,
+  `HostInputViewModel::setAgentKey`, and `LuaBridge::scriptEnvIndex` caused
+  `engine_mcp` to abort at `test_mcp.cpp:532` and `view models, mcp lua
+  driving` to fail 10 checks (`0.36s`).
+- After restoring: `engine_mcp` passed (`4.72s`), `engine_mcp_let_go` passed
+  (`1.42s`), `view models, mcp lua driving` passed (`0 checks failed`,
+  `0.38s`), `view models` passed (`9541 checks, 0 failed`), `mcp window`
+  passed (`5.83s`), `mcp window changes` passed (`46.02s`), `mcp window tools
+  off` passed (`4.92s`), `texts` passed (`0 texts in the code`), full
+  `meson test` passed 146 of 151 tests (the 5 local X11 tests failed with exit
+  250 due to missing `libxcb-cursor0`, verified on CI),
+  `tests/synth/run-witness.sh` passed (`134 ok, 0 failed`),
+  `tools/check-no-network.sh`, `tools/check-includes.py`, and
+  `tools/check-machine-changes.py` all passed, and Windows x86-64 engine,
+  `chimera-mcp.exe`, and view models compiled cleanly (`meson compile -C
+  build/meson-windows` with `-Dqt_ui=disabled`, 180/180 targets). Windows Qt
+  UI, Windows runtime execution, and macOS were not run locally; CI verifies
+  all six builds.

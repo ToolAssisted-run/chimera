@@ -525,7 +525,85 @@ void theBuilds()
 	std::fflush(stdout);
 	assert(has(answer, "machine_open") && has(answer, "WARNING") && has(answer, "older than 2026-11-12")
 		&& has(answer, "/opt/chimera/bin/chimera-mcp"));
+	/* an older pre-2026-11-12 client also reports mismatch info with tools_reported false */
+	assert(std::string(ce_mcp_program_path()) == "/opt/chimera/bin/chimera-mcp");
+	{
+		const std::string mm = ce_mcp_client_mismatch();
+		assert(has(mm, "\"tools_reported\":false") && has(mm, "/opt/chimera/bin/chimera-mcp") && has(mm, "\"chimera_mcp_build\":\"older\""));
+		assert(has(answer, "chimera_mcp_mismatch"));
+	}
 	old.close();
+	ce_mcp_stop();
+
+	/* A mismatched chimera-mcp that reports its build and tool list (issue 876):
+	 * ce_mcp_client_mismatch() and status both list the exact missing and extra
+	 * tools plus the matching chimera-mcp path; a matching build reports none. */
+	assert(ce_mcp_start(&error) == 1);
+	chimera::PipeClient stale;
+	std::string connectErr;
+	assert(stale.connect(connectErr));
+	assert(stale.send("{\"hello\":\"stale-agent\",\"build\":\"oldbuild0001\",\"path\":\"/old/bin/chimera-mcp\","
+		"\"tools\":[\"status\",\"controls\",\"future_only_tool\"]}"));
+	line.clear();
+	auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (!has(line, "\"hello\"") && std::chrono::steady_clock::now() < deadline) stale.wait(20, line);
+	assert(has(line, "\"hello\""));
+	{
+		const std::string mm = ce_mcp_client_mismatch();
+		std::printf("a mismatched chimera-mcp reports: %s\n", mm.c_str());
+		std::fflush(stdout);
+		cJSON *obj = cJSON_Parse(mm.c_str());
+		assert(cJSON_IsObject(obj));
+		assert(std::string(cJSON_GetObjectItemCaseSensitive(obj, "chimera_mcp_build")->valuestring) == "oldbuild0001");
+		assert(std::string(cJSON_GetObjectItemCaseSensitive(obj, "matching_chimera_mcp")->valuestring) == "/opt/chimera/bin/chimera-mcp");
+		assert(std::string(cJSON_GetObjectItemCaseSensitive(obj, "connected_chimera_mcp")->valuestring) == "/old/bin/chimera-mcp");
+		assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj, "tools_reported")));
+		const cJSON *missing = cJSON_GetObjectItemCaseSensitive(obj, "missing_tools");
+		const cJSON *extra = cJSON_GetObjectItemCaseSensitive(obj, "extra_tools");
+		assert(cJSON_IsArray(missing) && cJSON_IsArray(extra));
+		auto arrayHas = [](const cJSON *arr, const char *want) {
+			const cJSON *item = nullptr;
+			cJSON_ArrayForEach(item, arr) if (cJSON_IsString(item) && std::strcmp(item->valuestring, want) == 0) return true;
+			return false;
+		};
+		assert(arrayHas(missing, "get_pixels") && arrayHas(missing, "draw") && arrayHas(missing, "lua_input"));
+		assert(!arrayHas(missing, "status") && !arrayHas(missing, "controls"));
+		assert(arrayHas(extra, "future_only_tool"));
+		cJSON_Delete(obj);
+	}
+	assert(stale.send("{\"id\":2,\"tool\":\"status\",\"arguments\":{}}"));
+	answer.clear();
+	deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (answer.empty() && std::chrono::steady_clock::now() < deadline)
+	{
+		uint64_t id = 0;
+		const char *name = nullptr, *args = nullptr;
+		if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args);
+		if (stale.wait(5, line) == PipeEvent::Line && has(line, "\"id\":2") && has(line, "\"content\"")) answer = line;
+	}
+	assert(has(answer, "chimera_mcp_mismatch") && has(answer, "get_pixels") && has(answer, "lua_input")
+		&& has(answer, "/opt/chimera/bin/chimera-mcp"));
+	stale.close();
+	/* a matching build clears the mismatch and omits chimera_mcp_mismatch from status */
+	chimera::PipeClient fresh;
+	assert(fresh.connect(connectErr));
+	assert(fresh.send(std::string("{\"hello\":\"fresh-agent\",\"build\":\"") + CE_BUILD_COMMIT + "\",\"tools\":[\"status\"]}"));
+	line.clear();
+	deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (!has(line, "\"hello\"") && std::chrono::steady_clock::now() < deadline) fresh.wait(20, line);
+	assert(has(line, "\"hello\"") && std::string(ce_mcp_client_mismatch()).empty());
+	assert(fresh.send("{\"id\":3,\"tool\":\"status\",\"arguments\":{}}"));
+	answer.clear();
+	deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while (answer.empty() && std::chrono::steady_clock::now() < deadline)
+	{
+		uint64_t id = 0;
+		const char *name = nullptr, *args = nullptr;
+		if (ce_mcp_pending() != 0) ce_mcp_service(nullptr, nullptr, "{}", &id, &name, &args);
+		if (fresh.wait(5, line) == PipeEvent::Line && has(line, "\"id\":3") && has(line, "\"content\"")) answer = line;
+	}
+	assert(has(answer, "machine_open") && !has(answer, "chimera_mcp_mismatch"));
+	fresh.close();
 	ce_mcp_stop();
 
 	/* chimera-mcp's own comparison: the tools each side lacks are named */
