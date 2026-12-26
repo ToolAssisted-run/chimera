@@ -8,12 +8,12 @@
 <p align="center">
 	<picture>
 		<source media="(prefers-color-scheme: dark)" srcset="docs/Chimera.icon/Assets/icon-dark.svg">
-		<img src="docs/Chimera.icon/Assets/icon.svg" alt="Chimera - four pixel modules around the beast's eye" width="140" align="middle">
+		<img src="docs/Chimera.icon/Assets/icon.svg" alt="Chimera - four pixel modules around the beast's eye" width="112" align="middle">
 	</picture>
 	&nbsp;&nbsp;
 	<picture>
 		<source media="(prefers-color-scheme: dark)" srcset="docs/logotype-dark.svg">
-		<img src="docs/logotype.svg" alt="CHIMERA" width="330" align="middle">
+		<img src="docs/logotype.svg" alt="CHIMERA" width="264" align="middle">
 	</picture>
 </p>
 
@@ -23,6 +23,35 @@
 	<a href="https://github.com/ToolAssisted-run/chimera"><img src="docs/star.svg" alt="Enjoying Chimera? Give it a star on GitHub" height="28" align="middle"></a>
 	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://img.shields.io/github/stars/ToolAssisted-run/chimera?style=for-the-badge&logo=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars" height="28" align="middle"></a>
 </p>
+
+## Chimera is able to reproducibly TAS modern and classic systems
+
+<table align="center">
+<thead>
+<tr>
+<th align="center">Modern systems</th>
+<th align="center">Classic systems</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-ps3.webp" alt="PlayStation 3 - Ultra Street Fighter IV in Chimera" width="350"><br><sub><b>PlayStation 3</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-rpcs3">RPCS3</a>) &middot; <i>Ultra Street Fighter IV</i></sub></td>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-nes.webp" alt="NES - Castlevania in Chimera" width="350"><br><sub><b>NES</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-quickerneshawk">QuickerNesHawk</a>) &middot; <i>Castlevania</i></sub></td>
+</tr>
+<tr>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-switch.webp" alt="Nintendo Switch - Ultra Street Fighter II in Chimera" width="350"><br><sub><b>Nintendo Switch</b> (<a href="https://github.com/mayonnaisegoodfellas/chimera-core-eden">Eden</a>) &middot; <i>Ultra Street Fighter II</i></sub></td>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-genesis.webp" alt="Mega Drive / Genesis - Prince of Persia in Chimera" width="350"><br><sub><b>Mega Drive / Genesis</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-gpgx">Genesis Plus GX</a>) &middot; <i>Prince of Persia</i></sub></td>
+</tr>
+<tr>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-xbox.webp" alt="Xbox - Soulcalibur II in Chimera" width="350"><br><sub><b>Xbox</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-xemu">xemu</a>) &middot; <i>Soulcalibur II</i></sub></td>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-n64.webp" alt="Nintendo 64 - Super Mario 64 in Chimera" width="350"><br><sub><b>Nintendo 64</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-ares">ares</a>) &middot; <i>Super Mario 64</i></sub></td>
+</tr>
+<tr>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-flash.webp" alt="Flash - Corporate Climber in Chimera" width="350"><br><sub><b>Flash</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-ruffle">Ruffle</a>) &middot; <i>Corporate Climber</i></sub></td>
+<td align="center" valign="middle"><img src="https://raw.githubusercontent.com/ToolAssisted-run/.github/main/showcase/chimera-dos.webp" alt="MS-DOS - Grand Prix Circuit in Chimera" width="350"><br><sub><b>MS-DOS</b> (<a href="https://github.com/ToolAssisted-run/chimera-core-dosbox-x">DOSBox-X</a>) &middot; <i>Grand Prix Circuit</i></sub></td>
+</tr>
+</tbody>
+</table>
 
 ## Goals
 
