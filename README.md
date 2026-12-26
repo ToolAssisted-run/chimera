@@ -15,7 +15,7 @@
 <p align="center">
 	<a href="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml"><img src="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://img.shields.io/github/downloads/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
-	<a href="#cores"><img src="https://img.shields.io/badge/cores-84%20official%20%2B%206%20third--party-2DB3A6" alt="Cores"></a>
+	<a href="#cores"><img src="https://img.shields.io/badge/cores-85%20official%20%2B%2011%20third--party-2DB3A6" alt="Cores"></a>
 	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://img.shields.io/discord/1537060793894314097?logo=discord&logoColor=white&label=discord&color=5865F2" alt="toolAssisted.run on Discord"></a>
 </p>
 
@@ -63,12 +63,12 @@
 
 Chimera does not include cores and does not download them. To use a core, download its `.chimeraCore` package from the core's own project (linked below) or build it yourself, and put it in the `cores` folder beside Chimera.
 
-| Category | Official cores (84) |
+| Category | Official cores (85) |
 | --- | --- |
 | **Multi-system** (3) | [Mesen](https://github.com/ToolAssisted-run/chimera-core-mesen) &middot; [ares](https://github.com/ToolAssisted-run/chimera-core-ares) &middot; [Mednafen](https://github.com/ToolAssisted-run/chimera-core-mednafen) |
 | **Nintendo** (11) | [quickerNES](https://github.com/ToolAssisted-run/chimera-core-quickernes) &middot; [QuickerNesHawk](https://github.com/ToolAssisted-run/chimera-core-quickerneshawk) &middot; [Snes9x](https://github.com/ToolAssisted-run/chimera-core-snes9x) &middot; [bsnes v115](https://github.com/ToolAssisted-run/chimera-core-bsnes115) &middot; [Dolphin](https://github.com/ToolAssisted-run/chimera-core-dolphin) &middot; [Cemu](https://github.com/ToolAssisted-run/chimera-core-cemu) &middot; [Azahar](https://github.com/ToolAssisted-run/chimera-core-azahar) &middot; [melonDS](https://github.com/ToolAssisted-run/chimera-core-melonds) &middot; [Gambatte](https://github.com/ToolAssisted-run/chimera-core-gambatte) &middot; [Gearboy](https://github.com/ToolAssisted-run/chimera-core-gearboy) &middot; [mGBA](https://github.com/ToolAssisted-run/chimera-core-mgba) |
 | **Sega** (5) | [Genesis Plus GX](https://github.com/ToolAssisted-run/chimera-core-gpgx) &middot; [Gearsystem](https://github.com/ToolAssisted-run/chimera-core-gearsystem) &middot; [Flycast](https://github.com/ToolAssisted-run/chimera-core-flycast) &middot; [Supermodel](https://github.com/ToolAssisted-run/chimera-core-supermodel) &middot; [Odin](https://github.com/ToolAssisted-run/chimera-core-odin) |
-| **PlayStation & Xbox** (8) | [DuckStation](https://github.com/ToolAssisted-run/chimera-core-duckstation) &middot; [Pokket](https://github.com/ToolAssisted-run/chimera-core-pokket) &middot; [PCSX2](https://github.com/ToolAssisted-run/chimera-core-pcsx2) &middot; [PPSSPP](https://github.com/ToolAssisted-run/chimera-core-ppsspp) &middot; [Vita3K](https://github.com/ToolAssisted-run/chimera-core-vita3k) &middot; [RPCS3](https://github.com/ToolAssisted-run/chimera-core-rpcs3) &middot; [xemu](https://github.com/ToolAssisted-run/chimera-core-xemu) &middot; [Xenia](https://github.com/ToolAssisted-run/chimera-core-xenia) |
+| **PlayStation & Xbox** (9) | [DuckStation](https://github.com/ToolAssisted-run/chimera-core-duckstation) &middot; [PCSX-Reloaded](https://github.com/ToolAssisted-run/chimera-core-pcsxr) &middot; [Pokket](https://github.com/ToolAssisted-run/chimera-core-pokket) &middot; [PCSX2](https://github.com/ToolAssisted-run/chimera-core-pcsx2) &middot; [PPSSPP](https://github.com/ToolAssisted-run/chimera-core-ppsspp) &middot; [Vita3K](https://github.com/ToolAssisted-run/chimera-core-vita3k) &middot; [RPCS3](https://github.com/ToolAssisted-run/chimera-core-rpcs3) &middot; [xemu](https://github.com/ToolAssisted-run/chimera-core-xemu) &middot; [Xenia](https://github.com/ToolAssisted-run/chimera-core-xenia) |
 | **Arcade** (2) | [FBNeo](https://github.com/ToolAssisted-run/chimera-core-fbneo) &middot; [MAME](https://github.com/ToolAssisted-run/chimera-core-mame) |
 | **Classic Consoles & Handhelds** (9) | [Geargrafx](https://github.com/ToolAssisted-run/chimera-core-geargrafx) &middot; [Gearlynx](https://github.com/ToolAssisted-run/chimera-core-gearlynx) &middot; [MAME Home Systems](https://github.com/ToolAssisted-run/chimera-core-mamehome) &middot; [XaviXEmu](https://github.com/ToolAssisted-run/chimera-core-xavixemu) &middot; [Opera](https://github.com/ToolAssisted-run/chimera-core-opera) &middot; [Zeebx](https://github.com/ToolAssisted-run/chimera-core-zeebx) &middot; [Stella](https://github.com/ToolAssisted-run/chimera-core-stella) &middot; [Gearcoleco](https://github.com/ToolAssisted-run/chimera-core-gearcoleco) &middot; [Virtual Jaguar](https://github.com/ToolAssisted-run/chimera-core-virtualjaguar) |
 | **PC & Home Computers** (14) | [AppleWin](https://github.com/ToolAssisted-run/chimera-core-applewin) &middot; [PUAE](https://github.com/ToolAssisted-run/chimera-core-puae) &middot; [VICE](https://github.com/ToolAssisted-run/chimera-core-vice) &middot; [Fuse](https://github.com/ToolAssisted-run/chimera-core-fuse) &middot; [ZEsarUX](https://github.com/ToolAssisted-run/chimera-core-zesarux) &middot; [blueMSX](https://github.com/ToolAssisted-run/chimera-core-bluemsx) &middot; [MAME X68000](https://github.com/ToolAssisted-run/chimera-core-x68k) &middot; [Geartowns](https://github.com/ToolAssisted-run/chimera-core-geartowns) &middot; [DOSBox-X](https://github.com/ToolAssisted-run/chimera-core-dosbox-x) &middot; [PCem](https://github.com/ToolAssisted-run/chimera-core-pcem) &middot; [86Box](https://github.com/ToolAssisted-run/chimera-core-86box) &middot; [PCBox](https://github.com/ToolAssisted-run/chimera-core-pcbox) &middot; [QEMU](https://github.com/ToolAssisted-run/chimera-core-qemu) &middot; [Geardox](https://github.com/ToolAssisted-run/chimera-core-geardox) |
@@ -81,7 +81,7 @@ Chimera does not include cores and does not download them. To use a core, downlo
 | **Games** (1) | [SRB2](https://github.com/P-AS/chimera-core-srb2) ([P-AS](https://github.com/P-AS)) |
 
 <details>
-<summary><strong>Full list of cores and supported systems (84 official, 11 third-party)</strong></summary>
+<summary><strong>Full list of cores and supported systems (85 official, 11 third-party)</strong></summary>
 
 ### Official cores
 
@@ -117,6 +117,7 @@ Made, published and supported by this project. Report a problem with one in [Chi
 | [MAME Home Systems](https://github.com/ToolAssisted-run/chimera-core-mamehome) | Atari 7800, Intellivision, Vectrex, Odyssey 2 / Videopac, Channel F, Amstrad CPC / CPC+ / GX4000, TI-83, BBC Micro, Super A'Can |
 | [XaviXEmu](https://github.com/ToolAssisted-run/chimera-core-xavixemu) | XaviX plug-and-play TV games with plain controls (Excite Boxing, MX Dirt Rebel, IDATEN Jump) |
 | [DuckStation](https://github.com/ToolAssisted-run/chimera-core-duckstation) | PlayStation, Namco System 11 (arcade), Konami GQ (arcade) |
+| [PCSX-Reloaded](https://github.com/ToolAssisted-run/chimera-core-pcsxr) | PlayStation |
 | [Pokket](https://github.com/ToolAssisted-run/chimera-core-pokket) | Sony PocketStation |
 | [PCSX2](https://github.com/ToolAssisted-run/chimera-core-pcsx2) | PlayStation 2 |
 | [PPSSPP](https://github.com/ToolAssisted-run/chimera-core-ppsspp) | PlayStation Portable |

@@ -44,10 +44,13 @@ The requests are the issues labelled `core-request`:
 
 A core is built in ITS OWN repository, a checkout beside this one. This
 repository changes for a new core in exactly two places - a row in
-`official-cores.json` and a row in the README's tables of official cores - and
-in nothing under `source/`. A core someone else makes and publishes is a
-third-party core: a row in `third-party-cores.json` and in the README's
-third-party tables, with its author.
+`official-cores.json` and the README (its top cores counter badge, the
+compact category table and counts, the `<summary>` count, and a row in the
+full table of official cores) - and in nothing under `source/`. A core
+someone else makes and publishes is a third-party core: a row in
+`third-party-cores.json` and the README (its top cores counter badge, the
+third-party category table and counts, the `<summary>` count, and the full
+third-party table, with its author).
 
 ## Layout
 

@@ -320,6 +320,14 @@
       "repo": "ToolAssisted-run/chimera-core-duckstation"
     },
     {
+      "id": "pcsxr",
+      "name": "PCSX-Reloaded",
+      "systems": [
+        { "id": "PS1", "name": "PlayStation" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-pcsxr"
+    },
+    {
       "id": "xenia",
       "name": "Xenia",
       "systems": [

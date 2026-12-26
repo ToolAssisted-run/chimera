@@ -312,12 +312,15 @@ are the owner's to approve. With that:
    index was written a second before the asset existed.
 4. **The roster and the README.** A row in `official-cores.json` - `id`,
    `name`, `systems` as id and name each, `repo`, and `"kind": "game"` for a
-   game core - and a row in the README's table of official cores (emulation
-   or games): the core's name linked to its repository's main page, the
-   systems it runs beside it. A core somebody else makes and publishes from
-   their own repository is not an official core: it gets a row in
-   `third-party-cores.json` (the same fields and its `author`) and in the
-   README's third-party tables, and this project does not support it.
+   game core - and the README: update the top cores counter badge, the
+   compact category table (and its counts), the `<summary>` count, and add a
+   row in the full table of official cores (emulation or games) with the
+   core's name linked to its repository's main page and the systems it runs
+   beside it. A core somebody else makes and publishes from their own
+   repository is not an official core: it gets a row in
+   `third-party-cores.json` (the same fields and its `author`) and the same
+   updates to the README's top cores counter badge, counts, and third-party
+   tables, and this project does not support it.
 5. **The issue.** Say what was built and which published build has it - the
    name read from the release (`gh release view --json name`, the newest
    nightly), never
