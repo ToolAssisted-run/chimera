@@ -50,6 +50,54 @@
       "repo": "CloakTheLurker/chimera-core-zxpoly"
     },
     {
+      "id": "amiarcadia",
+      "name": "AmiArcadia",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "ARC2001", "name": "Arcadia 2001" },
+        { "id": "VC4000", "name": "VC 4000" },
+        { "id": "ELEKTOR", "name": "Elektor TV Games Computer" }
+      ],
+      "repo": "CloakTheLurker/chimera-core-amiarcadia"
+    },
+    {
+      "id": "exodus",
+      "name": "Exodus",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "GEN", "name": "Sega Mega Drive / Genesis" }
+      ],
+      "repo": "CloakTheLurker/chimera-repo-exodus"
+    },
+    {
+      "id": "mame2003plus",
+      "name": "MAME 2003-Plus",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "ARCADE", "name": "Arcade" }
+      ],
+      "repo": "CloakTheLurker/chimera-core-mame2003plus"
+    },
+    {
+      "id": "minima68",
+      "name": "Minima68",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "MINIMA68", "name": "Minima68" }
+      ],
+      "repo": "CloakTheLurker/chimera-core-minima68"
+    },
+    {
+      "id": "z80tvgame",
+      "name": "Z80 TV Game",
+      "author": "CloakTheLurker",
+      "systems": [
+        { "id": "Z80TVG", "name": "Z80 TV Game" },
+        { "id": "Z80TVG2", "name": "Z80 TV Game 2" }
+      ],
+      "repo": "CloakTheLurker/chimera-core-z80tvgame"
+    },
+    {
       "id": "srb2",
       "name": "SRB2",
       "author": "P-AS",
