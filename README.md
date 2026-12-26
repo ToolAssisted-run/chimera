@@ -24,8 +24,6 @@
 	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://img.shields.io/github/stars/ToolAssisted-run/chimera?style=for-the-badge&logo=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars" height="28" align="middle"></a>
 </p>
 
-## Chimera is able to reproducibly TAS modern and classic systems
-
 <table align="center">
 <thead>
 <tr>
