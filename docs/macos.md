@@ -9,10 +9,10 @@ build folders below are named after it. What this page says was measured on
 x86-64; the aarch64 build is new (2026-11-04) and has so far been built and
 tested only by CI's macOS job, on GitHub's Apple silicon runner (macOS 26).
 The release publishes both as apps; [platforms.md](platforms.md) compares
-them with the Windows and Linux builds. The macOS tests
-(`.github/workflows/macos.yml`) run on every push and pull request and every
-day at 04:00 UTC, and a nightly is made only from a commit of `main` that
-passed them as well as the CI workflow (user-decided, 2026-12-15).
+them with the Windows and Linux builds. The macOS test workflow
+(`.github/workflows/macos.yml`) is optional and runs only when started manually
+(`workflow_dispatch`), so hosted macOS runner capacity failures do not mark
+commits failed or block nightly releases (user-decided, 2026-12-26).
 
 ## Which macOS
 

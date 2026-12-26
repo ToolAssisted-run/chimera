@@ -28945,3 +28945,28 @@ tabs (Mednafen Saturn) and up to 606 buttons in one tab (Amstrad CPC).
   `tools/check-no-network.sh`, `tools/check-includes.py`, and
   `tools/check-machine-changes.py` passed. Windows and macOS were not run
   locally and are verified on CI.
+
+---
+
+### macOS test workflow made optional (2026-12-26, user-decided)
+
+**Decision (owner, 2026-12-26).** Make `.github/workflows/macos.yml` manual
+only (`workflow_dispatch`) and stop requiring it to pass before publishing a
+nightly in `.github/workflows/release.yml`.
+
+**Why.** GitHub's hosted `macos-26` (Apple silicon) runners repeatedly failed
+to provision a virtual machine under capacity constraints (for example run
+`51929737282` / job `160556313945` on commit `c1098ead`: "The job was not
+acquired by Runner of type hosted even after multiple attempts"). Because the
+failure happens before any step starts, `continue-on-error` cannot suppress it,
+and any failed push or scheduled run marks the latest commit on `main` with a
+red cross even when every Linux and Windows test passed.
+
+**What changed.**
+- `.github/workflows/macos.yml`: removed `push`, `pull_request`, and `schedule`
+  triggers, leaving `workflow_dispatch` so the full macOS x86-64 and aarch64
+  test suite remains runnable on demand.
+- `.github/workflows/release.yml`: removed the `macos.yml` gate when selecting
+  which commit of `main` to release; nightlies now release the newest commit
+  that passed `ci.yml` and still build and publish both macOS bundles.
+- Updated `docs/macos.md` and `AGENTS.md` to match.

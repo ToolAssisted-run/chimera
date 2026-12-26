@@ -467,14 +467,13 @@ The owner's build machines also run the owner's own work.
 
 ### CI and releases
 
-- Chimera: `ci.yml` builds and tests all six builds on every push and pull
-  request, and `macos.yml` the two Mac builds; both also run every day at
-  04:00 UTC. `release.yml` publishes an immutable `nightly-YYYY-MM-DD` at
-  05:00 UTC from the newest commit of main that passed both `ci.yml` and
-  `macos.yml` (user-decided, 2026-12-15), but never walks back past a commit
-  that changed a workflow. When a Mac job failed for a reason outside
-  Chimera, that day's nightly is of an older commit, or there is none, until
-  the failed job is run again and passes: rerun it as said below. `cores.yml`
+- Chimera: `ci.yml` builds and tests Linux and Windows on every push and pull
+  request and every day at 04:00 UTC. `macos.yml` tests the two Mac builds on
+  demand (`workflow_dispatch`) as an optional check and does not run on push,
+  pull request, or schedule (user-decided, 2026-12-26). `release.yml` publishes
+  an immutable `nightly-YYYY-MM-DD` at 05:00 UTC from the newest commit of main
+  that passed `ci.yml` (building all six bundles, including both Mac apps), but
+  never walks back past a commit that changed a workflow. `cores.yml`
   (Published cores) checks the published cores' packages every day at 18:00
   UTC. There are nightlies only, no other releases (owner, 2026-11-05).
 - Cores: each core's `.github/workflows/chimera.yml` tests every push and
