@@ -1,11 +1,4 @@
 <p align="center">
-	<a href="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml"><img src="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://img.shields.io/github/downloads/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
-	<a href="#cores"><img src="https://img.shields.io/badge/cores-84%20official%20%2B%206%20third--party-2DB3A6" alt="Cores"></a>
-	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://img.shields.io/discord/1537060793894314097?logo=discord&logoColor=white&label=discord&color=5865F2" alt="toolAssisted.run on Discord"></a>
-</p>
-
-<p align="center">
 	<picture>
 		<source media="(prefers-color-scheme: dark)" srcset="docs/Chimera.icon/Assets/icon-dark.svg">
 		<img src="docs/Chimera.icon/Assets/icon.svg" alt="Chimera - four pixel modules around the beast's eye" width="112" align="middle">
@@ -17,7 +10,14 @@
 	</picture>
 </p>
 
-<p align="center">Chimera is a modular frontend for creating tool-assisted speedruns (TAS).</p>
+<p align="center">Chimera is a modular frontend for creating tool-assisted speedruns (TAS)</p>
+
+<p align="center">
+	<a href="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml"><img src="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://img.shields.io/github/downloads/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
+	<a href="#cores"><img src="https://img.shields.io/badge/cores-84%20official%20%2B%206%20third--party-2DB3A6" alt="Cores"></a>
+	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://img.shields.io/discord/1537060793894314097?logo=discord&logoColor=white&label=discord&color=5865F2" alt="toolAssisted.run on Discord"></a>
+</p>
 
 <p align="center">
 	<a href="https://github.com/ToolAssisted-run/chimera"><img src="docs/star.svg" alt="Enjoying Chimera? Give it a star on GitHub" height="28" align="middle"></a>
