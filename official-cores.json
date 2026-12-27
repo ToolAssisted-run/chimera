@@ -799,6 +799,22 @@
       ],
       "kind": "game",
       "repo": "ToolAssisted-run/chimera-core-codenameengine"
+    },
+    {
+      "id": "opencdi",
+      "name": "OpenCDi",
+      "systems": [
+        { "id": "CDi", "name": "Philips CD-i" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-opencdi"
+    },
+    {
+      "id": "boxedwine",
+      "name": "BoxedWine",
+      "systems": [
+        { "id": "WIN32", "name": "Windows (BoxedWine)" }
+      ],
+      "repo": "ToolAssisted-run/chimera-core-boxedwine"
     }
   ]
 }
