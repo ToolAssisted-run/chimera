@@ -14,14 +14,14 @@
 
 <p align="center">
 	<a href="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml"><img src="https://github.com/ToolAssisted-run/chimera/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://badgen.net/github/assets-dl/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
-	<a href="#cores"><img src="https://badgen.net/static/cores/85%20official%20%2B%2011%20third-party/2DB3A6" alt="Cores"></a>
-	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://discord.com/api/guilds/1537060793894314097/widget.png?style=shield" alt="toolAssisted.run on Discord"></a>
+	<a href="https://github.com/ToolAssisted-run/chimera/releases"><img src="https://img.shields.io/github/downloads/ToolAssisted-run/chimera/total?label=downloads&color=8A63E8" alt="Downloads"></a>
+	<a href="#cores"><img src="https://img.shields.io/badge/cores-85%20official%20%2B%2011%20third--party-2DB3A6" alt="Cores"></a>
+	<a href="https://discord.gg/VsKDT9XB6u"><img src="https://img.shields.io/discord/1537060793894314097?logo=discord&logoColor=white&label=discord&color=5865F2" alt="toolAssisted.run on Discord"></a>
 </p>
 
 <p align="center">
 	<a href="https://github.com/ToolAssisted-run/chimera"><img src="docs/star.svg" alt="Enjoying Chimera? Give it a star on GitHub" height="28" align="middle"></a>
-	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://badgen.net/github/stars/ToolAssisted-run/chimera?icon=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars" height="28" align="middle"></a>
+	<a href="https://github.com/ToolAssisted-run/chimera"><img src="https://img.shields.io/github/stars/ToolAssisted-run/chimera?style=for-the-badge&logo=github&label=stars&labelColor=2DB3A6&color=8A63E8" alt="GitHub stars" height="28" align="middle"></a>
 </p>
 
 <table align="center">
