@@ -36,6 +36,10 @@ public:
 		const char *key, *command;
 	};
 	static const std::vector<Preset> &presets();
+	/* the word a command names Chimera's own encoder by, as in
+	 * "-c:v chimera_16x": lossless H.264 at 16 times the size (H264Blocks).
+	 * ffmpeg is told to copy what it is given */
+	static const char *const kLossless16x;
 	/* the container the command names (-f), as the file's extension; "" for none */
 	static std::string extensionOf(const std::string &command);
 	/* the shape of a pixel of a picture sw x sh that the machine shows at

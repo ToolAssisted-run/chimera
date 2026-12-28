@@ -17003,9 +17003,11 @@ bool encodeVideo(const char *package, const char *rom)
 			CHECK(same && described(out).find("Audio: flac") != std::string::npos);
 		}
 		/* every format Encode Video offers is one the ffmpeg the build ships
-		 * can write: it is built with only what they use (issue 492) */
+		 * can write: it is built with only what they use (issue 492). The one
+		 * Chimera writes itself is tested by encodeLossless16x */
 		for (const auto &p : presets)
 		{
+			if (std::string(p.command).find(EncoderViewModel::kLossless16x) != std::string::npos) continue;
 			const fs::path out = dir / ("preset." + EncoderViewModel::extensionOf(p.command));
 			std::error_code gone;
 			fs::remove(out, gone);
@@ -17014,6 +17016,180 @@ bool encodeVideo(const char *package, const char *rom)
 			CHECK(written);
 		}
 	}
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+	return true;
+}
+
+/* Encode Video's lossless 16x preset, made by Chimera itself: 30 frames with
+ * a mark a script draws in each, read back with the ffmpeg the build ships,
+ * hold the machine's own brightness in every block; the window's picture, a
+ * frame rate of one's own and a picture too large are refused in words.
+ * (H264Blocks has a test of its own, which compares every pixel.) Skipped
+ * (said) without an ffmpeg. */
+bool encodeLossless16x(const char *package, const char *rom)
+{
+	namespace fs = std::filesystem;
+	ManualDispatcher d;
+	InputLog inputs;
+	SessionViewModel session(d, inputs);
+	session.turboSeek.set(true);
+	EncoderViewModel encoder(d, session, ".");
+	const std::string ffmpeg = encoder.ffmpegPath();
+	if (ffmpeg.empty())
+	{
+		std::printf("SKIP encodeLossless16x: no ffmpeg (CHIMERA_FFMPEG)\n");
+		return true;
+	}
+	const fs::path dir = fs::temp_directory_path() / ("chimera-test-lossless16x-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	fs::create_directories(dir);
+	std::string error;
+	session.cacheFolder.set((dir / "cache").string());
+	openGame(session, package, rom, error);
+	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
+	for (int i = 0; i < 30; i++) session.run("frameAdvance", {}, error);
+	CHECK(d.until([&] { return session.frame.get() == 30; }, 30));
+	CHECK(session.run("saveProject", {(dir / "run.chimeraProject").string()}, error).has_value());
+	CHECK(d.until([&] { return session.hasProject.get() && !session.projectPath.get().empty(); }, 20));
+
+	encoder.output.set((dir / "run.mkv").string());
+	for (int64_t i = 0; i < static_cast<int64_t>(EncoderViewModel::presets().size()); i++)
+		if (std::string(EncoderViewModel::presets()[static_cast<size_t>(i)].key) == "encoder.preset_lossless16x") encoder.run("usePreset", {i}, error);
+	CHECK(encoder.preset.get() == "encoder.preset_lossless16x" && encoder.output.get() == (dir / "run.mp4").string());
+	encoder.fromFrame.set(0);
+	encoder.toFrame.set(29);
+	encoder.audioSync.set(false);
+	/* the machine's own picture and frame rate only */
+	encoder.captureOsd.set(true);
+	CHECK(!encoder.run("start", {}, error) && error == tr("encoder.lossless16x_machine_only"));
+	encoder.captureLua.set(false);
+	encoder.changeFrameRate.set(true);
+	error.clear();
+	CHECK(!encoder.run("start", {}, error) && error == tr("encoder.lossless16x_machine_only"));
+	encoder.changeFrameRate.set(false);
+
+	/* the pictures as they are written, what a script draws over them in */
+	std::vector<std::vector<uint32_t>> pictures;
+	int32_t w = 0, h = 0;
+	encoder.compose = [&](std::vector<uint32_t> &pixels, int32_t &pw, int32_t &ph, double, double, bool) {
+		pixels[0] = 0xFF000000u | static_cast<uint32_t>(pictures.size() * 0x081004u);
+		w = pw;
+		h = ph;
+		pictures.push_back(pixels);
+	};
+	encoder.captureLua.set(true);
+	error.clear();
+	CHECK(encoder.run("start", {}, error).has_value() && error.empty());
+	CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
+	std::printf("lossless 16x: %s\n", encoder.status.get().c_str());
+	CHECK(encoder.phase.get() == "done" && pictures.size() == 30);
+	/* one pixel of each block of 16 x 16 */
+	Subprocess back;
+	std::string why, said;
+	back.onLine = [&said](const std::string &line) { said += line + "\n"; };
+	CHECK(back.start(ffmpeg, {"-y", "-xerror", "-i", (dir / "run.mp4").string(), "-an", "-fps_mode", "passthrough", "-vf",
+		"scale=" + std::to_string(w) + ":" + std::to_string(h) + ":flags=neighbor", "-f", "rawvideo", "-pix_fmt", "yuv444p", (dir / "back.yuv").string()}, why));
+	back.closeInput();
+	CHECK(back.wait(-1) == 0);
+	CHECK(said.find(std::to_string(w * 16) + "x" + std::to_string(h * 16)) != std::string::npos);
+	const std::string yuv = readFile(dir / "back.yuv");
+	const size_t n = static_cast<size_t>(w) * h;
+	size_t wrong = 0;
+	CHECK(n > 0 && yuv.size() == n * 3 * pictures.size());
+	for (size_t t = 0; t < pictures.size() && yuv.size() == n * 3 * pictures.size(); t++)
+		for (size_t i = 0; i < n; i++)
+		{
+			const uint32_t p = pictures[t][i];
+			const double light = (0.2126 * (p >> 16 & 255) + 0.7152 * (p >> 8 & 255) + 0.0722 * (p & 255)) / 255;
+			wrong += std::fabs(static_cast<uint8_t>(yuv[t * n * 3 + i]) - (16 + 219 * light)) > 0.501;
+		}
+	std::printf("lossless 16x: %d x %d, %zu blocks wrong\n", w, h, wrong);
+	CHECK(wrong == 0);
+	encoder.compose = nullptr;
+	encoder.captureLua.set(false);
+
+	/* too large for it: said, and no file */
+	encoder.resize.set(true);
+	encoder.width.set(320);
+	encoder.height.set(200);
+	encoder.output.set((dir / "large.mp4").string());
+	CHECK(encoder.run("start", {}, error).has_value());
+	CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
+	std::printf("lossless 16x at 320 x 200: %s\n", encoder.status.get().c_str());
+	CHECK(encoder.phase.get() == "failed" && encoder.status.get().find("320 x 200") != std::string::npos && !fs::exists(dir / "large.mp4"));
+
+	/* One file at the largest size: pictures changing between 128x120 and 64x60
+	 * become one MP4 at 2048x1920, the smaller ones centred in black */
+	{
+		const fs::path sizesProj = gameProject(package, rom, dir / "sizes.chimeraProject");
+		const char *cerr = nullptr;
+		ce_project *p = ce_project_open(sizesProj.string().c_str(), &cerr);
+		CHECK(p != nullptr);
+		if (p != nullptr)
+		{
+			ce_project_set_settings_text(p, "{\"changingSize\":1}", &cerr);
+			ce_project_save(p, sizesProj.string().c_str(), &cerr);
+			ce_project_free(p);
+		}
+		const int64_t opens = session.opens.get();
+		session.run("openProject", {sizesProj.string(), std::string(package)}, error);
+		CHECK(d.until([&] { return session.isOpen.get() && session.opens.get() > opens && session.frame.get() == 0; }, 60));
+		for (int i = 0; i < 20; i++) session.run("frameAdvance", {}, error);
+		CHECK(d.until([&] { return session.frame.get() == 20; }, 30));
+		CHECK(session.run("saveProject", {sizesProj.string()}, error).has_value());
+		std::vector<std::pair<int32_t, std::vector<uint32_t>>> pics;
+		int ended = -1;
+		session.borrowMachine(0, 19, [&](ce_session *s, std::string &) {
+			const int32_t pw = ce_session_video_width(s), ph = ce_session_video_height(s);
+			const uint32_t *px = ce_session_video(s);
+			pics.push_back({pw, std::vector<uint32_t>(px, px + static_cast<size_t>(pw) * ph)});
+			return true;
+		}, [] {}, [&](int e, std::string) { ended = e; });
+		CHECK(d.until([&] { return ended >= 0; }, 120));
+		CHECK(ended == 0 && pics.size() == 20 && pics[0].first == 128 && pics[15].first == 64);
+
+		encoder.resize.set(false);
+		encoder.oneFile.set(true);
+		encoder.pad.set(true);
+		encoder.fromFrame.set(0);
+		encoder.toFrame.set(19);
+		encoder.output.set((dir / "one.mp4").string());
+		error.clear();
+		CHECK(encoder.run("start", {}, error).has_value() && error.empty());
+		CHECK(d.until([&] { return encoder.phase.get() != "encoding"; }, 120));
+		std::printf("lossless 16x, one file at largest size: %s\n", encoder.status.get().c_str());
+		CHECK(encoder.phase.get() == "done" && fs::exists(dir / "one.mp4") && !fs::exists(dir / "one_1.mp4"));
+
+		Subprocess back2;
+		std::string why2, said2;
+		back2.onLine = [&said2](const std::string &line) { said2 += line + "\n"; };
+		CHECK(back2.start(ffmpeg, {"-y", "-xerror", "-i", (dir / "one.mp4").string(), "-an", "-fps_mode", "passthrough", "-vf",
+			"scale=128:120:flags=neighbor", "-f", "rawvideo", "-pix_fmt", "yuv444p", (dir / "one.yuv").string()}, why2));
+		back2.closeInput();
+		CHECK(back2.wait(-1) == 0);
+		CHECK(said2.find("2048x1920") != std::string::npos);
+		const std::string yuv2 = readFile(dir / "one.yuv");
+		const size_t n2 = 128 * 120;
+		size_t wrong2 = 0;
+		CHECK(yuv2.size() == n2 * 3 * 20);
+		for (size_t t = 0; t < pics.size() && yuv2.size() == n2 * 3 * 20; t++)
+		{
+			const int32_t pw = pics[t].first, ph = static_cast<int32_t>(pics[t].second.size()) / pw;
+			const int32_t ox = (128 - pw) / 2, oy = (120 - ph) / 2;
+			for (int32_t y = 0; y < 120; y++)
+				for (int32_t x = 0; x < 128; x++)
+				{
+					const bool in = x >= ox && x < ox + pw && y >= oy && y < oy + ph;
+					const uint32_t px = in ? pics[t].second[static_cast<size_t>(y - oy) * pw + (x - ox)] : 0xFF000000u;
+					const double light = (0.2126 * (px >> 16 & 255) + 0.7152 * (px >> 8 & 255) + 0.0722 * (px & 255)) / 255;
+					wrong2 += std::fabs(static_cast<uint8_t>(yuv2[t * n2 * 3 + static_cast<size_t>(y) * 128 + x]) - (16 + 219 * light)) > 0.501;
+				}
+		}
+		std::printf("lossless 16x, one file at largest size: 128 x 120, %zu blocks wrong\n", wrong2);
+		CHECK(wrong2 == 0);
+	}
+	session.run("close", {}, error);
+	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	std::error_code ec;
 	fs::remove_all(dir, ec);
 	return true;
@@ -23335,6 +23511,7 @@ int main(int argc, char **argv)
 		else if (name == "framePictures") ran = framePictures(argv[1], argv[2]);
 		else if (name == "encodeLargest") ran = encodeLargest(argv[1], argv[2]);
 		else if (name == "encodeVideo") ran = encodeVideo(argv[1], argv[2]);
+		else if (name == "encodeLossless16x") ran = encodeLossless16x(argv[1], argv[2]);
 		else if (name == "encodeInstantFps") ran = encodeInstantFps(argv[1], argv[2]);
 		else if (name == "firmware") firmware(), ran = true;
 		else if (name == "toolWindows") toolWindows(), ran = true;

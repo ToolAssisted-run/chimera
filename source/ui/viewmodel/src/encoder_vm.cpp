@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "chimera/engine.h"
+#include "chimera/vm/h264_blocks.hpp"
 #include "chimera/vm/nut_muxer.hpp"
 #include "chimera/vm/subprocess.hpp"
 
@@ -21,6 +22,7 @@ namespace chimera::vm {
 namespace fs = std::filesystem;
 
 const char *const EncoderViewModel::kDefaultCommand = "-c:v libx264 -c:a aac -pix_fmt yuv420p -f mp4";
+const char *const EncoderViewModel::kLossless16x = "chimera_16x";
 
 const std::vector<EncoderViewModel::Preset> &EncoderViewModel::presets()
 {
@@ -39,6 +41,8 @@ const std::vector<EncoderViewModel::Preset> &EncoderViewModel::presets()
 		{"encoder.preset_h264_rgb", "-c:v libx264rgb -qp 0 -pix_fmt rgb24 -c:a flac -f matroska"},
 		{"encoder.preset_h265_rgb", "-c:v libx265 -x265-params lossless=1 -pix_fmt gbrp -c:a flac -f matroska"},
 		{"encoder.preset_ut_video", "-c:v utvideo -pix_fmt gbrp -c:a flac -f matroska"},
+		/* pixel art 16 times the size, made by Chimera itself (kLossless16x) */
+		{"encoder.preset_lossless16x", "-c:v chimera_16x -c:a aac -b:a 384k -f mp4"},
 	};
 	return list;
 }
@@ -123,6 +127,9 @@ struct EncoderViewModel::Job
 	/* the current file */
 	std::unique_ptr<Subprocess> process;
 	std::unique_ptr<NutMuxer> muxer;
+	/* the picture made H.264 here (kLossless16x), not by ffmpeg */
+	bool lossless16x = false;
+	std::unique_ptr<H264Blocks> blocks;
 	int32_t w = 0, h = 0;
 	/* a pixel's shape, wide to high */
 	std::pair<int64_t, int64_t> shape{1, 1};
@@ -187,17 +194,27 @@ struct EncoderViewModel::Job
 
 	bool open(std::string &why)
 	{
+		if (lossless16x && H264Blocks::level(w, h, fpsNum, fpsDen) == 0)
+		{
+			char fps[32];
+			std::snprintf(fps, sizeof fps, "%.2f", static_cast<double>(fpsNum) / static_cast<double>(fpsDen));
+			why = tr("encoder.lossless16x_too_large", {std::to_string(H264Blocks::kMaxWidth), std::to_string(H264Blocks::kMaxHeight),
+				std::to_string(w), std::to_string(h), fps});
+			return false;
+		}
 		process = std::make_unique<Subprocess>();
 		std::vector<std::string> args = {"-y", "-f", "nut", "-i", "-"};
 		/* a rate asked for: ffmpeg repeats frames to keep to it, so a 35
 		 * frames-a-second game at 60 keeps every frame (issue 547) */
 		if (rate > 0) args.insert(args.end(), {"-r", std::to_string(rate)});
-		for (const std::string &word : splitCommandLine(command)) args.push_back(word);
+		for (const std::string &word : splitCommandLine(command)) args.push_back(word == kLossless16x ? "copy" : word);
 		args.push_back(fileName());
 		if (!process->start(ffmpeg, args, why)) return false;
 		Subprocess *p = process.get();
-		muxer = std::make_unique<NutMuxer>(w, h, fpsNum, fpsDen, kRate, 2, [p](const uint8_t *d, size_t n) { return p->write(d, n); },
-			shape.first, shape.second);
+		blocks = lossless16x ? std::make_unique<H264Blocks>(w, h, fpsNum, fpsDen, shape.first, shape.second) : nullptr;
+		const int32_t side = blocks ? H264Blocks::kSide : 1;
+		muxer = std::make_unique<NutMuxer>(w * side, h * side, fpsNum, fpsDen, kRate, 2, [p](const uint8_t *d, size_t n) { return p->write(d, n); },
+			shape.first, shape.second, blocks ? blocks->headers() : std::vector<uint8_t>{});
 		files.push_back(fileName());
 		if (!muxer->failed()) return true;
 		why = died();
@@ -233,7 +250,8 @@ struct EncoderViewModel::Job
 	}
 	bool video(const uint32_t *px, std::string &why)
 	{
-		if (!muxer->writeVideo(px, static_cast<size_t>(w) * h))
+		const H264Blocks::Frame *coded = blocks ? &blocks->encode(px) : nullptr;
+		if (coded ? !muxer->writeH264(coded->bytes, coded->key) : !muxer->writeVideo(px, static_cast<size_t>(w) * h))
 		{
 			why = died();
 			return false;
@@ -573,6 +591,15 @@ EncoderViewModel::EncoderViewModel(Dispatcher &dispatcher, SessionViewModel &ses
 				error = tr("encoder.empty_command");
 				return {};
 			}
+			const std::vector<std::string> words = splitCommandLine(commandLine.get());
+			const bool lossless16x = std::find(words.begin(), words.end(), kLossless16x) != words.end();
+			/* one is the window's picture, far larger than the machine's; the
+			 * other is ffmpeg's work, which only copies here */
+			if (lossless16x && (captureOsd.get() || changeFrameRate.get()))
+			{
+				error = tr("encoder.lossless16x_machine_only");
+				return {};
+			}
 			const std::string ff = ffmpegPath();
 			if (ff.empty())
 			{
@@ -590,6 +617,7 @@ EncoderViewModel::EncoderViewModel(Dispatcher &dispatcher, SessionViewModel &ses
 			job->ext = out.extension().string();
 			job->base = (out.parent_path() / out.stem()).string();
 			job->command = commandLine.get();
+			job->lossless16x = lossless16x;
 			job->resize = resize.get();
 			job->outW = static_cast<int32_t>(width.get());
 			job->outH = static_cast<int32_t>(height.get());

@@ -68,6 +68,7 @@ vm_lib = static_library(
     'viewmodel/src/idle_eye.cpp',
     'viewmodel/src/subprocess.cpp',
     'viewmodel/src/nut_muxer.cpp',
+    'viewmodel/src/h264_blocks.cpp',
     'viewmodel/src/encoder_vm.cpp',
     'viewmodel/src/host_input_vm.cpp',
     'viewmodel/src/game_vm.cpp',
@@ -485,6 +486,27 @@ test(
   args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
   env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=encodeLargest', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg')],
   timeout: 300,
+)
+
+# Encode Video's lossless 16x preset, which Chimera encodes itself: the
+# encoder alone, its frames read back by the ffmpeg the build ships and every
+# pixel compared, and then a whole encode with the preset (a test of its own,
+# as the view models' test is most of its time limit already)
+test_h264_blocks = executable(
+  'test-h264-blocks',
+  'viewmodel/tests/test_h264_blocks.cpp',
+  dependencies: [vm_dep],
+  cpp_args: ['-UNDEBUG'],
+  override_options: ['cpp_std=c++20'],
+  build_by_default: true,
+)
+test('lossless 16x video', test_h264_blocks, env: ['CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg')], timeout: 120)
+test(
+  'view models, lossless 16x video',
+  test_vm,
+  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom'],
+  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_TEST_ONLY=encodeLossless16x', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg')],
+  timeout: 120,
 )
 
 # Stop here in a long seek's dialog: each kind of long seek stopped part way,
