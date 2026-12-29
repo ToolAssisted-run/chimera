@@ -18,13 +18,15 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 qt="${1:-$HOME/qt}"
 version=6.12.0
 
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
+sudo apt-get update -o Acquire::Retries=3
+# shellcheck disable=SC2086
+sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
 	meson ninja-build build-essential cmake nasm pkg-config python3 python3-venv \
 	libgl1-mesa-dev libegl-dev libx11-dev libxext-dev libasound2-dev \
 	libxkbcommon0 libfontconfig1 libfreetype6 libdbus-1-3 \
 	xvfb libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-	libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1
+	libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1 \
+	${CHIMERA_EXTRA_APT:-}
 
 # Qt's archives name the CPU twice: the host the download is for, and the
 # build it holds (whose folder name drops the linux_)

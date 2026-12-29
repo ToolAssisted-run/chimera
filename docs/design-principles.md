@@ -28973,7 +28973,119 @@ red cross even when every Linux and Windows test passed.
 
 ---
 
-## A lossless 16x preset that Chimera encodes itself (chosen by the contributor, 2026-12-28)
+### CI overhaul: faster builds, parallel tests, x64 push matrix, and flaky checks gated (2026-12-29, user-decided)
+
+**Decisions (owner, 2026-12-29).**
+1. **Architecture schedule:** Run Linux x64 and Windows x64 on every push and
+   pull request. Run Linux arm64 and Windows arm64 on the daily scheduled CI
+   run (moved from 04:00 UTC to 02:00 UTC, off-peak before the core nightlies)
+   and on manual `workflow_dispatch`. Nightly releases (`release.yml`) still
+   build and publish all six platforms. Pure documentation or core-roster
+   commits skip heavy builds after fast static checks, and on pushes to `main`
+   only when the parent commit already passed CI (so `release.yml` never
+   publishes an untested code change).
+2. **Flaky tests:** Gate wall-clock FPS and throttle rate checks in
+   `source/ui/viewmodel/tests/test_vm.cpp` behind `CHIMERA_TEST_REALTIME=1`
+   while keeping every deterministic check active and fixing the snapshot race
+   in the fast-forward draw check. Drop the flaky headless Lua subprocess
+   loops in `source/ui/qt/tests/quit-questions.py` and
+   `source/ui/qt/tests/restart-question.py` while keeping all static QML
+   wiring checks (`test_quit_questions.cpp` already tests the quit dialogs
+   with QTest).
+
+**Why.** An audit of the last 100 CI runs (77 passed, 13 cancelled, 1
+action_required, 9 failed) found that 6 of the 9 failures were not code
+regressions: 3 were wall-clock timing flakes in `test_vm.cpp` (`speedAndSound`
+/ `throttles` on busy shared runners), 2 were headless Qt/Lua script flakes
+(`restart question` and `quit questions headless`), and 1 was a transient
+`apt-get` mirror failure. All 3 genuine code regressions reproduced on x64
+(zero arm64-only failures). Meanwhile, each code push ran 10 jobs (~103
+runner-minutes, 32-38 minutes wall time), and the 04:00 UTC daily run queued
+behind core nightlies for 100-120 minutes.
+
+**What changed.**
+- `source/ui/meson.build`: compiled the shared Qt helpers, shared moc outputs,
+  and QML resource bundles (`ui.qrc`, `dialogs.qrc`) once into static
+  libraries (`chimera-qt-common`, `chimera-qt-ui-rcc`,
+  `chimera-qt-dialogs-rcc`, with `link_whole` for the resource libraries so
+  static resource constructors are kept). This cut `build.ninja` rules from
+  811 to 479 (-41%) and Qt rcc/moc references from 869 to 130 (-85%). Split
+  the monolithic `view models` test into 4 parallel shards
+  (`view models 1 of 4` through `view models 4 of 4`).
+- `source/ui/viewmodel/tests/test_vm.cpp`: added `CHIMERA_TEST_SHARD=k/N`
+  sharding, added process IDs to shared temp folders (`scriptFolder` and the
+  two TAStudio temp directories) so parallel shards never collide, gated
+  wall-clock FPS/throttle rate checks behind `CHIMERA_TEST_REALTIME=1`, and
+  moved the fast-forward `drawnBefore`/`from` snapshot before `play`.
+- `source/ui/qt/tests/restart-question.py` and
+  `source/ui/qt/tests/quit-questions.py`: kept all static QML wiring checks
+  and removed the flaky headless Lua subprocess runs.
+- `tools/export-tests.py` and `tools/run-tests.py`: exported Meson's
+  `is_parallel` flag into `tests.json` and ran parallel-safe Windows tests
+  across a worker pool (default up to 4 workers, scheduling heavy tests first
+  and non-parallel tests sequentially afterward), sanitizing log filenames.
+- `extern/meson/nested-build.sh`: added opt-in `CHIMERA_NESTED_CACHE` caching
+  for the built `libzstd`, `libSDL3`, and `libopenal` shared libraries.
+- `tests/synth/run-witness.sh`: added `--level eb` so the Linux CI job runs
+  Levels E and B against the synth package already built and Level A-verified
+  by `synth-level-a`.
+- `tools/ci-chimera.sh`: added `Acquire::Retries=3` to `apt-get` and optional
+  `CHIMERA_EXTRA_APT` support.
+- `.github/workflows/ci.yml`: added the `preflight` job, merged the duplicate
+  `witness-level-a` and `synth-core` jobs into one `synth-level-a` job with a
+  cached miniBox build, added `ccache` and vendored shared-library caching for
+  Linux and Windows builds, moved the daily schedule to `02:00 UTC`, and
+  switched push/PR runs to x64 with arm64 on schedule and `workflow_dispatch`.
+
+---
+
+### The piano roll scrolls as fast on Wayland as through XWayland (2026-12-29)
+
+**The problem.** In a build that draws on Wayland itself (one that uses the
+system's Qt, such as the AUR package), TAStudio's piano roll scrolled very
+slowly. A notch of the mouse wheel moved it by about half a row, in place of
+the six rows of "Wheel scroll speed", and a trackpad had to be swiped about
+ten times as far. The Linux bundle was not affected: it carries only Qt's X11
+support, so on a Wayland desktop it runs through XWayland.
+
+**Why.** Since issue 542 the roll follows the pixels a scroll event carries,
+and goes by the event's angle when it carries none. Through XWayland no event
+carries pixels. On Wayland every one does, a mouse wheel's too.
+
+**What changed.** On Wayland the roll goes by the angle, for the wheel and the
+trackpad alike, so "Wheel scroll speed" sets the speed of both, as it does
+through XWayland. Everywhere else nothing changes: on a Mac a trackpad still
+moves the roll by the distance it says (user-decided, 2026-11-07). That
+Wayland trackpads do not follow that rule was chosen by the contributor, and
+is put to the owner in the pull request.
+
+**Tested.** "roll wheel" sends the events Qt 6.12.1 makes on Wayland from a
+wheel and from a trackpad, and the angle-only events XWayland gives for the
+same swipe, and checks that they scroll alike. A wheel turned through a
+compositor with no screen moved the roll 6 rows a notch on Wayland (about half
+a row before), and as the official bundle does through XWayland. Tried by hand
+on a 16-inch MacBook Pro (M5 Pro) running Linux under niri, on Wayland and
+through XWayland, with its touchpad and with a Logitech G502 SE mouse.
+### A bug report names the processor on ARM Linux (2026-12-29)
+
+Help > Report an Issue gives the computer's processor (issue 277). On Linux
+the engine read the name with the `cpuid` instruction alone, which only x86
+processors have, so on ARM the line was left without one. There the engine now
+takes the `model name` line of `/proc/cpuinfo`, and on a kernel without that
+line, as many for ARM are, the computer's own name in
+`/proc/device-tree/model`. That name is the computer's and not the
+processor's, but it often says the processor too. A list of names by the
+processor's number, as `lscpu` keeps, was not made: every new processor would
+need a line in it.
+
+**Tested.** The engine's `test_host_machine.cpp`, on two computers running
+Linux. A MacBook Pro with an M5 Pro, whose kernel has the line, gives "Apple M5
+Pro". A MacBook Pro with an M1, whose kernel does not, gives "Apple MacBook Pro
+(13-inch, M1, 2020)". The test did not notice a missing name on the second, and
+now does: it fails on both with the old code. It compares with the same files
+the engine reads, so it shows that the name is read whole, not that the system
+is right.
+## A lossless 16x preset that Chimera encodes itself (user-decided, 2026-12-29)
 
 File > Encode Video has a tenth preset, "Lossless 16x for pixel games": every
 pixel of the machine becomes a block of 16x16 pixels, and nothing is lost
@@ -28985,7 +29097,7 @@ machine's small picture: 61,440 pixels to compare for a 256x240 picture,
 instead of 15.7 million to encode. An ordinary encoder is handed the large
 picture and cannot be told how it was made.
 
-The contributor's choices:
+Design decisions (approved by the owner):
 
 - **It is a word in the command.** A preset is an ffmpeg command a person can
   read and change, so `chimera_16x` stands where an encoder's name does, and
