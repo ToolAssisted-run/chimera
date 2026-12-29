@@ -98,7 +98,7 @@ lua54 = shared_library(
 )
 
 # ---------------------------------------------------------------------------
-# e_sqlite3: SQLite with the canonical SQLitePCLRaw configuration
+# e_sqlite3: SQLite (its two source files, unchanged), for Lua's SQL library
 # ---------------------------------------------------------------------------
 sqlite_args = [
   '-DSQLITE_ENABLE_COLUMN_METADATA', '-DSQLITE_ENABLE_FTS3_PARENTHESIS',
@@ -111,7 +111,7 @@ if host_windows
 endif
 e_sqlite3_lib = shared_library(
   'e_sqlite3',
-  files('extern/sqlite3/sqlite3/sqlite3.c'),
+  files('extern/sqlite3/sqlite3.c'),
   name_prefix: host_windows ? '' : 'lib',
   c_args: sqlite_args,
   dependencies: [m_dep, dl_dep, thread_dep],

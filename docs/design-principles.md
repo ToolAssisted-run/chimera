@@ -29118,3 +29118,18 @@ Design decisions (approved by the owner):
 Measured on 3,000 frames of a NES game (Gradius) on one busy 6-core PC, sound
 and file included: 9.8 frames a second with "YouTube landscape, sharp", 185 to
 194 with this. Looking for scrolling makes that file 14.7 MB instead of 38.1.
+
+---
+
+### SQLite is two files in the repository, not a submodule (2026-12-29)
+
+SQLite, which only Lua's `SQL` library uses, was built from the submodule
+`ericsink/cb`. That repository makes ready-built SQLite libraries for C#
+programs and keeps them for every platform, so a clone of Chimera downloaded
+about 1.6 GB to compile one file.
+
+Its `sqlite3.c` and `sqlite3.h` are now in `extern/sqlite3`, as cJSON, miniz
+and glad already are (chosen by the contributor). They are SQLite 3.49.1, the
+version built before, unchanged from sqlite.org's `sqlite-amalgamation-3490100.zip`.
+To update SQLite, replace both files with those of a newer archive and change
+the version in `extern/sqlite3/LICENSE`.

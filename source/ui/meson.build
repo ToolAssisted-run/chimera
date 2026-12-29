@@ -95,7 +95,7 @@ vm_lib = static_library(
     'viewmodel/src/media_maker_vm.cpp',
     'viewmodel/src/cache_manager_vm.cpp',
   ],
-  include_directories: [vm_inc, engine_inc, include_directories('../../extern/lua'), include_directories('../../extern/sqlite3/sqlite3')],
+  include_directories: [vm_inc, engine_inc, include_directories('../../extern/lua'), include_directories('../../extern/sqlite3')],
   dependencies: [thread_dep, dl_dep],
   override_options: ['cpp_std=c++20'],
   pic: true,
