@@ -29036,3 +29036,33 @@ behind core nightlies for 100-120 minutes.
   cached miniBox build, added `ccache` and vendored shared-library caching for
   Linux and Windows builds, moved the daily schedule to `02:00 UTC`, and
   switched push/PR runs to x64 with arm64 on schedule and `workflow_dispatch`.
+
+---
+
+### The piano roll scrolls as fast on Wayland as through XWayland (2026-12-29)
+
+**The problem.** In a build that draws on Wayland itself (one that uses the
+system's Qt, such as the AUR package), TAStudio's piano roll scrolled very
+slowly. A notch of the mouse wheel moved it by about half a row, in place of
+the six rows of "Wheel scroll speed", and a trackpad had to be swiped about
+ten times as far. The Linux bundle was not affected: it carries only Qt's X11
+support, so on a Wayland desktop it runs through XWayland.
+
+**Why.** Since issue 542 the roll follows the pixels a scroll event carries,
+and goes by the event's angle when it carries none. Through XWayland no event
+carries pixels. On Wayland every one does, a mouse wheel's too.
+
+**What changed.** On Wayland the roll goes by the angle, for the wheel and the
+trackpad alike, so "Wheel scroll speed" sets the speed of both, as it does
+through XWayland. Everywhere else nothing changes: on a Mac a trackpad still
+moves the roll by the distance it says (user-decided, 2026-11-07). That
+Wayland trackpads do not follow that rule was chosen by the contributor, and
+is put to the owner in the pull request.
+
+**Tested.** "roll wheel" sends the events Qt 6.12.1 makes on Wayland from a
+wheel and from a trackpad, and the angle-only events XWayland gives for the
+same swipe, and checks that they scroll alike. A wheel turned through a
+compositor with no screen moved the roll 6 rows a notch on Wayland (about half
+a row before), and as the official bundle does through XWayland. Tried by hand
+on a 16-inch MacBook Pro (M5 Pro) running Linux under niri, on Wayland and
+through XWayland, with its touchpad and with a Logitech G502 SE mouse.
