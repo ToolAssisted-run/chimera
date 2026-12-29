@@ -29,7 +29,7 @@ doubles, plain and scientific, with no difference.
 ## What builds and runs
 
 The engine, `chimera-run`, `chimera-mcp` and every native library the engine
-loads (Lua, SQLite, zstd, SDL3, OpenAL Soft, miniBox) build with the same
+loads (Lua, zstd, SDL3, OpenAL Soft, miniBox) build with the same
 meson build as Linux, given a cross file that names the processor:
 
 ```sh

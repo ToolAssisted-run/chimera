@@ -114,33 +114,6 @@ lua54_dep = declare_dependency(link_with: lua54, include_directories: include_di
 endif
 
 # ---------------------------------------------------------------------------
-# e_sqlite3: SQLite with the canonical SQLitePCLRaw configuration
-# ---------------------------------------------------------------------------
-if 'sqlite' in system_libraries
-sqlite_dep = dependency('sqlite3')
-else
-sqlite_args = [
-  '-DSQLITE_ENABLE_COLUMN_METADATA', '-DSQLITE_ENABLE_FTS3_PARENTHESIS',
-  '-DSQLITE_ENABLE_FTS4', '-DSQLITE_ENABLE_FTS5', '-DSQLITE_ENABLE_JSON1',
-  '-DSQLITE_ENABLE_MATH_FUNCTIONS', '-DSQLITE_ENABLE_RTREE',
-  '-DSQLITE_ENABLE_SNAPSHOT', '-DSQLITE_DEFAULT_FOREIGN_KEYS=1',
-]
-if host_windows
-  sqlite_args += '-DSQLITE_API=__declspec(dllexport)'
-endif
-e_sqlite3_lib = shared_library(
-  'e_sqlite3',
-  files('extern/sqlite3/sqlite3/sqlite3.c'),
-  name_prefix: host_windows ? '' : 'lib',
-  c_args: sqlite_args,
-  dependencies: [m_dep, dl_dep, thread_dep],
-  install: true,
-  install_dir: 'dll',
-)
-sqlite_dep = declare_dependency(link_with: e_sqlite3_lib, include_directories: include_directories('extern/sqlite3/sqlite3'))
-endif
-
-# ---------------------------------------------------------------------------
 # zstd: savestate compression; upstream's own meson build, nested
 # ---------------------------------------------------------------------------
 nested_tool = files('extern/meson/nested-build.sh')

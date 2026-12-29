@@ -60,7 +60,7 @@ shutil.copy2(f"{build}/chimera-mcp.exe", bin)
 if ffmpeg:
     shutil.copy2(ffmpeg, bin)
 for d in ("libchimera.dll", "libminiboxhost.dll", "libzstd.dll", "lua54.dll", "SDL3.dll", "OpenAL32.dll",
-          "chimera_crash.dll", "e_sqlite3.dll"):
+          "chimera_crash.dll"):
     shutil.copy2(f"{dlls}/{d}", lib)
 # Chimera's language tables, one file per language, beside the engine that reads them
 shutil.copytree(f"{build}/languages", f"{lib}/languages")

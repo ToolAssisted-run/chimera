@@ -330,20 +330,6 @@ WMouse
 RMouse 
 Console
 
-# the SQL Lua library's answers (the scripts' API, as BizHawk-era scripts compare them) and its pragmas
-Database Created Successfully
-Database Opened Successfully
-Command ran successfully
-No rows found
-Database not open.
-query is empty
-Could not create 
-PRAGMA journal_mode = 'wal'
-PRAGMA synchronous = 'off'
-PRAGMA foreign_keys = 1
-PRAGMA read_uncommitted = 1
-out of memory
-
 # file formats: a branch's state note, a NUT file's magic, the controls' JSON fields
 chimera branch state note 1
 machine 

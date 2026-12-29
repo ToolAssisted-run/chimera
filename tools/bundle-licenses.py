@@ -166,7 +166,7 @@ def main():
     lines.append("work it is - the parts that come from BizHawk included - and what those")
     lines.append("terms do not cover in `licenses/chimera-NOTICE`, and the people behind")
     lines.append("it in `licenses/chimera-CREDITS.md`. The native libraries it links (SDL3, OpenAL")
-    lines.append("Soft, Lua, zstd, SQLite and others) remain their authors'")
+    lines.append("Soft, Lua, zstd and others) remain their authors'")
     lines.append("under their own licences.")
     lines.append("")
     if qt_licences:

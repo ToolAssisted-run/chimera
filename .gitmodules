@@ -19,10 +19,6 @@
 	path = extern/openal-soft
 	url = https://github.com/kcat/openal-soft.git
 	ignore = untracked
-[submodule "extern/sqlite3"]
-	path = extern/sqlite3
-	url = https://github.com/ericsink/cb.git
-	ignore = untracked
 [submodule "extern/chimera-common-minibox"]
 	url = https://github.com/ToolAssisted-run/chimera-common-minibox.git
 	path = extern/chimera-common-minibox

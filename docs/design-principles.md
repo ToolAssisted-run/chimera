@@ -29146,3 +29146,18 @@ with the five libraries from the system and without building the tests, against
 
 The option is used by hand and by packages. CI does not build with it.
 [platforms.md](platforms.md#with-the-systems-libraries-linux) says how to use it.
+
+---
+
+### SQLite and the Lua SQL library are removed (user-decided, 2026-12-29)
+
+SQLite (`extern/sqlite3`, pointing to `ericsink/cb`, a 1.6 GB submodule) was
+used only by Lua's `SQL` library (`SQL.createdatabase`, `SQL.opendatabase`,
+`SQL.writecommand`, `SQL.readcommand`). Nothing in the engine, movies, projects
+or window used it.
+
+The owner decided to remove SQLite and the Lua `SQL` library altogether rather
+than keep SQLite in the repository (PR #894 prompted the question). Removing
+`extern/sqlite3` drops roughly 1.6 GB from a submodule clone, removes
+`e_sqlite3` from every build and release bundle, and leaves four libraries in
+`system_libraries` (`lua`, `openal`, `sdl3`, `zstd`).

@@ -75,7 +75,6 @@ vm_lib = static_library(
     'viewmodel/src/forms_vm.cpp',
     'viewmodel/src/sha256.cpp',
     'viewmodel/src/comm_vm.cpp',
-    'viewmodel/src/sql_vm.cpp',
     'viewmodel/src/core_tool_vm.cpp',
     'viewmodel/src/core_window_vm.cpp',
     'viewmodel/src/macro_tool_vm.cpp',
@@ -96,8 +95,7 @@ vm_lib = static_library(
     'viewmodel/src/cache_manager_vm.cpp',
   ],
   include_directories: [vm_inc, engine_inc],
-  dependencies: [thread_dep, dl_dep, lua54_dep.partial_dependency(compile_args: true, includes: true),
-    sqlite_dep.partial_dependency(compile_args: true, includes: true)],
+  dependencies: [thread_dep, dl_dep, lua54_dep.partial_dependency(compile_args: true, includes: true)],
   override_options: ['cpp_std=c++20'],
   pic: true,
 )
@@ -105,7 +103,7 @@ vm_dep = declare_dependency(
   link_with: [vm_lib, vm_miniz, chimera_shared],
   include_directories: [vm_inc, engine_inc],
   # iconv is a library of its own on macOS (in libc on Linux and mingw's static one)
-  dependencies: [thread_dep, lua54_dep, sqlite_dep] + (host_macos ? [cc.find_library('iconv')] : []),
+  dependencies: [thread_dep, lua54_dep] + (host_macos ? [cc.find_library('iconv')] : []),
 )
 
 test_vm = executable(
