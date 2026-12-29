@@ -69,8 +69,22 @@ if host_windows
 endif
 
 # ---------------------------------------------------------------------------
+# The libraries Chimera carries in extern/ and builds itself. -Dsystem_libraries
+# names the ones to take from the system instead, for a distribution's package:
+# those are neither built nor installed, and their submodules are not needed.
+# ---------------------------------------------------------------------------
+system_libraries = get_option('system_libraries')
+if system_libraries.length() > 0 and (host_windows or host_macos)
+  error('system_libraries is for Linux: the Windows and macOS builds carry their own libraries')
+endif
+
+# ---------------------------------------------------------------------------
 # lua54: the Lua 5.4 runtime (stock upstream sources, pinned submodule)
 # ---------------------------------------------------------------------------
+if 'lua' in system_libraries
+# (each distribution has its own name for it; 5.5 is another language version)
+lua54_dep = dependency('lua54', 'lua5.4', 'lua-5.4', 'lua', version: ['>=5.4', '<5.5'])
+else
 lua_src = []
 foreach f : [
   'lapi', 'lauxlib', 'lbaselib', 'lcode', 'lcorolib', 'lctype', 'ldblib',
@@ -96,10 +110,15 @@ lua54 = shared_library(
   install: true,
   install_dir: 'dll',
 )
+lua54_dep = declare_dependency(link_with: lua54, include_directories: include_directories('extern/lua'))
+endif
 
 # ---------------------------------------------------------------------------
 # e_sqlite3: SQLite with the canonical SQLitePCLRaw configuration
 # ---------------------------------------------------------------------------
+if 'sqlite' in system_libraries
+sqlite_dep = dependency('sqlite3')
+else
 sqlite_args = [
   '-DSQLITE_ENABLE_COLUMN_METADATA', '-DSQLITE_ENABLE_FTS3_PARENTHESIS',
   '-DSQLITE_ENABLE_FTS4', '-DSQLITE_ENABLE_FTS5', '-DSQLITE_ENABLE_JSON1',
@@ -118,6 +137,8 @@ e_sqlite3_lib = shared_library(
   install: true,
   install_dir: 'dll',
 )
+sqlite_dep = declare_dependency(link_with: e_sqlite3_lib, include_directories: include_directories('extern/sqlite3/sqlite3'))
+endif
 
 # ---------------------------------------------------------------------------
 # zstd: savestate compression; upstream's own meson build, nested
@@ -150,6 +171,14 @@ zstd_out = host_windows ? 'libzstd.dll' : 'libzstd.' + shlib_ext
 # (llvm-mingw, Windows on arm64) does not, and the library exported nothing.
 # zstd's own switch marks the API.
 zstd_extra = (host_windows and host_arm64) ? ['-Dc_args=-DZSTD_DLL_EXPORT=1'] : []
+# zstd, SDL3 and OpenAL are opened when Chimera runs, not linked. The system's
+# are asked for here all the same, so that a missing one stops the build
+# rather than leaving a Chimera without gamepads or sound
+zstd_args = []
+if 'zstd' in system_libraries
+dependency('libzstd')
+zstd_args = ['-DCHIMERA_SYSTEM_ZSTD']
+else
 custom_target(
   'zstd',
   output: zstd_out,
@@ -166,6 +195,7 @@ custom_target(
   install: true,
   install_dir: 'dll',
 )
+endif
 
 # ---------------------------------------------------------------------------
 # SDL3 + OpenAL Soft: cmake-driven, via the wrapper script
@@ -174,6 +204,9 @@ cmake_toolchain = ''
 if host_windows
   cmake_toolchain = repo_root / (host_arm64 ? 'extern/meson/mingw-toolchain-aarch64.cmake' : 'extern/meson/mingw-toolchain.cmake')
 endif
+if 'sdl3' in system_libraries
+dependency('sdl3')
+else
 custom_target(
   'sdl3',
   output: host_windows ? 'SDL3.dll' : 'libSDL3.' + shlib_ext,
@@ -189,6 +222,7 @@ custom_target(
   install: true,
   install_dir: 'dll',
 )
+endif
 # macOS: CoreAudio and nothing else - not the backends (and D-Bus, for rtkit)
 # a development machine's Homebrew offers, which would tie the library to
 # Homebrew and put Homebrew's headers ahead of OpenAL's own fmt
@@ -209,6 +243,9 @@ if host_windows
     '-DALSOFT_BACKEND_ALSA=OFF', '-DALSOFT_BACKEND_OSS=OFF',
     '-DALSOFT_BACKEND_SDL2=OFF', '-DALSOFT_BACKEND_SDL3=OFF']
 endif
+if 'openal' in system_libraries
+dependency('openal')
+else
 custom_target(
   'openal',
   output: host_windows ? 'OpenAL32.dll' : 'libopenal.' + shlib_ext,
@@ -226,6 +263,7 @@ custom_target(
   install: true,
   install_dir: 'dll',
 )
+endif
 
 # ---------------------------------------------------------------------------
 # libminiboxhost: the miniBox waterbox host (from the extern/chimera-common-minibox submodule).
@@ -482,7 +520,7 @@ engine_lib = static_library(
   'chimera_engine',
   engine_src + gl_bridge_src,
   include_directories: [engine_inc, engine_vendored_inc],
-  cpp_args: engine_build_args,
+  cpp_args: engine_build_args + zstd_args,
   c_args: engine_build_args,
   dependencies: [dl_dep] + gl_bridge_deps,
   pic: true,
@@ -492,7 +530,7 @@ engine_dep = declare_dependency(
   link_whole: engine_lib,
   sources: engine_generated,
   include_directories: [engine_inc, engine_vendored_inc],
-  dependencies: [dl_dep] + gl_bridge_deps,  # zstd_dyn loads libzstd from beside the library
+  dependencies: [dl_dep] + gl_bridge_deps,  # zstd_dyn loads libzstd from beside the library, or the system's
 )
 chimera_shared = shared_library(
   'chimera',

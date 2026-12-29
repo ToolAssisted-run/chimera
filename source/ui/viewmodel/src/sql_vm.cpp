@@ -34,6 +34,8 @@ SqlViewModel::SqlViewModel(Dispatcher &dispatcher) : ViewModel("sql", dispatcher
 		/* as Chimera's: reads and writes at the same time, and no waiting on the disk */
 		sqlite3_exec(db_, "PRAGMA journal_mode = 'wal'", nullptr, nullptr, nullptr);
 		sqlite3_exec(db_, "PRAGMA synchronous = 'off'", nullptr, nullptr, nullptr);
+		/* Chimera's own SQLite is built with them on; a system's may not be */
+		sqlite3_exec(db_, "PRAGMA foreign_keys = 1", nullptr, nullptr, nullptr);
 		return std::string("Database Opened Successfully");
 	});
 	command("writeCommand", "a command that writes (CREATE, INSERT, UPDATE...); what happened", {"query"},

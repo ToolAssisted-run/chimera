@@ -29118,3 +29118,31 @@ Design decisions (approved by the owner):
 Measured on 3,000 frames of a NES game (Gradius) on one busy 6-core PC, sound
 and file included: 9.8 frames a second with "YouTube landscape, sharp", 185 to
 194 with this. Looking for scrolling makes that file 14.7 MB instead of 38.1.
+
+---
+
+### A Linux build can use the system's libraries (2026-12-29)
+
+Chimera builds five libraries from `extern/`: Lua, SQLite, zstd, SDL3 and
+OpenAL Soft. A distribution's package had to download and build them all, even
+where the system already has them. The new build option `system_libraries`
+names the ones to take from the system instead (chosen by the contributor).
+Each one named is neither built nor installed, and its submodule is not needed.
+
+- The option is empty by default, so Chimera's own builds and releases do not
+  change. It is refused on Windows and macOS.
+- Meson looks for every library named, including the three that are only
+  opened when Chimera runs (zstd, SDL3 and OpenAL). A missing one stops the
+  build, where otherwise Chimera would start without sound or gamepads.
+- Lua must be 5.4. The system's zstd is opened as `libzstd.so.1`, because some
+  systems install `libzstd.so` only with the files for developers.
+- Chimera's SQLite is built with foreign keys on, and a system's usually is
+  not. The Lua `SQL` library now turns them on when it opens a database, so a
+  script does the same with either. A test holds it.
+
+Measured on a MacBook Pro (M5 Pro) running Linux, with no compiler cache: 28 s
+with the five libraries from the system and without building the tests, against
+101 s for everything. Most of the difference is the tests.
+
+The option is used by hand and by packages. CI does not build with it.
+[platforms.md](platforms.md#with-the-systems-libraries-linux) says how to use it.
