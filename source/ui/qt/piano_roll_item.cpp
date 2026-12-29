@@ -40,6 +40,7 @@ PianoRollItem::PianoRollItem(QQuickItem *parent) : QQuickPaintedItem(parent)
 	setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
 	/* Chimera's roll: the title under the pointer lit, an empty cell under it naming its column */
 	setAcceptHoverEvents(true);
+	followPixels_ = !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
 	connect(this, &PianoRollItem::lookChanged, this, [this] { widthsDirty_ = true; });
 	connect(this, &PianoRollItem::viewChanged, this, [this] { widthsDirty_ = true; });
 	connect(this, &PianoRollItem::pickedChanged, this, [this] { update(); });
@@ -1130,10 +1131,15 @@ void PianoRollItem::wheelEvent(QWheelEvent *e)
 	 * A trackpad swipe is never quite straight, and a step with any sideways
 	 * part in it used to be taken as sideways only, so swipes up and down were
 	 * lost now and then */
-	const QPoint step = !e->pixelDelta().isNull() ? e->pixelDelta() : e->angleDelta();
+	/* a step's pixels are followed where they are a trackpad's alone. On
+	 * Wayland a mouse's wheel says pixels too, about 15 a notch, and moved the
+	 * roll by less than a row in place of its wheelRows; there the wheel and
+	 * the trackpad both go by their angle, as they do through XWayland */
+	const bool byPixels = followPixels_ && !e->pixelDelta().isNull();
+	const QPoint step = byPixels ? e->pixelDelta() : e->angleDelta();
 	if (std::abs(step.x()) > std::abs(step.y()))
 	{
-		const int along = e->pixelDelta().x() != 0 ? e->pixelDelta().x() : e->angleDelta().x() / 2;
+		const int along = byPixels ? e->pixelDelta().x() : e->angleDelta().x() / 2;
 		setScrollX(scroll_ - along);
 		e->accept();
 		return;
@@ -1156,9 +1162,9 @@ void PianoRollItem::wheelEvent(QWheelEvent *e)
 		e->accept();
 		return;
 	}
-	/* a trackpad says how far it moved in pixels: the roll follows it row by
+	/* a trackpad that says how far it moved in pixels: the roll follows it row by
 	 * row, as other lists do; a wheel moves its rows a notch */
-	if (!e->pixelDelta().isNull())
+	if (byPixels)
 	{
 		const int pixels = e->pixelDelta().y();
 		if (pixels != 0 && wheelPixels_ != 0 && (pixels > 0) != (wheelPixels_ > 0)) wheelPixels_ = 0;

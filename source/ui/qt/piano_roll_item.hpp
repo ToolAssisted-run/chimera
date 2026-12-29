@@ -48,6 +48,8 @@ class PianoRollItem : public QQuickPaintedItem
 	Q_PROPERTY(int barSpace READ barSpace WRITE setBarSpace NOTIFY visibleRowsChanged)
 	/* the rows a notch of the wheel scrolls */
 	Q_PROPERTY(int wheelRows MEMBER wheelRows_)
+	/* a trackpad's pixels move the roll as far as they say; off (on Wayland), wheel and trackpad go by their angle */
+	Q_PROPERTY(bool followPixels MEMBER followPixels_)
 	Q_PROPERTY(qint64 rowCount READ rowCount NOTIFY rowCountChanged)
 	Q_PROPERTY(int visibleRows READ visibleRows NOTIFY visibleRowsChanged)
 	Q_PROPERTY(int rowHeight READ rowHeight NOTIFY visibleRowsChanged)
@@ -256,6 +258,7 @@ private:
 	int pickedColumn_ = -1;
 	int view_ = 0;
 	int wheelRows_ = 6;
+	bool followPixels_ = true;
 	/* what a wheel or trackpad turned that is not yet a notch or a row: a
 	 * trackpad sends many small steps, each less than one (issue 542) */
 	int wheelAngle_ = 0, wheelPixels_ = 0;
