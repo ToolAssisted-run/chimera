@@ -69,7 +69,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          INPUT_ARCH: ${{ inputs.architectures }}
+          INPUT_ARCH: ${{ github.event.inputs.architectures }}
         run: |
           # Submodule hashes used to key miniBox and vendored library caches.
           minibox_sha=$(git ls-tree HEAD extern/chimera-common-minibox | awk '{print $3}')
@@ -83,11 +83,11 @@ jobs:
           # Ubuntu 24.04 is used for x64 because GCC on Ubuntu 26.04 defaults to
           # x86-64-v3 (AVX2/FMA), which would not start on older CPUs.
           if [ "$EVENT_NAME" = "schedule" ] || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${INPUT_ARCH:-all}" = "all" ]; }; then
-            linux_matrix='[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"},{"arch":"arm64","wbx_arch":"aarch64","runner":"ubuntu-26.04-arm"}]'
-            windows_matrix='[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"},{"cpu":"arm64","arch":"aarch64","cross":"mingw-w64-qt-aarch64.ini","qt":"llvm_mingw_arm64","win_runner":"windows-11-arm"}]'
+            linux_matrix='{"include":[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"},{"arch":"arm64","wbx_arch":"aarch64","runner":"ubuntu-26.04-arm"}]}'
+            windows_matrix='{"include":[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"},{"cpu":"arm64","arch":"aarch64","cross":"mingw-w64-qt-aarch64.ini","qt":"llvm_mingw_arm64","win_runner":"windows-11-arm"}]}'
           else
-            linux_matrix='[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"}]'
-            windows_matrix='[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"}]'
+            linux_matrix='{"include":[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"}]}'
+            windows_matrix='{"include":[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"}]}'
           fi
           echo "linux_matrix=$linux_matrix" >> "$GITHUB_OUTPUT"
           echo "windows_matrix=$windows_matrix" >> "$GITHUB_OUTPUT"
@@ -145,8 +145,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
+      matrix: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -206,14 +205,11 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
+      matrix: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 200M
       CCACHE_COMPRESS: '1'
       CHIMERA_EXTRA_APT: ccache
-      CHIMERA_NESTED_CACHE: ${{ github.workspace }}/build/deps/nested-linux-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -234,7 +230,7 @@ jobs:
       - name: Cache ccache
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ~/ccache
           key: ccache-v1-linux-${{ matrix.arch }}-${{ needs.preflight.outputs.cache_day }}
           restore-keys: |
             ccache-v1-linux-${{ matrix.arch }}-
@@ -247,6 +243,8 @@ jobs:
 
       - name: Build Chimera
         run: |
+          export CCACHE_DIR="$HOME/ccache"
+          export CHIMERA_NESTED_CACHE="$PWD/build/deps/nested-linux-${{ matrix.arch }}"
           ./tools/ci-chimera.sh "$HOME/qt"
           ccache -s || true
 
@@ -290,13 +288,10 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
+      matrix: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
     env:
-      CCACHE_DIR: ${{ runner.temp }}/ccache
       CCACHE_MAXSIZE: 200M
       CCACHE_COMPRESS: '1'
-      CHIMERA_NESTED_CACHE: ${{ github.workspace }}/build/deps/nested-windows-${{ matrix.cpu }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -359,7 +354,7 @@ jobs:
       - name: Cache ccache
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/ccache
+          path: ~/ccache
           key: ccache-v1-windows-${{ matrix.cpu }}-${{ needs.preflight.outputs.cache_day }}
           restore-keys: |
             ccache-v1-windows-${{ matrix.cpu }}-
@@ -389,6 +384,8 @@ jobs:
 
       - name: Build for Windows (${{ matrix.cpu }})
         run: |
+          export CCACHE_DIR="$HOME/ccache"
+          export CHIMERA_NESTED_CACHE="$PWD/build/deps/nested-windows-${{ matrix.cpu }}"
           host="$HOME/qt/6.12.0/gcc_64"
           export PATH="$host/libexec:$host/bin:$PATH"
           if [ "${{ matrix.cpu }}" = x64 ]; then
@@ -445,8 +442,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
+      matrix: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
