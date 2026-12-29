@@ -24,7 +24,9 @@ namespace
 {
 /* The processor's own name: the 48 bytes of its brand string (cpuid leaves
  * 0x80000002 to 0x80000004), with the spaces some makers pad it with taken
- * off. "" on a processor that has none, or is not an x86. */
+ * off. A processor that is not an x86 has no such string of its own: macOS
+ * and Linux are asked for its name there, and a Linux that does not know it
+ * for the computer's. "" when nothing gives one. */
 std::string readCpuName()
 {
 #if defined(__x86_64__) || defined(__i386__)
@@ -46,8 +48,32 @@ std::string readCpuName()
 	size_t size = sizeof brand - 1;
 	if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) != 0) return "";
 	std::string name(brand);
+#elif defined(__linux__)
+	/* "model name : Apple M5 Pro", on the kernels that say it: many for ARM do not */
+	std::string name;
+	if (FILE *f = std::fopen("/proc/cpuinfo", "r"))
+	{
+		char line[512];
+		while (name.empty() && std::fgets(line, sizeof line, f) != nullptr)
+		{
+			const char *colon = std::strchr(line, ':');
+			if (colon == nullptr || std::strncmp(line, "model name", 10) != 0) continue;
+			name = colon + 1;
+			while (!name.empty() && (name.back() == '\n' || name.back() == '\t')) name.pop_back();
+		}
+		std::fclose(f);
+	}
+	/* the computer's own name instead, which often says the processor too:
+	 * "Apple MacBook Pro (13-inch, M1, 2020)" */
+	if (name.empty())
+		if (FILE *f = std::fopen("/proc/device-tree/model", "r"))
+		{
+			char model[256] = {};
+			if (std::fread(model, 1, sizeof model - 1, f) > 0) name = model;
+			std::fclose(f);
+		}
 #endif
-#if defined(__x86_64__) || defined(__i386__) || defined(__APPLE__)
+#if defined(__x86_64__) || defined(__i386__) || defined(__APPLE__) || defined(__linux__)
 	const size_t first = name.find_first_not_of(' ');
 	if (first == std::string::npos) return "";
 	const size_t last = name.find_last_not_of(' ');
