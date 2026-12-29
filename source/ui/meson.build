@@ -360,22 +360,24 @@ if host_machine.cpu_family() == 'x86_64'
     timeout: 120,
   )
 endif
-test(
-  'view models',
-  test_vm,
-  args: [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-    repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves, synth_trouble],
-  # OpenAL's device that plays to nowhere: the sound check runs with no speakers;
-  # the ffmpeg the build ships, for the encode
-  # and the headless runner, which compile sessions are
-  env: ['ALSOFT_DRIVERS=null', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg'),
-    'CHIMERA_RUN=' + chimera_run.full_path()],
-  # CI's slowest runners took most of three minutes for it, and macOS on
-  # Intel more (2026-11-19: 166 s on Windows x64, past 180 s on macOS x86_64;
-  # 2026-11-30, after issue 689's checks: 201 s on macOS x86_64, about 230 s
-  # on the development machine). 600 leaves room (user-decided, 2026-11-30)
-  timeout: 600,
-)
+# Split the view model suite across 4 parallel processes so each shard finishes
+# quickly on CI instead of running serially for 5-7 minutes.
+vm_test_args = [repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
+  repo_root / 'tests/synth/movies', repo_root / 'tests/synth/goldens', synth_again, synth_slots, synth_hashed, synth_game, synth_keys, synth_plain_game, synth_bios, synth_compile, synth_square, synth_48k, synth_wide, synth_shown, synth_kept, synth_unplugged, synth_nofile, synth_saves, synth_trouble]
+vm_test_env = ['ALSOFT_DRIVERS=null', 'CHIMERA_FFMPEG=' + (repo_root / 'build/dll/ffmpeg'),
+  'CHIMERA_RUN=' + chimera_run.full_path()]
+foreach vm_shard : [['1', '1/4'], ['2', '2/4'], ['3', '3/4'], ['4', '4/4']]
+  test(
+    'view models ' + vm_shard[0] + ' of 4',
+    test_vm,
+    args: vm_test_args,
+    # OpenAL's device that plays to nowhere: the sound check runs with no speakers;
+    # the ffmpeg the build ships, for the encode
+    # and the headless runner, which compile sessions are
+    env: vm_test_env + ['CHIMERA_TEST_SHARD=' + vm_shard[1]],
+    timeout: 300,
+  )
+endforeach
 # The seeks past the movie's end, as tests of their own beside it: each case
 # starts machines of its own, and the view models' test was already most of
 # its time limit on the slowest runners (2026-12-02)
@@ -611,15 +613,77 @@ if host_machine.system() == 'darwin' and qt_dep.found() and qt_gui_pc.found()
     link_args: ['-Wl,-rpath,' + qt_gui_pc.get_variable(pkgconfig: 'libdir')])
 endif
 if qt_dep.found()
-  qt_moc = qt6.compile_moc(
-    headers: ['qt/qml_view_model.hpp', 'qt/picture_item.hpp', 'qt/piano_roll_item.hpp', 'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/theme_palette.hpp', 'qt/clipboard_relay.hpp', 'qt/picture_files.hpp', 'qt/pointer_capture.hpp', 'qt/button_router.hpp', 'qt/headless_run.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/system_file_dialog.hpp', 'qt/core_windows.hpp', 'qt/window_placer.hpp'],
+  # Compile the shared Qt helpers, their moc outputs, and the two QML resource
+  # bundles once into static libraries instead of recompiling them into every
+  # Qt test executable. The resource libraries use link_whole so the linker
+  # never drops their static resource-registration constructors.
+  qt_common_moc = qt6.compile_moc(
+    headers: [
+      'qt/qml_view_model.hpp', 'qt/picture_item.hpp', 'qt/piano_roll_item.hpp',
+      'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/theme_palette.hpp',
+      'qt/clipboard_relay.hpp', 'qt/picture_files.hpp', 'qt/pointer_capture.hpp',
+      'qt/button_router.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp',
+      'qt/core_windows.hpp', 'qt/window_placer.hpp',
+    ],
     include_directories: [vm_inc, engine_inc],
     dependencies: [qt_dep],
+  )
+  qt_app_moc = qt6.compile_moc(
+    headers: ['qt/headless_run.hpp', 'qt/system_file_dialog.hpp'],
+    include_directories: [vm_inc, engine_inc],
+    dependencies: [qt_dep],
+  )
+  qt_common_lib = static_library(
+    'chimera-qt-common',
+    [
+      'qt/qml_view_model.cpp',
+      'qt/picture_item.cpp',
+      'qt/piano_roll_item.cpp',
+      'qt/key_names.cpp',
+      'qt/key_filter.cpp',
+      'qt/menu_letters.cpp',
+      'qt/popup_graphics.cpp',
+      'qt/shortcut_owners.cpp',
+      'qt/single_instance.cpp',
+      'qt/theme_palette.cpp',
+      'qt/translations.cpp',
+      'qt/pointer_capture.cpp',
+      'qt/portal_file_chooser.cpp',
+      'qt/file_places.cpp',
+      'qt/project_windows.cpp',
+      'qt/core_windows.cpp',
+      'qt/window_placer.cpp',
+      qt_common_moc,
+    ],
+    dependencies: [vm_dep, qt_dep, dl_dep],
+    cpp_args: ['-DQT_NO_KEYWORDS'],
+    override_options: ['cpp_std=c++20'],
+    pic: true,
+  )
+  qt_common_dep = declare_dependency(
+    link_with: qt_common_lib,
+    dependencies: [vm_dep, qt_dep, dl_dep],
   )
   # the resource compiler runs on the build machine; its Qt may pack with
   # zstd, which a Qt built without zstd (the Windows one) cannot unpack
   qt_rcc = qt6.compile_resources(sources: ['qt/ui.qrc'], extra_args: ['--no-zstd'])
   qt_dialogs_rcc = qt6.compile_resources(name: 'dialogs', sources: ['qt/dialogs.qrc'], extra_args: ['--no-zstd'])
+  qt_ui_rcc_lib = static_library(
+    'chimera-qt-ui-rcc',
+    [qt_rcc],
+    dependencies: [qt_dep],
+    override_options: ['cpp_std=c++20'],
+    pic: true,
+  )
+  qt_dialogs_rcc_lib = static_library(
+    'chimera-qt-dialogs-rcc',
+    [qt_dialogs_rcc],
+    dependencies: [qt_dep],
+    override_options: ['cpp_std=c++20'],
+    pic: true,
+  )
+  qt_ui_rcc_dep = declare_dependency(link_whole: qt_ui_rcc_lib)
+  qt_dialogs_rcc_dep = declare_dependency(link_whole: qt_dialogs_rcc_lib)
   # Chimera's icon on the program and its windows on Windows, and what the
   # program's file says it is (name, version with the commit, licence),
   # the version read again at every build
@@ -642,30 +706,11 @@ if qt_dep.found()
   qt_sources = [
     'qt/main.cpp',
     'qt/headless_run.cpp',
-    'qt/qml_view_model.cpp',
-    'qt/picture_item.cpp',
-    'qt/piano_roll_item.cpp',
-    'qt/key_names.cpp',
-    'qt/key_filter.cpp',
-    'qt/menu_letters.cpp',
-    'qt/popup_graphics.cpp',
-    'qt/shortcut_owners.cpp',
-    'qt/single_instance.cpp',
-    'qt/theme_palette.cpp',
-    'qt/translations.cpp',
-    'qt/pointer_capture.cpp',
     'qt/overlay_painter.cpp',
     'qt/jump_list.cpp',
-    'qt/portal_file_chooser.cpp',
-    'qt/file_places.cpp',
     'qt/system_file_dialog.cpp',
     'qt/win32_file_dialog.cpp',
-    'qt/project_windows.cpp',
-    'qt/core_windows.cpp',
-    'qt/window_placer.cpp',
-    qt_moc,
-    qt_rcc,
-    qt_dialogs_rcc,
+    qt_app_moc,
   ]
   if host_machine.system() == 'darwin'
     # the Window menu's Move & Resize keys for every window, AppKit's (qt/mac_window_menu.hpp)
@@ -682,7 +727,7 @@ if qt_dep.found()
       qt_sources + [qt_conf],
       name_prefix: '',
       # Gui's private headers for its Windows window's interface (the border in full screen)
-      dependencies: [vm_dep, qt_dep, dependency('qt6', modules: ['Core', 'Gui'], private_headers: true)],
+      dependencies: [qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep, dependency('qt6', modules: ['Core', 'Gui'], private_headers: true)],
       # the view models have a Signal::emit; Qt's "emit" keyword would eat it
       cpp_args: ['-DQT_NO_KEYWORDS', '-DCHIMERA_QT_LIBRARY'],
       # the jump list's COM and shell calls
@@ -706,7 +751,7 @@ if qt_dep.found()
       qt_sources,
       # libdbus is loaded when the desktop's file chooser is asked for (portal_file_chooser.cpp);
       # Qt's private headers for the graphics card the window draws on (main.cpp)
-      dependencies: [vm_dep, qt_dep, dl_dep, dependency('qt6', modules: ['Core', 'Gui'], private_headers: true)],
+      dependencies: [qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep, dependency('qt6', modules: ['Core', 'Gui'], private_headers: true)],
       # the view models have a Signal::emit; Qt's "emit" keyword would eat it
       cpp_args: ['-DQT_NO_KEYWORDS'] + qt_private_args,
       objcpp_args: ['-std=c++20'],
@@ -851,21 +896,16 @@ if qt_dep.found()
   test(
     'restart question',
     find_program('python3'),
-    args: [files('qt/tests/restart-question.py'), chimera_qt, meson.current_build_dir() / 'restart-question-test',
-      repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-      meson.current_source_dir() / 'qt'],
-    timeout: 300,
+    args: [files('qt/tests/restart-question.py'), meson.current_source_dir() / 'qt'],
   )
   # quitting asks what closing RAM Watch, the Lua Console and Macro Input
   # asks, after the project's question; Customize's box skips them all
-  # (user-decided, 2026-12-15)
+  # (user-decided, 2026-12-15). Runtime dialog flow is checked by test_quit_questions;
+  # this script checks the static QML wiring.
   test(
-    'quit questions headless',
+    'quit questions qml',
     find_program('python3'),
-    args: [files('qt/tests/quit-questions.py'), chimera_qt, meson.current_build_dir() / 'quit-questions-headless-test',
-      repo_root / 'build/Cores/synth-box.chimeraCore', repo_root / 'tests/synth/roms/gridWalker.testrom',
-      meson.current_source_dir() / 'qt'],
-    timeout: 300,
+    args: [files('qt/tests/quit-questions.py'), meson.current_source_dir() / 'qt'],
   )
   # New Project's window waits for the project it makes, and says why one
   # is refused (issue 422); no page waits on a change Qt never sends
@@ -891,9 +931,8 @@ if qt_dep.found()
   # and not the application's unless each window is given the theme
   test_theme = executable(
     'test-theme',
-    ['qt/tests/test_theme.cpp', 'qt/theme_palette.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-      qt6.compile_moc(headers: ['qt/theme_palette.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]), qt_dialogs_rcc],
-    dependencies: [qt_dep, dl_dep],
+    ['qt/tests/test_theme.cpp'],
+    dependencies: [qt_common_dep, qt_dialogs_rcc_dep],
     override_options: ['cpp_std=c++20'],
   )
   test('theme', test_theme, args: [meson.current_source_dir() / 'qt'], env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
@@ -905,9 +944,8 @@ if qt_dep.found()
     if host_machine.system() == 'linux'
       test_file_chooser = executable(
         'test-file-chooser',
-        ['qt/tests/test_file_chooser.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-          qt6.compile_moc(headers: ['qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]), qt_dialogs_rcc],
-        dependencies: [qt_dep, dl_dep],
+        ['qt/tests/test_file_chooser.cpp'],
+        dependencies: [qt_common_dep, qt_dialogs_rcc_dep],
         override_options: ['cpp_std=c++20'],
       )
       test('file chooser', find_program('python3'), args: [files('qt/tests/file-chooser.py'), test_file_chooser], timeout: 180)
@@ -927,10 +965,8 @@ if qt_dep.found()
   # language the person's system or choice gives (docs/translations.md)
   test_translations = executable(
     'test-translations',
-    ['qt/tests/test_translations.cpp', 'qt/translations.cpp'],
-    include_directories: [engine_inc],
-    link_with: [chimera_shared],
-    dependencies: [qt_dep],
+    ['qt/tests/test_translations.cpp'],
+    dependencies: [qt_common_dep],
     override_options: ['cpp_std=c++20'],
   )
   test('translations', test_translations, env: ['QT_QPA_PLATFORM=offscreen'], timeout: 30)
@@ -938,8 +974,8 @@ if qt_dep.found()
   # the modifier keys merged or each side its own
   test_key_names = executable(
     'test-key-names',
-    ['qt/tests/test_key_names.cpp', 'qt/key_names.cpp', qt6.compile_moc(headers: ['qt/key_names.hpp'], dependencies: [qt_dep])],
-    dependencies: [qt_dep, vm_dep],
+    ['qt/tests/test_key_names.cpp'],
+    dependencies: [qt_common_dep],
     override_options: ['cpp_std=c++20'],
   )
   test('key names', test_key_names, env: ['QT_QPA_PLATFORM=offscreen'], timeout: 60)
@@ -954,9 +990,8 @@ endif
   if qt_test_dep.found()
     test_key_filter = executable(
       'test-key-filter',
-      ['qt/tests/test_key_filter.cpp', 'qt/key_filter.cpp', 'qt/key_names.cpp', 'qt/menu_letters.cpp',
-        qt6.compile_moc(headers: ['qt/key_names.hpp', 'qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc],
-      dependencies: [qt_test_dep, vm_dep],
+      ['qt/tests/test_key_filter.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -965,8 +1000,8 @@ endif
     # pointer was, not at the corner Qt's emptied point says (issue 424)
     test_picture_pointer = executable(
       'test-picture-pointer',
-      ['qt/tests/test_picture_pointer.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_picture_pointer.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('picture pointer', test_picture_pointer, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
@@ -974,9 +1009,8 @@ endif
     # screen's pixels, on a screen scaled to 125% or 150% too
     test_picture_scale = executable(
       'test-picture-scale',
-      ['qt/tests/test_picture_scale.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/picture_item.hpp', 'qt/qml_view_model.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_picture_scale.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -988,9 +1022,8 @@ endif
     # Capture Mouse: the movement goes on past the picture's edges (issue 703); and at a 1.5 scale
     test_pointer_capture = executable(
       'test-pointer-capture',
-      ['qt/tests/test_pointer_capture.cpp', 'qt/pointer_capture.cpp',
-        qt6.compile_moc(headers: ['qt/pointer_capture.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_pointer_capture.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1000,8 +1033,8 @@ endif
     # TAStudio's text prompt: the field fits, Enter is OK (issues 437, 455)
     test_text_prompt = executable(
       'test-text-prompt',
-      ['qt/tests/test_text_prompt.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_text_prompt.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('text prompt', test_text_prompt, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic'], timeout: 60)
@@ -1009,8 +1042,8 @@ endif
     # other text or the buttons, long text and large fonts too (issue 619)
     test_media_maker = executable(
       'test-media-maker',
-      ['qt/tests/test_media_maker.cpp', qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_media_maker.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('media maker', test_media_maker, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
@@ -1018,8 +1051,8 @@ endif
     # Pad, and is greyed with a note while a size is set (issue 815)
     test_encode_window = executable(
       'test-encode-window',
-      ['qt/tests/test_encode_window.cpp', qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_encode_window.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('encode video window', test_encode_window, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic', 'CHIMERA_FILE_CHOOSER=builtin'], timeout: 60)
@@ -1027,8 +1060,8 @@ endif
     # progress shown and cancelled by Cancel or Escape (issue 595)
     test_long_seek = executable(
       'test-long-seek',
-      ['qt/tests/test_long_seek.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_long_seek.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('long seek', test_long_seek, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic'], timeout: 60)
@@ -1037,10 +1070,8 @@ endif
     # window: measured over a window 1600 pixels wide (issue 764)
     test_message_boxes = executable(
       'test-message-boxes',
-      ['qt/tests/test_message_boxes.cpp', 'qt/translations.cpp', qt_rcc, qt_dialogs_rcc],
-      include_directories: [engine_inc],
-      link_with: [chimera_shared],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_message_boxes.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('message box sizes', test_message_boxes, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
@@ -1083,8 +1114,8 @@ endif
     # when OK reads it, on a Mac too (issue 540)
     test_button_focus = executable(
       'test-button-focus',
-      ['qt/tests/test_button_focus.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_button_focus.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('button focus', test_button_focus, env: ['QT_QPA_PLATFORM=offscreen'], timeout: 60)
@@ -1092,9 +1123,8 @@ endif
     # notwithstanding: Escape empties it again (issue 431)
     test_binding_box = executable(
       'test-binding-box',
-      ['qt/tests/test_binding_box.cpp', 'qt/key_names.cpp',
-        qt6.compile_moc(headers: ['qt/key_names.hpp'], dependencies: [qt_dep]), qt_rcc],
-      dependencies: [qt_test_dep, vm_dep],
+      ['qt/tests/test_binding_box.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1103,8 +1133,8 @@ endif
     # Shift, to remove them at once (issue 494)
     test_roll_table = executable(
       'test-roll-table',
-      ['qt/tests/test_roll_table.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_roll_table.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1113,8 +1143,8 @@ endif
     # under it when held past the bottom (issue 554)
     test_list_mouse = executable(
       'test-list-mouse',
-      ['qt/tests/test_list_mouse.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_list_mouse.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1123,8 +1153,8 @@ endif
     # takes, said when it never does (issue 485)
     test_clipboard_relay = executable(
       'test-clipboard-relay',
-      ['qt/tests/test_clipboard_relay.cpp', qt6.compile_moc(headers: ['qt/clipboard_relay.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_clipboard_relay.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1134,9 +1164,8 @@ endif
     # menu bar's text whole after full screen (issue 451)
     test_menus = executable(
       'test-menus',
-      ['qt/tests/test_menus.cpp', 'qt/menu_letters.cpp',
-        qt6.compile_moc(headers: ['qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_menus.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('menus', test_menus, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
@@ -1144,9 +1173,8 @@ endif
     # presses it, and the letter is underlined only while Alt is held (issue 471)
     test_menu_text = executable(
       'test-menu-text',
-      ['qt/tests/test_menu_text.cpp', 'qt/menu_letters.cpp',
-        qt6.compile_moc(headers: ['qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_menu_text.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('menu text', test_menu_text, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
@@ -1154,9 +1182,8 @@ endif
     # submenu's row (Recent) and a row with a picture too (issue 741)
     test_menu_rows = executable(
       'test-menu-rows',
-      ['qt/tests/test_menu_rows.cpp', 'qt/qml_view_model.cpp', 'qt/menu_letters.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_menu_rows.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1168,9 +1195,8 @@ endif
     # written so that a click unticks it
     test_menu_choices = executable(
       'test-menu-choices',
-      ['qt/tests/test_menu_choices.cpp', 'qt/qml_view_model.cpp', 'qt/menu_letters.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/menu_letters.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_menu_choices.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1181,10 +1207,8 @@ endif
     # columns and left where it was scrolled to (issue 743)
     test_window_room = executable(
       'test-window-room',
-      ['qt/tests/test_window_room.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_window_room.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1195,12 +1219,8 @@ endif
     # and Special Commands' texts and OK whole inside its window (issue 827)
     test_window_texts = executable(
       'test-window-texts',
-      ['qt/tests/test_window_texts.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        'qt/key_names.cpp', 'qt/translations.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/key_names.hpp'],
-          dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_window_texts.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1209,25 +1229,24 @@ endif
     # the Emulator menu: only what the core offers, nothing of Chimera's own (issue 428)
     test_emulator_menu = executable(
       'test-emulator-menu',
-      ['qt/tests/test_emulator_menu.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_emulator_menu.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('emulator menu', test_emulator_menu, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
     # Tools > Core-Specific Tools: every installed core's own tools, by core (owner, 2026-11-01)
     test_core_tools_menu = executable(
       'test-core-tools-menu',
-      ['qt/tests/test_core_tools_menu.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_core_tools_menu.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('core tools menu', test_core_tools_menu, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
     # the piano roll scrolled by a trackpad's small steps (issue 542)
     test_roll_wheel = executable(
       'test-roll-wheel',
-      ['qt/tests/test_roll_wheel.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_wheel.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1236,9 +1255,8 @@ endif
     # edge neither read nor asked of the scripts, the picture the same (issue 568)
     test_roll_paint = executable(
       'test-roll-paint',
-      ['qt/tests/test_roll_paint.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_paint.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1247,9 +1265,8 @@ endif
     # changes twice, and one marker on a frame number (issue 582)
     test_roll_double_click = executable(
       'test-roll-double-click',
-      ['qt/tests/test_roll_double_click.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_double_click.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1260,9 +1277,8 @@ endif
     # (issue 795)
     test_roll_scroll = executable(
       'test-roll-scroll',
-      ['qt/tests/test_roll_scroll.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_scroll.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1271,9 +1287,8 @@ endif
     # answered at once, one the view model makes ends a drag that was drawing (issue 659)
     test_roll_wiring = executable(
       'test-roll-wiring',
-      ['qt/tests/test_roll_wiring.cpp', 'qt/piano_roll_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_wiring.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1281,14 +1296,8 @@ endif
     # inline numeric editing inside TAStudio's analog/mouse cells (owner, 2026-12-16, issue 849)
     test_roll_analog_edit = executable(
       'test-roll-analog-edit',
-      ['qt/tests/test_roll_analog_edit.cpp', 'qt/piano_roll_item.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp', 'qt/theme_palette.cpp',
-        'qt/key_filter.cpp', 'qt/key_names.cpp', 'qt/menu_letters.cpp',
-        'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/picture_item.hpp', 'qt/qml_view_model.hpp', 'qt/theme_palette.hpp',
-          'qt/key_names.hpp', 'qt/menu_letters.hpp', 'qt/clipboard_relay.hpp',
-          'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_roll_analog_edit.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1299,8 +1308,8 @@ endif
     # and Enter is OK (issue 621)
     test_number_prompt = executable(
       'test-number-prompt',
-      ['qt/tests/test_number_prompt.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_number_prompt.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('number prompt', test_number_prompt, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software', 'QT_QUICK_CONTROLS_STYLE=Basic'], timeout: 60)
@@ -1308,8 +1317,8 @@ endif
     # ready to type in, its text selected, and Enter is OK (issue 747)
     test_menu_prompts = executable(
       'test-menu-prompts',
-      ['qt/tests/test_menu_prompts.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_menu_prompts.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     # on an X server (Xvfb), where the keyboard moves as on a desktop; skipped
@@ -1323,8 +1332,8 @@ endif
     # server, where the keyboard moves between windows as on a desktop
     test_window_shortcuts = executable(
       'test-window-shortcuts',
-      ['qt/tests/test_window_shortcuts.cpp', 'qt/shortcut_owners.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_window_shortcuts.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     if host_machine.system() == 'linux'
@@ -1341,9 +1350,8 @@ endif
     # 687). On an X server (Xvfb) with Qt's OpenGL devices: Linux only
     test_popup_graphics = executable(
       'test-popup-graphics',
-      ['qt/tests/test_popup_graphics.cpp', 'qt/popup_graphics.cpp', 'qt/theme_palette.cpp',
-        qt6.compile_moc(headers: ['qt/theme_palette.hpp'], dependencies: [qt_dep]), qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_popup_graphics.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     if host_machine.system() == 'linux'
@@ -1351,8 +1359,8 @@ endif
     endif
     test_menu_tooltips = executable(
       'test-menu-tooltips',
-      ['qt/tests/test_menu_tooltips.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_menu_tooltips.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     if host_machine.system() == 'linux'
@@ -1366,8 +1374,8 @@ endif
     if host_machine.system() == 'linux' and xcb_dep.found()
       test_menu_stacking = executable(
         'test-menu-stacking',
-        ['qt/tests/test_menu_stacking.cpp', qt_rcc],
-        dependencies: [qt_test_dep, xcb_dep],
+        ['qt/tests/test_menu_stacking.cpp'],
+        dependencies: [qt_test_dep, qt_ui_rcc_dep, xcb_dep],
         override_options: ['cpp_std=c++20'],
       )
       test('menu stacking', find_program('python3'), args: [files('qt/tests/x-server-run.py'), test_menu_stacking], timeout: 60)
@@ -1376,8 +1384,8 @@ endif
     # deleted and typed over: no thousands separator in the way (style/SpinBox.qml)
     test_spin_box = executable(
       'test-spin-box',
-      ['qt/tests/test_spin_box.cpp', qt_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_spin_box.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('spin box', test_spin_box, env: ['QT_QPA_PLATFORM=offscreen', 'QT_QUICK_BACKEND=software'], timeout: 60)
@@ -1385,9 +1393,8 @@ endif
     # other files left alone (issue 561)
     test_lua_console_drop = executable(
       'test-lua-console-drop',
-      ['qt/tests/test_lua_console_drop.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_lua_console_drop.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1396,9 +1403,8 @@ endif
     # Lua Console Output past 10,000 lines keeps running cleanly with no full model resets (issue 857)
     test_lua_console_output = executable(
       'test-lua-console-output',
-      ['qt/tests/test_lua_console_output.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_lua_console_output.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1407,9 +1413,8 @@ endif
     # Lua Console > Help > Lua Functions List: resizable columns, horizontal scrollbar, no text under scrollbars (issue 861)
     test_lua_functions_window = executable(
       'test-lua-functions-window',
-      ['qt/tests/test_lua_functions_window.cpp', 'qt/qml_view_model.cpp', 'qt/translations.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_lua_functions_window.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1419,9 +1424,8 @@ endif
     # about unsaved changes first (issue 623)
     test_ram_watch_drop = executable(
       'test-ram-watch-drop',
-      ['qt/tests/test_ram_watch_drop.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_ram_watch_drop.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1432,9 +1436,8 @@ endif
     # every column shown, wider than the window, scrolled sideways (issue 796)
     test_ram_watch_window = executable(
       'test-ram-watch-window',
-      ['qt/tests/test_ram_watch_window.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_ram_watch_window.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1447,10 +1450,8 @@ endif
     # refuses Qt's own quit (user-decided, 2026-12-15)
     test_quit_questions = executable(
       'test-quit-questions',
-      ['qt/tests/test_quit_questions.cpp', 'qt/core_windows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/core_windows.hpp', 'qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, qt_refusing, vm_dep, dl_dep],
+      ['qt/tests/test_quit_questions.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1461,9 +1462,8 @@ endif
     # put back by Cancel or by closing the window (issue 813)
     test_sound_window = executable(
       'test-sound-window',
-      ['qt/tests/test_sound_window.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_sound_window.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1474,9 +1474,8 @@ endif
     # no window (with 80 forms it ran for minutes, its memory growing by GBs)
     test_lua_forms_window = executable(
       'test-lua-forms-window',
-      ['qt/tests/test_lua_forms_window.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp'], dependencies: [qt_dep]), qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_lua_forms_window.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1488,8 +1487,8 @@ endif
     # list scroll sideways (issue 799)
     test_project_files_window = executable(
       'test-project-files-window',
-      ['qt/tests/test_project_files_window.cpp', qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep],
+      ['qt/tests/test_project_files_window.cpp'],
+      dependencies: [qt_test_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
     )
     test('project files window', test_project_files_window,
@@ -1499,10 +1498,8 @@ endif
     # anything that gets out), and the synthetic core's window over its view model
     test_core_windows = executable(
       'test-core-windows',
-      ['qt/tests/test_core_windows.cpp', 'qt/core_windows.cpp', 'qt/qml_view_model.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/core_windows.hpp'], dependencies: [qt_dep]),
-        qt6.compile_moc(sources: ['qt/tests/test_core_windows.cpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, qt_refusing, vm_dep, dl_dep],
+      ['qt/tests/test_core_windows.cpp', qt6.compile_moc(sources: ['qt/tests/test_core_windows.cpp'], dependencies: [qt_dep])],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1513,8 +1510,8 @@ endif
     # change, and opened again from what it gives back (issue 587)
     test_project_windows = executable(
       'test-project-windows',
-      ['qt/tests/test_project_windows.cpp', 'qt/project_windows.cpp'],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_project_windows.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1524,10 +1521,8 @@ endif
     # the first (issue 425): the window over the program's view model
     test_new_project_drop = executable(
       'test-new-project-drop',
-      ['qt/tests/test_new_project_drop.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_new_project_drop.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1539,11 +1534,8 @@ endif
     # the Core Manager's and the Firmware window's rows end where their scroll bar begins (issue 724)
     test_list_rows = executable(
       'test-list-rows',
-      ['qt/tests/test_list_rows.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp', 'qt/translations.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
-          dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_list_rows.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1554,11 +1546,8 @@ endif
     # Export Core Log's file offered in the open core's own folder of Output (issue 722)
     test_core_log = executable(
       'test-core-log',
-      ['qt/tests/test_core_log.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/picture_files.hpp'],
-          dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_core_log.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1568,10 +1557,8 @@ endif
     # the compile page while sessions run: its bar and its list (issue 618)
     test_compile_page = executable(
       'test-compile-page',
-      ['qt/tests/test_compile_page.cpp', 'qt/qml_view_model.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp',
-        qt6.compile_moc(headers: ['qt/qml_view_model.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp'], dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_compile_page.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1583,8 +1570,8 @@ endif
     # longer minimized, whole on a screen (issue 704)
     test_window_placer = executable(
       'test-window-placer',
-      ['qt/tests/test_window_placer.cpp', 'qt/window_placer.cpp', qt6.compile_moc(headers: ['qt/window_placer.hpp'], dependencies: [qt_dep])],
-      dependencies: [qt_test_dep, vm_dep],
+      ['qt/tests/test_window_placer.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1592,13 +1579,8 @@ endif
     # TAStudio stays in place when the main window enters or leaves fullscreen (issue 856)
     test_tastudio_fullscreen = executable(
       'test-tastudio-fullscreen',
-      ['qt/tests/test_tastudio_fullscreen.cpp', 'qt/piano_roll_item.cpp', 'qt/picture_item.cpp', 'qt/qml_view_model.cpp',
-        'qt/theme_palette.cpp', 'qt/portal_file_chooser.cpp', 'qt/file_places.cpp', 'qt/key_names.cpp', 'qt/window_placer.cpp',
-        qt6.compile_moc(headers: ['qt/piano_roll_item.hpp', 'qt/picture_item.hpp', 'qt/qml_view_model.hpp',
-          'qt/theme_palette.hpp', 'qt/clipboard_relay.hpp', 'qt/portal_file_chooser.hpp', 'qt/file_places.hpp', 'qt/key_names.hpp', 'qt/window_placer.hpp'],
-          dependencies: [qt_dep]),
-        qt_rcc, qt_dialogs_rcc],
-      dependencies: [qt_test_dep, vm_dep, dl_dep],
+      ['qt/tests/test_tastudio_fullscreen.cpp'],
+      dependencies: [qt_test_dep, qt_common_dep, qt_ui_rcc_dep, qt_dialogs_rcc_dep],
       override_options: ['cpp_std=c++20'],
       cpp_args: ['-DQT_NO_KEYWORDS'],
     )
@@ -1608,8 +1590,8 @@ endif
   # single instance mode's hand-over of the files named, in Chimera's payload
   test_single_instance = executable(
     'test-single-instance',
-    ['qt/tests/test_single_instance.cpp', 'qt/single_instance.cpp'],
-    dependencies: [qt_dep, vm_dep],
+    ['qt/tests/test_single_instance.cpp'],
+    dependencies: [qt_common_dep],
     override_options: ['cpp_std=c++20'],
   )
   test('single instance', test_single_instance, timeout: 60)

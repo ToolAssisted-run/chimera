@@ -28970,3 +28970,69 @@ red cross even when every Linux and Windows test passed.
   which commit of `main` to release; nightlies now release the newest commit
   that passed `ci.yml` and still build and publish both macOS bundles.
 - Updated `docs/macos.md` and `AGENTS.md` to match.
+
+---
+
+### CI overhaul: faster builds, parallel tests, x64 push matrix, and flaky checks gated (2026-12-29, user-decided)
+
+**Decisions (owner, 2026-12-29).**
+1. **Architecture schedule:** Run Linux x64 and Windows x64 on every push and
+   pull request. Run Linux arm64 and Windows arm64 on the daily scheduled CI
+   run (moved from 04:00 UTC to 02:00 UTC, off-peak before the core nightlies)
+   and on manual `workflow_dispatch`. Nightly releases (`release.yml`) still
+   build and publish all six platforms. Pure documentation or core-roster
+   commits skip heavy builds after fast static checks, and on pushes to `main`
+   only when the parent commit already passed CI (so `release.yml` never
+   publishes an untested code change).
+2. **Flaky tests:** Gate wall-clock FPS and throttle rate checks in
+   `source/ui/viewmodel/tests/test_vm.cpp` behind `CHIMERA_TEST_REALTIME=1`
+   while keeping every deterministic check active and fixing the snapshot race
+   in the fast-forward draw check. Drop the flaky headless Lua subprocess
+   loops in `source/ui/qt/tests/quit-questions.py` and
+   `source/ui/qt/tests/restart-question.py` while keeping all static QML
+   wiring checks (`test_quit_questions.cpp` already tests the quit dialogs
+   with QTest).
+
+**Why.** An audit of the last 100 CI runs (77 passed, 13 cancelled, 1
+action_required, 9 failed) found that 6 of the 9 failures were not code
+regressions: 3 were wall-clock timing flakes in `test_vm.cpp` (`speedAndSound`
+/ `throttles` on busy shared runners), 2 were headless Qt/Lua script flakes
+(`restart question` and `quit questions headless`), and 1 was a transient
+`apt-get` mirror failure. All 3 genuine code regressions reproduced on x64
+(zero arm64-only failures). Meanwhile, each code push ran 10 jobs (~103
+runner-minutes, 32-38 minutes wall time), and the 04:00 UTC daily run queued
+behind core nightlies for 100-120 minutes.
+
+**What changed.**
+- `source/ui/meson.build`: compiled the shared Qt helpers, shared moc outputs,
+  and QML resource bundles (`ui.qrc`, `dialogs.qrc`) once into static
+  libraries (`chimera-qt-common`, `chimera-qt-ui-rcc`,
+  `chimera-qt-dialogs-rcc`, with `link_whole` for the resource libraries so
+  static resource constructors are kept). This cut `build.ninja` rules from
+  811 to 479 (-41%) and Qt rcc/moc references from 869 to 130 (-85%). Split
+  the monolithic `view models` test into 4 parallel shards
+  (`view models 1 of 4` through `view models 4 of 4`).
+- `source/ui/viewmodel/tests/test_vm.cpp`: added `CHIMERA_TEST_SHARD=k/N`
+  sharding, added process IDs to shared temp folders (`scriptFolder` and the
+  two TAStudio temp directories) so parallel shards never collide, gated
+  wall-clock FPS/throttle rate checks behind `CHIMERA_TEST_REALTIME=1`, and
+  moved the fast-forward `drawnBefore`/`from` snapshot before `play`.
+- `source/ui/qt/tests/restart-question.py` and
+  `source/ui/qt/tests/quit-questions.py`: kept all static QML wiring checks
+  and removed the flaky headless Lua subprocess runs.
+- `tools/export-tests.py` and `tools/run-tests.py`: exported Meson's
+  `is_parallel` flag into `tests.json` and ran parallel-safe Windows tests
+  across a worker pool (default up to 4 workers, scheduling heavy tests first
+  and non-parallel tests sequentially afterward), sanitizing log filenames.
+- `extern/meson/nested-build.sh`: added opt-in `CHIMERA_NESTED_CACHE` caching
+  for the built `libzstd`, `libSDL3`, and `libopenal` shared libraries.
+- `tests/synth/run-witness.sh`: added `--level eb` so the Linux CI job runs
+  Levels E and B against the synth package already built and Level A-verified
+  by `synth-level-a`.
+- `tools/ci-chimera.sh`: added `Acquire::Retries=3` to `apt-get` and optional
+  `CHIMERA_EXTRA_APT` support.
+- `.github/workflows/ci.yml`: added the `preflight` job, merged the duplicate
+  `witness-level-a` and `synth-core` jobs into one `synth-level-a` job with a
+  cached miniBox build, added `ccache` and vendored shared-library caching for
+  Linux and Windows builds, moved the daily schedule to `02:00 UTC`, and
+  switched push/PR runs to x64 with arm64 on schedule and `workflow_dispatch`.

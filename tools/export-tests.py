@@ -140,7 +140,8 @@ for t in tests:
     for k, v in (t["env"] or {}).items():
         env[k] = mapped(v)[0]
     listed.append({"name": t["name"], "cmd": cmd, "workdir": mapped(workdir)[0], "env": env,
-                   "timeout": t["timeout"], "suite": t.get("suite", [])})
+                   "timeout": t["timeout"], "suite": t.get("suite", []),
+                   "is_parallel": t.get("is_parallel", True)})
 
 # the build folder, without what only the build itself uses (object files,
 # meson's own, and the nested builds of zstd, SDL3 and OpenAL Soft, whose

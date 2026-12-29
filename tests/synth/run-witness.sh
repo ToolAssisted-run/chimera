@@ -18,6 +18,7 @@
 #   ./run-witness.sh --record     # (re)record goldens from the current build
 #   ./run-witness.sh --level a    # native level only (no Chimera needed)
 #   ./run-witness.sh --level e    # engine level only (no Chimera needed)
+#   ./run-witness.sh --level eb   # engine and frontend levels (skips Level A)
 set -u
 
 record=0
@@ -143,7 +144,7 @@ fi
 # movies with NO frontend at all - no window, no display. Its dumps must match
 # the Level A goldens, in both modes, and the settings channel must reach the
 # guest: proof that it IS the same machine.
-if [ "$level" = "both" ] || [ "$level" = "e" ]; then
+if [ "$level" = "both" ] || [ "$level" = "e" ] || [ "$level" = "eb" ]; then
 	chimera_run="$repo_root/build/meson-linux/chimera-run"
 	epkg="$repo_root/build/Cores/synth-box.chimeraCore"
 	# the ABI must actually be exported - mingw once silently un-exported it
@@ -1695,7 +1696,7 @@ MACHPY
 fi
 
 # ---------- Level B ----------
-if [ "$level" = "both" ] || [ "$level" = "b" ]; then
+if [ "$level" = "both" ] || [ "$level" = "b" ] || [ "$level" = "eb" ]; then
 	# Chimera's window, run headless (it needs no display): its settings, cache,
 	# recovery files and hashes are the witness's own, nothing is carried over
 	# from a Chimera installed on this machine, and the cores are build/Cores

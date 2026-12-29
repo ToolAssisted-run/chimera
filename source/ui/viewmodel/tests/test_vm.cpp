@@ -171,7 +171,8 @@ private:
 std::filesystem::path scriptFolder()
 {
 	static const std::filesystem::path dir = std::filesystem::temp_directory_path() /
-		("chimera-test-scripts-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		("chimera-test-scripts-" + std::to_string(currentProcessId()) + "-" +
+			std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	std::filesystem::create_directories(dir);
 	return dir;
 }
@@ -2670,244 +2671,219 @@ bool speedAndSound(const char *package, const char *rom)
 	startingWatch.disconnect();
 	/* TAStudio's recording mode: what is held becomes the frame */
 	session.recordingMode.set(true);
-	/* frames run in a stretch of time (measured both as raw count and frames/s) */
-	auto framesIn = [&](double seconds, double *elapsedOut = nullptr) {
-		const int64_t from = session.frame.get();
-		const auto t0 = std::chrono::steady_clock::now();
-		session.run("play", {}, error);
-		d.until([] { return false; }, seconds);
-		session.run("pause", {}, error);
-		d.until([&] { return !session.running.get(); }, 5);
-		const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-		if (elapsedOut != nullptr) *elapsedOut = elapsed;
-		return session.frame.get() - from;
-	};
-	auto rateIn = [&](double seconds) {
-		double elapsed = 0.0;
-		const int64_t ran = framesIn(seconds, &elapsed);
-		return elapsed > 0.0 ? static_cast<int64_t>(static_cast<double>(ran) / elapsed + 0.5) : ran;
-	};
-	session.speedPercent.set(25);
-	const int64_t quarter = rateIn(1.0);
-	session.speedPercent.set(400);
-	const int64_t four = rateIn(1.0);
-	session.speedPercent.set(100);
-	session.unthrottled.set(true);
-	const int64_t free = rateIn(0.5);
-	session.unthrottled.set(false);
-	std::printf("speed: %lld frames/s at 25%%, %lld at 400%%, %lld unthrottled\n",
-		static_cast<long long>(quarter), static_cast<long long>(four), static_cast<long long>(free));
-	CHECK(quarter >= 8 && quarter <= 25);
-	CHECK(four >= 120 && four <= 260);
-	CHECK(free > 520);
-	/* a machine that changes its rate as it runs is played at its new rate
-	 * (issue 569): the synth runs at as many frames a second as RAM's last
-	 * byte says, when it is not 0 */
-	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string("\x1e")}, error).has_value());
-	const int64_t thirty = rateIn(1.0);
-	CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string(1, '\0')}, error).has_value());
-	std::printf("speed: %lld frames/s with the machine at 30\n", static_cast<long long>(thirty));
-	CHECK(thirty >= 22 && thirty <= 38);
-	/* a machine that cannot keep up loses no speed to the clock throttle
-	 * (issue 768). Each frame here is made to take a time of its own, by a
-	 * wait after it: frames that take turns being slow (100 ms, more than
-	 * four frames at 60 a second) and quick are slower than 60 a second on
-	 * average, and at 100% they must run as fast as unthrottled. Before, the
-	 * throttle moved its timetable to "now" after each slow frame and the
-	 * quick frame then waited out a whole frame: 16.8 frames a second at
-	 * 100% where unthrottled ran 19.5. A machine that keeps up on average
-	 * (25 ms and quick) is still held to 60 a second, and a single stall of
-	 * 600 ms is made up by four frames at most, not raced back. */
-	{
-		std::atomic<int> pattern{0};
-		std::atomic<int64_t> count{0};
-		const int hook = session.addMachineHooks([&](ce_session *) {
-			const int64_t n = count.fetch_add(1);
-			const int p = pattern.load();
-			const int ms = p == 1 ? (n % 2 == 0 ? 100 : 0) : p == 2 ? (n % 2 == 0 ? 25 : 0) : p == 3 ? (n == 10 ? 600 : 0) : 0;
-			if (ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-		}, {});
-		/* frames a second over the time the clock says the machine ran */
-		auto rate = [&](int which, double seconds) {
-			pattern = which;
-			count = 0;
-			const int64_t from = session.frame.get();
-			const auto began = std::chrono::steady_clock::now();
-			session.run("play", {}, error);
-			d.until([] { return false; }, seconds);
-			session.run("pause", {}, error);
-			d.until([&] { return !session.running.get(); }, 5);
-			const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-			return took > 0 ? static_cast<double>(session.frame.get() - from) / took : 0.0;
-		};
-		const double slow = rate(1, 2.5);
-		session.unthrottled.set(true);
-		const double slowFree = rate(1, 2.5);
-		session.unthrottled.set(false);
-		const double keeps = rate(2, 2.0);
-		/* a runner that is slow for a moment cannot keep up with 25 ms
-		 * frames (macOS x86_64, 2026-12-13: 45.9 a second, its waits of
-		 * 25 ms taking longer): below 54, the same frames unthrottled say
-		 * what the machine could do, and the throttle must lose nothing to
-		 * that, as with the slow frames above */
-		double keepsFree = -1;
-		if (keeps < 54)
-		{
-			session.unthrottled.set(true);
-			keepsFree = rate(2, 2.0);
-			session.unthrottled.set(false);
-		}
-		const double stalled = rate(3, 2.0);
-		pattern = 0;
-		session.removeMachineHooks(hook);
-		std::printf("slow and quick frames: %.1f a second at 100%%, %.1f unthrottled; "
-			"%.1f a second keeping up (%.1f unthrottled); %.1f with a stall of 600 ms\n", slow, slowFree, keeps, keepsFree, stalled);
-		CHECK(slowFree > 15 && slow >= slowFree * 0.93);
-		CHECK(keeps <= 66 && (keeps >= 54 || (keepsFree > 0 && keepsFree < 60 && keeps >= keepsFree * 0.93)));
-		/* 2 s less the stall at 60 a second, and four frames made up, is
-		 * 44 a second; made up in full, it would be 60 */
-		CHECK(stalled <= 51);
-	}
-	/* the average speed: frames run freely over their time, counted from
-	 * when it is turned on; time paused and frames advanced by hand are not */
-	{
-		auto average = [&] {
-			double v = -1;
-			std::sscanf(session.averageFpsText.get().c_str(), "avg %lf fps", &v);
-			return v;
-		};
-		session.showAverageFps.set(true);
-		CHECK(session.averageFpsText.get().empty());
-		for (int i = 0; i < 10; i++) session.run("frameAdvance", {}, error);
-		d.until([] { return false; }, 0.3);
-		CHECK(session.averageFpsText.get().empty());
-		const int64_t ranFirst = framesIn(1.0);
-		const double first = average();
-		d.until([] { return false; }, 1.0);
-		const int64_t ranSecond = framesIn(0.5);
-		const double second = average();
-		/* compared with the frames that really ran, not with 60 a second: a
-		 * shared runner can be slow for a moment (macOS arm64, 2026-12-12: 60
-		 * fps in the first second and 49.3 after the second stretch, which ran
-		 * about 14 frames). Counting the paused second would give the frames
-		 * over 2.5 s instead of 1.5 s, 40% less, well outside the margin. */
-		const double ranRate = static_cast<double>(ranFirst + ranSecond) / 1.5;
-		std::printf("average: %.1f fps, %.1f after a second paused; %lld and %lld frames ran, %.1f a second\n", first, second,
-			static_cast<long long>(ranFirst), static_cast<long long>(ranSecond), ranRate);
-		CHECK(ranFirst > 10 && first > ranFirst * 0.85 && first < ranFirst * 1.15);
-		CHECK(second > ranRate * 0.85 && second < ranRate * 1.15);
-		session.run("resetAverageFps", {}, error);
-		CHECK(session.averageFpsText.get().empty());
-		session.speedPercent.set(400);
-		framesIn(0.5);
-		session.speedPercent.set(100);
-		CHECK(average() > 150);
-		session.showAverageFps.set(false);
-	}
-	/* Turbo held: as fast as it goes, one frame in three drawn (fastDrawOneIn),
-	 * the speed marked >>>>; let go, every frame is drawn again */
+	const bool realtime = std::getenv("CHIMERA_TEST_REALTIME") != nullptr;
 	auto serial = [&] {
 		Picture::Frame f;
 		session.screen.takeIfNewer(UINT64_MAX, f);
 		return f.serial;
 	};
-	{
-		session.showFps.set(true);
-		session.run("play", {}, error);
-		CHECK(d.until([&] { return session.running.get(); }, 5));
-		session.holdTurbo(true);
-		d.until([] { return false; }, 0.2);
-		const uint64_t drawn = serial();
-		const int64_t from = session.frame.get();
-		d.until([] { return false; }, 0.5);
-		const int64_t ran = session.frame.get() - from;
-		const int64_t shown = static_cast<int64_t>(serial() - drawn);
-		std::printf("turbo: %lld frames in half a second, %lld drawn\n", static_cast<long long>(ran), static_cast<long long>(shown));
-		/* the frame count and the picture's serial are read one after the
-		 * other, and a fast machine runs a few frames in between: 4243 frames
-		 * and 1412 drawn on a Windows arm64 runner. So a margin that grows
-		 * with the frames, 1 in 100; every frame drawn, or one in two, is
-		 * still far outside it. */
-		CHECK(ran > 60 && std::llabs(shown * 3 - ran) <= 6 + ran / 100);
-		CHECK(session.fpsText.get().find(" >>>>") != std::string::npos);
-		session.holdTurbo(false);
-		CHECK(d.until([&] { return serial() != drawn; }, 5));
-		CHECK(d.until([&] { return session.fpsText.get().find(">>") == std::string::npos; }, 5));
-		session.run("pause", {}, error);
-		CHECK(d.until([&] { return !session.running.get(); }, 5));
-	}
 	auto advanced = [&](int64_t by) {
 		const int64_t from = session.frame.get();
 		session.run("frameAdvance", {}, error);
 		return d.until([&] { return session.frame.get() == from + by; }, 20) && (d.until([] { return false; }, 0.05), session.frame.get() == from + by);
 	};
-	/* Speed/Skip: frames drawn and frames run, while running */
+	/* deterministic speed/skip and average-FPS state checks always run */
+	CHECK(!session.run("setFrameSkip", {int64_t{2}}, error).has_value() && !session.get("frameSkip").has_value());
+	session.fastDrawOneIn.set(30);
+	CHECK(session.fastDrawOneIn.get() == 10);
+	session.fastDrawOneIn.set(3);
+	session.showAverageFps.set(true);
+	CHECK(session.averageFpsText.get().empty());
+	for (int i = 0; i < 3; i++) CHECK(advanced(1));
+	CHECK(session.averageFpsText.get().empty());
+	session.run("resetAverageFps", {}, error);
+	CHECK(session.averageFpsText.get().empty());
+	session.showAverageFps.set(false);
+	if (realtime)
 	{
-		auto ran = [&](double seconds) {
-			const int64_t f0 = session.frame.get();
-			const uint64_t s0 = serial();
+		/* Wall-clock FPS and throttle rate checks are opt-in (CHIMERA_TEST_REALTIME=1)
+		 * because shared CI runners stall unpredictably and cause false failures. */
+		auto framesIn = [&](double seconds, double *elapsedOut = nullptr) {
+			const int64_t from = session.frame.get();
+			const auto t0 = std::chrono::steady_clock::now();
 			session.run("play", {}, error);
 			d.until([] { return false; }, seconds);
 			session.run("pause", {}, error);
 			d.until([&] { return !session.running.get(); }, 5);
-			d.until([] { return false; }, 0.1);
-			return std::make_pair(session.frame.get() - f0, static_cast<int64_t>(serial() - s0));
+			const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+			if (elapsedOut != nullptr) *elapsedOut = elapsed;
+			return session.frame.get() - from;
 		};
-		/* no frame skip (owner, 2026-10-24, as Chimera's is gone): every frame
-		 * run is drawn, at the machine's speed and unthrottled alike */
-		CHECK(!session.run("setFrameSkip", {int64_t{2}}, error).has_value() && !session.get("frameSkip").has_value());
-		auto [frames, drawn] = ran(0.5);
-		/* a shared runner can be slow for a moment (macOS arm64, 2026-12-13:
-		 * 10 frames in half a second, all drawn): run longer before judging */
-		if (frames <= 20) std::tie(frames, drawn) = ran(2.0);
-		std::printf("running: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
-		CHECK(frames > 20 && drawn == frames);
-		/* unthrottled: one in three, as Turbo; every frame when asked. Paused
-		 * on a frame not drawn, that frame is drawn too (issue 794): one more */
+		auto rateIn = [&](double seconds) {
+			double elapsed = 0.0;
+			const int64_t ran = framesIn(seconds, &elapsed);
+			return elapsed > 0.0 ? static_cast<int64_t>(static_cast<double>(ran) / elapsed + 0.5) : ran;
+		};
+		session.speedPercent.set(25);
+		const int64_t quarter = rateIn(1.0);
+		session.speedPercent.set(400);
+		const int64_t four = rateIn(1.0);
+		session.speedPercent.set(100);
 		session.unthrottled.set(true);
-		std::tie(frames, drawn) = ran(0.3);
-		std::printf("unthrottled: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
-		CHECK(frames > 200 && (std::llabs(drawn * 3 - frames) <= 6 || std::llabs((drawn - 1) * 3 - frames) <= 6));
-		session.fastDrawOneIn.set(1);
-		std::tie(frames, drawn) = ran(0.3);
-		CHECK(frames > 200 && drawn == frames);
-		session.fastDrawOneIn.set(30);
-		CHECK(session.fastDrawOneIn.get() == 10);
-		session.fastDrawOneIn.set(3);
+		const int64_t free = rateIn(0.5);
 		session.unthrottled.set(false);
-		/* fast forward at its own speed, 400% (240 frames a second), not as
-		 * fast as it goes, every frame drawn. The rate is taken over the time
-		 * the clock says passed, not the second asked for: on a busy test
-		 * runner the wait can run long or the machine can stall for a moment,
-		 * and the count over a "second" then fell outside 180-280 (macOS CI,
-		 * 41e2641f). Up to three tries; one inside the range is enough, since a
-		 * fast forward that is not held to its speed, or never reaches it, fails
-		 * all three. */
-		bool fastInRange = false;
-		for (int attempt = 0; attempt < 3 && !fastInRange; attempt++)
+		std::printf("speed: %lld frames/s at 25%%, %lld at 400%%, %lld unthrottled\n",
+			static_cast<long long>(quarter), static_cast<long long>(four), static_cast<long long>(free));
+		CHECK(quarter >= 8 && quarter <= 25);
+		CHECK(four >= 120 && four <= 260);
+		CHECK(free > 520);
+		/* a machine that changes its rate as it runs is played at its new rate
+		 * (issue 569): the synth runs at as many frames a second as RAM's last
+		 * byte says, when it is not 0 */
+		CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string("\x1e")}, error).has_value());
+		const int64_t thirty = rateIn(1.0);
+		CHECK(session.run("writeMemory", {std::string("RAM"), int64_t{4095}, std::string(1, '\0')}, error).has_value());
+		std::printf("speed: %lld frames/s with the machine at 30\n", static_cast<long long>(thirty));
+		CHECK(thirty >= 22 && thirty <= 38);
+		/* a machine that cannot keep up loses no speed to the clock throttle (issue 768) */
 		{
-			session.run("play", {}, error);
-			const uint64_t drawnBefore = serial();
-			session.holdFastForward(true);
-			const int64_t from = session.frame.get();
-			const auto began = std::chrono::steady_clock::now();
+			std::atomic<int> pattern{0};
+			std::atomic<int64_t> count{0};
+			const int hook = session.addMachineHooks([&](ce_session *) {
+				const int64_t n = count.fetch_add(1);
+				const int p = pattern.load();
+				const int ms = p == 1 ? (n % 2 == 0 ? 100 : 0) : p == 2 ? (n % 2 == 0 ? 25 : 0) : p == 3 ? (n == 10 ? 600 : 0) : 0;
+				if (ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+			}, {});
+			auto rate = [&](int which, double seconds) {
+				pattern = which;
+				count = 0;
+				const int64_t from = session.frame.get();
+				const auto began = std::chrono::steady_clock::now();
+				session.run("play", {}, error);
+				d.until([] { return false; }, seconds);
+				session.run("pause", {}, error);
+				d.until([&] { return !session.running.get(); }, 5);
+				const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+				return took > 0 ? static_cast<double>(session.frame.get() - from) / took : 0.0;
+			};
+			const double slow = rate(1, 2.5);
+			session.unthrottled.set(true);
+			const double slowFree = rate(1, 2.5);
+			session.unthrottled.set(false);
+			const double keeps = rate(2, 2.0);
+			double keepsFree = -1;
+			if (keeps < 54)
+			{
+				session.unthrottled.set(true);
+				keepsFree = rate(2, 2.0);
+				session.unthrottled.set(false);
+			}
+			const double stalled = rate(3, 2.0);
+			pattern = 0;
+			session.removeMachineHooks(hook);
+			std::printf("slow and quick frames: %.1f a second at 100%%, %.1f unthrottled; "
+				"%.1f a second keeping up (%.1f unthrottled); %.1f with a stall of 600 ms\n", slow, slowFree, keeps, keepsFree, stalled);
+			CHECK(slowFree > 15 && slow >= slowFree * 0.93);
+			CHECK(keeps <= 66 && (keeps >= 54 || (keepsFree > 0 && keepsFree < 60 && keeps >= keepsFree * 0.93)));
+			CHECK(stalled <= 51);
+		}
+		/* the average speed: frames run freely over their time, counted from
+		 * when it is turned on; time paused and frames advanced by hand are not */
+		{
+			auto average = [&] {
+				double v = -1;
+				std::sscanf(session.averageFpsText.get().c_str(), "avg %lf fps", &v);
+				return v;
+			};
+			session.showAverageFps.set(true);
+			CHECK(session.averageFpsText.get().empty());
+			for (int i = 0; i < 10; i++) session.run("frameAdvance", {}, error);
+			d.until([] { return false; }, 0.3);
+			CHECK(session.averageFpsText.get().empty());
+			const int64_t ranFirst = framesIn(1.0);
+			const double first = average();
 			d.until([] { return false; }, 1.0);
-			const int64_t fast = session.frame.get() - from;
-			const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-			session.holdFastForward(false);
+			const int64_t ranSecond = framesIn(0.5);
+			const double second = average();
+			const double ranRate = static_cast<double>(ranFirst + ranSecond) / 1.5;
+			std::printf("average: %.1f fps, %.1f after a second paused; %lld and %lld frames ran, %.1f a second\n", first, second,
+				static_cast<long long>(ranFirst), static_cast<long long>(ranSecond), ranRate);
+			CHECK(ranFirst > 10 && first > ranFirst * 0.85 && first < ranFirst * 1.15);
+			CHECK(second > ranRate * 0.85 && second < ranRate * 1.15);
+			session.run("resetAverageFps", {}, error);
+			CHECK(session.averageFpsText.get().empty());
+			session.speedPercent.set(400);
+			framesIn(0.5);
+			session.speedPercent.set(100);
+			CHECK(average() > 150);
+			session.showAverageFps.set(false);
+		}
+		/* Turbo held: as fast as it goes, one frame in three drawn (fastDrawOneIn),
+		 * the speed marked >>>>; let go, every frame is drawn again */
+		{
+			session.showFps.set(true);
+			session.run("play", {}, error);
+			CHECK(d.until([&] { return session.running.get(); }, 5));
+			session.holdTurbo(true);
+			d.until([] { return false; }, 0.2);
+			const uint64_t drawn = serial();
+			const int64_t from = session.frame.get();
+			d.until([] { return false; }, 0.5);
+			const int64_t ran = session.frame.get() - from;
+			const int64_t shown = static_cast<int64_t>(serial() - drawn);
+			std::printf("turbo: %lld frames in half a second, %lld drawn\n", static_cast<long long>(ran), static_cast<long long>(shown));
+			CHECK(ran > 60 && std::llabs(shown * 3 - ran) <= 6 + ran / 100);
+			CHECK(session.fpsText.get().find(" >>>>") != std::string::npos);
+			session.holdTurbo(false);
+			CHECK(d.until([&] { return serial() != drawn; }, 5));
+			CHECK(d.until([&] { return session.fpsText.get().find(">>") == std::string::npos; }, 5));
 			session.run("pause", {}, error);
 			CHECK(d.until([&] { return !session.running.get(); }, 5));
-			/* counted once the last frame's picture has arrived: read at once, a
-			 * slow machine's count was one short (CI, e47945e) */
-			d.until([] { return false; }, 0.1);
-			const int64_t fastDrawn = static_cast<int64_t>(serial() - drawnBefore);
-			CHECK(fastDrawn >= fast);
-			const double rate = took > 0 ? static_cast<double>(fast) / took : 0;
-			std::printf("fast forward: %lld frames in %.3f s, %.0f a second\n", static_cast<long long>(fast), took, rate);
-			fastInRange = rate >= 180 && rate <= 280;
 		}
-		CHECK(fastInRange);
+		/* Speed/Skip: frames drawn and frames run, while running */
+		{
+			auto ran = [&](double seconds) {
+				const int64_t f0 = session.frame.get();
+				const uint64_t s0 = serial();
+				session.run("play", {}, error);
+				d.until([] { return false; }, seconds);
+				session.run("pause", {}, error);
+				d.until([&] { return !session.running.get(); }, 5);
+				d.until([] { return false; }, 0.1);
+				return std::make_pair(session.frame.get() - f0, static_cast<int64_t>(serial() - s0));
+			};
+			auto [frames, drawn] = ran(0.5);
+			if (frames <= 20) std::tie(frames, drawn) = ran(2.0);
+			std::printf("running: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
+			CHECK(frames > 20 && drawn == frames);
+			session.unthrottled.set(true);
+			std::tie(frames, drawn) = ran(0.3);
+			std::printf("unthrottled: %lld frames, %lld drawn\n", static_cast<long long>(frames), static_cast<long long>(drawn));
+			CHECK(frames > 200 && (std::llabs(drawn * 3 - frames) <= 6 || std::llabs((drawn - 1) * 3 - frames) <= 6));
+			session.fastDrawOneIn.set(1);
+			std::tie(frames, drawn) = ran(0.3);
+			CHECK(frames > 200 && drawn == frames);
+			session.fastDrawOneIn.set(3);
+			session.unthrottled.set(false);
+			bool fastInRange = false;
+			for (int attempt = 0; attempt < 3 && !fastInRange; attempt++)
+			{
+				/* Snapshot both drawnBefore and from while paused so fastDrawn
+				 * counts every frame run during fast forward without racing play. */
+				const uint64_t drawnBefore = serial();
+				const int64_t from = session.frame.get();
+				session.holdFastForward(true);
+				const auto began = std::chrono::steady_clock::now();
+				session.run("play", {}, error);
+				d.until([] { return false; }, 1.0);
+				const int64_t fast = session.frame.get() - from;
+				const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+				session.holdFastForward(false);
+				session.run("pause", {}, error);
+				CHECK(d.until([&] { return !session.running.get(); }, 5));
+				d.until([] { return false; }, 0.1);
+				const int64_t fastDrawn = static_cast<int64_t>(serial() - drawnBefore);
+				CHECK(fastDrawn >= fast);
+				const double rate = took > 0 ? static_cast<double>(fast) / took : 0;
+				std::printf("fast forward: %lld frames in %.3f s, %.0f a second\n", static_cast<long long>(fast), took, rate);
+				fastInRange = rate >= 180 && rate <= 280;
+			}
+			CHECK(fastInRange);
+		}
 	}
+	else
+		std::printf("SKIP wall-clock speed/throttle rate checks (set CHIMERA_TEST_REALTIME=1 to run)\n");
 	/* Display Nothing: the frame runs and is not drawn */
 	{
 		session.displayNothing.set(true);
@@ -6821,7 +6797,9 @@ bool branchRowColors(const char *package, const char *rom)
 bool tastudioSettings(const char *package, const char *rom)
 {
 	namespace fs = std::filesystem;
-	const fs::path dir = fs::temp_directory_path() / ("chimera-test-tastudio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path dir = fs::temp_directory_path() /
+		("chimera-test-tastudio-settings-" + std::to_string(currentProcessId()) + "-" +
+			std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	fs::create_directories(dir);
 	fs::copy_file(rom, dir / "walker.testrom");
 	ManualDispatcher d;
@@ -15584,19 +15562,28 @@ bool throttles(const char *package, const char *rom)
 	openGame(session, package, std::string(rom), error);
 	CHECK(d.until([&] { return session.isOpen.get(); }, 60));
 	CHECK(session.throttle.get() == "clock");
+	const bool realtime = std::getenv("CHIMERA_TEST_REALTIME") != nullptr;
 	session.run("play", {}, error);
 	auto ranIn = [&](double seconds) {
 		const int64_t was = session.frame.get();
 		d.until([] { return false; }, seconds);
 		return session.frame.get() - was;
 	};
-	const int64_t clock = ranIn(0.5);
-	session.throttle.set("");
-	CHECK(session.status.get() == "Throttled:(none)");
-	const int64_t none = ranIn(0.5);
-	std::printf("throttles: %lld frames in half a second by the clock, %lld with none\n",
-		static_cast<long long>(clock), static_cast<long long>(none));
-	CHECK(clock >= 20 && clock <= 40 && none > clock * 3);
+	if (realtime)
+	{
+		const int64_t clock = ranIn(0.5);
+		session.throttle.set("");
+		CHECK(session.status.get() == "Throttled:(none)");
+		const int64_t none = ranIn(0.5);
+		std::printf("throttles: %lld frames in half a second by the clock, %lld with none\n",
+			static_cast<long long>(clock), static_cast<long long>(none));
+		CHECK(clock >= 20 && clock <= 40 && none > clock * 3);
+	}
+	else
+	{
+		session.throttle.set("");
+		CHECK(session.status.get() == "Throttled:(none)");
+	}
 	session.throttle.set("vsync");
 	ranIn(0.1);
 	CHECK(ranIn(0.3) <= 1);
@@ -15608,19 +15595,24 @@ bool throttles(const char *package, const char *rom)
 	}
 	d.until([&] { return session.frame.get() - was >= 10; }, 2);
 	CHECK(session.frame.get() - was >= 9 && session.frame.get() - was <= 11);
-	/* the audio throttle: the sound as it is heard, whatever speed the clock was asked for
-	 * (OpenAL's device that plays to nowhere still plays in time) */
-	session.speedPercent.set(400);
-	session.throttle.set("audio");
-	ranIn(0.3);
-	const int64_t heard = ranIn(0.5);
-	session.throttle.set("clock");
-	ranIn(0.1);
-	const int64_t fast = ranIn(0.5);
-	session.speedPercent.set(100);
-	std::printf("throttles at 400%%: %lld frames in half a second by the sound, %lld by the clock\n",
-		static_cast<long long>(heard), static_cast<long long>(fast));
-	CHECK(heard >= 20 && heard <= 40 && fast > heard * 2);
+	if (realtime)
+	{
+		/* the audio throttle: the sound as it is heard, whatever speed the clock was asked for
+		 * (OpenAL's device that plays to nowhere still plays in time) */
+		session.speedPercent.set(400);
+		session.throttle.set("audio");
+		ranIn(0.3);
+		const int64_t heard = ranIn(0.5);
+		session.throttle.set("clock");
+		ranIn(0.1);
+		const int64_t fast = ranIn(0.5);
+		session.speedPercent.set(100);
+		std::printf("throttles at 400%%: %lld frames in half a second by the sound, %lld by the clock\n",
+			static_cast<long long>(heard), static_cast<long long>(fast));
+		CHECK(heard >= 20 && heard <= 40 && fast > heard * 2);
+	}
+	else
+		std::printf("SKIP wall-clock throttle rate checks (set CHIMERA_TEST_REALTIME=1 to run)\n");
 	/* nothing else: a throttle by any other name is the clock */
 	session.throttle.set("sometimes");
 	CHECK(session.throttle.get() == "clock");
@@ -16093,7 +16085,9 @@ bool luaTastudio(const char *package, const char *rom)
 	Connection branchLoads = branches.branchLoaded.connect([&lua](int64_t i) { lua.callHook("__chimera_branch_loaded", i); });
 	Connection branchSaves = branches.branchSaved.connect([&lua](int64_t i) { lua.callHook("__chimera_branch_saved", i); });
 	Connection branchRemoves = branches.branchRemoved.connect([&lua](int64_t i) { lua.callHook("__chimera_branch_removed", i); });
-	const fs::path dir = fs::temp_directory_path() / ("chimera-test-tastudio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	const fs::path dir = fs::temp_directory_path() /
+		("chimera-test-tastudio-lua-" + std::to_string(currentProcessId()) + "-" +
+			std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 	fs::create_directories(dir);
 	fs::copy_file(rom, dir / "walker.testrom");
 	std::string error;
@@ -16413,20 +16407,23 @@ bool encodeInstantFps(const char *package, const char *rom)
 			why = std::move(w);
 		});
 
-	const bool sawFast = d.until([&] { return session.fps.get() > 80.0 || ended >= 0; }, 10);
+	const bool realtime = std::getenv("CHIMERA_TEST_REALTIME") != nullptr;
+	const double fastFloor = realtime ? 80.0 : 10.0;
+	const bool sawFast = d.until([&] { return session.fps.get() > fastFloor || ended >= 0; }, 10);
 	const double fastFps = session.fps.get();
 	const std::string fastText = session.fpsText.get();
 	slowPhase.store(true);
 	const bool sawSlow = sawFast && ended < 0 &&
-		d.until([&] { return (session.fps.get() > 5.0 && session.fps.get() < 45.0 && session.fps.get() < fastFps * 0.5) || ended >= 0; }, 10);
+		d.until([&] { return (session.fps.get() > 1.0 && session.fps.get() < fastFps * 0.7 && (!realtime || (session.fps.get() > 5.0 && session.fps.get() < 45.0 && session.fps.get() < fastFps * 0.5))) || ended >= 0; }, 10);
 	const double slowFps = session.fps.get();
 	const std::string slowText = session.fpsText.get();
 	session.stopBorrow();
 	CHECK(d.until([&] { return ended >= 0; }, 20));
 	std::printf("encode instant fps: fast=%.1f (%s), slow=%.1f (%s), ended=%d\n",
 		fastFps, fastText.c_str(), slowFps, slowText.c_str(), ended);
-	CHECK(sawFast && fastFps > 80.0 && fastText.size() > 4 && fastText != "0 fps" && fastText.substr(fastText.size() - 4) == " fps");
-	CHECK(sawSlow && slowFps > 5.0 && slowFps < 45.0 && slowFps < fastFps * 0.5 && slowText != fastText);
+	CHECK(sawFast && fastFps > fastFloor && fastText.size() > 4 && fastText != "0 fps" && fastText.substr(fastText.size() - 4) == " fps");
+	CHECK(sawSlow && slowFps > 1.0 && slowFps < fastFps * 0.7 && slowText != fastText);
+	if (realtime) CHECK(slowFps > 5.0 && slowFps < 45.0 && slowFps < fastFps * 0.5);
 	CHECK(session.isOpen.get() && !session.running.get());
 
 	session.run("close", {}, error);
@@ -23351,163 +23348,212 @@ int main(int argc, char **argv)
 		std::printf("%s: %d checks failed\n", only, failures);
 		return ran && failures == 0 ? 0 : 1;
 	}
-	signalsAndProperties();
-	registry();
-	bindings();
-	lua();
-	frameColumnColours();
-	playerEdges();
-	pageCache();
-	driveMediaText();
-	longSeekEstimate();
-	luaConsole();
-	luaYieldDrawing();
-	toolWindows();
-	jsonNumbers();
-	projectRendererChoice();
-	stoppedReasonLayout();
-	configStore();
-	mcpTools();
-	turboSeekDefault();
-	longSeekTurboNote();
-	longSeekQuestionSpeed();
-	configNamesList();
-	firmware();
-	settingsByMachine();
-	settingTypes();
-	luaForAgent();
-	performanceCores();
-	scriptSpeed();
-	keyPriority();
-	padHotkeys();
-	modifierRewrite();
-	messagesConfig();
-	displayFit();
-	pathsConfig();
-	dataFolder();
-	precompiledModules();
-	pianoRollWithoutAMachine();
-	watchValues();
-	themes();
-	europeanClock();
-	crashNotes();
-	idleEye();
-	idleEyeFallingSnow();
-	nutMuxer();
-	encoderSuggestsProjectName();
-	formsClosedRowByRow();
-	padFacesShown();
-	const bool ranPads = gamepads();
-	if (ranPads) padCatch();
+	/* Optional parallel sharding: CHIMERA_TEST_SHARD=k/N (1-indexed). Shard 1
+	 * runs the fast non-machine tests plus its slice of machine tests; shards
+	 * 2..N run their slices of machine tests. When unset, everything runs. */
+	size_t shardIndex = 1, shardCount = 1;
+	if (const char *shard = std::getenv("CHIMERA_TEST_SHARD"); shard != nullptr && shard[0] != '\0')
+	{
+		unsigned long long k = 0, n = 0;
+		char extra = '\0';
+		if (std::sscanf(shard, "%llu/%llu%c", &k, &n, &extra) != 2 || n == 0 || k == 0 || k > n)
+		{
+			std::printf("CHIMERA_TEST_SHARD: expected k/N with 1 <= k <= N, got '%s'\n", shard);
+			return 1;
+		}
+		shardIndex = static_cast<size_t>(k);
+		shardCount = static_cast<size_t>(n);
+	}
+	bool ranPads = true;
+	if (shardIndex == 1)
+	{
+		signalsAndProperties();
+		registry();
+		bindings();
+		lua();
+		frameColumnColours();
+		playerEdges();
+		pageCache();
+		driveMediaText();
+		longSeekEstimate();
+		luaConsole();
+		luaYieldDrawing();
+		toolWindows();
+		jsonNumbers();
+		projectRendererChoice();
+		stoppedReasonLayout();
+		configStore();
+		mcpTools();
+		turboSeekDefault();
+		longSeekTurboNote();
+		longSeekQuestionSpeed();
+		configNamesList();
+		firmware();
+		settingsByMachine();
+		settingTypes();
+		luaForAgent();
+		performanceCores();
+		scriptSpeed();
+		keyPriority();
+		padHotkeys();
+		modifierRewrite();
+		messagesConfig();
+		displayFit();
+		pathsConfig();
+		dataFolder();
+		precompiledModules();
+		pianoRollWithoutAMachine();
+		watchValues();
+		themes();
+		europeanClock();
+		crashNotes();
+		idleEye();
+		idleEyeFallingSnow();
+		nutMuxer();
+		encoderSuggestsProjectName();
+		formsClosedRowByRow();
+		padFacesShown();
+		ranPads = gamepads();
+		if (ranPads) padCatch();
+	}
 	bool ranMachine = false;
 	if (argc >= 3)
 	{
 		FILE *p = std::fopen(argv[1], "rb"), *r = std::fopen(argv[2], "rb");
 		if (p != nullptr && r != nullptr)
 		{
-			ranMachine = machine(argv[1], argv[2]);
-			ranMachine = ramSearch(argv[1], argv[2]) && ranMachine;
-			ranMachine = settings(argv[1], argv[2]) && ranMachine;
-			ranMachine = settingsAlwaysRestart(argv[1], argv[2]) && ranMachine;
-			ranMachine = machineDefaults(argv[1], argv[2]) && ranMachine;
-			ranMachine = newProjectAsRunner(argv[1], argv[2]) && ranMachine;
-			ranMachine = newProjectIdMachines(argv[1], argv[2]) && ranMachine;
-			ranMachine = newProject(argv[1], argv[2]) && ranMachine;
-			ranMachine = rerecordCount(argv[1], argv[2]) && ranMachine;
-			ranMachine = wheelSeek(argv[1], argv[2]) && ranMachine;
-			ranMachine = recordingMode(argv[1], argv[2]) && ranMachine;
-			ranMachine = freezes(argv[1], argv[2]) && ranMachine;
-			ranMachine = scriptsOnMachine(argv[1], argv[2]) && ranMachine;
-			ranMachine = stopEndsCodeThatNeverWaits(argv[1], argv[2]) && ranMachine;
-			ranMachine = turnsReplacedWhileOneRuns(argv[1], argv[2]) && ranMachine;
-			ranMachine = ramWatch(argv[1], argv[2]) && ranMachine;
-			ranMachine = coreFunctions(argv[1], argv[2]) && ranMachine;
-			ranMachine = hexEditor(argv[1], argv[2]) && ranMachine;
-			ranMachine = ramToolsRefreshOnPoke(argv[1], argv[2]) && ranMachine;
-			ranMachine = pianoRollEditing(argv[1], argv[2]) && ranMachine;
-			ranMachine = controlsAndHotkeys(argv[1], argv[2]) && ranMachine;
-			ranMachine = greenzoneChoice(argv[1], argv[2]) && ranMachine;
-			ranMachine = tastudioPanel(argv[1], argv[2]) && ranMachine;
-			ranMachine = speedAndSound(argv[1], argv[2]) && ranMachine;
-			ranMachine = overlay(argv[1], argv[2]) && ranMachine;
-			ranMachine = pianoRollColumns(argv[1], argv[2]) && ranMachine;
-			ranMachine = backupAndHistory(argv[1], argv[2]) && ranMachine;
-			ranMachine = crashRecovery(argv[1], argv[2]) && ranMachine;
-			ranMachine = projectIdNamesNoFolder(argv[1], argv[2]) && ranMachine;
-			ranMachine = recoveryWaits(argv[1], argv[2]) && ranMachine;
-			ranMachine = rebootKeepsUnsaved(argv[1], argv[2]) && ranMachine;
-			ranMachine = customizeOptions(argv[1], argv[2]) && ranMachine;
-			ranMachine = greenzoneBudgets(argv[1], argv[2]) && ranMachine;
-			ranMachine = scriptRegisters(argv[1], argv[2]) && ranMachine;
-			ranMachine = macroTool(argv[1], argv[2]) && ranMachine;
-			ranMachine = luaLibraries(argv[1], argv[2]) && ranMachine;
-			ranMachine = luaParity(argv[1], argv[2]) && ranMachine;
-			ranMachine = turboSeekCancel(argv[1], argv[2]) && ranMachine;
-			ranMachine = encodeVideo(argv[1], argv[2]) && ranMachine;
-			ranMachine = encodeFromPowerOn(argv[1], argv[2]) && ranMachine;
-			ranMachine = encodeInstantFps(argv[1], argv[2]) && ranMachine;
-			ranMachine = luaTastudio(argv[1], argv[2]) && ranMachine;
-			ranMachine = throttles(argv[1], argv[2]) && ranMachine;
-			ranMachine = autoholdAndAutofire(argv[1], argv[2]) && ranMachine;
-			ranMachine = helpMenu(argv[1], argv[2]) && ranMachine;
-			ranMachine = mediaMaker() && ranMachine;
-			ranMachine = cacheManager(argv[1], argv[2]) && ranMachine;
-			ranMachine = tastudioSettings(argv[1], argv[2]) && ranMachine;
-			ranMachine = branchAfterReopen(argv[1], argv[2]) && ranMachine;
-			ranMachine = branchRowColors(argv[1], argv[2]) && ranMachine;
-			ranMachine = branchNumbers(argv[1], argv[2]) && ranMachine;
-			ranMachine = historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr) && ranMachine;
-			ranMachine = branchOfOneMoment(argv[1], argv[2]) && ranMachine;
-			ranMachine = branchStateByInput(argv[1], argv[2]) && ranMachine;
-			ranMachine = historyKeepsNoChangedMachine(argv[1], argv[2]) && ranMachine;
-			if (argc >= 5) ranMachine = project(argv[1], argv[2], argv[3], argv[4]) && ranMachine;
-			if (argc >= 5) ranMachine = otherBuild(argv[1], argv[2], argv[3]) && ranMachine;
-			else std::printf("SKIP the project tests: no movies and goldens folders given\n");
-			ranMachine = projectBuildHeaders(argv[1], argv[2]) && ranMachine;
-			if (argc >= 6) ranMachine = openByKind(argv[1], argv[2], argv[5]) && ranMachine;
-			else std::printf("SKIP choosing between cores: no second package given\n");
-			if (argc >= 7) ranMachine = newProjectWizard(argv[1], argv[2], argv[6]) && ranMachine;
-			if (argc >= 7) ranMachine = pianoRollAxes(argv[6], argv[2]) && ranMachine;
-			if (argc >= 7) ranMachine = coreTools(argv[6], argv[2]) && ranMachine;
-			else std::printf("SKIP New Project: no slots package given\n");
-			if (argc >= 9) ranMachine = customFirmware(argv[2], argv[7], argv[8]) && ranMachine;
-			else std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
-			if (argc >= 8) ranMachine = anotherOpenEndsWait(argv[1], argv[2], argv[7]) && ranMachine;
-			ranMachine = oneMachineAtATime(argv[1], argv[2]) && ranMachine;
-			ranMachine = restartKeepsWork(argv[1], argv[2]) && ranMachine;
-			if (argc >= 22) ranMachine = settingsFallBack(argv[2], argv[21], false) && ranMachine;
-			if (argc >= 10) ranMachine = columnsMenu(argv[9], argv[2]) && ranMachine;
-			if (argc >= 10) ranMachine = unboundPlayers(argv[9], argv[2]) && ranMachine;
-			else std::printf("SKIP the Columns menu: no package with players and keys given\n");
-			if (argc >= 11) ranMachine = coreMenu(argv[1], argv[2], argv[6], argv[10]) && ranMachine;
-			else std::printf("SKIP the Emulator menu: no packages with tools of their own and that are games given\n");
-			if (argc >= 12) ranMachine = firmwareWindow(argv[1], argv[6], argv[11], argv[8]) && ranMachine;
-			else std::printf("SKIP the Firmware window: no package with many releases of one firmware given\n");
-			if (argc >= 9) ranMachine = createForAgent(argv[1], argv[2], argv[7], argv[6]) && ranMachine;
-			if (argc >= 13) ranMachine = compileStep(argv[12], argv[2]) && ranMachine;
-			else std::printf("SKIP the compile step: no compiling package given\n");
-			if (argc >= 13) ranMachine = largeFileStep(argv[12], argc >= 9 ? argv[7] : nullptr) && ranMachine;
-			if (argc >= 14) ranMachine = squarePixels(argv[1], argv[13], argv[2]) && ranMachine;
-			if (argc >= 15) ranMachine = soundRate(argv[14], argv[2]) && ranMachine;
-			if (argc >= 16) ranMachine = wideButtons(argv[15], argv[2]) && ranMachine;
-			if (argc >= 17) ranMachine = shownColumns(argv[16], argv[1], argv[2]) && ranMachine;
-			ranMachine = markerFrames(argv[1], argv[2]) && ranMachine;
-			ranMachine = greenzoneOffRewind(argv[1], argv[2]) && ranMachine;
+			size_t machineCase = 0;
+			bool anyCase = false;
+			bool allOk = true;
+			auto runCase = [&](auto &&fn) {
+				const size_t idx = machineCase++;
+				if (idx % shardCount != shardIndex - 1) return;
+				anyCase = true;
+				allOk = fn() && allOk;
+			};
+			runCase([&] { return machine(argv[1], argv[2]); });
+			runCase([&] { return ramSearch(argv[1], argv[2]); });
+			runCase([&] { return settings(argv[1], argv[2]); });
+			runCase([&] { return settingsAlwaysRestart(argv[1], argv[2]); });
+			runCase([&] { return machineDefaults(argv[1], argv[2]); });
+			runCase([&] { return newProjectAsRunner(argv[1], argv[2]); });
+			runCase([&] { return newProjectIdMachines(argv[1], argv[2]); });
+			runCase([&] { return newProject(argv[1], argv[2]); });
+			runCase([&] { return rerecordCount(argv[1], argv[2]); });
+			runCase([&] { return wheelSeek(argv[1], argv[2]); });
+			runCase([&] { return recordingMode(argv[1], argv[2]); });
+			runCase([&] { return freezes(argv[1], argv[2]); });
+			runCase([&] { return scriptsOnMachine(argv[1], argv[2]); });
+			runCase([&] { return stopEndsCodeThatNeverWaits(argv[1], argv[2]); });
+			runCase([&] { return turnsReplacedWhileOneRuns(argv[1], argv[2]); });
+			runCase([&] { return ramWatch(argv[1], argv[2]); });
+			runCase([&] { return coreFunctions(argv[1], argv[2]); });
+			runCase([&] { return hexEditor(argv[1], argv[2]); });
+			runCase([&] { return ramToolsRefreshOnPoke(argv[1], argv[2]); });
+			runCase([&] { return pianoRollEditing(argv[1], argv[2]); });
+			runCase([&] { return controlsAndHotkeys(argv[1], argv[2]); });
+			runCase([&] { return greenzoneChoice(argv[1], argv[2]); });
+			runCase([&] { return tastudioPanel(argv[1], argv[2]); });
+			runCase([&] { return speedAndSound(argv[1], argv[2]); });
+			runCase([&] { return overlay(argv[1], argv[2]); });
+			runCase([&] { return pianoRollColumns(argv[1], argv[2]); });
+			runCase([&] { return backupAndHistory(argv[1], argv[2]); });
+			runCase([&] { return crashRecovery(argv[1], argv[2]); });
+			runCase([&] { return projectIdNamesNoFolder(argv[1], argv[2]); });
+			runCase([&] { return recoveryWaits(argv[1], argv[2]); });
+			runCase([&] { return rebootKeepsUnsaved(argv[1], argv[2]); });
+			runCase([&] { return customizeOptions(argv[1], argv[2]); });
+			runCase([&] { return greenzoneBudgets(argv[1], argv[2]); });
+			runCase([&] { return scriptRegisters(argv[1], argv[2]); });
+			runCase([&] { return macroTool(argv[1], argv[2]); });
+			runCase([&] { return luaLibraries(argv[1], argv[2]); });
+			runCase([&] { return luaParity(argv[1], argv[2]); });
+			runCase([&] { return turboSeekCancel(argv[1], argv[2]); });
+			runCase([&] { return encodeVideo(argv[1], argv[2]); });
+			runCase([&] { return encodeFromPowerOn(argv[1], argv[2]); });
+			runCase([&] { return encodeInstantFps(argv[1], argv[2]); });
+			runCase([&] { return luaTastudio(argv[1], argv[2]); });
+			runCase([&] { return throttles(argv[1], argv[2]); });
+			runCase([&] { return autoholdAndAutofire(argv[1], argv[2]); });
+			runCase([&] { return helpMenu(argv[1], argv[2]); });
+			runCase([&] { return mediaMaker(); });
+			runCase([&] { return cacheManager(argv[1], argv[2]); });
+			runCase([&] { return tastudioSettings(argv[1], argv[2]); });
+			runCase([&] { return branchAfterReopen(argv[1], argv[2]); });
+			runCase([&] { return branchRowColors(argv[1], argv[2]); });
+			runCase([&] { return branchNumbers(argv[1], argv[2]); });
+			runCase([&] { return historyOfItsMovie(argv[1], argv[2], argc >= 7 ? argv[6] : nullptr); });
+			runCase([&] { return branchOfOneMoment(argv[1], argv[2]); });
+			runCase([&] { return branchStateByInput(argv[1], argv[2]); });
+			runCase([&] { return historyKeepsNoChangedMachine(argv[1], argv[2]); });
+			if (argc >= 5)
+			{
+				runCase([&] { return project(argv[1], argv[2], argv[3], argv[4]); });
+				runCase([&] { return otherBuild(argv[1], argv[2], argv[3]); });
+			}
+			else if (shardIndex == 1)
+				std::printf("SKIP the project tests: no movies and goldens folders given\n");
+			runCase([&] { return projectBuildHeaders(argv[1], argv[2]); });
+			if (argc >= 6) runCase([&] { return openByKind(argv[1], argv[2], argv[5]); });
+			else if (shardIndex == 1) std::printf("SKIP choosing between cores: no second package given\n");
+			if (argc >= 7)
+			{
+				runCase([&] { return newProjectWizard(argv[1], argv[2], argv[6]); });
+				runCase([&] { return pianoRollAxes(argv[6], argv[2]); });
+				runCase([&] { return coreTools(argv[6], argv[2]); });
+			}
+			else if (shardIndex == 1)
+				std::printf("SKIP New Project: no slots package given\n");
+			if (argc >= 9) runCase([&] { return customFirmware(argv[2], argv[7], argv[8]); });
+			else if (shardIndex == 1) std::printf("SKIP custom firmware: no packages with a hashed firmware given\n");
+			if (argc >= 8) runCase([&] { return anotherOpenEndsWait(argv[1], argv[2], argv[7]); });
+			runCase([&] { return oneMachineAtATime(argv[1], argv[2]); });
+			runCase([&] { return restartKeepsWork(argv[1], argv[2]); });
+			if (argc >= 22) runCase([&] { return settingsFallBack(argv[2], argv[21], false); });
+			if (argc >= 10)
+			{
+				runCase([&] { return columnsMenu(argv[9], argv[2]); });
+				runCase([&] { return unboundPlayers(argv[9], argv[2]); });
+			}
+			else if (shardIndex == 1)
+				std::printf("SKIP the Columns menu: no package with players and keys given\n");
+			if (argc >= 11) runCase([&] { return coreMenu(argv[1], argv[2], argv[6], argv[10]); });
+			else if (shardIndex == 1) std::printf("SKIP the Emulator menu: no packages with tools of their own and that are games given\n");
+			if (argc >= 12) runCase([&] { return firmwareWindow(argv[1], argv[6], argv[11], argv[8]); });
+			else if (shardIndex == 1) std::printf("SKIP the Firmware window: no package with many releases of one firmware given\n");
+			if (argc >= 9) runCase([&] { return createForAgent(argv[1], argv[2], argv[7], argv[6]); });
+			if (argc >= 13)
+			{
+				runCase([&] { return compileStep(argv[12], argv[2]); });
+				runCase([&] { return largeFileStep(argv[12], argc >= 9 ? argv[7] : nullptr); });
+			}
+			else if (shardIndex == 1)
+				std::printf("SKIP the compile step: no compiling package given\n");
+			if (argc >= 14) runCase([&] { return squarePixels(argv[1], argv[13], argv[2]); });
+			if (argc >= 15) runCase([&] { return soundRate(argv[14], argv[2]); });
+			if (argc >= 16) runCase([&] { return wideButtons(argv[15], argv[2]); });
+			if (argc >= 17) runCase([&] { return shownColumns(argv[16], argv[1], argv[2]); });
+			runCase([&] { return markerFrames(argv[1], argv[2]); });
+			runCase([&] { return greenzoneOffRewind(argv[1], argv[2]); });
 			/* seekPastEndStart and seekPastEndRows are tests of their own (source/ui/meson.build) */
-			ranMachine = dragGoesBackOnce(argv[1], argv[2]) && ranMachine;
-			ranMachine = listsWhilePlaying(argv[1], argv[2]) && ranMachine;
-			ranMachine = longMovie(argv[1], argv[2]) && ranMachine;
-			ranMachine = seekStopped(argv[1], argv[2]) && ranMachine;
-			ranMachine = longSeek(argv[1], argv[2]) && ranMachine;
-			if (argc >= 18) ranMachine = greenzoneNotKept(argv[1], argv[2], argv[17]) && ranMachine;
-			if (argc >= 19) ranMachine = unpluggedControls(argv[18], argv[2]) && ranMachine;
-			if (argc >= 20) ranMachine = namelessProject(argv[19], argv[2]) && ranMachine;
-			if (argc >= 21) ranMachine = reportSaveData(argv[20], argv[2]) && ranMachine;
-			if (argc >= 21) ranMachine = saveZip(argv[20], argv[2]) && ranMachine;
-			ranMachine = coreWindows(argv[1], argv[2]) && ranMachine;
-			if (argc >= 9) ranMachine = coreManager(argv[1], argv[6], argv[8]) && ranMachine;
-			ranMachine = elsewherePackages(argv[1]) && ranMachine;
-			ranMachine = optionalFirmware(argv[1], argv[2]) && ranMachine;
+			runCase([&] { return dragGoesBackOnce(argv[1], argv[2]); });
+			runCase([&] { return listsWhilePlaying(argv[1], argv[2]); });
+			runCase([&] { return longMovie(argv[1], argv[2]); });
+			runCase([&] { return seekStopped(argv[1], argv[2]); });
+			runCase([&] { return longSeek(argv[1], argv[2]); });
+			if (argc >= 18) runCase([&] { return greenzoneNotKept(argv[1], argv[2], argv[17]); });
+			if (argc >= 19) runCase([&] { return unpluggedControls(argv[18], argv[2]); });
+			if (argc >= 20) runCase([&] { return namelessProject(argv[19], argv[2]); });
+			if (argc >= 21)
+			{
+				runCase([&] { return reportSaveData(argv[20], argv[2]); });
+				runCase([&] { return saveZip(argv[20], argv[2]); });
+			}
+			runCase([&] { return coreWindows(argv[1], argv[2]); });
+			if (argc >= 9) runCase([&] { return coreManager(argv[1], argv[6], argv[8]); });
+			runCase([&] { return elsewherePackages(argv[1]); });
+			runCase([&] { return optionalFirmware(argv[1], argv[2]); });
+			ranMachine = anyCase && allOk;
 		}
 		else
 			std::printf("SKIP the machine tests: %s or %s is missing\n", argv[1], argv[2]);
@@ -23518,8 +23564,12 @@ int main(int argc, char **argv)
 		std::printf("SKIP the machine tests: no package and rom given\n");
 	std::error_code scriptsGone;
 	std::filesystem::remove_all(scriptFolder(), scriptsGone);
-	std::printf("%d checks, %d failed%s%s\n", checks, failures, ranMachine ? "" : " (machine tests skipped)",
-		ranPads ? "" : " (gamepad tests skipped)");
+	if (shardCount > 1)
+		std::printf("shard %zu/%zu: %d checks, %d failed%s%s\n", shardIndex, shardCount, checks, failures,
+			ranMachine ? "" : " (machine tests skipped)", ranPads ? "" : " (gamepad tests skipped)");
+	else
+		std::printf("%d checks, %d failed%s%s\n", checks, failures, ranMachine ? "" : " (machine tests skipped)",
+			ranPads ? "" : " (gamepad tests skipped)");
 	return failures == 0 ? 0 : 1;
 }
 

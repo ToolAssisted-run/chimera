@@ -5,79 +5,174 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      architectures:
+        description: 'CPU architectures to test'
+        type: choice
+        default: all
+        options:
+          - all
+          - x64
   schedule:
-    # daily, to catch environment drift even when nothing is committed
-    - cron: '0 4 * * *'
+    # Daily at 02:00 UTC (off-peak, clear of the 04:00 UTC core nightlies and
+    # ahead of the 05:00 UTC frontend release) to test x64 + arm64 and catch
+    # toolchain or runner drift even when nothing is committed.
+    - cron: '0 2 * * *'
 
-# Keyed by the EVENT as well as the ref. A push to main and the nightly
-# schedule are different runs of the same workflow on the same ref, so without
-# the event in the key whichever starts second cancels the first. That happened
-# on 2026-09-12: the nightly (cron says 04:00, GitHub actually started it at
-# 08:16) cancelled a push's CI six minutes in, and because Release only follows
-# a CI that CONCLUDED success, that push's Release was skipped - no failure
-# anywhere, just no release for the commit. A push still supersedes an older
-# push on the same ref, which is what cancel-in-progress is for.
+# Keyed by event as well as ref so a scheduled run does not cancel an in-flight
+# push run on main (which would stop Release from picking up that commit).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
-  witness-level-a:
-    # Level A is the fast gate: the native C reference records/verifies the
-    # goldens, and the waterboxed core.wbx must reproduce them byte-for-byte
-    # (including a per-frame whole-machine savestate pass). It needs only gcc,
-    # python3 and meson - no display - so it runs on every push.
-    # The full frontend gate (Level B) runs in parallel in witness-full below.
-    name: witness level A (core equivalence, ${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each CPU Chimera runs on: a package is machine code for one, so the
-        # waterboxed core is built and checked on each (the arm runner is
-        # Ubuntu 26.04, which ubuntu-latest is moving to, with 4 KiB pages)
-        include:
-          - arch: x64
-            # Ubuntu 24.04, not ubuntu-latest: on GitHub's 26.04 image GCC builds for
-            # x86-64-v3 (AVX2, FMA) by default, and the build would not start on an
-            # older processor (owner, 2026-11-12; docs/platforms.md)
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-26.04-arm
+  preflight:
+    # Fast checks that need nothing built (~15-20 s), plus deciding the test
+    # matrix and whether this commit changed any code or workflow files.
+    # Push and pull_request test Linux x64 + Windows x64; schedule and
+    # workflow_dispatch add Linux arm64 + Windows arm64 (user-decided, 2026-12-29).
+    # Pure documentation or core-roster edits skip heavy builds, but on pushes
+    # to main ONLY when the parent commit already passed CI (so release.yml
+    # never publishes an untested code commit).
+    name: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.plan.outputs.code }}
+      linux_matrix: ${{ steps.plan.outputs.linux_matrix }}
+      windows_matrix: ${{ steps.plan.outputs.windows_matrix }}
+      cache_day: ${{ steps.plan.outputs.cache_day }}
+      minibox_sha: ${{ steps.plan.outputs.minibox_sha }}
+      nested_hash: ${{ steps.plan.outputs.nested_hash }}
     steps:
       - uses: actions/checkout@v6
         with:
-          # only the waterbox host/toolchain is needed here, not the frontend's
-          # native dependencies (SDL3, OpenAL, ...)
           submodules: false
+          fetch-depth: 0
 
       - name: No network code
-        # Chimera reaches for nothing over the network (docs/core-manager.md).
-        # First and here because it needs nothing built: a source that names a
-        # network API fails the push in seconds.
         run: ./tools/check-no-network.sh
 
-      - name: The release notes' list of changes
-        # tools/release-changes.py writes the "What changed" list on every
-        # core's release page (issue 357) and on Chimera's (issue 822); its own
-        # check runs it on a small git repository it makes, and needs nothing built
+      - name: Release notes self-test
         run: python3 tools/release-changes.py --self-test
+
+      - name: Plan jobs and cache keys
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          INPUT_ARCH: ${{ inputs.architectures }}
+        run: |
+          # Submodule hashes used to key miniBox and vendored library caches.
+          minibox_sha=$(git ls-tree HEAD extern/chimera-common-minibox | awk '{print $3}')
+          nested_hash=$(git ls-tree HEAD extern/zstd extern/SDL3 extern/openal-soft | sha256sum | cut -c1-16)
+          cache_day=$(date -u +%Y-%m-%d)
+          echo "minibox_sha=$minibox_sha" >> "$GITHUB_OUTPUT"
+          echo "nested_hash=$nested_hash" >> "$GITHUB_OUTPUT"
+          echo "cache_day=$cache_day" >> "$GITHUB_OUTPUT"
+
+          # Matrix: x64 on push/PR; x64 + arm64 on schedule/workflow_dispatch.
+          # Ubuntu 24.04 is used for x64 because GCC on Ubuntu 26.04 defaults to
+          # x86-64-v3 (AVX2/FMA), which would not start on older CPUs.
+          if [ "$EVENT_NAME" = "schedule" ] || { [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "${INPUT_ARCH:-all}" = "all" ]; }; then
+            linux_matrix='[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"},{"arch":"arm64","wbx_arch":"aarch64","runner":"ubuntu-26.04-arm"}]'
+            windows_matrix='[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"},{"cpu":"arm64","arch":"aarch64","cross":"mingw-w64-qt-aarch64.ini","qt":"llvm_mingw_arm64","win_runner":"windows-11-arm"}]'
+          else
+            linux_matrix='[{"arch":"x64","wbx_arch":"x86_64","runner":"ubuntu-24.04"}]'
+            windows_matrix='[{"cpu":"x64","arch":"x86_64","cross":"mingw-w64-qt.ini","qt":"mingw_64_posix","win_runner":"windows-2025"}]'
+          fi
+          echo "linux_matrix=$linux_matrix" >> "$GITHUB_OUTPUT"
+          echo "windows_matrix=$windows_matrix" >> "$GITHUB_OUTPUT"
+
+          # Decide whether heavy builds/tests are needed.
+          code=true
+          if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "pull_request" ]; then
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              base="$PR_BASE"
+              head="$PR_HEAD"
+            else
+              base="$PUSH_BEFORE"
+              head="$HEAD_SHA"
+            fi
+            if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+               && git cat-file -e "$base^{commit}" 2>/dev/null; then
+              changed=$(git diff --name-only "$base" "$head")
+              if [ -n "$changed" ]; then
+                docs_only=true
+                while IFS= read -r path; do
+                  case "$path" in
+                    README.md|CREDITS.md|AGENTS.md|CHANGELOG.md|LICENSE|LICENSE.*|official-cores.json|third-party-cores.json|docs/*|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE*) ;;
+                    *) docs_only=false; break ;;
+                  esac
+                done <<< "$changed"
+                if [ "$docs_only" = "true" ]; then
+                  if [ "$EVENT_NAME" = "pull_request" ]; then
+                    echo "Docs/roster-only pull request: skipping heavy builds and tests"
+                    code=false
+                  else
+                    passed=$(gh run list --workflow CI --branch main --status success \
+                      --limit 50 --json headSha --jq '.[].headSha' 2>/dev/null || true)
+                    if echo "$passed" | grep -qx "$base"; then
+                      echo "Docs/roster-only push on top of passing commit $base: skipping heavy builds and tests"
+                      code=false
+                    else
+                      echo "Docs/roster-only push, but parent $base has not passed CI: running full CI"
+                    fi
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  synth-level-a:
+    # Builds miniBox (cached by submodule SHA), builds the waterboxed synthetic
+    # test core and test ROMs, proves Level A equivalence against the native C
+    # reference, and shares the built package with both the Linux and Windows
+    # test jobs so miniBox and musl are only built once per architecture.
+    name: synth core + level A (${{ matrix.arch }})
+    needs: preflight
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: false
 
       - name: Check out miniBox
         run: git submodule update --init extern/chimera-common-minibox
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends meson ninja-build build-essential python3
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends meson ninja-build build-essential python3
 
-      - name: Build miniBox (host + guest toolchain)
-        run: |
-          meson setup extern/chimera-common-minibox/build/meson-linux extern/chimera-common-minibox
-          meson compile -C extern/chimera-common-minibox/build/meson-linux
+      - name: Cache miniBox host and guest toolchain
+        id: minibox-cache
+        uses: actions/cache@v6
+        with:
+          path: extern/chimera-common-minibox/build/meson-linux
+          key: minibox-v1-${{ matrix.arch }}-${{ needs.preflight.outputs.minibox_sha }}
 
-      - name: Build the waterboxed synth core (core.wbx) and its tester
-        run: sh tests/synth/package-box/build-box.sh
+      - name: Keep cached miniBox build timestamps newer than fresh checkout
+        if: steps.minibox-cache.outputs.cache-hit == 'true'
+        run: find extern/chimera-common-minibox/build/meson-linux -exec touch -c {} +
+
+      - name: Build miniBox, synth package, and test ROMs
+        run: ./tests/synth/build-package.sh
 
       - name: Witness - Level A
         run: ./tests/synth/run-witness.sh --level a
@@ -89,40 +184,39 @@ jobs:
           name: witness-level-a-work-${{ matrix.arch }}
           path: tests/synth/work/
 
-  witness-full:
-    # The full gate, including Level B: Chimera's window runs headless (no
-    # display), loads the core.wbx package through Chimera's built-in generic
-    # waterbox adapter, replays the movies, and the RAM/VRAM dumps must be
-    # byte-identical to the Level A goldens - in both simple and rerecord
-    # (per-frame whole-machine savestate) modes.
-    #
-    # This builds the entire frontend: every native dependency (SDL3, OpenAL,
-    # zstd, lua, sqlite3) and the window on Qt 6.12, so it takes
-    # minutes rather than seconds. It still runs per push - the level A job
-    # above gives fast feedback meanwhile - and on a daily schedule, which
-    # catches environment drift (toolchain/runner image changes) with no commit.
-    name: witness levels A+B (frontend, ${{ matrix.arch }})
+      - name: Share synth package with Linux and Windows jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: synth-core-${{ matrix.wbx_arch }}
+          path: |
+            build/Cores/synth-box.chimeraCore
+            tests/synth/roms/*.testrom
+            tests/synth/package-box/synth-low.*
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    # Builds Chimera on Linux (engine, chimera-run, Qt window, tests), runs the
+    # unit/view-model/window test suite, and runs Witness Levels E and B
+    # against the synth package verified by synth-level-a.
+    name: linux ${{ matrix.arch }}
+    needs: [preflight, synth-level-a]
+    if: needs.preflight.outputs.code == 'true'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # Each CPU Chimera runs on: a package is machine code for one, so the
-        # waterboxed core is built and checked on each (the arm runner is
-        # Ubuntu 26.04, which ubuntu-latest is moving to, with 4 KiB pages)
-        include:
-          - arch: x64
-            # Ubuntu 24.04, not ubuntu-latest: on GitHub's 26.04 image GCC builds for
-            # x86-64-v3 (AVX2, FMA) by default, and the build would not start on an
-            # older processor (owner, 2026-11-12; docs/platforms.md)
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-26.04-arm
+        include: ${{ fromJson(needs.preflight.outputs.linux_matrix) }}
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 200M
+      CCACHE_COMPRESS: '1'
+      CHIMERA_EXTRA_APT: ccache
+      CHIMERA_NESTED_CACHE: ${{ github.workspace }}/build/deps/nested-linux-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v6
         with:
-          # only what the frontend is built from; the cores are separate
-          # repositories now and this job never opens one (see published-cores)
           submodules: false
 
       - name: Cache Qt
@@ -131,40 +225,52 @@ jobs:
           path: ~/qt
           key: qt-6.12.0-linux-${{ matrix.arch }}-aqt-3.3.0
 
-      - name: Build Chimera (the engine, chimera-run and the window; installs into build/dll)
-        run: ./tools/ci-chimera.sh "$HOME/qt"
-
-      - name: Build miniBox's guest toolchain and the waterboxed synth core package
-        run: |
-          mb=extern/chimera-common-minibox
-          [ -f "$mb/build/meson-linux/build.ninja" ] || meson setup "$mb/build/meson-linux" "$mb"
-          meson compile -C "$mb/build/meson-linux"
-          sh tests/synth/package-box/build-box.sh
-          ./tests/synth/build-package.sh
-
-      - name: Cache the ffmpeg the build ships
+      - name: Cache vendored shared libraries (zstd, SDL3, OpenAL Soft)
         uses: actions/cache@v6
         with:
-          # tools/build-ffmpeg.sh keeps what it built under a name made from its
-          # CPU and its own hash
+          path: build/deps/nested-linux-${{ matrix.arch }}
+          key: nested-v1-linux-${{ matrix.arch }}-${{ needs.preflight.outputs.nested_hash }}-${{ hashFiles('meson.build', 'extern/meson/**') }}
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-v1-linux-${{ matrix.arch }}-${{ needs.preflight.outputs.cache_day }}
+          restore-keys: |
+            ccache-v1-linux-${{ matrix.arch }}-
+
+      - name: Cache ffmpeg
+        uses: actions/cache@v6
+        with:
           path: build/deps/ffmpeg-linux-${{ matrix.arch }}-*
           key: ffmpeg-linux-${{ matrix.arch }}-${{ hashFiles('tools/build-ffmpeg.sh') }}
 
-      - name: The ffmpeg the build ships (the encode tests use it)
+      - name: Build Chimera
+        run: |
+          ./tools/ci-chimera.sh "$HOME/qt"
+          ccache -s || true
+
+      - name: Download synth package from synth-level-a
+        uses: actions/download-artifact@v8
+        with:
+          name: synth-core-${{ matrix.wbx_arch }}
+          path: .
+
+      - name: Build or restore ffmpeg (for Encode Video tests)
         run: ./tools/build-ffmpeg.sh linux build/dll
 
-      - name: Unit tests (the engine, the view models, the window)
+      - name: Unit, view model, and window tests
         run: meson test -C build/meson-linux --print-errorlogs
 
-      - name: Upload test logs
+      - name: Upload test logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: meson-logs-${{ matrix.arch }}
           path: build/meson-linux/meson-logs/
 
-      - name: Witness - Levels A and B
-        run: ./tests/synth/run-witness.sh
+      - name: Witness - Levels E and B
+        run: ./tests/synth/run-witness.sh --level eb
 
       - name: Upload witness work dir on failure
         if: failure()
@@ -173,104 +279,43 @@ jobs:
           name: witness-full-work-${{ matrix.arch }}
           path: tests/synth/work/
 
-  synth-core:
-    # the synthetic test core and its test game, for the Windows tests of each
-    # CPU: a package is machine code for one CPU, and only miniBox's Linux
-    # guest toolchain makes one, so each is built on a Linux runner of its CPU
-    name: the synthetic test core for ${{ matrix.arch }} (built on Linux)
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include:
-          - arch: x86_64
-            # Ubuntu 24.04, not ubuntu-latest: on GitHub's 26.04 image GCC builds for
-            # x86-64-v3 (AVX2, FMA) by default, and the build would not start on an
-            # older processor (owner, 2026-11-12; docs/platforms.md)
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-26.04-arm
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          submodules: false
-
-      - name: Check out miniBox
-        run: git submodule update --init extern/chimera-common-minibox
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends meson ninja-build build-essential python3
-
-      - name: Build miniBox's host and guest toolchain
-        # the guest compiler and its runtime object are not in the default build
-        run: |
-          mb=extern/chimera-common-minibox
-          meson setup "$mb/build/meson-linux" "$mb"
-          ninja -C "$mb/build/meson-linux" musl-gcc source/guest/emulibc.c.o
-
-      - name: Build the package and the test game
-        run: ./tests/synth/build-package.sh
-
-      - name: Keep them for the Windows job
-        uses: actions/upload-artifact@v7
-        with:
-          name: synth-core-${{ matrix.arch }}
-          path: |
-            build/Cores/synth-box.chimeraCore
-            tests/synth/roms/gridWalker.testrom
-          retention-days: 1
-
   windows:
-    # Chimera for Windows, x64 and arm64, built the way the release builds it:
-    # on Linux, with mingw-w64's GCC (x64) or llvm-mingw's clang (arm64), with
-    # the release's cross files (the C++ runtime as DLLs, and GCC's "posix"
-    # thread model), against the Qt the release ships (the same cache: built
-    # here when neither has built it yet, which takes hours), with the
-    # synthetic test core of the same CPU. The window is staged as the
-    # release's bundle is, with the ffmpeg it ships (the release's cache too),
-    # and the tests are packed with it
-    # (tools/export-tests.py), and with the compiler's runtime DLLs they load,
-    # for windows-test to run on Windows.
-    name: windows ${{ matrix.cpu }} (built on Linux)
-    needs: synth-core
-    # Ubuntu 24.04, not ubuntu-latest: on GitHub's 26.04 image GCC builds for
-    # x86-64-v3 (AVX2, FMA) by default, and the build would not start on an
-    # older processor (owner, 2026-11-12; docs/platforms.md)
+    # Cross-builds Chimera for Windows on Linux (mingw-w64 GCC for x64,
+    # llvm-mingw clang for arm64) against the cached release Qt, stages the
+    # bundle, and packs the tests for windows-test to run on Windows.
+    name: windows ${{ matrix.cpu }} (build on Linux)
+    needs: [preflight, synth-level-a]
+    if: needs.preflight.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - cpu: x64
-            arch: x86_64
-            cross: mingw-w64-qt.ini
-            qt: mingw_64_posix
-          - cpu: arm64
-            arch: aarch64
-            cross: mingw-w64-qt-aarch64.ini
-            qt: llvm_mingw_arm64
+        include: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/ccache
+      CCACHE_MAXSIZE: 200M
+      CCACHE_COMPRESS: '1'
+      CHIMERA_NESTED_CACHE: ${{ github.workspace }}/build/deps/nested-windows-${{ matrix.cpu }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: false
 
-      - name: Check out what the build needs
+      - name: Check out extern submodules
         run: git submodule update --init --recursive extern
 
       - name: Install build dependencies
-        # and the libraries the Linux Qt's tools load as they run during a
-        # build of Qt (qsb, the shader baker, is a Qt GUI program), and the
-        # fonts the window's tests draw with on Linux, for the pack
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends meson ninja-build build-essential cmake pkg-config \
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
+            meson ninja-build build-essential cmake pkg-config ccache \
             python3 python3-venv libegl1 libgl1 libfontconfig1 libxkbcommon0 fonts-dejavu-core nasm
-          if [ "${{ matrix.cpu }}" = x64 ]; then sudo apt-get install -y --no-install-recommends mingw-w64; fi
+          if [ "${{ matrix.cpu }}" = x64 ]; then
+            sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends mingw-w64
+          fi
 
-      - name: llvm-mingw (pinned, checked by its SHA256)
+      - name: llvm-mingw (pinned, checked by SHA256)
         if: matrix.cpu == 'arm64'
         run: tools/fetch-llvm-mingw.sh "$HOME/llvm-mingw" >> "$GITHUB_PATH"
 
@@ -278,8 +323,6 @@ jobs:
         id: qt-cache
         uses: actions/cache/restore@v6
         with:
-          # the release's (release.yml): the Linux Qt (aqt) whose tools run
-          # during the build, and the Windows Qt that ships
           path: |
             ~/qt/6.12.0/gcc_64
             ~/qt/aqt-venv
@@ -297,7 +340,7 @@ jobs:
           fi
           ./tools/build-qt-windows.sh "$HOME/qt/6.12.0/gcc_64" "$HOME/qt-src" "$HOME/qt-ship/${{ matrix.qt }}" ${{ matrix.cpu }}
 
-      - name: Keep the Qt just built, even if a later step fails
+      - name: Save Qt cache immediately after building
         if: steps.qt-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
@@ -307,26 +350,38 @@ jobs:
             ~/qt-ship/${{ matrix.qt }}
           key: ${{ steps.qt-cache.outputs.cache-primary-key }}
 
-      - name: Cache the ffmpeg the bundle ships (x64)
+      - name: Cache vendored shared libraries (zstd, SDL3, OpenAL Soft)
+        uses: actions/cache@v6
+        with:
+          path: build/deps/nested-windows-${{ matrix.cpu }}
+          key: nested-v1-windows-${{ matrix.cpu }}-${{ needs.preflight.outputs.nested_hash }}-${{ hashFiles('meson.build', 'extern/meson/**', 'tools/fetch-llvm-mingw.sh') }}
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-v1-windows-${{ matrix.cpu }}-${{ needs.preflight.outputs.cache_day }}
+          restore-keys: |
+            ccache-v1-windows-${{ matrix.cpu }}-
+
+      - name: Cache ffmpeg (x64)
         if: matrix.cpu == 'x64'
         uses: actions/cache@v6
         with:
-          # the release's (release.yml): tools/build-ffmpeg.sh keeps what it
-          # built under a name made from its CPU and its own hash
           path: build/deps/ffmpeg-windows-x64-*
           key: ffmpeg-windows-x64-${{ hashFiles('tools/build-ffmpeg.sh') }}
 
-      - name: Cache the ffmpeg the bundle ships (arm64)
+      - name: Cache ffmpeg (arm64)
         if: matrix.cpu == 'arm64'
         uses: actions/cache@v6
         with:
           path: build/deps/ffmpeg-windows-arm64-*
           key: ffmpeg-windows-arm64-${{ hashFiles('tools/build-ffmpeg.sh', 'tools/fetch-llvm-mingw.sh') }}
 
-      - name: ffmpeg, for Encode Video's tests (once; then cached)
+      - name: Build or restore ffmpeg (for Encode Video tests)
         run: tools/build-ffmpeg.sh windows build/ffmpeg-windows ${{ matrix.cpu }}
 
-      - name: The synthetic test core, for this CPU
+      - name: Download synth package from synth-level-a
         uses: actions/download-artifact@v8
         with:
           name: synth-core-${{ matrix.arch }}
@@ -336,27 +391,38 @@ jobs:
         run: |
           host="$HOME/qt/6.12.0/gcc_64"
           export PATH="$host/libexec:$host/bin:$PATH"
-          # pkg-config is pointed at the Windows Qt by a second cross file
-          printf "[properties]\npkg_config_libdir = ['%s/lib/pkgconfig']\n" "$HOME/qt-ship/${{ matrix.qt }}" > qt-pkgconfig.ini
+          if [ "${{ matrix.cpu }}" = x64 ]; then
+            cc_bin='x86_64-w64-mingw32-gcc-posix'
+            cxx_bin='x86_64-w64-mingw32-g++-posix'
+          else
+            cc_bin='aarch64-w64-mingw32-clang'
+            cxx_bin='aarch64-w64-mingw32-clang++'
+          fi
+          cat > qt-pkgconfig.ini <<EOF
+          [binaries]
+          c = ['ccache', '$cc_bin']
+          cpp = ['ccache', '$cxx_bin']
+
+          [properties]
+          pkg_config_libdir = ['$HOME/qt-ship/${{ matrix.qt }}/lib/pkgconfig']
+          EOF
           meson setup build/meson-windows --prefix "$PWD/build" --libdir dll -Dqt_ui=enabled \
             --cross-file extern/meson/${{ matrix.cross }} --cross-file qt-pkgconfig.ini
           meson compile -C build/meson-windows
+          ccache -s || true
 
-      - name: The window, staged as the release's bundle is
+      - name: Stage Windows bundle
         run: |
           python3 tools/stage-qt-windows.py --cpu ${{ matrix.cpu }} build/meson-windows build/meson-windows \
             "$HOME/qt-ship/${{ matrix.qt }}" build/bundle-windows build/ffmpeg-windows/ffmpeg.exe
 
-      - name: Pack the tests
+      - name: Pack tests
         run: |
           if [ "${{ matrix.cpu }}" = x64 ]; then
             set -- --runtime "$(ls -d /usr/lib/gcc/x86_64-w64-mingw32/*-posix | sort -V | tail -1)" --runtime /usr/x86_64-w64-mingw32/lib
           else
             set -- --runtime "$(dirname "$(dirname "$(command -v aarch64-w64-mingw32-clang)")")/aarch64-w64-mingw32/bin"
           fi
-          # and Qt's own folder, for its test library, which the bundle does not carry;
-          # and the fonts the window's tests draw with on Linux, so that on
-          # Windows they measure the same text
           host="$HOME/qt/6.12.0/gcc_64" fonts=/usr/share/fonts/truetype/dejavu
           PATH="$host/libexec:$host/bin:$PATH" python3 tools/export-tests.py build/meson-windows build/windows-tests "$@" \
             --runtime "$HOME/qt-ship/${{ matrix.qt }}/bin" --bundle build/bundle-windows \
@@ -371,22 +437,16 @@ jobs:
           retention-days: 3
 
   windows-test:
-    # The tests of each Windows build, on a Windows machine of its CPU: what
-    # Chimera's own engine, view models and window do on Windows, which no
-    # Linux job can show (the files, the threads, the guest calls, the fault
-    # handler, the window's Qt as the bundle carries it)
-    name: windows ${{ matrix.cpu }} (tests on ${{ matrix.runner }})
-    needs: windows
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # Runs the packed Windows tests in parallel on a Windows runner of each CPU.
+    name: windows ${{ matrix.cpu }} (tests on ${{ matrix.win_runner }})
+    needs: [preflight, windows]
+    if: needs.preflight.outputs.code == 'true'
+    runs-on: ${{ matrix.win_runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - cpu: x64
-            runner: windows-2025
-          - cpu: arm64
-            runner: windows-11-arm
+        include: ${{ fromJson(needs.preflight.outputs.windows_matrix) }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -397,15 +457,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run the tests
+      - name: Run tests in parallel
         working-directory: windows-tests
         run: python run-tests.py .
 
-      - name: Keep the tests' output
+      - name: Upload test logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: windows-test-logs-${{ matrix.cpu }}
           path: windows-tests/logs/
           retention-days: 7
-
