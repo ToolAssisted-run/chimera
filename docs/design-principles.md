@@ -29121,12 +29121,12 @@ and file included: 9.8 frames a second with "YouTube landscape, sharp", 185 to
 
 ---
 
-### A Linux build can use the system's libraries (2026-12-29)
+### A Linux build can use the system's libraries (user-decided, 2026-12-29)
 
 Chimera builds five libraries from `extern/`: Lua, SQLite, zstd, SDL3 and
 OpenAL Soft. A distribution's package had to download and build them all, even
 where the system already has them. The new build option `system_libraries`
-names the ones to take from the system instead (chosen by the contributor).
+names the ones to take from the system instead (owner-approved, PR #893).
 Each one named is neither built nor installed, and its submodule is not needed.
 
 - The option is empty by default, so Chimera's own builds and releases do not
