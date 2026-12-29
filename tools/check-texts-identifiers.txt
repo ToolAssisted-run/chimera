@@ -415,3 +415,6 @@ navigate(int,bool)
 
 # miniBox's words before a core's last lines, looked for to lay them out (session_vm.cpp: stoppedReasonText)
 . It said:
+
+# a line of Linux's /proc/cpuinfo, read for the name of the processor (host_machine.cpp)
+model name
