@@ -2,7 +2,8 @@
  * many small steps, each well short of a wheel's notch (120), and the roll
  * counted each alone as nothing, so only a fast, wide swipe moved it. What
  * is short of a notch is kept for the next step now, and a trackpad's pixels
- * move the roll a row for each row's height. */
+ * move the roll a row for each row's height. On Wayland, where a mouse's
+ * wheel says pixels too, wheel and trackpad both go by their angle. */
 #include <QGuiApplication>
 #include <QWheelEvent>
 
@@ -31,9 +32,9 @@ public:
 	chimera::vm::Value cell(int64_t, int32_t) const override { return {}; }
 };
 
-void wheel(chimera::qt::PianoRollItem &roll, QPoint pixels, QPoint angle)
+void wheel(chimera::qt::PianoRollItem &roll, QPoint pixels, QPoint angle, Qt::ScrollPhase phase = Qt::ScrollUpdate)
 {
-	QWheelEvent e(QPointF(10, 10), QPointF(10, 10), pixels, angle, Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+	QWheelEvent e(QPointF(10, 10), QPointF(10, 10), pixels, angle, Qt::NoButton, Qt::NoModifier, phase, false);
 	QCoreApplication::sendEvent(&roll, &e);
 }
 
@@ -89,6 +90,26 @@ int main(int argc, char **argv)
 	roll.setTopRow(1);
 	for (int i = 0; i < 5 * h; i++) wheel(roll, QPoint(0, 1), QPoint(0, 1));
 	CHECK(roll.topRow() == 0);
+
+	/* on Wayland (the platform is what decides it; this test runs with none).
+	 * A mouse's wheel says 15 pixels beside a notch's 120, and has no phase:
+	 * it scrolls its 6 rows */
+	CHECK(roll.property("followPixels").toBool());
+	roll.setProperty("followPixels", false);
+	roll.setTopRow(100);
+	wheel(roll, QPoint(0, -15), QPoint(0, -120), Qt::NoScrollPhase);
+	CHECK(roll.topRow() == 106);
+	for (int i = 0; i < 3; i++) wheel(roll, QPoint(0, 15), QPoint(0, 120), Qt::NoScrollPhase);
+	CHECK(roll.topRow() == 88);
+	/* a trackpad's swipe says 12 of angle a pixel: 30 pixels are 3 notches,
+	 * as they are through XWayland, which says the angle alone */
+	roll.setTopRow(100);
+	for (int i = 0; i < 15; i++) wheel(roll, QPoint(0, -2), QPoint(0, -24));
+	CHECK(roll.topRow() == 118);
+	roll.setTopRow(100);
+	for (int i = 0; i < 15; i++) wheel(roll, QPoint(), QPoint(0, -24), Qt::NoScrollPhase);
+	CHECK(roll.topRow() == 118);
+	roll.setProperty("followPixels", true);
 
 	/* the keys (issue 542), with no rows: nothing to move */
 	CHECK(!roll.navigate(Qt::Key_Down, false));
