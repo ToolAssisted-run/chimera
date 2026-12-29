@@ -29036,3 +29036,25 @@ behind core nightlies for 100-120 minutes.
   cached miniBox build, added `ccache` and vendored shared-library caching for
   Linux and Windows builds, moved the daily schedule to `02:00 UTC`, and
   switched push/PR runs to x64 with arm64 on schedule and `workflow_dispatch`.
+
+---
+
+### A bug report names the processor on ARM Linux (2026-12-29)
+
+Help > Report an Issue gives the computer's processor (issue 277). On Linux
+the engine read the name with the `cpuid` instruction alone, which only x86
+processors have, so on ARM the line was left without one. There the engine now
+takes the `model name` line of `/proc/cpuinfo`, and on a kernel without that
+line, as many for ARM are, the computer's own name in
+`/proc/device-tree/model`. That name is the computer's and not the
+processor's, but it often says the processor too. A list of names by the
+processor's number, as `lscpu` keeps, was not made: every new processor would
+need a line in it.
+
+**Tested.** The engine's `test_host_machine.cpp`, on two computers running
+Linux. A MacBook Pro with an M5 Pro, whose kernel has the line, gives "Apple M5
+Pro". A MacBook Pro with an M1, whose kernel does not, gives "Apple MacBook Pro
+(13-inch, M1, 2020)". The test did not notice a missing name on the second, and
+now does: it fails on both with the old code. It compares with the same files
+the engine reads, so it shows that the name is read whole, not that the system
+is right.

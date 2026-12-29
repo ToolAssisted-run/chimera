@@ -30,6 +30,7 @@ int main()
 
 #ifdef __linux__
 	/* the kernel's own words: "model name : <the brand string>" */
+	bool named = false;
 	if (FILE *f = std::fopen("/proc/cpuinfo", "r"))
 	{
 		char line[512];
@@ -41,10 +42,21 @@ int main()
 			while (!kernel.empty() && kernel.front() == ' ') kernel.erase(0, 1);
 			std::printf("the kernel's: \"%s\"\n", kernel.c_str());
 			assert(kernel == name);
+			named = true;
 			break;
 		}
 		std::fclose(f);
 	}
+	/* a kernel that does not say it (many for ARM): the computer's name, where it has one */
+	if (!named)
+		if (FILE *f = std::fopen("/proc/device-tree/model", "r"))
+		{
+			char model[256] = {};
+			const size_t got = std::fread(model, 1, sizeof model - 1, f);
+			std::fclose(f);
+			std::printf("the computer's: \"%s\"\n", model);
+			assert(got > 0 && name == model);
+		}
 #endif
 	std::printf("host machine: ok\n");
 	return 0;
