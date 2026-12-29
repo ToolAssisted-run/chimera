@@ -40,6 +40,10 @@ void loadOnce()
 		void *lib = openLibraryBesideUs("libzstd.dll", false, g_error);
 #elif defined(__APPLE__)
 		void *lib = openLibraryBesideUs("libzstd.dylib", true, g_error);
+#elif defined(CHIMERA_SYSTEM_ZSTD)
+		/* the system's (-Dsystem_libraries), by the name programs run with:
+		 * libzstd.so alone may come only with its files for developers */
+		void *lib = openLibraryBesideUs("libzstd.so.1", true, g_error);
 #else
 		void *lib = openLibraryBesideUs("libzstd.so", true, g_error);
 #endif

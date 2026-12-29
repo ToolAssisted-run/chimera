@@ -3722,6 +3722,8 @@ SQL.writecommand("insert into rewards (action, score) values ('jump', 1.5)")
 SQL.writecommand("insert into rewards (action, score) values ('run', null)")
 local rows = SQL.readcommand("select * from rewards")
 console.log("sql", created, opened, made, rows["ID 0"], rows["action 1"], rows["score 0"], rows["score 1"], SQL.readcommand("select * from rewards where ID = 9"), SQL.writecommand("nonsense"))
+SQL.writecommand("create table runs (reward integer references rewards (ID))")
+console.log("sqlforeign", SQL.writecommand("insert into runs values (1)"), SQL.writecommand("insert into runs values (9)"))
 os.remove(db) os.remove(db .. "-wal") os.remove(db .. "-shm")
 userdata.set("lives", 3)
 userdata.set("name", "walker")
@@ -3759,6 +3761,8 @@ while true do emu.frameadvance() end
 	CHECK_TEXT(said("forms "), "forms True abc a 1 90 False 0 67174915");
 	CHECK_TEXT(said("sqlbefore "), "sqlbefore Database not open. Database not open.");
 	CHECK_TEXT(said("sql "), "sql Database Created Successfully Database Opened Successfully Command ran successfully 1 run 1.5 nil No rows found near \"nonsense\": syntax error");
+	/* a row that names one that is not there is refused, whichever SQLite this is */
+	CHECK_TEXT(said("sqlforeign "), "sqlforeign Command ran successfully FOREIGN KEY constraint failed");
 	CHECK(said("comm ").rfind("comm 5 hello 3 3 8 9 PNG bytes False ", 0) == 0 && said("comm ").find("there is no memory-mapped file") != std::string::npos);
 	/* the shared memory made, let go (the script runs again below: that run's too, at the end) */
 	auto unshare = [&] {

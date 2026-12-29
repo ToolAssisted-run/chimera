@@ -271,7 +271,7 @@ meson compile -C build/meson-linux && meson install -C build/meson-linux
 
 The build folder can be anywhere, inside the source tree or outside it; the witness test script looks for `build/meson-linux`.
 
-Linux needs meson, ninja, cmake, gcc and Qt 6.12 (Core, Gui, Qml, Quick, QuickControls2).
+Linux needs meson, ninja, cmake, gcc and Qt 6.12 (Core, Gui, Qml, Quick, QuickControls2). A distribution's package can [use the system's libraries](docs/platforms.md#with-the-systems-libraries-linux).
 
 The Windows builds also need mingw-w64 (x86_64) or llvm-mingw (aarch64, `tools/fetch-llvm-mingw.sh`).
 
