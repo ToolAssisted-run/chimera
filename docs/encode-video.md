@@ -111,6 +111,9 @@ command box is still what the encode uses, and an edit to it makes the
 Preset box say "Your own command". A command typed that is a preset's shows
 that preset.
 
+The last preset, "Lossless 16x for pixel games", is encoded by Chimera itself;
+the section below says how.
+
 Every file is written in the shape the machine shows its picture in, not the
 shape of its pixels: a PC-98's 640x400 picture, shown 4:3, is written as
 640x400 with pixels 5:6 wide to high, so it plays at 4:3 (issue 375). The
@@ -130,6 +133,43 @@ The default MP4 stores colour at half the width and height of the picture
 (YUV 4:2:0), as most players need, so a dither of two colours one pixel
 apart becomes their average. The 4:4:4 and lossless presets keep it; the
 default stays 4:2:0 because it plays everywhere (owner, 2026-10-28).
+
+## Lossless 16x, encoded by Chimera
+
+H.264 describes a picture in blocks of 16x16 pixels. With each pixel of the
+machine made one such block, a block has a single colour: the same as in the
+last frame, the same as a block of the last frame some whole pixels away
+(scrolling), or a new colour. Chimera compares the machine's own small
+pictures and writes the H.264 directly (`h264_blocks.cpp`), so the large
+picture is never made.
+
+- **The command** is `-c:v chimera_16x -c:a aac -b:a 384k -f mp4`.
+  `chimera_16x` is not a name ffmpeg knows: Chimera encodes the video, tells
+  ffmpeg `copy` in that word's place, and puts the H.264 in the NUT stream
+  where the raw pictures would be. The sound and the container may be changed
+  in the command (`-c:a flac -f matroska`), but filters (`-vf`) cannot be
+  used, because ffmpeg does not decode the video.
+- **What lossless means here.** Each colour is turned into 8-bit YUV once
+  (BT.709, limited range) and rounded to the nearest level, as in every 4:2:0
+  video. After that every block decodes to exactly that colour, and a dither
+  stays a dither, since a block has one colour. The RGB presets are the ones
+  that keep the exact RGB values.
+- **The picture** may be up to 256x544 pixels (4096x8704 in the video), at up
+  to 120 frames a second: H.264 level 6.0 to 6.2. A larger one is refused with
+  a message that says its size. Resize to and One file at the largest size
+  work, at the machine's scale.
+- **The shape of a pixel** is written in the H.264 stream and in the file.
+  No pixel is resized to make the shape: a NES's 256x240 is always 4096x3840,
+  and a player that reads the shape shows it as wide as the machine does.
+- **Capture Lua** works at the machine's own size. **Capture OSD** does not,
+  as it is the window's picture, and neither does **Frame rate to**, which
+  ffmpeg does by repeating pictures. Start Encode says so when either is
+  ticked.
+- **Playing it** needs a decoder that takes H.264 level 6. ffmpeg's does; not
+  every graphics card's does.
+
+`test-h264-blocks` writes noise, scrolling, still and mixed pictures of many
+sizes, decodes them with the ffmpeg the build ships and compares every pixel.
 
 ## Markers, not frame numbers
 

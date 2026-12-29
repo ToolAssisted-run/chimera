@@ -68,7 +68,7 @@ void packet(std::vector<uint8_t> &out, uint64_t startCode, const std::vector<uin
 } // namespace
 
 NutMuxer::NutMuxer(int32_t width, int32_t height, int64_t fpsNum, int64_t fpsDen, int32_t sampleRate, int32_t channels, Sink sink,
-	int64_t sarNum, int64_t sarDen)
+	int64_t sarNum, int64_t sarDen, const std::vector<uint8_t> &h264Headers)
 	: sink_(std::move(sink)), fpsNum_(fpsNum), fpsDen_(fpsDen), sampleRate_(sampleRate), channels_(channels)
 {
 	/* the time bases must be relatively prime */
@@ -102,20 +102,21 @@ NutMuxer::NutMuxer(int32_t width, int32_t height, int64_t fpsNum, int64_t fpsDen
 	std::vector<uint8_t> video;
 	varU(video, 0); /* stream id */
 	varU(video, 0); /* video */
-	bytes(video, "BGRA", 4);
+	const bool h264 = !h264Headers.empty();
+	bytes(video, h264 ? "H264" : "BGRA", 4);
 	varU(video, 0); /* time base 0 */
 	varU(video, 8); /* msb pts shift */
 	varU(video, 1); /* max pts distance */
 	varU(video, 0); /* decode delay */
 	varU(video, 1); /* FLAG_FIXED_FPS */
-	bytes(video, "", 0);
+	bytes(video, h264Headers.data(), h264Headers.size());
 	varU(video, static_cast<uint64_t>(width));
 	varU(video, static_cast<uint64_t>(height));
 	/* a pixel's shape: a picture shown wider or narrower than its pixels
 	 * (a PC-98's 640x400 shown 4:3) plays in that shape (issue 375) */
 	varU(video, static_cast<uint64_t>(sarNum > 0 && sarDen > 0 ? sarNum : 1)); /* sample width and height */
 	varU(video, static_cast<uint64_t>(sarNum > 0 && sarDen > 0 ? sarDen : 1));
-	varU(video, 18); /* full range rec709 */
+	varU(video, h264 ? 2 : 18); /* rec709: limited range, full range */
 	packet(out, kStream, video);
 	std::vector<uint8_t> audio;
 	varU(audio, 1); /* stream id */
@@ -135,7 +136,7 @@ NutMuxer::NutMuxer(int32_t width, int32_t height, int64_t fpsNum, int64_t fpsDen
 	emit(out);
 }
 
-NutMuxer::Frame NutMuxer::makeFrame(const uint8_t *payload, size_t size, uint64_t pts, uint64_t num, uint64_t den, int streamIndex)
+NutMuxer::Frame NutMuxer::makeFrame(const uint8_t *payload, size_t size, uint64_t pts, uint64_t num, uint64_t den, int streamIndex, bool key)
 {
 	Frame f;
 	f.pts = pts;
@@ -147,7 +148,7 @@ NutMuxer::Frame NutMuxer::makeFrame(const uint8_t *payload, size_t size, uint64_
 	packet(f.bytes, kSyncpoint, sync);
 	std::vector<uint8_t> header;
 	header.push_back(0); /* frame code */
-	uint64_t flags = 1 << 0 /* key */ | 1 << 3 /* coded pts */ | 1 << 4 /* stream id */ | 1 << 5 /* size msb */ | 1 << 6 /* checksum */;
+	uint64_t flags = (key ? 1 : 0) | 1 << 3 /* coded pts */ | 1 << 4 /* stream id */ | 1 << 5 /* size msb */ | 1 << 6 /* checksum */;
 	if (size == 0) flags |= 1 << 1; /* end of relevance */
 	varU(header, flags);
 	varU(header, static_cast<uint64_t>(streamIndex));
@@ -174,10 +175,20 @@ bool NutMuxer::emit(const std::vector<uint8_t> &out)
 
 bool NutMuxer::writeVideo(const uint32_t *pixels, size_t count)
 {
+	return queueVideo(reinterpret_cast<const uint8_t *>(pixels), count * 4, true);
+}
+
+bool NutMuxer::writeH264(const std::vector<uint8_t> &frame, bool key)
+{
+	return queueVideo(frame.data(), frame.size(), key);
+}
+
+/* a frame of the picture; an empty one ends it */
+bool NutMuxer::queueVideo(const uint8_t *payload, size_t size, bool key)
+{
 	if (videoDone_) return false;
-	if (count == 0) videoDone_ = true;
-	Frame f = makeFrame(reinterpret_cast<const uint8_t *>(pixels), count * 4, videoPts_++, static_cast<uint64_t>(fpsDen_),
-		static_cast<uint64_t>(fpsNum_), 0);
+	if (size == 0) videoDone_ = true;
+	Frame f = makeFrame(payload, size, videoPts_++, static_cast<uint64_t>(fpsDen_), static_cast<uint64_t>(fpsNum_), 0, key);
 	videoQueue_.push_back(std::move(f));
 	const Frame &mine = videoQueue_.back();
 	while (!audioQueue_.empty() && atOrBefore(audioQueue_.front(), mine))

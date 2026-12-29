@@ -29085,3 +29085,34 @@ Pro". A MacBook Pro with an M1, whose kernel does not, gives "Apple MacBook Pro
 now does: it fails on both with the old code. It compares with the same files
 the engine reads, so it shows that the name is read whole, not that the system
 is right.
+## A lossless 16x preset that Chimera encodes itself (user-decided, 2026-12-29)
+
+File > Encode Video has a tenth preset, "Lossless 16x for pixel games": every
+pixel of the machine becomes a block of 16x16 pixels, and nothing is lost
+after the colours are turned into YUV. No other preset and no default changed.
+How it works and what it takes is in [encode-video.md](encode-video.md).
+
+With one colour a block, the H.264 of a frame can be written from the
+machine's small picture: 61,440 pixels to compare for a 256x240 picture,
+instead of 15.7 million to encode. An ordinary encoder is handed the large
+picture and cannot be told how it was made.
+
+Design decisions (approved by the owner):
+
+- **It is a word in the command.** A preset is an ffmpeg command a person can
+  read and change, so `chimera_16x` stands where an encoder's name does, and
+  Chimera gives ffmpeg `copy` there.
+- **NUT carries the H.264**, so the sound, the frame rate and the shape of a
+  pixel reach ffmpeg as before. The ffmpeg shipped has no reader for bare
+  H.264.
+- **At most 256 pixels wide**, 4096 in the video. A wider picture is refused
+  with a message, because few decoders take a larger video and a smaller scale
+  could not use whole blocks.
+- **Capture OSD and Frame rate to are refused at Start.** The first is the
+  window's picture, and the second needs ffmpeg to decode.
+- **No other encoder's or decoder's source was copied.** The few codes the
+  blocks need are written out in `h264_blocks.cpp`.
+
+Measured on 3,000 frames of a NES game (Gradius) on one busy 6-core PC, sound
+and file included: 9.8 frames a second with "YouTube landscape, sharp", 185 to
+194 with this. Looking for scrolling makes that file 14.7 MB instead of 38.1.
