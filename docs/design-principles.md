@@ -29055,9 +29055,9 @@ carries pixels. On Wayland every one does, a mouse wheel's too.
 **What changed.** On Wayland the roll goes by the angle, for the wheel and the
 trackpad alike, so "Wheel scroll speed" sets the speed of both, as it does
 through XWayland. Everywhere else nothing changes: on a Mac a trackpad still
-moves the roll by the distance it says (user-decided, 2026-11-07). That
-Wayland trackpads do not follow that rule was chosen by the contributor, and
-is put to the owner in the pull request.
+moves the roll by the distance it says (user-decided, 2026-11-07). Wayland
+trackpads following the angle rule was approved by the owner (user-decided,
+2026-12-29, PR #891).
 
 **Tested.** "roll wheel" sends the events Qt 6.12.1 makes on Wayland from a
 wheel and from a trackpad, and the angle-only events XWayland gives for the
@@ -29066,6 +29066,7 @@ compositor with no screen moved the roll 6 rows a notch on Wayland (about half
 a row before), and as the official bundle does through XWayland. Tried by hand
 on a 16-inch MacBook Pro (M5 Pro) running Linux under niri, on Wayland and
 through XWayland, with its touchpad and with a Logitech G502 SE mouse.
+
 ### A bug report names the processor on ARM Linux (2026-12-29)
 
 Help > Report an Issue gives the computer's processor (issue 277). On Linux
@@ -29085,6 +29086,7 @@ Pro". A MacBook Pro with an M1, whose kernel does not, gives "Apple MacBook Pro
 now does: it fails on both with the old code. It compares with the same files
 the engine reads, so it shows that the name is read whole, not that the system
 is right.
+
 ## A lossless 16x preset that Chimera encodes itself (user-decided, 2026-12-29)
 
 File > Encode Video has a tenth preset, "Lossless 16x for pixel games": every
