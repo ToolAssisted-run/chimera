@@ -104,6 +104,41 @@ out, as Ikemen GO leaves out the Intel Mac.
 - **ffmpeg** is built for each by `tools/build-ffmpeg.sh`
   ([encode-video.md](encode-video.md)).
 
+### With the system's libraries (Linux)
+
+Chimera carries five libraries in `extern/` and builds them itself. A
+distribution's package can use the system's instead, any or all of them:
+
+```sh
+git submodule update --init --recursive extern/chimera-common-minibox
+meson setup build/meson-linux --prefix "$PWD/build" --libdir dll -Dqt_ui=enabled \
+  -Dsystem_libraries=lua,openal,sdl3,sqlite,zstd
+```
+
+A library named there is neither built nor installed, and its submodule is not
+needed. Meson looks for each with pkg-config and stops when one is missing.
+
+| Name | What Chimera uses it for | How it is used |
+|---|---|---|
+| `lua` | Lua scripts; it must be Lua 5.4 | linked |
+| `sqlite` | the `SQL` functions of Lua scripts | linked |
+| `openal` | sound | opened when Chimera runs |
+| `sdl3` | gamepads and joysticks | opened when Chimera runs |
+| `zstd` | packing savestates | opened when Chimera runs |
+
+A package must name the last three among what it depends on: a tool that looks
+at what the program is linked to does not see them. Chimera's own releases use
+the libraries in `extern/`, and those are the versions its CI tests.
+
+A build makes the tests too, which take longer to compile than Chimera. A
+package that does not run them can name what it wants:
+
+```sh
+meson compile -C build/meson-linux ./source/ui/chimera:executable \
+  chimera-run chimera-mcp miniboxhost
+meson install -C build/meson-linux --no-rebuild
+```
+
 ## What is tested, and where
 
 The tests run on GitHub's machines with the synthetic test core

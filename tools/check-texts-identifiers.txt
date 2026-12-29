@@ -340,6 +340,7 @@ query is empty
 Could not create 
 PRAGMA journal_mode = 'wal'
 PRAGMA synchronous = 'off'
+PRAGMA foreign_keys = 1
 PRAGMA read_uncommitted = 1
 out of memory
 
