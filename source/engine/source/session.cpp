@@ -2025,7 +2025,7 @@ bool chimera::sessionStopGuestNow(ce_session *s, const char *reason)
 {
 	if (s == nullptr || s->host == nullptr || s->host->wbx_stop_guest == nullptr || s->obj == nullptr) return false;
 	chimera::WbxReturn r{};
-	s->host->wbx_stop_guest(s->obj, reason != nullptr ? reason : "stopped by chimera-mcp", &r);
+	s->host->wbx_stop_guest(s->obj, reason != nullptr ? reason : "", &r);
 	return true;
 }
 

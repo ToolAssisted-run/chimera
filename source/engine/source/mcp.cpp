@@ -5146,30 +5146,34 @@ McpResult toolTryInput(Service &sv, ce_session *s, const cJSON *arguments,
 	}
 	sv.trying = false;
 	ce_session_hold_callbacks(s, 0);
-	if (stopped)
+	std::string png;
+	int32_t outWidth = 0, outHeight = 0;
+	if (!stopped)
+	{
+		cJSON_AddNumberToObject(out, "from_frame", static_cast<double>(from));
+		cJSON_AddNumberToObject(out, "frames_played", static_cast<double>(played));
+		cJSON_AddNumberToObject(out, "lag_frames", static_cast<double>(lag));
+		if (!died.empty()) cJSON_AddStringToObject(out, "core_stopped", died.c_str());
+		if (died.empty()) cJSON_AddItemToObject(out, "values", readAll());
+		if (each != nullptr) cJSON_AddItemToObject(out, "each_frame", each);
+		if (picture && died.empty() && ce_session_video(s) != nullptr)
+			pngOf(ce_session_video(s), ce_session_video_width(s), ce_session_video_height(s), maxWidth, png, outWidth, outHeight);
+	}
+	else
 	{
 		cJSON_Delete(each);
 		cJSON_Delete(out);
-		for (size_t b = 64; b < buttonCount; b++) ce_session_set_button(s, static_cast<int32_t>(b), 0);
-		const bool back = ce_session_load_movie_state(s, kept.data(), kept.size()) == 0;
-		ce_session_take_loaded_low(s);
-		if (!back) return mcpError(std::string("The machine could not be put back after stopping: ") + ce_session_last_error(s));
-		return mcpError("try_input was stopped at frame " + std::to_string(from + played) + ".");
+		out = nullptr;
 	}
-	cJSON_AddNumberToObject(out, "from_frame", static_cast<double>(from));
-	cJSON_AddNumberToObject(out, "frames_played", static_cast<double>(played));
-	cJSON_AddNumberToObject(out, "lag_frames", static_cast<double>(lag));
-	if (!died.empty()) cJSON_AddStringToObject(out, "core_stopped", died.c_str());
-	if (died.empty()) cJSON_AddItemToObject(out, "values", readAll());
-	if (each != nullptr) cJSON_AddItemToObject(out, "each_frame", each);
-	std::string png;
-	int32_t outWidth = 0, outHeight = 0;
-	if (picture && died.empty() && ce_session_video(s) != nullptr)
-		pngOf(ce_session_video(s), ce_session_video_width(s), ce_session_video_height(s), maxWidth, png, outWidth, outHeight);
 	for (size_t b = 64; b < buttonCount; b++) ce_session_set_button(s, static_cast<int32_t>(b), 0);
 	/* the machine back as it was: the agent's writes before the try are in that state too */
 	const bool back = ce_session_load_movie_state(s, kept.data(), kept.size()) == 0;
 	ce_session_take_loaded_low(s);
+	if (stopped)
+	{
+		if (!back) return mcpError(std::string("The machine could not be put back after stopping: ") + ce_session_last_error(s));
+		return mcpError("try_input was stopped at frame " + std::to_string(from + played) + ".");
+	}
 	cJSON_AddBoolToObject(out, "restored", back);
 	McpResult result = textResult(out);
 	if (!png.empty())
