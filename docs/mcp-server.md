@@ -704,9 +704,21 @@ not load anyone's code (owner, 2026-12-09), so:
   seconds, with the seconds it has run. Some programs wait longer for a call
   that does.
 - **Without a window** the machine is `chimera-mcp`'s own and runs one call
-  at a time: a call that waits 25 seconds for it is answered that the
-  machine is busy. A call the agent cancels while it waits is not run; one
-  already running there runs to its end.
+  at a time: a call that waits 25 seconds for it (or its own `timeout_ms`,
+  whichever is shorter) is answered that the machine is busy. `ping` answers
+  at once, and `status` also answers at once while a call is running with
+  live progress (`busy: true`, `tool`, `stage`, `frame`, `target_frame`,
+  `elapsed_ms`, `stalled_ms`). `notifications/cancelled` stops a running
+  multi-frame call between frames (`seek`, `load_branch`, `advance_until`,
+  `try_input`, `capture_series`, `diff_memory`, `search_steps`,
+  `trace_memory`, `trace_cpu`), and `notifications/progress` carries the
+  live stage and frame count (for example
+  `load_branch: seeking to branch frame 2210/3370 (10 s)`). Optional bounds
+  and stderr heartbeats can be turned on with `--timeout <ms>`
+  (`CHIMERA_MCP_REQUEST_TIMEOUT`), `--stall-timeout <ms>`
+  (`CHIMERA_MCP_STALL_TIMEOUT`), `--heartbeat <ms>`
+  (`CHIMERA_MCP_HEARTBEAT`), and per-call `timeout_ms` on any tool (issue
+  897; all off by default).
 - **Nothing system-specific.** No tool names a system, a control or a core.
   Names are whatever the opened core declares.
 
@@ -785,6 +797,37 @@ What is different from the window:
   protocol stream: a line of it there broke the agent's reading of every
   answer after it (2026-10-18). `chimera-mcp` keeps standard output for the
   protocol and sends everything else to standard error.
+- **Bounds, stall watchdog, and stderr heartbeats (issue 897).** All three
+  are off by default (`0`) so slow cores are not interrupted unless asked:
+  - `--timeout <ms>` (or `CHIMERA_MCP_REQUEST_TIMEOUT`): default time limit
+    for each call in milliseconds. Any tool also accepts an optional
+    `timeout_ms` argument that overrides this default for that call (`0`
+    disables the default for that call).
+  - `--stall-timeout <ms>` (or `CHIMERA_MCP_STALL_TIMEOUT`): stops a call if
+    neither the emulated frame count nor the stage advances for that many
+    milliseconds.
+  - `--heartbeat <ms>` (or `CHIMERA_MCP_HEARTBEAT`): writes a progress line
+    to standard error every `<ms>` milliseconds while a call is running.
+  When a limit trips, `chimera-mcp` logs a diagnostic line to standard error
+  and first requests a clean stop between frames (`ce_session_seek_stop` and
+  per-frame checks in `try_input`, `advance_until`, `capture_series`,
+  `diff_memory`, `search_steps`, `trace_memory`, and `trace_cpu`). A call
+  stopped between frames returns a structured error JSON (`error` set to
+  `"timeout"` or `"stall"`, `tool`, `stage`, `frame`, `target_frame`,
+  `elapsed_ms`, `stalled_ms`, `recoverable: true`) and leaves the session
+  usable. If a core hangs inside a single frame and does not return within
+  the stop grace window, `chimera-mcp` asks miniBox (`wbx_stop_guest`) to
+  halt the hung guest; if even that does not return, it marks the server
+  wedged, returns `recoverable: false`, refuses later calls with
+  `error: "wedged"` (while `status` still answers immediately with
+  `wedged: true`), and exits without hanging when standard input closes.
+- **Windows miniBox `%fs` lines on standard error.** On Windows 11 x64,
+  stderr may print `miniBox: the OS does not keep the guest %fs ...;
+  reinstalling it` or `miniBox: guest %fs was 0000000000000000 ... -
+  something outside a fault took it`. Both messages are expected and
+  harmless: Windows clears `%fs` on normal thread switches and miniBox
+  restores the guest's thread pointer automatically on the next fault or
+  system call. They are printed once per process and do not indicate a hang.
 
 ### Which files it may touch
 
@@ -854,6 +897,17 @@ It downloads nothing. Games and firmware are the user's own files.
   taps, pointer clicks, drags, wheel, `clear`, and sustained frame holds
   leaving game controllers untouched). `mcp window changes` drives all three
   features end to end against the real Chimera window and `chimera-mcp`.
+- Headless timeouts, stall watchdog, heartbeat, mid-call cancel, and busy
+  status (issue 897): `engine_mcp_headless_bounds` checks headless-only
+  `timeout_ms` schema advertisement, invalid `timeout_ms` rejection,
+  mid-call `notifications/cancelled` recovery, default and per-call
+  `timeout_ms` (including `0` disabling the default), `stallTimeoutMs`
+  ignoring steadily advancing work and firing once progress stalls,
+  enriched `notifications/progress` with stage and frame, stderr heartbeat
+  lines, immediate non-blocking `status` while busy, and single-frame wedge
+  escalation, refusal, and non-hanging teardown. `mcp-agent.py` checks
+  `timeout_ms` schema/validation and `--timeout` CLI parsing against the
+  real `chimera-mcp` binary and synthetic core.
 - Each check is broken on purpose once and seen to fail (docs/gates.md).
 - Linux and the Windows build both.
 
@@ -925,3 +979,24 @@ All three requests of issue 876 are built:
    (`chimera_mcp_path`, `chimera_mcp_connected_path`,
    `chimera_mcp_missing_tools`, `chimera_mcp_extra_tools`, and
    `chimera_mcp_mismatch`).
+
+## What was decided (owner, 2026-12-30, issue 897)
+
+Headless `chimera-mcp` now makes long calls and stalls visible and bounded:
+
+1. Optional `--timeout <ms>` (`CHIMERA_MCP_REQUEST_TIMEOUT`),
+   `--stall-timeout <ms>` (`CHIMERA_MCP_STALL_TIMEOUT`), `--heartbeat <ms>`
+   (`CHIMERA_MCP_HEARTBEAT`), and per-call `timeout_ms` on every headless
+   tool are supported, all opt-in (`0` = off by default) so slow cores are
+   not aborted unexpectedly.
+2. `notifications/cancelled` stops running multi-frame calls cleanly between
+   frames, `notifications/progress` includes live stage and frame counts,
+   and `status` answers immediately while busy with live tool, stage, frame,
+   and elapsed time.
+3. A call stopped between frames returns structured error JSON with
+   `recoverable: true` and keeps the session usable. A core wedged inside a
+   single frame is first asked to halt through miniBox; if it still does not
+   return, the server logs to stderr, returns `recoverable: false`, refuses
+   later calls until restarted, and exits without hanging when stdin closes.
+4. The Windows miniBox `%fs` messages are documented as expected and
+   harmless without modifying the miniBox submodule.

@@ -197,12 +197,53 @@ bool McpLocal::findPackage(const std::string &asked, std::string &path, std::str
 
 /* ---- the machine ---- */
 
+void McpLocal::setSession(ce_session *next)
+{
+	ce_session *old = nullptr;
+	{
+		std::lock_guard<std::mutex> hold(sessionLock);
+		old = session;
+		session = next;
+	}
+	if (old != nullptr) ce_session_free(old);
+}
+
+void McpLocal::setStage(const char *name, int64_t curFrame, int64_t target)
+{
+	if (activeControl != nullptr) activeControl->setStage(name != nullptr ? name : "", curFrame, target);
+}
+
+void McpLocal::requestSeekStop()
+{
+	std::lock_guard<std::mutex> hold(sessionLock);
+	if (session != nullptr) ce_session_seek_stop(session);
+}
+
+bool McpLocal::requestGuestStop(const char *reason)
+{
+	std::lock_guard<std::mutex> hold(sessionLock);
+	if (session == nullptr) return false;
+	return sessionStopGuestNow(session, reason);
+}
+
+void McpLocal::sampleSession(int64_t &liveFrame, uint64_t &frameSteps) const
+{
+	std::lock_guard<std::mutex> hold(sessionLock);
+	if (session == nullptr)
+	{
+		liveFrame = -1;
+		frameSteps = 0;
+		return;
+	}
+	liveFrame = sessionLiveFrame(session);
+	frameSteps = sessionFrameSteps(session);
+}
+
 void McpLocal::dropMachine()
 {
-	if (session != nullptr) ce_session_free(session);
+	setSession(nullptr);
 	if (movie != nullptr) ce_movie_log_free(movie);
 	if (project != nullptr) ce_project_free(project);
-	session = nullptr;
 	movie = nullptr;
 	project = nullptr;
 	projectPath.clear();
@@ -218,8 +259,7 @@ void McpLocal::dropMachine()
 McpLocal::Previous McpLocal::setAside()
 {
 	Previous previous;
-	if (session != nullptr) ce_session_free(session);
-	session = nullptr;
+	setSession(nullptr);
 	snapshots.clear();
 	previous.project = project;
 	previous.movie = movie;
@@ -317,14 +357,15 @@ bool McpLocal::startMachine(const std::string &firmwareJson, bool otherBuildAllo
 
 	ce_gl_request(options.gpu ? 1 : 0);
 	const char *error = nullptr;
-	session = ce_session_open_project(packagePath.c_str(), project, nullptr,
+	ce_session *openedSession = ce_session_open_project(packagePath.c_str(), project, nullptr,
 		idPointers.data(), blobPointers.data(), lengths.data(), static_cast<int32_t>(ids.size()),
 		otherBuildAllowed ? CE_OPEN_ALLOW_CORE_MISMATCH : 0u, &error);
-	if (session == nullptr)
+	if (openedSession == nullptr)
 	{
 		why = error != nullptr ? error : "the machine could not be started";
 		return false;
 	}
+	setSession(openedSession);
 	{
 		const char *ignored = nullptr;
 		if (ce_package *pk = ce_package_open(packagePath.c_str(), &ignored))
@@ -395,10 +436,15 @@ bool McpLocal::movieChanged(int64_t fromFrame, std::string &why)
 {
 	unsaved = true;
 	const bool past = ce_session_frame(session) > fromFrame;
-	if (past && ce_session_seek(session, fromFrame) != 0)
+	if (past)
 	{
-		why = ce_session_last_error(session);
-		return false;
+		if (stopped()) { why = "stopped"; return false; }
+		const int rc = ce_session_seek(session, fromFrame);
+		if (rc != 0)
+		{
+			why = rc == 2 || stopped() ? "stopped" : ce_session_last_error(session);
+			return false;
+		}
 	}
 	if (ce_session_movie_load(session, movie) != 0)
 	{
@@ -413,12 +459,27 @@ bool McpLocal::movieChanged(int64_t fromFrame, std::string &why)
  * draws nothing, so the frame before is sought and the last one played. */
 bool McpLocal::landOn(int64_t frame, std::string &why)
 {
-	const int result = frame <= 0
-		? ce_session_seek(session, 0)
-		: ce_session_seek(session, frame - 1) != 0 ? -1 : ce_session_movie_advance(session, 0, nullptr, 1) < 0 ? -1 : 0;
-	if (result == 0) return true;
-	why = ce_session_last_error(session);
-	return false;
+	if (stopped()) { why = "stopped"; return false; }
+	if (frame <= 0)
+	{
+		const int rc = ce_session_seek(session, 0);
+		if (rc == 0) return true;
+		why = rc == 2 || stopped() ? "stopped" : ce_session_last_error(session);
+		return false;
+	}
+	const int rc = ce_session_seek(session, frame - 1);
+	if (rc != 0)
+	{
+		why = rc == 2 || stopped() ? "stopped" : ce_session_last_error(session);
+		return false;
+	}
+	if (stopped()) { why = "stopped"; return false; }
+	if (ce_session_movie_advance(session, 0, nullptr, 1) < 0)
+	{
+		why = ce_session_last_error(session);
+		return false;
+	}
+	return true;
 }
 
 std::string McpLocal::hostStatus() const
@@ -552,6 +613,7 @@ McpResult McpLocal::describeCore(const std::string &argumentsJson)
 
 McpResult McpLocal::openGame(const std::string &argumentsJson)
 {
+	setStage("opening game");
 	cJSON *arguments = cJSON_Parse(argumentsJson.c_str());
 	std::string why;
 	const std::string core = textOf(arguments, "core");
@@ -623,6 +685,7 @@ McpResult McpLocal::openGame(const std::string &argumentsJson)
 
 McpResult McpLocal::openProject(const std::string &argumentsJson)
 {
+	setStage("opening project");
 	cJSON *arguments = cJSON_Parse(argumentsJson.c_str());
 	const std::string asked = textOf(arguments, "path");
 	const bool otherBuild = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(arguments, "allow_other_core_build"));
@@ -689,6 +752,7 @@ McpResult McpLocal::openProject(const std::string &argumentsJson)
 
 McpResult McpLocal::saveProject(const std::string &argumentsJson)
 {
+	setStage("saving project");
 	if (project == nullptr) return mcpError(kNothingOpen);
 	cJSON *arguments = cJSON_Parse(argumentsJson.c_str());
 	std::string asked = textOf(arguments, "path");
@@ -878,9 +942,14 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 			rememberForUndo();
 			const std::string blank = sessionEntryIn(session, sessionLayoutOf(session, movie), nullptr, nullptr);
 			ce_movie_log_insert_n(movie, length, blank.c_str(), frame - length);
+			setStage("seeking", ce_session_frame(session), frame);
 			if (movieChanged(length, why) && landOn(frame, why)) cJSON_AddNumberToObject(out, "frame", static_cast<double>(ce_session_frame(session)));
 		}
-		else if (landOn(frame, why)) cJSON_AddNumberToObject(out, "frame", static_cast<double>(ce_session_frame(session)));
+		else
+		{
+			setStage("seeking", ce_session_frame(session), frame);
+			if (landOn(frame, why)) cJSON_AddNumberToObject(out, "frame", static_cast<double>(ce_session_frame(session)));
+		}
 	}
 	else if (tool == "snapshot")
 	{
@@ -914,7 +983,10 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 			why = "'frame_a' and 'frame_b' must be between 0 and the movie's length, " + std::to_string(length) + ".";
 		for (int phase = 0; why.empty() && phase < 2; phase++)
 		{
-			if (!landOn(phase == 0 ? frame : frameB, why)) break;
+			if (stopped()) { why = "stopped"; break; }
+			const int64_t target = phase == 0 ? frame : frameB;
+			setStage(phase == 0 ? "seeking to frame_a" : "seeking to frame_b", ce_session_frame(session), target);
+			if (!landOn(target, why)) break;
 			const McpResult step = mcpDiffMemoryNow(session, phase, argumentsJson);
 			cJSON *content = cJSON_Parse(step.content.c_str());
 			const cJSON *text = cJSON_GetObjectItemCaseSensitive(cJSON_GetArrayItem(content, 0), "text");
@@ -937,11 +1009,15 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 		int n = 0;
 		cJSON_ArrayForEach(step, cJSON_GetObjectItemCaseSensitive(arguments, "steps"))
 		{
+			if (stopped()) { why = "stopped"; break; }
 			n++;
 			if (!numberOf(step, "frame", 0, length, frame))
 				why = "Step " + std::to_string(n) + ": 'frame' must be between 0 and the movie's length, " + std::to_string(length) + ".";
-			else if (!landOn(frame, why))
-				why = "Step " + std::to_string(n) + ": " + why;
+			else
+			{
+				setStage("searching", ce_session_frame(session), frame);
+				if (!landOn(frame, why)) why = "Step " + std::to_string(n) + ": " + why;
+			}
 			if (!why.empty()) break;
 			cJSON *filter = cJSON_Duplicate(step, 1);
 			cJSON_DeleteItemFromObjectCaseSensitive(filter, "frame");
@@ -975,10 +1051,12 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 		{
 			const int64_t start = ce_session_frame(session);
 			const int64_t target = std::min(length, start + most);
+			setStage("advancing until condition", start, target);
 			bool met = ce_mcp_condition_met(session) == 1;
 			if (!met && start >= length) why = "The playback position is at the movie's end, frame " + std::to_string(length) + ", so there is nothing left to play.";
 			while (why.empty() && !met && ce_session_frame(session) < target)
 			{
+				if (stopped()) { why = "stopped"; break; }
 				if (ce_session_movie_advance(session, 0, nullptr, 0) < 0) why = ce_session_last_error(session);
 				else met = ce_mcp_condition_met(session) == 1;
 			}
@@ -1062,7 +1140,18 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 			ce_movie_log_free(loaded);
 			const int64_t branchFrame = std::min<int64_t>(ce_project_branch_frame(project, index), ce_movie_log_count(movie));
 			/* the machine becomes what the branch saved: its input, played to its frame */
-			if ((differs < 0 || movieChanged(differs, why)) && landOn(branchFrame, why))
+			bool ok = true;
+			if (differs >= 0)
+			{
+				setStage("rewinding to branch start", ce_session_frame(session), differs);
+				ok = movieChanged(differs, why);
+			}
+			if (ok)
+			{
+				setStage("seeking to branch frame", ce_session_frame(session), branchFrame);
+				ok = landOn(branchFrame, why);
+			}
+			if (ok)
 			{
 				currentBranch = index;
 				cJSON_AddNumberToObject(out, "number", static_cast<double>(number));
@@ -1089,6 +1178,8 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 		}
 		for (size_t n = 1; why.empty() && n <= plan.frames.size(); n++)
 		{
+			if (stopped()) { why = "stopped"; break; }
+			setStage("capturing series", ce_session_frame(session), plan.frames[n - 1]);
 			std::string fact, picture;
 			if (landOn(plan.frames[n - 1], why) && mcpTakeShot(session, plan, n, ce_session_frame(session), fact, picture, why))
 			{
@@ -1128,8 +1219,16 @@ McpResult McpLocal::runHost(const std::string &tool, const std::string &argument
 	return answered(out);
 }
 
-McpResult McpLocal::call(const std::string &tool, const std::string &argumentsJson)
+McpResult McpLocal::call(const std::string &tool, const std::string &argumentsJson, McpLocalControl *control)
 {
+	activeControl = control;
+	struct ClearControl
+	{
+		McpLocalControl *&slot;
+		~ClearControl() { slot = nullptr; }
+	} clear{ activeControl };
+	setStage(tool.c_str(), session != nullptr ? ce_session_frame(session) : -1, -1);
+
 	if (tool == "list_cores") return listCores();
 	if (tool == "describe_core") return describeCore(argumentsJson);
 	if (tool == "open_game") return openGame(argumentsJson);
@@ -1141,8 +1240,538 @@ McpResult McpLocal::call(const std::string &tool, const std::string &argumentsJs
 	if (tool == "close") return closeMachine();
 	/* every other tool is one a window offers too: the engine's own, or one
 	 * it hands to the movie's holder - which here is this class */
+	const std::atomic<bool> *stop = control != nullptr ? &control->stopRequested : nullptr;
+	McpProgressSink progress;
+	if (control != nullptr)
+	{
+		progress = [control](const char *stage, int64_t f, int64_t target) {
+			if (stage != nullptr && stage[0] != '\0') control->setStage(stage, f, target);
+			control->noteFrame(f, target);
+		};
+	}
 	return mcpRunDirect(tool, argumentsJson, session, movie, hostStatus(),
-		[this](const std::string &hostTool, const std::string &hostArguments) { return runHost(hostTool, hostArguments); });
+		[this](const std::string &hostTool, const std::string &hostArguments) { return runHost(hostTool, hostArguments); },
+		stop, progress);
+}
+
+/* ---- headless coordinator: timeouts, stall watchdog, heartbeat, busy status (issue 897) ---- */
+
+namespace
+{
+
+/* Extracts and removes optional `timeout_ms` from a tool's JSON arguments.
+ * False with `why` when `timeout_ms` is present but not a non-negative whole number. */
+bool takeTimeoutOverride(const std::string &argumentsJson, int64_t defaultTimeoutMs,
+	int64_t &effectiveTimeoutMs, std::string &cleanedJson, std::string &why)
+{
+	effectiveTimeoutMs = defaultTimeoutMs;
+	cleanedJson = argumentsJson.empty() ? "{}" : argumentsJson;
+	cJSON *obj = cJSON_Parse(cleanedJson.c_str());
+	if (!cJSON_IsObject(obj))
+	{
+		cJSON_Delete(obj);
+		return true;
+	}
+	const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, "timeout_ms");
+	if (item == nullptr)
+	{
+		cJSON_Delete(obj);
+		return true;
+	}
+	int64_t value = 0;
+	if (!numberOf(obj, "timeout_ms", 0, 86400000, value))
+	{
+		cJSON_Delete(obj);
+		why = "'timeout_ms' must be a whole number of milliseconds between 0 and 86400000.";
+		return false;
+	}
+	effectiveTimeoutMs = value;
+	cJSON_DeleteItemFromObjectCaseSensitive(obj, "timeout_ms");
+	cleanedJson = printed(obj);
+	cJSON_Delete(obj);
+	return true;
+}
+
+std::string formatStageProgress(const std::string &tool, const std::string &stage, int64_t frame, int64_t targetFrame)
+{
+	std::string out = tool;
+	if (!stage.empty() && stage != tool) out += ": " + stage;
+	if (frame >= 0 && targetFrame >= 0)
+		out += " " + std::to_string(frame) + "/" + std::to_string(targetFrame);
+	else if (frame >= 0)
+		out += " at frame " + std::to_string(frame);
+	return out;
+}
+
+} // namespace
+
+struct McpLocalHost::State
+{
+	struct Job
+	{
+		std::string tool;
+		std::string arguments;
+		int64_t timeoutMs = 0;
+		McpResult result;
+		std::shared_ptr<McpLocalControl> control = std::make_shared<McpLocalControl>();
+		std::chrono::steady_clock::time_point began{};
+		std::chrono::steady_clock::time_point lastProgress{};
+		std::chrono::steady_clock::time_point lastHeartbeat{};
+		std::chrono::steady_clock::time_point stopSentAt{};
+		std::chrono::steady_clock::time_point guestStopSentAt{};
+		uint64_t lastSteps = 0;
+		int64_t lastFrame = -1;
+		std::string lastStage;
+		bool taken = false;
+		bool done = false;
+		bool detachedWedged = false;
+		bool stopTriggered = false;
+		bool guestStopTriggered = false;
+		int64_t finalElapsedMs = 0;
+		int64_t finalStalledMs = 0;
+		int64_t finalFrame = -1;
+		int64_t finalTargetFrame = -1;
+		std::string finalStage;
+	};
+
+	McpLocalOptions options;
+	McpLocalCustomRunner customRunner;
+	std::function<void(const std::string &)> logSink;
+
+	mutable std::mutex lock;
+	std::condition_variable changed;
+	std::deque<std::shared_ptr<Job>> jobs;
+	std::shared_ptr<Job> active;
+	McpLocal *machine = nullptr; /* owned by machineThread; valid while machineThread runs */
+	bool closing = false;
+	bool wedged = false;
+	std::string wedgedTool, wedgedStage, wedgedError;
+	int64_t wedgedFrame = -1, wedgedTargetFrame = -1, wedgedElapsedMs = 0, wedgedStalledMs = 0;
+
+	void emitLog(const std::string &line) const
+	{
+		if (logSink)
+		{
+			logSink(line);
+			return;
+		}
+		std::fwrite(line.data(), 1, line.size(), stderr);
+		std::fputc('\n', stderr);
+		std::fflush(stderr);
+	}
+
+	void snapshotActiveLocked(const std::shared_ptr<Job> &job, std::chrono::steady_clock::time_point now,
+		int64_t &frameOut, int64_t &targetOut, int64_t &elapsedOut, int64_t &stalledOut, std::string &stageOut) const
+	{
+		int64_t sessFrame = -1;
+		uint64_t sessSteps = 0;
+		if (machine != nullptr) machine->sampleSession(sessFrame, sessSteps);
+		const int64_t ctrlFrame = job->control->frame.load(std::memory_order_relaxed);
+		frameOut = sessFrame >= 0 ? sessFrame : ctrlFrame;
+		if (ctrlFrame >= 0 && job->control->steps.load(std::memory_order_relaxed) > 0) frameOut = ctrlFrame;
+		targetOut = job->control->targetFrame.load(std::memory_order_relaxed);
+		stageOut = job->control->stageCopy();
+		if (stageOut.empty()) stageOut = job->tool;
+		elapsedOut = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->began).count();
+		stalledOut = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->lastProgress).count();
+		if (elapsedOut < 0) elapsedOut = 0;
+		if (stalledOut < 0) stalledOut = 0;
+	}
+
+	McpResult busyStatusLocked(std::chrono::steady_clock::time_point now) const
+	{
+		cJSON *out = cJSON_CreateObject();
+		cJSON_AddBoolToObject(out, "busy", true);
+		cJSON_AddBoolToObject(out, "wedged", wedged);
+		if (wedged)
+		{
+			cJSON_AddStringToObject(out, "tool", wedgedTool.c_str());
+			cJSON_AddStringToObject(out, "stage", wedgedStage.c_str());
+			if (wedgedFrame >= 0) cJSON_AddNumberToObject(out, "frame", static_cast<double>(wedgedFrame));
+			if (wedgedTargetFrame >= 0) cJSON_AddNumberToObject(out, "target_frame", static_cast<double>(wedgedTargetFrame));
+			cJSON_AddNumberToObject(out, "elapsed_ms", static_cast<double>(wedgedElapsedMs));
+			cJSON_AddNumberToObject(out, "stalled_ms", static_cast<double>(wedgedStalledMs));
+			cJSON_AddStringToObject(out, "error", wedgedError.c_str());
+		}
+		else if (active != nullptr)
+		{
+			int64_t frame = -1, target = -1, elapsed = 0, stalled = 0;
+			std::string stage;
+			snapshotActiveLocked(active, now, frame, target, elapsed, stalled, stage);
+			cJSON_AddStringToObject(out, "tool", active->tool.c_str());
+			cJSON_AddStringToObject(out, "stage", stage.c_str());
+			if (frame >= 0) cJSON_AddNumberToObject(out, "frame", static_cast<double>(frame));
+			if (target >= 0) cJSON_AddNumberToObject(out, "target_frame", static_cast<double>(target));
+			cJSON_AddNumberToObject(out, "elapsed_ms", static_cast<double>(elapsed));
+			cJSON_AddNumberToObject(out, "stalled_ms", static_cast<double>(stalled));
+		}
+		return answered(out);
+	}
+
+	McpResult wedgedErrorLocked() const
+	{
+		cJSON *out = cJSON_CreateObject();
+		cJSON_AddStringToObject(out, "error", "wedged");
+		cJSON_AddStringToObject(out, "tool", wedgedTool.c_str());
+		cJSON_AddStringToObject(out, "stage", wedgedStage.c_str());
+		if (wedgedFrame >= 0) cJSON_AddNumberToObject(out, "frame", static_cast<double>(wedgedFrame));
+		if (wedgedTargetFrame >= 0) cJSON_AddNumberToObject(out, "target_frame", static_cast<double>(wedgedTargetFrame));
+		cJSON_AddNumberToObject(out, "elapsed_ms", static_cast<double>(wedgedElapsedMs));
+		cJSON_AddNumberToObject(out, "stalled_ms", static_cast<double>(wedgedStalledMs));
+		cJSON_AddBoolToObject(out, "recoverable", false);
+		cJSON_AddStringToObject(out, "message", wedgedError.c_str());
+		McpResult r;
+		r.isError = true;
+		r.content = mcpTextContent(printed(out));
+		cJSON_Delete(out);
+		return r;
+	}
+
+	McpResult buildStoppedError(const Job &job, McpStopReason reason, bool recoverable, const std::string &detail) const
+	{
+		const char *kind = reason == McpStopReason::Stall ? "stall" : "timeout";
+		cJSON *out = cJSON_CreateObject();
+		cJSON_AddStringToObject(out, "error", kind);
+		cJSON_AddStringToObject(out, "tool", job.tool.c_str());
+		cJSON_AddStringToObject(out, "stage", job.finalStage.c_str());
+		if (job.finalFrame >= 0) cJSON_AddNumberToObject(out, "frame", static_cast<double>(job.finalFrame));
+		if (job.finalTargetFrame >= 0) cJSON_AddNumberToObject(out, "target_frame", static_cast<double>(job.finalTargetFrame));
+		cJSON_AddNumberToObject(out, "elapsed_ms", static_cast<double>(job.finalElapsedMs));
+		cJSON_AddNumberToObject(out, "stalled_ms", static_cast<double>(job.finalStalledMs));
+		cJSON_AddBoolToObject(out, "recoverable", recoverable);
+		cJSON_AddStringToObject(out, "message", detail.c_str());
+		McpResult r;
+		r.isError = true;
+		r.content = mcpTextContent(printed(out));
+		cJSON_Delete(out);
+		return r;
+	}
+
+	void machineLoop()
+	{
+		std::unique_ptr<McpLocal> owned;
+		if (!customRunner)
+		{
+			owned = std::make_unique<McpLocal>(options);
+			std::lock_guard<std::mutex> hold(lock);
+			machine = owned.get();
+		}
+		std::unique_lock<std::mutex> hold(lock);
+		for (;;)
+		{
+			changed.wait(hold, [&] { return closing || !jobs.empty(); });
+			if (jobs.empty()) break;
+			std::shared_ptr<Job> job = jobs.front();
+			jobs.pop_front();
+			const auto now = std::chrono::steady_clock::now();
+			job->taken = true;
+			job->began = now;
+			job->lastProgress = now;
+			job->lastHeartbeat = now;
+			int64_t initFrame = -1;
+			uint64_t initSteps = 0;
+			if (machine != nullptr) machine->sampleSession(initFrame, initSteps);
+			job->lastFrame = initFrame;
+			job->lastSteps = initSteps;
+			job->lastStage = job->tool;
+			active = job;
+			changed.notify_all();
+			hold.unlock();
+
+			McpResult result = customRunner
+				? customRunner(job->tool, job->arguments, *job->control)
+				: owned->call(job->tool, job->arguments, job->control.get());
+
+			hold.lock();
+			const auto ended = std::chrono::steady_clock::now();
+			int64_t frame = -1, target = -1, elapsed = 0, stalled = 0;
+			std::string stage;
+			snapshotActiveLocked(job, ended, frame, target, elapsed, stalled, stage);
+			job->finalFrame = frame;
+			job->finalTargetFrame = target;
+			job->finalElapsedMs = elapsed;
+			job->finalStalledMs = stalled;
+			job->finalStage = stage;
+			job->result = std::move(result);
+			job->done = true;
+			if (active == job) active.reset();
+			changed.notify_all();
+		}
+		machine = nullptr;
+	}
+
+	void watchdogLoop()
+	{
+		std::unique_lock<std::mutex> hold(lock);
+		while (!closing)
+		{
+			if (active == nullptr || wedged)
+			{
+				changed.wait(hold, [&] { return closing || (active != nullptr && !wedged); });
+				continue;
+			}
+			changed.wait_for(hold, std::chrono::milliseconds(25));
+			if (closing || active == nullptr || wedged) continue;
+			const std::shared_ptr<Job> job = active;
+			const auto now = std::chrono::steady_clock::now();
+
+			int64_t sessFrame = -1;
+			uint64_t sessSteps = 0;
+			if (machine != nullptr) machine->sampleSession(sessFrame, sessSteps);
+			const uint64_t totalSteps = sessSteps + job->control->steps.load(std::memory_order_relaxed);
+			const int64_t ctrlFrame = job->control->frame.load(std::memory_order_relaxed);
+			int64_t curFrame = sessFrame >= 0 ? sessFrame : ctrlFrame;
+			if (ctrlFrame >= 0 && job->control->steps.load(std::memory_order_relaxed) > 0) curFrame = ctrlFrame;
+			const int64_t targetFrame = job->control->targetFrame.load(std::memory_order_relaxed);
+			std::string curStage = job->control->stageCopy();
+			if (curStage.empty()) curStage = job->tool;
+
+			if (totalSteps != job->lastSteps || curFrame != job->lastFrame || curStage != job->lastStage)
+			{
+				job->lastSteps = totalSteps;
+				job->lastFrame = curFrame;
+				job->lastStage = curStage;
+				job->lastProgress = now;
+			}
+
+			const int64_t elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->began).count();
+			const int64_t stalledMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->lastProgress).count();
+
+			if (options.heartbeatMs > 0 &&
+				std::chrono::duration_cast<std::chrono::milliseconds>(now - job->lastHeartbeat).count() >= options.heartbeatMs)
+			{
+				job->lastHeartbeat = now;
+				const std::string line = "[chimera-mcp] " + formatStageProgress(job->tool, curStage, curFrame, targetFrame)
+					+ " (elapsed " + std::to_string(elapsedMs) + " ms, stalled " + std::to_string(stalledMs) + " ms)";
+				hold.unlock();
+				emitLog(line);
+				hold.lock();
+				if (closing || active != job || wedged) continue;
+			}
+
+			if (!job->stopTriggered)
+			{
+				McpStopReason hit = McpStopReason::None;
+				if (job->timeoutMs > 0 && elapsedMs >= job->timeoutMs) hit = McpStopReason::Timeout;
+				else if (options.stallTimeoutMs > 0 && stalledMs >= options.stallTimeoutMs) hit = McpStopReason::Stall;
+
+				if (hit != McpStopReason::None)
+				{
+					job->stopTriggered = true;
+					job->stopSentAt = now;
+					if (job->control->stopReason.load() == static_cast<int>(McpStopReason::None))
+						job->control->stopReason.store(static_cast<int>(hit));
+					job->control->stopRequested.store(true);
+					if (machine != nullptr) machine->requestSeekStop();
+					const std::string line = std::string("[chimera-mcp] ") + (hit == McpStopReason::Stall ? "stall" : "timeout")
+						+ " in " + formatStageProgress(job->tool, curStage, curFrame, targetFrame)
+						+ " (elapsed " + std::to_string(elapsedMs) + " ms, stalled " + std::to_string(stalledMs) + " ms); requesting stop";
+					hold.unlock();
+					emitLog(line);
+					hold.lock();
+					continue;
+				}
+			}
+
+			if (job->stopTriggered && !job->guestStopTriggered)
+			{
+				const int64_t sinceStop = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->stopSentAt).count();
+				if (sinceStop >= options.forceStopGraceMs)
+				{
+					job->guestStopTriggered = true;
+					job->guestStopSentAt = now;
+					const auto reason = static_cast<McpStopReason>(job->control->stopReason.load());
+					const std::string stopMsg = std::string("chimera-mcp ") + (reason == McpStopReason::Stall ? "stall watchdog" : "request timeout")
+						+ " stopped " + job->tool;
+					const bool halted = machine != nullptr && machine->requestGuestStop(stopMsg.c_str());
+					if (halted)
+					{
+						job->control->guestStopped.store(true);
+						const std::string line = "[chimera-mcp] " + formatStageProgress(job->tool, curStage, curFrame, targetFrame)
+							+ " did not stop between frames; halting hung core";
+						hold.unlock();
+						emitLog(line);
+						hold.lock();
+					}
+					continue;
+				}
+			}
+
+			if (job->guestStopTriggered && !wedged)
+			{
+				const int64_t sinceGuestStop = std::chrono::duration_cast<std::chrono::milliseconds>(now - job->guestStopSentAt).count();
+				if (sinceGuestStop >= options.forceStopGraceMs)
+				{
+					const auto reason = static_cast<McpStopReason>(job->control->stopReason.load());
+					wedged = true;
+					wedgedTool = job->tool;
+					wedgedStage = curStage;
+					wedgedFrame = curFrame;
+					wedgedTargetFrame = targetFrame;
+					wedgedElapsedMs = elapsedMs;
+					wedgedStalledMs = stalledMs;
+					wedgedError = formatStageProgress(job->tool, curStage, curFrame, targetFrame)
+						+ (reason == McpStopReason::Stall ? " stalled for " + std::to_string(stalledMs) + " ms"
+							: " timed out after " + std::to_string(elapsedMs) + " ms")
+						+ " and did not respond to a stop request. Restart chimera-mcp.";
+					job->finalFrame = curFrame;
+					job->finalTargetFrame = targetFrame;
+					job->finalElapsedMs = elapsedMs;
+					job->finalStalledMs = stalledMs;
+					job->finalStage = curStage;
+					job->detachedWedged = true;
+					const std::string logLine = "[chimera-mcp] WEDGED: " + wedgedError;
+					changed.notify_all();
+					hold.unlock();
+					emitLog(logLine);
+					hold.lock();
+				}
+			}
+		}
+	}
+};
+
+McpLocalHost::McpLocalHost(const McpLocalOptions &given, McpLocalCustomRunner runner,
+	std::function<void(const std::string &)> sink)
+	: state(std::make_shared<State>())
+{
+	state->options = given;
+	if (state->options.forceStopGraceMs <= 0) state->options.forceStopGraceMs = 1500;
+	state->customRunner = std::move(runner);
+	state->logSink = std::move(sink);
+	std::shared_ptr<State> st = state;
+	machineThread = std::thread([st] { st->machineLoop(); });
+	watchdogThread = std::thread([st] { st->watchdogLoop(); });
+}
+
+McpLocalHost::~McpLocalHost()
+{
+	bool isWedgedNow = false;
+	{
+		std::lock_guard<std::mutex> hold(state->lock);
+		state->closing = true;
+		if (state->active != nullptr && !state->active->control->stopRequested.load())
+		{
+			state->active->control->stopReason.store(static_cast<int>(McpStopReason::Cancelled));
+			state->active->control->stopRequested.store(true);
+			if (state->machine != nullptr) state->machine->requestSeekStop();
+		}
+		isWedgedNow = state->wedged;
+	}
+	state->changed.notify_all();
+	if (watchdogThread.joinable()) watchdogThread.join();
+	{
+		std::lock_guard<std::mutex> hold(state->lock);
+		isWedgedNow = state->wedged;
+	}
+	if (machineThread.joinable())
+	{
+		/* Keep State alive via shared_ptr if the machine thread is wedged so
+		 * detaching never causes a use-after-free or hangs shutdown. */
+		if (isWedgedNow) machineThread.detach();
+		else machineThread.join();
+	}
+}
+
+bool McpLocalHost::isWedged() const
+{
+	std::lock_guard<std::mutex> hold(state->lock);
+	return state->wedged;
+}
+
+std::string McpLocalHost::progressMessage(const std::string &tool, long long seconds) const
+{
+	std::lock_guard<std::mutex> hold(state->lock);
+	if (state->active == nullptr || state->active->tool != tool) return std::string();
+	int64_t frame = -1, target = -1, elapsed = 0, stalled = 0;
+	std::string stage;
+	state->snapshotActiveLocked(state->active, std::chrono::steady_clock::now(), frame, target, elapsed, stalled, stage);
+	return formatStageProgress(tool, stage, frame, target) + " (" + std::to_string(seconds) + " s)";
+}
+
+McpResult McpLocalHost::call(const std::string &tool, const std::string &argumentsJson, const std::atomic<bool> &cancelled)
+{
+	int64_t effectiveTimeoutMs = state->options.requestTimeoutMs;
+	std::string cleanedArgs, why;
+	if (!takeTimeoutOverride(argumentsJson, state->options.requestTimeoutMs, effectiveTimeoutMs, cleanedArgs, why))
+		return mcpError(why);
+
+	std::unique_lock<std::mutex> hold(state->lock);
+	if (tool == "status" && (state->wedged || state->active != nullptr))
+		return state->busyStatusLocked(std::chrono::steady_clock::now());
+	if (state->wedged)
+		return state->wedgedErrorLocked();
+
+	auto job = std::make_shared<State::Job>();
+	job->tool = tool;
+	job->arguments = std::move(cleanedArgs);
+	job->timeoutMs = effectiveTimeoutMs;
+	state->jobs.push_back(job);
+	state->changed.notify_all();
+
+	const int64_t queueLimitMs = effectiveTimeoutMs > 0
+		? std::min<int64_t>(McpLink::kStaleMs, effectiveTimeoutMs)
+		: McpLink::kStaleMs;
+	const auto queuedAt = std::chrono::steady_clock::now();
+	const auto queueUntil = queuedAt + std::chrono::milliseconds(queueLimitMs);
+	bool cancelForwarded = false;
+
+	while (!job->done && !job->detachedWedged)
+	{
+		state->changed.wait_for(hold, std::chrono::milliseconds(25));
+		if (job->done || job->detachedWedged) break;
+		if (!job->taken)
+		{
+			if (state->wedged)
+			{
+				const auto it = std::find(state->jobs.begin(), state->jobs.end(), job);
+				if (it != state->jobs.end()) state->jobs.erase(it);
+				return state->wedgedErrorLocked();
+			}
+			const bool late = std::chrono::steady_clock::now() >= queueUntil;
+			if (!cancelled.load() && !late) continue;
+			const auto it = std::find(state->jobs.begin(), state->jobs.end(), job);
+			if (it != state->jobs.end()) state->jobs.erase(it);
+			if (cancelled.load()) return mcpError("The call was cancelled.");
+			if (effectiveTimeoutMs > 0 && effectiveTimeoutMs < McpLink::kStaleMs)
+			{
+				job->finalElapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - queuedAt).count();
+				job->finalStage = "waiting for busy machine";
+				return state->buildStoppedError(*job, McpStopReason::Timeout, true,
+					tool + " timed out after " + std::to_string(job->finalElapsedMs) + " ms while waiting for another call to finish.");
+			}
+			return mcpError("The machine is still busy with another call, so this one was not run. Call it again when that one has answered.");
+		}
+		if (cancelled.load() && !cancelForwarded)
+		{
+			cancelForwarded = true;
+			if (job->control->stopReason.load() == static_cast<int>(McpStopReason::None))
+				job->control->stopReason.store(static_cast<int>(McpStopReason::Cancelled));
+			job->control->stopRequested.store(true);
+			if (state->machine != nullptr) state->machine->requestSeekStop();
+		}
+	}
+
+	if (job->detachedWedged)
+	{
+		const auto reason = static_cast<McpStopReason>(job->control->stopReason.load());
+		return state->buildStoppedError(*job, reason, false, state->wedgedError);
+	}
+
+	const auto reason = static_cast<McpStopReason>(job->control->stopReason.load());
+	if (reason == McpStopReason::Timeout || reason == McpStopReason::Stall)
+	{
+		const bool recoverable = !job->control->guestStopped.load();
+		std::string detail = formatStageProgress(job->tool, job->finalStage, job->finalFrame, job->finalTargetFrame)
+			+ (reason == McpStopReason::Stall
+				? " stalled for " + std::to_string(job->finalStalledMs) + " ms"
+				: " timed out after " + std::to_string(job->finalElapsedMs) + " ms")
+			+ (recoverable
+				? ". The session is still usable."
+				: ". The core stopped responding inside a single frame and was halted; reopen the project or restart chimera-mcp.");
+		return state->buildStoppedError(*job, reason, recoverable, detail);
+	}
+	return job->result;
 }
 
 } // namespace chimera

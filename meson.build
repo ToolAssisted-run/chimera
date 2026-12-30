@@ -605,6 +605,8 @@ foreach engine_test : ['sha1', 'movie_log', 'movie_entry', 'control_names', 'sta
     test('engine_mcp_partly_sent', engine_test_exe, args: ['--partly-sent'], timeout: 30)
     # and calls nobody waits for any more (issue 808)
     test('engine_mcp_let_go', engine_test_exe, args: ['--let-go'], timeout: 30)
+    # and headless timeout, stall watchdog, heartbeat, and busy status (issue 897)
+    test('engine_mcp_headless_bounds', engine_test_exe, args: ['--headless-bounds'], timeout: 30)
   endif
   # the GL bridge with its waits for the card turned off (CHIMERA_GL_SETTLED=0)
   if engine_test == 'gl_session'

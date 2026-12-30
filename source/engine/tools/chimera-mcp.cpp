@@ -21,14 +21,18 @@
  * project and to save what was made:
  *
  *   chimera-mcp --cores <dir> --work <dir> [--files <dir>]... [--gpu] [--history <MiB>]
+ *               [--timeout <ms>] [--stall-timeout <ms>] [--heartbeat <ms>]
  *
- *   --cores    the folder of core packages; nothing else is read as a core
- *   --work     the one folder anything is written in; it may be read from too
- *   --files    a folder games, projects, movies and firmware may be read from;
- *              repeatable
- *   --gpu      ask for the GPU bridge, for a core that draws on the card
- *   --history  the memory, in MiB, for the saved states that make going back
- *              cheap (256 when not given)
+ *   --cores          the folder of core packages; nothing else is read as a core
+ *   --work           the one folder anything is written in; it may be read from too
+ *   --files          a folder games, projects, movies and firmware may be read from;
+ *                    repeatable
+ *   --gpu            ask for the GPU bridge, for a core that draws on the card
+ *   --history        the memory, in MiB, for the saved states that make going back
+ *                    cheap (256 when not given)
+ *   --timeout        optional default per-request time limit in ms (0 = off; env CHIMERA_MCP_REQUEST_TIMEOUT)
+ *   --stall-timeout  optional frame-stall watchdog limit in ms (0 = off; env CHIMERA_MCP_STALL_TIMEOUT)
+ *   --heartbeat      optional stderr progress line interval in ms (0 = off; env CHIMERA_MCP_HEARTBEAT)
  *
  * Standard output carries the protocol and nothing else; anything for a
  * person goes to standard error.
@@ -82,7 +86,21 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/* with a cores folder: no window, a machine of this program's own */
+	auto parseNonNegMs = [](const char *text, int64_t &out) -> bool {
+		if (text == nullptr || text[0] == '\0') return false;
+		char *end = nullptr;
+		const long long v = std::strtoll(text, &end, 10);
+		if (end == text || *end != '\0' || v < 0) return false;
+		out = static_cast<int64_t>(v);
+		return true;
+	};
 	chimera::McpLocalOptions local;
+	if (const char *env = std::getenv("CHIMERA_MCP_REQUEST_TIMEOUT"); env != nullptr && env[0] != '\0' && !parseNonNegMs(env, local.requestTimeoutMs))
+		std::fprintf(stderr, "chimera-mcp: ignoring invalid CHIMERA_MCP_REQUEST_TIMEOUT='%s'\n", env);
+	if (const char *env = std::getenv("CHIMERA_MCP_STALL_TIMEOUT"); env != nullptr && env[0] != '\0' && !parseNonNegMs(env, local.stallTimeoutMs))
+		std::fprintf(stderr, "chimera-mcp: ignoring invalid CHIMERA_MCP_STALL_TIMEOUT='%s'\n", env);
+	if (const char *env = std::getenv("CHIMERA_MCP_HEARTBEAT"); env != nullptr && env[0] != '\0' && !parseNonNegMs(env, local.heartbeatMs))
+		std::fprintf(stderr, "chimera-mcp: ignoring invalid CHIMERA_MCP_HEARTBEAT='%s'\n", env);
 	bool usage = false;
 	for (int i = 1; i < argc; i++)
 	{
@@ -91,6 +109,9 @@ int main(int argc, char **argv)
 		else if (arg == "--work" && i + 1 < argc) local.workDir = argv[++i];
 		else if (arg == "--files" && i + 1 < argc) local.fileDirs.emplace_back(argv[++i]);
 		else if (arg == "--history" && i + 1 < argc) local.historyMiB = std::atoll(argv[++i]);
+		else if (arg == "--timeout" && i + 1 < argc) usage = usage || !parseNonNegMs(argv[++i], local.requestTimeoutMs);
+		else if (arg == "--stall-timeout" && i + 1 < argc) usage = usage || !parseNonNegMs(argv[++i], local.stallTimeoutMs);
+		else if (arg == "--heartbeat" && i + 1 < argc) usage = usage || !parseNonNegMs(argv[++i], local.heartbeatMs);
 		else if (arg == "--gpu") local.gpu = true;
 		else usage = true;
 	}
@@ -100,6 +121,7 @@ int main(int argc, char **argv)
 		std::fprintf(stderr, "usage: chimera-mcp            (started by an agent's program; talks MCP on standard input and output,\n"
 			"                              and works on the project open in a running Chimera)\n"
 			"       chimera-mcp --cores <dir> --work <dir> [--files <dir>]... [--gpu] [--history <MiB>]\n"
+			"                   [--timeout <ms>] [--stall-timeout <ms>] [--heartbeat <ms>]\n"
 			"                              (no window: opens a machine of its own; writes only inside --work)\n"
 			"       chimera-mcp --tools    (print the tools)\n"
 			"       chimera-mcp --version  (print the build)\n");
@@ -136,65 +158,20 @@ int main(int argc, char **argv)
 		const std::filesystem::path self = std::filesystem::absolute(argv[0], ec);
 		if (!ec) link.setProgramPath(self.lexically_normal().string());
 	}
-	/* Without a window the machine is this process's own. It lives on one
-	 * thread of its own: a core's code runs on the thread that started it,
-	 * and calls now come on threads of their own (issue 693). One call at a
-	 * time; a call that waits 25 seconds for it is answered "busy", and one
-	 * cancelled while it waits is not run. */
-	struct Job
-	{
-		std::string tool, arguments;
-		chimera::McpResult result;
-		bool taken = false, done = false;
-	};
-	std::mutex jobsLock;
-	std::condition_variable jobsChanged;
-	std::deque<std::shared_ptr<Job>> jobs;
-	bool closing = false;
-	std::thread machineThread;
+	/* Without a window the machine is this process's own, managed by
+	 * McpLocalHost: single machine thread, optional request timeout and
+	 * frame-stall watchdog, stderr heartbeats, mid-call cancellation, and
+	 * immediate busy status (issue 897). */
+	std::unique_ptr<chimera::McpLocalHost> localHost;
 	if (windowless)
 	{
 		chimera::mcpSetLocal(true);
-		machineThread = std::thread([&] {
-			chimera::McpLocal machine(local);
-			std::unique_lock<std::mutex> hold(jobsLock);
-			for (;;)
-			{
-				jobsChanged.wait(hold, [&] { return closing || !jobs.empty(); });
-				if (jobs.empty()) break;
-				std::shared_ptr<Job> job = jobs.front();
-				jobs.pop_front();
-				job->taken = true;
-				hold.unlock();
-				chimera::McpResult result = machine.call(job->tool, job->arguments);
-				hold.lock();
-				job->result = std::move(result);
-				job->done = true;
-				jobsChanged.notify_all();
-			}
-		});
+		localHost = std::make_unique<chimera::McpLocalHost>(local);
 	}
 	const chimera::McpRunner run = [&](const std::string &tool, const std::string &arguments, const std::atomic<bool> &cancelled)
 	{
 		if (!windowless) return link.call(tool, arguments, &cancelled);
-		auto job = std::make_shared<Job>();
-		job->tool = tool;
-		job->arguments = arguments;
-		std::unique_lock<std::mutex> hold(jobsLock);
-		jobs.push_back(job);
-		jobsChanged.notify_all();
-		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(chimera::McpLink::kStaleMs);
-		while (!job->done)
-		{
-			jobsChanged.wait_for(hold, std::chrono::milliseconds(100));
-			if (job->taken) continue;
-			const bool late = std::chrono::steady_clock::now() >= until;
-			if (!cancelled.load() && !late) continue;
-			jobs.erase(std::find(jobs.begin(), jobs.end(), job));
-			return chimera::mcpError(cancelled.load() ? "The call was cancelled."
-				: "The machine is still busy with another call, so this one was not run. Call it again when that one has answered.");
-		}
-		return job->result;
+		return localHost->call(tool, arguments, cancelled);
 	};
 
 	/* the window's tools listed while it is reached, and a window of another
@@ -226,6 +203,10 @@ int main(int argc, char **argv)
 	{
 		/* every call on a thread of its own: a slow one holds up no other line (issue 693) */
 		chimera::McpServer server(run, write, &client);
+		if (windowless)
+			server.setProgressMessage([&localHost](const std::string &tool, long long seconds) {
+				return localHost->progressMessage(tool, seconds);
+			});
 		/* a person turned tools on or off in the window while it is reached:
 		 * the agent's program is told at once (issue 732) */
 		if (!windowless)
@@ -245,14 +226,12 @@ int main(int argc, char **argv)
 		 * and their answers written, then cancelled, so Chimera stops or
 		 * lets go of them (issue 808) */
 	}
-	if (machineThread.joinable())
+	if (localHost != nullptr && localHost->isWedged())
 	{
-		{
-			std::lock_guard<std::mutex> hold(jobsLock);
-			closing = true;
-		}
-		jobsChanged.notify_all();
-		machineThread.join();
+		std::fflush(protocol);
+		std::fflush(stderr);
+		std::_Exit(1);
 	}
+	localHost.reset();
 	return 0;
 }

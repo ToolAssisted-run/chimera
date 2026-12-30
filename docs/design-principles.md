@@ -29161,3 +29161,37 @@ than keep SQLite in the repository (PR #894 prompted the question). Removing
 `extern/sqlite3` drops roughly 1.6 GB from a submodule clone, removes
 `e_sqlite3` from every build and release bundle, and leaves four libraries in
 `system_libraries` (`lua`, `openal`, `sdl3`, `zstd`).
+
+---
+
+### Headless chimera-mcp stalls are visible and bounded (user-decided, 2026-12-30)
+
+Automated TAS scripts driving headless `chimera-mcp` (`--cores`) could hang
+indefinitely when a core stalled inside `load_branch`, `seek`, `open_project`,
+or `try_input`, with no way to distinguish slow progress from a hung core
+(issue #897).
+
+- **Opt-in limits everywhere.** Headless `chimera-mcp` accepts `--timeout <ms>`
+  (`CHIMERA_MCP_REQUEST_TIMEOUT`), `--stall-timeout <ms>`
+  (`CHIMERA_MCP_STALL_TIMEOUT`), `--heartbeat <ms>` (`CHIMERA_MCP_HEARTBEAT`),
+  and an optional `timeout_ms` parameter on every headless tool (`0` disables
+  the default for that call). All limits default to `0` (off) so slow systems
+  like PS3, Switch, or BoxedWine are not aborted unexpectedly.
+- **Cooperative stop and live visibility.** `notifications/cancelled` and the
+  request/stall timers stop multi-frame work (`seek`, `load_branch`,
+  `advance_until`, `try_input`, `capture_series`, `diff_memory`, `search_steps`,
+  `trace_memory`, `trace_cpu`) cleanly between frames via `ce_session_seek_stop`
+  and per-frame checks, returning structured error JSON (`error`, `tool`,
+  `stage`, `frame`, `target_frame`, `elapsed_ms`, `stalled_ms`,
+  `recoverable: true`) while keeping the session usable. `notifications/progress`
+  includes live stage and frame counts, and `status` answers immediately while
+  busy instead of queueing behind the active call.
+- **Single-frame core wedges.** If a call does not stop between frames within
+  the grace period, the watchdog asks miniBox (`wbx_stop_guest`) to halt the
+  hung guest. If the machine thread still does not return, the server logs to
+  stderr, returns `recoverable: false`, refuses later calls with
+  `error: "wedged"` while keeping `status` responsive, and exits cleanly when
+  stdin closes without hanging in `join()`.
+- **Harmless Windows `%fs` messages.** Both Windows miniBox `%fs` lines are
+  documented in [mcp-server.md](mcp-server.md) as normal context-switch
+  restorations rather than errors, leaving the miniBox submodule unchanged.

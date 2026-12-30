@@ -6,6 +6,7 @@
  */
 
 #include "../source/mcp.hpp"
+#include "../source/mcp_local.hpp"
 #include "chimera/engine.h"
 #include "cJSON.h"
 
@@ -2328,6 +2329,285 @@ void inputEndsWhileHeld()
 	ce_mcp_stop();
 }
 
+/* Issue 897: headless chimera-mcp bounds and visibility.
+ * Verifies:
+ *   1. tools/list includes optional timeout_ms only in windowless mode, and
+ *      invalid timeout_ms values are rejected cleanly;
+ *   2. mid-call notifications/cancelled stops a running multi-frame call and
+ *      leaves the server usable for subsequent calls;
+ *   3. default requestTimeoutMs and per-call timeout_ms overrides (including
+ *      timeout_ms: 0 disabling the default) return structured timeout errors
+ *      with tool, stage, frame, target_frame, elapsed_ms, and recoverable: true;
+ *   4. stallTimeoutMs does not fire while frames keep advancing, and fires
+ *      with error: "stall" once frame progress stops;
+ *   5. notifications/progress includes live stage and frame/target_frame, and
+ *      heartbeatMs writes periodic lines to the log sink;
+ *   6. status answers immediately while busy with live progress;
+ *   7. an uninterruptible single-frame wedge escalates, marks wedged, returns
+ *      recoverable: false, refuses later calls with error: "wedged", answers
+ *      status with wedged: true, and destroys cleanly without hanging. */
+static void headlessBounds()
+{
+	/* 1. Schema advertisement of timeout_ms: headless only */
+	{
+		const chimera::McpExecutor noop = [](const std::string &, const std::string &) { return chimera::McpResult{}; };
+		chimera::mcpSetLocal(false);
+		cJSON *w = reply("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}", noop);
+		const cJSON *wTools = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(w, "result"), "tools");
+		const cJSON *wFirst = cJSON_GetArrayItem(wTools, 0);
+		const cJSON *wProps = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(wFirst, "inputSchema"), "properties");
+		assert(cJSON_GetObjectItemCaseSensitive(wProps, "timeout_ms") == nullptr);
+		cJSON_Delete(w);
+
+		chimera::mcpSetLocal(true);
+		cJSON *l = reply("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", noop);
+		const cJSON *lTools = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(l, "result"), "tools");
+		assert(cJSON_GetArraySize(lTools) > 0);
+		for (int i = 0; i < cJSON_GetArraySize(lTools); i++)
+		{
+			const cJSON *t = cJSON_GetArrayItem(lTools, i);
+			const cJSON *props = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(t, "inputSchema"), "properties");
+			const cJSON *tm = cJSON_GetObjectItemCaseSensitive(props, "timeout_ms");
+			assert(cJSON_IsObject(tm));
+		}
+		cJSON_Delete(l);
+	}
+
+	auto runMcpTool = [](chimera::McpServer &server, int id, const char *tool, const char *argsJson, const char *extra = "") {
+		server.line("{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) + ",\"method\":\"tools/call\",\"params\":{\"name\":\""
+			+ tool + "\",\"arguments\":" + argsJson + extra + "}}");
+	};
+
+	/* 2-6: cooperative cancel, request timeout, timeout_ms override & disable,
+	 * stall watchdog, enriched notifications/progress, heartbeat, and busy status */
+	{
+		std::mutex logLock;
+		std::vector<std::string> logs;
+		std::atomic<bool> holdFast{ false };
+		std::atomic<int> cancelObserved{ 0 };
+		std::atomic<bool> allowStall{ false };
+
+		chimera::McpLocalOptions opts;
+		opts.requestTimeoutMs = 400;
+		opts.stallTimeoutMs = 250;
+		opts.heartbeatMs = 80;
+		opts.forceStopGraceMs = 150;
+
+		chimera::McpLocalHost host(opts,
+			[&](const std::string &tool, const std::string &args, chimera::McpLocalControl &ctrl) -> chimera::McpResult {
+				if (tool == "status")
+				{
+					chimera::McpResult r;
+					r.content = chimera::mcpTextContent("{\"machine_open\":true,\"busy\":false}");
+					return r;
+				}
+				if (tool == "seek")
+				{
+					/* Steadily advances frames unless allowStall is set. */
+					ctrl.setStage("seeking", 100, 300);
+					int64_t f = 100;
+					while (!ctrl.stopped() && f < 300)
+					{
+						if (!allowStall.load())
+						{
+							f += 2;
+							ctrl.noteFrame(f, 300);
+						}
+						std::this_thread::sleep_for(std::chrono::milliseconds(15));
+					}
+					if (ctrl.stopped())
+					{
+						if (ctrl.stopReason.load() == static_cast<int>(chimera::McpStopReason::Cancelled)) cancelObserved++;
+						return chimera::mcpError("stopped");
+					}
+					chimera::McpResult r;
+					r.content = chimera::mcpTextContent("{\"frame\":300}");
+					return r;
+				}
+				if (tool == "load_branch")
+				{
+					/* Advances frames for ~600 ms so timeout_ms: 0 can succeed while default 400 ms times out. */
+					ctrl.setStage("seeking to branch frame", 2200, 3370);
+					for (int step = 0; step < 30 && !ctrl.stopped(); step++)
+					{
+						ctrl.noteFrame(2200 + step * 10, 3370);
+						std::this_thread::sleep_for(std::chrono::milliseconds(20));
+					}
+					if (ctrl.stopped()) return chimera::mcpError("stopped");
+					chimera::McpResult r;
+					r.content = chimera::mcpTextContent("{\"frame\":3370,\"ok\":true}");
+					return r;
+				}
+				(void)args;
+				chimera::McpResult r;
+				r.content = chimera::mcpTextContent("{\"ok\":true}");
+				return r;
+			},
+			[&](const std::string &line) {
+				std::lock_guard<std::mutex> hold(logLock);
+				logs.push_back(line);
+			});
+
+		Written out;
+		chimera::McpServer server(
+			[&](const std::string &tool, const std::string &args, const std::atomic<bool> &cancelled) {
+				return host.call(tool, args, cancelled);
+			},
+			[&](const std::string &line) { out.add(line); }, nullptr);
+		server.setProgressEvery(70);
+		server.setProgressMessage([&](const std::string &tool, long long secs) {
+			return host.progressMessage(tool, secs);
+		});
+
+		Said s;
+		/* Invalid timeout_ms rejected cleanly */
+		runMcpTool(server, 1, "status", "{\"timeout_ms\":-5}");
+		assert(out.answer("1", 1000, s) && s.isError && has(s.text, "timeout_ms"));
+		runMcpTool(server, 2, "status", "{\"timeout_ms\":\"fast\"}");
+		assert(out.answer("2", 1000, s) && s.isError && has(s.text, "timeout_ms"));
+
+		/* Default timeout (400 ms) on load_branch + immediate busy status + enriched progress + heartbeat */
+		runMcpTool(server, 10, "load_branch", "{\"number\":1}", ",\"_meta\":{\"progressToken\":\"lb1\"}");
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		const auto statusStart = std::chrono::steady_clock::now();
+		runMcpTool(server, 11, "status", "{}");
+		assert(out.answer("11", 500, s) && !s.isError);
+		const auto statusMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - statusStart).count();
+		assert(statusMs < 400);
+		assert(has(s.text, "\"busy\":true") && has(s.text, "\"wedged\":false")
+			&& has(s.text, "\"tool\":\"load_branch\"") && has(s.text, "\"stage\":\"seeking to branch frame\"")
+			&& has(s.text, "\"target_frame\":3370"));
+
+		assert(out.progressFor("lb1", 1000));
+		{
+			std::lock_guard<std::mutex> hold(out.lock);
+			bool richProgress = false;
+			for (const std::string &l : out.lines)
+				if (has(l, "\"progressToken\":\"lb1\"") && has(l, "seeking to branch frame") && has(l, "/3370")) richProgress = true;
+			assert(richProgress);
+		}
+
+		assert(out.answer("10", 2000, s) && s.isError);
+		assert(has(s.text, "\"error\":\"timeout\"") && has(s.text, "\"tool\":\"load_branch\"")
+			&& has(s.text, "\"stage\":\"seeking to branch frame\"") && has(s.text, "\"target_frame\":3370")
+			&& has(s.text, "\"recoverable\":true"));
+
+		/* Heartbeat and timeout lines reached stderr sink */
+		{
+			std::lock_guard<std::mutex> hold(logLock);
+			bool sawHeartbeat = false, sawTimeoutLog = false;
+			for (const std::string &l : logs)
+			{
+				if (has(l, "seeking to branch frame") && has(l, "elapsed")) sawHeartbeat = true;
+				if (has(l, "timeout in load_branch")) sawTimeoutLog = true;
+			}
+			assert(sawHeartbeat && sawTimeoutLog);
+		}
+
+		/* Per-call timeout_ms: 0 disables server default (400 ms) so ~600 ms load_branch finishes! */
+		runMcpTool(server, 12, "load_branch", "{\"number\":1,\"timeout_ms\":0}");
+		assert(out.answer("12", 2500, s) && !s.isError && has(s.text, "\"frame\":3370"));
+
+		/* Per-call timeout_ms shorter than server default aborts early */
+		runMcpTool(server, 13, "seek", "{\"frame\":300,\"timeout_ms\":120}");
+		assert(out.answer("13", 1500, s) && s.isError && has(s.text, "\"error\":\"timeout\"")
+			&& has(s.text, "\"tool\":\"seek\"") && has(s.text, "\"recoverable\":true"));
+
+		/* Mid-call notifications/cancelled stops running seek cleanly with no answer sent */
+		runMcpTool(server, 14, "seek", "{\"frame\":300,\"timeout_ms\":0}");
+		std::this_thread::sleep_for(std::chrono::milliseconds(80));
+		server.line(cancelOf(14));
+		assert(soon([&] { return cancelObserved.load() == 1; }));
+		assert(!out.answer("14", 150, s));
+		/* Session stays usable right after cancel */
+		runMcpTool(server, 15, "status", "{}");
+		assert(out.answer("15", 1000, s) && !s.isError && has(s.text, "\"busy\":false"));
+
+		/* Frame-stall watchdog: trips when frames stop advancing, even with timeout_ms: 0 */
+		allowStall = true;
+		runMcpTool(server, 16, "seek", "{\"frame\":300,\"timeout_ms\":0}");
+		assert(out.answer("16", 2000, s) && s.isError && has(s.text, "\"error\":\"stall\"")
+			&& has(s.text, "\"tool\":\"seek\"") && has(s.text, "\"recoverable\":true"));
+		allowStall = false;
+		/* Still usable after recoverable stall */
+		runMcpTool(server, 17, "status", "{}");
+		assert(out.answer("17", 1000, s) && !s.isError && has(s.text, "\"busy\":false"));
+		(void)holdFast;
+	}
+
+	/* 7. Single-frame uninterruptible wedge: escalates, returns recoverable: false,
+	 *    refuses later calls with error: "wedged", answers status with wedged: true,
+	 *    and destroys McpLocalHost without hanging! */
+	{
+		std::mutex logLock;
+		std::vector<std::string> logs;
+		std::mutex releaseLock;
+		std::condition_variable releaseCv;
+		bool releaseWedge = false;
+
+		chimera::McpLocalOptions opts;
+		opts.requestTimeoutMs = 150;
+		opts.forceStopGraceMs = 80;
+
+		{
+			chimera::McpLocalHost host(opts,
+				[&](const std::string &tool, const std::string &, chimera::McpLocalControl &ctrl) -> chimera::McpResult {
+					ctrl.setStage("stuck inside single frame", 42, 100);
+					/* Deliberately ignores ctrl.stopped() to simulate a core wedged inside one FrameAdvance. */
+					std::unique_lock<std::mutex> hold(releaseLock);
+					releaseCv.wait_for(hold, std::chrono::seconds(5), [&] { return releaseWedge; });
+					chimera::McpResult r;
+					r.content = chimera::mcpTextContent("{\"never\":true}");
+					return r;
+				},
+				[&](const std::string &line) {
+					std::lock_guard<std::mutex> hold(logLock);
+					logs.push_back(line);
+				});
+
+			Written out;
+			chimera::McpServer server(
+				[&](const std::string &tool, const std::string &args, const std::atomic<bool> &cancelled) {
+					return host.call(tool, args, cancelled);
+				},
+				[&](const std::string &line) { out.add(line); }, nullptr);
+
+			Said s;
+			runMcpTool(server, 20, "seek", "{\"frame\":100}");
+			assert(out.answer("20", 2000, s) && s.isError);
+			assert(has(s.text, "\"error\":\"timeout\"") && has(s.text, "\"recoverable\":false")
+				&& has(s.text, "Restart chimera-mcp"));
+			assert(host.isWedged());
+
+			/* Status still answers immediately and reports wedged: true */
+			runMcpTool(server, 21, "status", "{}");
+			assert(out.answer("21", 500, s) && !s.isError && has(s.text, "\"busy\":true") && has(s.text, "\"wedged\":true"));
+
+			/* Later non-status calls are refused immediately with error: "wedged" */
+			runMcpTool(server, 22, "seek", "{\"frame\":50}");
+			assert(out.answer("22", 500, s) && s.isError && has(s.text, "\"error\":\"wedged\"") && has(s.text, "\"recoverable\":false"));
+
+			{
+				std::lock_guard<std::mutex> hold(logLock);
+				bool sawWedgeLog = false;
+				for (const std::string &l : logs) if (has(l, "WEDGED:")) sawWedgeLog = true;
+				assert(sawWedgeLog);
+			}
+			/* Destroying server + host MUST return promptly even while the wedged thread is still blocked! */
+		}
+
+		/* Unblock the detached test thread cleanly before stack locals leave scope */
+		{
+			std::lock_guard<std::mutex> hold(releaseLock);
+			releaseWedge = true;
+		}
+		releaseCv.notify_all();
+		std::this_thread::sleep_for(std::chrono::milliseconds(30));
+	}
+
+	chimera::mcpSetLocal(false);
+}
+
 /* Replies are valid UTF-8 (2026-10-18): valid text passes untouched, and each
  * byte that does not begin or continue a sequence becomes U+FFFD. */
 static void repliesAreValidUtf8()
@@ -2355,6 +2635,8 @@ int main(int argc, char **argv)
 	const bool partly = argc > 1 && std::strcmp(argv[1], "--partly-sent") == 0;
 	/* calls nobody waits for any more (issue 808): engine_mcp_let_go */
 	const bool letGo = argc > 1 && std::strcmp(argv[1], "--let-go") == 0;
+	/* headless timeout, stall watchdog, heartbeat, mid-call cancel, busy status (issue 897) */
+	const bool headless = argc > 1 && std::strcmp(argv[1], "--headless-bounds") == 0;
 	repliesAreValidUtf8();
 #ifndef _WIN32
 	/* An assertion that fails ends the test through abort(), and a core dump
@@ -2401,6 +2683,12 @@ int main(int argc, char **argv)
 		run("busyNamesTheHeldCall", busyNamesTheHeldCall);
 		run("inputEndsWhileHeld", inputEndsWhileHeld);
 		std::printf("test_mcp --let-go: ok\n");
+		return 0;
+	}
+	if (headless)
+	{
+		headlessBounds();
+		std::printf("test_mcp --headless-bounds: ok\n");
 		return 0;
 	}
 	if (greetings)

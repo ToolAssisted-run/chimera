@@ -1413,6 +1413,21 @@ if local:
     os.remove(pins_path)
     os.remove(other)
 
+    # Issue 897: headless chimera-mcp exposes per-call timeout_ms on tool schemas,
+    # rejects invalid timeout_ms values, accepts timeout_ms: 0, and validates CLI flags.
+    check("headless tools advertise timeout_ms",
+          "timeout_ms" in tools["seek"]["inputSchema"]["properties"]
+          and "timeout_ms" in tools["try_input"]["inputSchema"]["properties"])
+    error, text, _ = call("status", timeout_ms=-1)
+    check("negative timeout_ms is refused", error and "timeout_ms" in text)
+    facts("open_game", core="Synth", files={"rom": [rom]}, title="bounds")
+    tried = facts("try_input", frames=5, timeout_ms=0)
+    check("try_input accepts timeout_ms: 0", tried.get("frames_played") == 5)
+    facts("close")
+    bad_cli = subprocess.run([mcp] + sys.argv[7:] + ["--timeout", "-1"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    check("chimera-mcp rejects negative --timeout", bad_cli.returncode == 2)
+
 agent.stdin.close()
 agent.wait()
 for line in wrong:

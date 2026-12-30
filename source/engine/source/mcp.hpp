@@ -70,6 +70,12 @@ void widenMovieLog(ce_movie_log *log, const std::string &newKey, const std::stri
  * movie_log.cpp. */
 void movieLogSetRange(ce_movie_log *log, int64_t index, const std::vector<std::string> &entries);
 
+/* Thread-safe frame progress and emergency guest stop for headless chimera-mcp
+ * (issue 897). Defined in session.cpp. */
+int64_t sessionLiveFrame(const ce_session *s);
+uint64_t sessionFrameSteps(const ce_session *s);
+bool sessionStopGuestNow(ce_session *s, const char *reason);
+
 struct McpTool
 {
 	const char *name;
@@ -212,6 +218,9 @@ public:
 	void line(const std::string &line);
 	/* how often a call with a progress token is said to be running, in ms */
 	void setProgressEvery(int ms);
+	/* optional formatter for notifications/progress messages (issue 897);
+	 * returning "" falls back to the default message */
+	void setProgressMessage(std::function<std::string(const std::string &tool, long long seconds)> provider);
 	/* how many calls may run at once; one more is answered with an error */
 	static constexpr int kMostAtOnce = 16;
 	/* a line of the server's own to the agent's program, a notification,
@@ -238,8 +247,10 @@ void mcpSetWindowListing(std::function<std::string()> tools, std::function<std::
  * added to an answer that lands on a frame. Nothing is refused for not being
  * allowed: where there is no window, the machine is the agent's own. */
 using McpHostRunner = std::function<McpResult(const std::string &tool, const std::string &argumentsJson)>;
+using McpProgressSink = std::function<void(const char *stage, int64_t frame, int64_t targetFrame)>;
 McpResult mcpRunDirect(const std::string &tool, const std::string &argumentsJson, ce_session *s, const ce_movie_log *log,
-	const std::string &hostStatusJson, const McpHostRunner &host);
+	const std::string &hostStatusJson, const McpHostRunner &host,
+	const std::atomic<bool> *stop = nullptr, const McpProgressSink &onProgress = {});
 
 /* A greeting's id: 128 bits from the system's random source as 32 hex
  * digits, another for every greeting, whichever program or run makes it. And

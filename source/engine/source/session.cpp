@@ -1131,6 +1131,11 @@ struct ce_session
 	ce_movie_log *movie = nullptr;
 	int32_t movieMode = 0; // 0 none, 1 play, 2 record, 3 finished
 	int64_t frame = 0;
+	/* thread-safe mirror of `frame` and a monotonic counter of completed frames
+	 * (including try_input / trace frames) for chimera-mcp's watchdog and
+	 * progress reporting (issue 897) */
+	std::atomic<int64_t> liveFrame{ 0 };
+	std::atomic<uint64_t> frameSteps{ 0 };
 	/* The first frame on which the machine was changed by something the movie
 	 * does not hold - a write to its memory, a register, a property, an
 	 * address frozen, a state a script loaded - or -1. The states from there
@@ -1854,6 +1859,7 @@ void ce_session::runFrame(uint64_t pad)
 	frameAdvance(pad);
 	t_framing = nullptr;
 	if (watchdog) watchdog->disarm();
+	if (!guestDied()) frameSteps.fetch_add(1, std::memory_order_relaxed);
 }
 
 int32_t ce_session::advanceCore(const uint8_t *buttons, int32_t render)
@@ -1901,6 +1907,7 @@ int32_t ce_session::advanceCore(const uint8_t *buttons, int32_t render)
 	}
 	noteInputRead(frame, lag);
 	frame++;
+	liveFrame.store(frame, std::memory_order_relaxed);
 	afterFrame(render != 0, frame);
 	ce_gl_audit_frame(frame);   /* which frame the bridge's objects are being made on */
 	/* The frame is over and the caller draws next, so the GL context the bridge
@@ -2000,7 +2007,26 @@ void ce_session::greenzoneLoaded(int64_t at)
 	ce_gl_state_loaded(at);
 	vulkanStateLoaded();
 	frame = at;
+	liveFrame.store(frame, std::memory_order_relaxed);
 	afterLoad(at);
+}
+
+int64_t chimera::sessionLiveFrame(const ce_session *s)
+{
+	return s != nullptr ? s->liveFrame.load(std::memory_order_relaxed) : -1;
+}
+
+uint64_t chimera::sessionFrameSteps(const ce_session *s)
+{
+	return s != nullptr ? s->frameSteps.load(std::memory_order_relaxed) : 0;
+}
+
+bool chimera::sessionStopGuestNow(ce_session *s, const char *reason)
+{
+	if (s == nullptr || s->host == nullptr || s->host->wbx_stop_guest == nullptr || s->obj == nullptr) return false;
+	chimera::WbxReturn r{};
+	s->host->wbx_stop_guest(s->obj, reason != nullptr ? reason : "stopped by chimera-mcp", &r);
+	return true;
 }
 
 bool chimera::sessionAxisRange(const ce_session *s, int64_t index, int32_t &min, int32_t &max)
@@ -6012,6 +6038,7 @@ int32_t ce_session_movie_at(ce_session *s, int64_t frame)
 	s->takeEdits();
 	s->staleFrom = -1;
 	s->frame = frame;
+	s->liveFrame.store(frame, std::memory_order_relaxed);
 	s->machineFrame = frame;
 	/* a state of the caller's: changed from this frame on too */
 	if (std::exchange(s->loadedChanged, false)) s->changedOutsideMovie();
