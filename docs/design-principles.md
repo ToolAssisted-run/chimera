@@ -29250,3 +29250,28 @@ instruction cache flush when executable pages are rewritten through a mirror.
   `mb_block_delta_apply`, `MADV_DONTNEED`, `mremap` moves, and external copies
   now drop and restore `PROT_EXEC` on macOS x86-64 for modified executable
   pages and flush the instruction cache on all platforms via `mb_pal_flush_code`.
+
+---
+
+### Seeking to the current frame with Turbo seek on does nothing (2027-01-02)
+
+On the Windows CI runner, the `view models, long seek stop here` test failed
+with two linked bugs:
+
+- The test waited only for `branches.count == 1` (updated immediately when the
+  branch row is added) plus a 200 ms sleep before deleting the branch's
+  `.state` file. Under parallel test load on Windows, `makeBranch` could finish
+  writing the `.state` file after the delete ran, leaving the state on disk so
+  the branch load restored directly to frame 100,000 instead of triggering a
+  long seek. The test now waits for `branches.made` (matching `longSeek`) and
+  checks that at least one `.state` file was actually removed.
+- That fallback left the machine on frame 100,000 right before the next
+  `seek(100000)` with greenzone off and Turbo seek on, exposing a bug in
+  `SessionViewModel::seekAsAskedOnMachine`: the Turbo seek branch tested
+  `from > end - 1` (`100000 > 99999`), which was true when `from == target`,
+  silently starting a full replay from frame 0 back to frame 100,000 even
+  though `planSeekOnMachine` reported 0 frames to replay.
+  `seekAsAskedOnMachine` now returns immediately (pausing or resuming as asked,
+  drawing any undrawn paused frame, and setting `lastSeekFrames` to 0) when the
+  machine is already on `target` with `greenEndM_ >= target` and no edits
+  waiting behind `target`.

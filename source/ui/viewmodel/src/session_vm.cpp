@@ -3246,6 +3246,27 @@ void SessionViewModel::seekAsAskedOnMachine(int64_t target, bool playOn)
 	mcpFastM_ = false;
 	resumeAfterSeekM_ = resume;
 	if (!resume) later([this] { running.set(false); seekingTo.set(-1); });
+	/* Already on this frame with no edit waiting behind it: nothing to replay.
+	 * Without this check, Turbo seek with a sparse greenzone treated
+	 * `from > end - 1` (`target > target - 1`) as needing a replay from the
+	 * nearest earlier stored state (frame 0 when greenzone is off) all the way
+	 * back to `target`, even though planSeekOnMachine reports 0 frames. */
+	if (s_ != nullptr && target == ce_session_frame(s_) && greenEndM_ >= target && ce_session_edits_waiting(s_, target) == 0)
+	{
+		if (resumeAfterSeekM_)
+		{
+			resumeAfterSeekM_ = false;
+			if (keepPlayingAfterRewindM_.load()) resumePlayingOnMachine();
+			else later([this] { running.set(false); seekingTo.set(-1); });
+		}
+		else
+			drawPausedFrameOnMachine();
+		later([this] {
+			lastSeekMs.set(0.0);
+			lastSeekFrames.set(0);
+		});
+		return;
+	}
 	/* Turbo seek off, as Chimera's: what the greenzone holds is gone to at
 	 * once (from its state at or before the frame), and the rest is played at
 	 * the machine's own speed, every frame drawn */

@@ -20740,8 +20740,10 @@ bool longSeek(const char *package, const char *rom)
 	CHECK(branches.run("create", {std::string("far")}, error).has_value());
 	CHECK(d.until([&] { return branches.count.get() == 1 && branches.made.get() == madeBefore + 1; }, 20));
 	quiet(0.2);
+	int removedStates = 0;
 	for (const auto &e : fs::recursive_directory_iterator(dir / "cache", ec))
-		if (e.path().extension() == ".state") fs::remove(e.path(), ec);
+		if (e.path().extension() == ".state" && fs::remove(e.path(), ec)) removedStates++;
+	CHECK(removedStates >= 1);
 	CHECK(session.run("seek", {int64_t{1000}}, error).has_value());
 	CHECK(d.until([&] { return session.frame.get() == 1000; }, 30));
 	/* an input changed at frame 500: the branch's movie parts from this one there */
@@ -21007,11 +21009,14 @@ bool longSeekStopHere(const char *package, const char *rom)
 	/* a branch's load with no state to load: the branch's movie stays, the
 	 * machine on a frame of it, and the load is said done */
 	seekTo(far);
+	const int64_t madeBefore = branches.made.get();
 	CHECK(branches.run("create", {std::string("far")}, error).has_value());
-	CHECK(d.until([&] { return branches.count.get() == 1; }, 20));
+	CHECK(d.until([&] { return branches.count.get() == 1 && branches.made.get() == madeBefore + 1; }, 20));
 	quiet(0.2);
+	int removedStates = 0;
 	for (const auto &e : fs::recursive_directory_iterator(dir / "cache", ec))
-		if (e.path().extension() == ".state") fs::remove(e.path(), ec);
+		if (e.path().extension() == ".state" && fs::remove(e.path(), ec)) removedStates++;
+	CHECK(removedStates >= 1);
 	seekTo(1000);
 	/* an input changed at frame 500: the branch's movie parts from this one there */
 	roll.run("toggle", {int64_t{500}, int64_t{0}}, error);
@@ -21036,6 +21041,13 @@ bool longSeekStopHere(const char *package, const char *rom)
 	 * machine's thread is held while the yes and the stop are sent, so the
 	 * stop comes before any frame of the replay */
 	seekTo(far);
+	/* seeking to the frame the machine is already on (with greenzone off and
+	 * Turbo seek on) does nothing rather than replaying from frame 0 */
+	CHECK(session.lastSeekFrames.get() > 0);
+	CHECK(session.run("seek", {far}, error).has_value());
+	CHECK(d.until([&] { return session.lastSeekFrames.get() == 0; }, 10));
+	quiet(0.2);
+	CHECK(session.frame.get() == far && session.seekingTo.get() == -1 && session.lastSeekFrames.get() == 0);
 	const auto farState = stateNow();
 	{
 		const int64_t back = 60000;
