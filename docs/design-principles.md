@@ -29195,3 +29195,58 @@ or `try_input`, with no way to distinguish slow progress from a hung core
 - **Harmless Windows `%fs` messages.** Both Windows miniBox `%fs` lines are
   documented in [mcp-server.md](mcp-server.md) as normal context-switch
   restorations rather than errors, leaving the miniBox submodule unchanged.
+
+---
+
+### Explicitly ticked columns show even for unbound players (user-decided, 2027-01-02)
+
+Since issue #622 (2026-11-20), a player with no keys or gamepad buttons bound
+had its columns hidden in TAStudio automatically. That caused confusion when
+TASers tried to edit Player 2 inputs in TAStudio without binding any keys: in
+Config > Controllers, Player 2's checkboxes still looked ticked (because only
+the user-hidden list was consulted), and toggling them had no effect (issue #901).
+
+The owner decided that unbound players stay hidden by default, while columns
+explicitly ticked in Config > Controllers (or via "Show all") show in TAStudio
+even when that player has no key bindings.
+
+- `PianoRollViewModel` tracks a per-roll `ForcedShownColumns` set alongside
+  `HiddenColumns` and persists it in the project's TAStudio settings (`o`).
+- `ControlsViewModel` reflects actual visibility (unbound columns start
+  unchecked unless forced shown), adds unbound columns to `ForcedShownColumns`
+  when ticked, and removes them when unticked.
+- Unbinding a player still hides columns that were never explicitly forced
+  shown, preserving issue #622's default behavior.
+
+---
+
+### TAStudio's Hide and Show buttons never take keyboard focus (2027-01-02)
+
+Issue #494 gave TAStudio's playback, branch, marker, and checkbox controls
+`focusPolicy: Qt.TabFocus` so clicking them would not steal keyboard focus and
+make `Space` re-trigger them. The `<< Hide` buttons in `TAStudio.qml`, the
+`Show TAStudio >>` buttons in `Main.qml`, and the three Greenzone radio buttons
+in `TAStudio.qml` still had default `Qt.StrongFocus`, so clicking `<< Hide` and
+reopening TAStudio left focus on `<< Hide`, causing `Space` to hide TAStudio
+(issue #905).
+
+- Set `focusPolicy: Qt.NoFocus` on `hideTAStudio`, `hideTAStudioStatus`,
+  `showTAStudio`, and `showTAStudioStatus`.
+- Set `focusPolicy: Qt.TabFocus` on the three Greenzone `RadioButton` controls.
+
+---
+
+### Executable pages flush their caches after mirror writes in miniBox (2027-01-02)
+
+On macOS x86-64 running on Apple silicon under Rosetta 2, loading a savestate
+in a JIT core (N64 via ares, issue #902) could crash by jumping into the middle
+of a recompiler instruction. miniBox restores savestate and delta pages through
+the block's mirror mapping (`mach_vm_remap`), never touching the guest view;
+when an executable page kept `PROT_EXEC` across the load, Rosetta 2 kept stale
+ARM64 translations cached for the guest view. ARM hosts also require an
+instruction cache flush when executable pages are rewritten through a mirror.
+
+- Updated `extern/chimera-common-minibox` (`e26b236`): `mb_block_load_state`,
+  `mb_block_delta_apply`, `MADV_DONTNEED`, `mremap` moves, and external copies
+  now drop and restore `PROT_EXEC` on macOS x86-64 for modified executable
+  pages and flush the instruction cache on all platforms via `mb_pal_flush_code`.

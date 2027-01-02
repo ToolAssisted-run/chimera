@@ -368,6 +368,8 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 		if (session_.hasProject.get()) return;
 		autoHeld_.clear();
 		axisHoldValues_.clear();
+		forcedShown_.clear();
+		forcedShownRolls_.assign(rolls_.size(), {});
 		lagFramesToHide.set(0);
 		hideWasLagFrames.set(false);
 		horizontal.set(false);
@@ -527,6 +529,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 			return {};
 		}
 		hidden_.insert(name);
+		forcedShown_.erase(name);
 		hiddenChanged();
 		session_.markChanged();
 		return {};
@@ -541,12 +544,14 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 			return {};
 		}
 		hidden_.erase(name);
+		if (unbound_.count(name) != 0) forcedShown_.insert(name);
 		hiddenChanged();
 		session_.markChanged();
 		return {};
 	});
 	command("showAllColumns", "every column shown", {}, [this](const Args &, std::string &) -> Value {
 		hidden_.clear();
+		forcedShown_.clear();
 		hiddenChanged();
 		session_.markChanged();
 		return {};
@@ -565,8 +570,17 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 				const std::string &g = groups[static_cast<size_t>(c)];
 				if (g != group && !(group == "Keys" && g.rfind("Keys (", 0) == 0)) continue;
 				any = true;
-				if (shown) hidden_.erase(frames_.columnName(c));
-				else hidden_.insert(frames_.columnName(c));
+				const std::string name = frames_.columnName(c);
+				if (shown)
+				{
+					hidden_.erase(name);
+					if (unbound_.count(name) != 0) forcedShown_.insert(name);
+				}
+				else
+				{
+					hidden_.insert(name);
+					forcedShown_.erase(name);
+				}
 			}
 			if (!any)
 			{
@@ -579,8 +593,10 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 		});
 	hiddenWatch_ = session_.hiddenColumnsLoaded.connect([this](const std::vector<std::string> &names) {
 		hidden_ = std::set<std::string>(names.begin(), names.end());
-		/* a project read has one input roll, as Chimera's TAStudio starts */
+		/* a project read has one input roll, as Chimera's TAStudio starts;
+		 * tastudioLoaded already loaded ForcedShownColumns before hiddenColumnsLoaded */
 		rolls_.assign(1, hidden_);
+		forcedShownRolls_.assign(1, forcedShown_);
 		activeRoll.set(0);
 		rollCount.set(1);
 		hiddenChanged();
@@ -598,14 +614,17 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 		}
 		if (r == activeRoll.get()) return {};
 		rolls_[static_cast<size_t>(activeRoll.get())] = hidden_;
+		forcedShownRolls_[static_cast<size_t>(activeRoll.get())] = forcedShown_;
 		activeRoll.set(r);
 		hidden_ = rolls_[static_cast<size_t>(r)];
+		forcedShown_ = forcedShownRolls_[static_cast<size_t>(r)];
 		hiddenChanged();
 		return {};
 	});
 	command("newRoll", "another input roll, beside the one used, as Chimera's New input roll: the columns hidden in "
 		"any roll, when there are some, else the used roll's columns", {}, [this](const Args &, std::string &) -> Value {
 			rolls_[static_cast<size_t>(activeRoll.get())] = hidden_;
+			forcedShownRolls_[static_cast<size_t>(activeRoll.get())] = forcedShown_;
 			std::set<std::string> hiddenAnywhere;
 			for (const std::set<std::string> &r : rolls_) hiddenAnywhere.insert(r.begin(), r.end());
 			std::set<std::string> made = hidden_;
@@ -618,6 +637,7 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 			/* put where the used roll was, which moves along one, as Chimera's */
 			const size_t at = static_cast<size_t>(activeRoll.get());
 			rolls_.insert(rolls_.begin() + static_cast<long>(at), made);
+			forcedShownRolls_.insert(forcedShownRolls_.begin() + static_cast<long>(at), forcedShown_);
 			rollCount.set(static_cast<int64_t>(rolls_.size()));
 			activeRoll.set(static_cast<int64_t>(at) + 1);
 			frames_.reset.emit();
@@ -627,9 +647,11 @@ PianoRollViewModel::PianoRollViewModel(Dispatcher &dispatcher, InputLog &inputs,
 		[this](const Args &, std::string &) -> Value {
 			if (rolls_.size() <= 1) return {};
 			rolls_.erase(rolls_.begin() + static_cast<long>(activeRoll.get()));
+			forcedShownRolls_.erase(forcedShownRolls_.begin() + static_cast<long>(activeRoll.get()));
 			rollCount.set(static_cast<int64_t>(rolls_.size()));
 			activeRoll.set(0);
 			hidden_ = rolls_.front();
+			forcedShown_ = forcedShownRolls_.front();
 			hiddenChanged();
 			return {};
 		});
@@ -2060,8 +2082,9 @@ std::vector<std::string> PianoRollViewModel::groupNames() const
 	for (size_t c = 0; c < groups.size(); c++)
 	{
 		const std::string &g = groups[c];
-		/* a player with nothing bound has no group in the menu, as it has no columns (issue 622) */
-		if (g.empty() || unbound_.count(frames_.columnName(static_cast<int32_t>(c))) != 0) continue;
+		/* a player with nothing bound has no group in the menu, unless the person explicitly showed a column of it (issues 622, 901) */
+		const std::string name = frames_.columnName(static_cast<int32_t>(c));
+		if (g.empty() || (unbound_.count(name) != 0 && forcedShown_.count(name) == 0)) continue;
 		std::vector<std::string> &into = g.rfind("Keys (", 0) == 0 ? keys : players;
 		if (std::find(into.begin(), into.end(), g) == into.end()) into.push_back(g);
 	}
@@ -2460,6 +2483,18 @@ void PianoRollViewModel::loadPatterns(const std::map<std::string, std::string> &
 			for (const auto &[name, value] : holds.members)
 				if (value.kind == json::Json::Kind::Number) axisHoldValues_[name] = static_cast<int32_t>(value.number());
 	}
+	/* unbound-player columns the person explicitly ticked to show (user-decided, 2027-01-02, issue 901) */
+	forcedShown_.clear();
+	if (const auto it = members.find("ForcedShownColumns"); it != members.end())
+	{
+		json::Json list;
+		std::string err;
+		if (json::parse(it->second, list, err) && list.kind == json::Json::Kind::Array)
+			for (const json::Json &item : list.items)
+				if (item.kind == json::Json::Kind::String && !item.text.empty()) forcedShown_.insert(item.text);
+	}
+	forcedShownRolls_.assign(rolls_.size(), forcedShown_);
+	hiddenChanged();
 	std::vector<Pattern> buttons = buttonPatterns_, axes = axisPatterns_;
 	const bool haveButtons = read(members, "BoolPatterns", session_.buttonNames().size(), buttons);
 	const bool haveAxes = read(members, "AxisPatterns", session_.axes().size(), axes);
@@ -2585,12 +2620,18 @@ Value PianoRollViewModel::PatternRows::cell(int64_t place, int32_t column) const
 bool PianoRollViewModel::Frames::columnHiddenIn(int64_t view, int32_t column) const
 {
 	if (view == vm_.activeRoll.get() || view < 0 || view >= static_cast<int64_t>(vm_.rolls_.size())) return columnHidden(column);
-	return vm_.rolls_[static_cast<size_t>(view)].count(columnName(column)) != 0 || vm_.unbound_.count(columnName(column)) != 0;
+	const size_t v = static_cast<size_t>(view);
+	const std::string name = columnName(column);
+	return vm_.rolls_[v].count(name) != 0 || (vm_.unbound_.count(name) != 0 && vm_.forcedShownRolls_[v].count(name) == 0);
 }
 
 bool PianoRollViewModel::limited() const
 {
-	return !agentEditing_ && !editHiddenColumns.get() && (!hidden_.empty() || !unbound_.empty());
+	if (agentEditing_ || editHiddenColumns.get()) return false;
+	if (!hidden_.empty()) return true;
+	for (const std::string &n : unbound_)
+		if (forcedShown_.count(n) == 0) return true;
+	return false;
 }
 
 Buttons PianoRollViewModel::shownButtons() const
@@ -2907,6 +2948,15 @@ void PianoRollViewModel::setHiddenColumns(const std::set<std::string> &names)
 	session_.markChanged();
 }
 
+void PianoRollViewModel::applyColumnChoices(const std::set<std::string> &hidden, const std::set<std::string> &forcedShown)
+{
+	if (hidden == hidden_ && forcedShown == forcedShown_) return;
+	hidden_ = hidden;
+	forcedShown_ = forcedShown;
+	hiddenChanged();
+	session_.markChanged();
+}
+
 void PianoRollViewModel::hiddenChanged()
 {
 	std::string text;
@@ -2914,8 +2964,13 @@ void PianoRollViewModel::hiddenChanged()
 	hiddenColumns.set(text);
 	/* the project keeps the first roll's columns */
 	rolls_[static_cast<size_t>(activeRoll.get())] = hidden_;
+	forcedShownRolls_[static_cast<size_t>(activeRoll.get())] = forcedShown_;
 	const std::set<std::string> &first = rolls_.front();
 	session_.setHiddenColumns(std::vector<std::string>(first.begin(), first.end()));
+	json::Json forced;
+	forced.kind = json::Json::Kind::Array;
+	for (const std::string &n : forcedShownRolls_.front()) forced.items.push_back(json::Json::string(n));
+	session_.setTastudioMember("ForcedShownColumns", json::write(forced));
 	pushRecordMask();
 	pushColumnHolds();
 	columnRows_.reset.emit();

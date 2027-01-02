@@ -8029,7 +8029,7 @@ bool unboundPlayers(const char *package, const char *rom)
 	session.turboSeek.set(true);
 	PianoRollViewModel roll(d, inputs, session);
 	std::string error;
-	openGame(session, package, std::string(rom), error);
+	const std::filesystem::path openedProj = openGame(session, package, std::string(rom), error);
 	CHECK(d.until([&] { return session.isOpen.get() && roll.frames().columnCount() == 47; }, 60));
 	const std::vector<std::string> names = session.buttonNames();
 	auto columnOf = [&](const std::string &name) {
@@ -8109,6 +8109,73 @@ bool unboundPlayers(const char *package, const char *rom)
 	bindEverything(true, false);
 	CHECK(roll.unboundColumns.get().find(p2) != std::string::npos && roll.frames().columnHidden(c2));
 	CHECK(inputs.size() == 1 && inputs.at(0).test(second[0]));
+	/* explicitly ticking an unbound player's column in Config > Controllers shows it
+	 * without binding any key, and unbinding a bound key keeps it shown (user-decided, 2027-01-02, issue 901) */
+	{
+		ControlsViewModel controls(d, session, &roll);
+		RowModel *buttons = nullptr;
+		for (const auto &r : controls.rowLists())
+			if (r.name == "buttons") buttons = r.model;
+		CHECK(buttons != nullptr);
+		auto buttonRow = [&](const std::string &name) {
+			for (int64_t i = 0; buttons != nullptr && i < buttons->rowCount(); i++)
+			{
+				std::string t;
+				fromValue(buttons->cell(i, 0), t);
+				if (t == name) return i;
+			}
+			return int64_t{-1};
+		};
+		auto colChecked = [&](const std::string &name) {
+			bool v = false;
+			const int64_t row = buttonRow(name);
+			if (buttons != nullptr && row >= 0) fromValue(buttons->cell(row, 6), v);
+			return v;
+		};
+		/* unbound P2 starts unchecked in Config > Controllers */
+		CHECK(!colChecked(p2) && colChecked(p1));
+		/* ticking one P2 button and saving shows it in TAStudio without any binding */
+		CHECK(controls.run("edit", {}, error).has_value());
+		CHECK(controls.run("showColumn", {p2, true}, error).has_value());
+		CHECK(colChecked(p2));
+		CHECK(controls.run("save", {}, error).has_value());
+		CHECK(!roll.frames().columnHidden(c2) && has(groupNames(), "Player 2"));
+		/* another untouched P2 button is still hidden */
+		const std::string p2Other = names[second[1]];
+		const int32_t c2Other = columnOf(p2Other);
+		CHECK(roll.frames().columnHidden(c2Other) && !colChecked(p2Other));
+		/* saving and reopening the project keeps the explicitly ticked unbound P2 column */
+		{
+			CHECK(session.run("saveProject", {openedProj.string()}, error).has_value());
+			CHECK(d.until([&] { return session.projectPath.get() == openedProj.string() && !session.unsaved.get(); }, 20));
+			session.run("close", {}, error);
+			CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
+			CHECK(session.run("openProject", {openedProj.string(), std::string(package)}, error).has_value());
+			CHECK(d.until([&] { return session.isOpen.get() && roll.frames().columnCount() == 47; }, 20));
+			bindEverything(true, false);
+			CHECK(!roll.frames().columnHidden(c2) && roll.frames().columnHidden(c2Other));
+			CHECK(colChecked(p2) && !colChecked(p2Other));
+		}
+		/* binding and then unbinding P2 keeps the explicitly ticked P2 column visible */
+		bindEverything(true, true);
+		CHECK(!roll.frames().columnHidden(c2) && !roll.frames().columnHidden(c2Other));
+		bindEverything(true, false);
+		CHECK(!roll.frames().columnHidden(c2) && roll.frames().columnHidden(c2Other));
+		/* Show all on Player 2 shows every P2 button with zero bindings */
+		CHECK(controls.run("edit", {}, error).has_value());
+		CHECK(controls.run("showColumns", {std::string("buttons"), std::string("Player 2"), true}, error).has_value());
+		CHECK(controls.run("save", {}, error).has_value());
+		CHECK(!roll.frames().columnHidden(c2) && !roll.frames().columnHidden(c2Other));
+		/* Hide all on Player 2 hides them again while unbound, and binding P2 later still brings them back */
+		CHECK(controls.run("edit", {}, error).has_value());
+		CHECK(controls.run("showColumns", {std::string("buttons"), std::string("Player 2"), false}, error).has_value());
+		CHECK(controls.run("save", {}, error).has_value());
+		CHECK(roll.frames().columnHidden(c2) && roll.frames().columnHidden(c2Other));
+		bindEverything(true, true);
+		CHECK(!roll.frames().columnHidden(c2) && !roll.frames().columnHidden(c2Other));
+		bindEverything(true, false);
+		CHECK(roll.frames().columnHidden(c2) && roll.frames().columnHidden(c2Other));
+	}
 	session.run("close", {}, error);
 	CHECK(d.until([&] { return !session.isOpen.get(); }, 20));
 	return true;
@@ -23507,6 +23574,7 @@ int main(int argc, char **argv)
 		else if (name == "newProjectWizard" && argc >= 7) ran = newProjectWizard(argv[1], argv[2], argv[6]);
 		else if (name == "luaYieldDrawing") luaYieldDrawing(), ran = true;
 		else if (name == "mcpLuaDriving" && argc >= 3) ran = mcpLuaDriving(argv[1], argv[2]);
+		else if (name == "unboundPlayers") ran = unboundPlayers(argv[1], argv[2]);
 		else std::printf("CHIMERA_TEST_ONLY: no test %s here\n", only);
 		std::printf("%s: %d checks failed\n", only, failures);
 		return ran && failures == 0 ? 0 : 1;

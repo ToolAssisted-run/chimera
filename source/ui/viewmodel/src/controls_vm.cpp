@@ -298,8 +298,16 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 			/* no column to show or hide for a control of a device that is not plugged in (issue 635) */
 			if (session_.inactiveControls().count(name) != 0) return {};
 			begin();
-			if (shown) hiddenDraft_.erase(name);
-			else hiddenDraft_.insert(name);
+			if (shown)
+			{
+				hiddenDraft_.erase(name);
+				if (playerUnbound(name)) forcedShownDraft_.insert(name);
+			}
+			else
+			{
+				forcedShownDraft_.erase(name);
+				if (!playerUnbound(name)) hiddenDraft_.insert(name);
+			}
 			changed();
 			return {};
 		});
@@ -324,8 +332,16 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 			{
 				if (!group.empty() && groupOf(n) != group) continue;
 				if (lacking.count(n) != 0) continue;
-				if (shown) hiddenDraft_.erase(n);
-				else hiddenDraft_.insert(n);
+				if (shown)
+				{
+					hiddenDraft_.erase(n);
+					if (playerUnbound(n)) forcedShownDraft_.insert(n);
+				}
+				else
+				{
+					forcedShownDraft_.erase(n);
+					if (!playerUnbound(n)) hiddenDraft_.insert(n);
+				}
 			}
 			changed();
 			return {};
@@ -454,7 +470,11 @@ ControlsViewModel::ControlsViewModel(Dispatcher &dispatcher, SessionViewModel &s
 	sensitivityWatch_ = mouseSensitivity.changed.connect([this] { session_.setMouseSensitivity(mouseSensitivity.get()); });
 	session_.setMouseSensitivity(mouseSensitivity.get());
 	/* TAStudio's columns changed there show here */
-	if (roll_ != nullptr) columnsWatch_ = roll_->hiddenColumns.changed.connect([this] { if (!editing.get()) changed(); });
+	if (roll_ != nullptr)
+	{
+		columnsWatch_ = roll_->hiddenColumns.changed.connect([this] { if (!editing.get()) changed(); });
+		unboundWatch_ = roll_->unboundColumns.changed.connect([this] { if (!editing.get()) changed(); });
+	}
 	opensWatch_ = session_.opens.changed.connect([this] {
 		core.set(session_.coreName.get());
 		title.set(tr("controls.title", {session_.controllerName()}));
@@ -539,6 +559,7 @@ void ControlsViewModel::begin()
 	if (roll_ != nullptr)
 	{
 		hiddenDraft_ = roll_->hiddenColumnSet();
+		forcedShownDraft_ = roll_->forcedShownColumnSet();
 		columnsRoll.set(roll_->rollCount.get() > 1 ? roll_->activeRoll.get() + 1 : 0);
 	}
 	editing.set(true);
@@ -587,7 +608,7 @@ void ControlsViewModel::keep()
 		savedAnalog.set(json::write(all));
 	}
 	mouseSensitivity.set(std::clamp<int64_t>(mouseSensitivityCopy.get(), 1, 1000));
-	if (roll_ != nullptr) roll_->setHiddenColumns(hiddenDraft_);
+	if (roll_ != nullptr) roll_->applyColumnChoices(hiddenDraft_, forcedShownDraft_);
 	editing.set(false);
 	apply();
 	status.set(tr("controls.saved", {core.get()}));
@@ -617,10 +638,25 @@ void ControlsViewModel::apply()
 	changed();
 }
 
+bool ControlsViewModel::playerUnbound(const std::string &name) const
+{
+	const int32_t player = session_.playerOf(name);
+	if (player <= 0) return false;
+	if (!editing.get()) return roll_ != nullptr && roll_->isUnboundColumn(name);
+	const std::vector<std::string> &names = session_.buttonNames();
+	std::vector<int32_t> players(names.size(), 0);
+	for (size_t i = 0; i < names.size(); i++) players[i] = session_.playerOf(names[i]);
+	return SessionViewModel::unboundPlayersOf(players, session_.buttonActive(), draft_[Normal], session_.axes(), analogDraft_).count(player) != 0;
+}
+
 bool ControlsViewModel::columnShown(const std::string &name) const
 {
 	if (roll_ == nullptr) return true;
-	return (editing.get() ? hiddenDraft_ : roll_->hiddenColumnSet()).count(name) == 0;
+	const std::set<std::string> &hidden = editing.get() ? hiddenDraft_ : roll_->hiddenColumnSet();
+	const std::set<std::string> &forced = editing.get() ? forcedShownDraft_ : roll_->forcedShownColumnSet();
+	if (hidden.count(name) != 0) return false;
+	if (playerUnbound(name) && forced.count(name) == 0) return false;
+	return true;
 }
 
 void ControlsViewModel::changed()

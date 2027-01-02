@@ -751,11 +751,13 @@ ApplicationWindow {
                 }
             }
         }
-        // at the right of the menus while TAStudio is hidden, as Chimera's, or minimized (issue 704)
+        // at the right of the menus while TAStudio is hidden, as Chimera's, or minimized (issue 704);
+        // never takes keyboard focus so Space never triggers it (issue 905)
         ToolButton {
             objectName: "showTAStudio"
             text: qsTrId("main.show_tastudio")
             flat: true
+            focusPolicy: Qt.NoFocus
             visible: !root.systemMenuBar && (tastudioWindow.hiddenByPerson || tastudioWindow.visibility === Window.Minimized) && root.session.hasProject
             onClicked: tastudioWindow.engage()
         }
@@ -1934,6 +1936,7 @@ ApplicationWindow {
                 objectName: "showTAStudioStatus"
                 text: qsTrId("main.show_tastudio")
                 flat: true
+                focusPolicy: Qt.NoFocus
                 implicitHeight: 20
                 visible: root.systemMenuBar && (tastudioWindow.hiddenByPerson || tastudioWindow.visibility === Window.Minimized) && root.session.hasProject
                 onClicked: tastudioWindow.engage()

@@ -62,11 +62,14 @@ public:
 	 * to), and whether they scroll together */
 	Property<int64_t> rollCount{1}, activeRoll{0};
 	Property<bool> scrollSync{true};
-	/* the used roll's hidden columns, and all of them replaced at once, as
-	 * Config > Controllers' TAStudio column boxes do (issue 391); a change
-	 * marks the project changed */
+	/* the used roll's hidden columns, and unbound-player columns explicitly
+	 * shown by the user (issue 901); replaced at once as Config > Controllers'
+	 * TAStudio column boxes do (issue 391); a change marks the project changed */
 	const std::set<std::string> &hiddenColumnSet() const { return hidden_; }
+	const std::set<std::string> &forcedShownColumnSet() const { return forcedShown_; }
+	bool isUnboundColumn(const std::string &name) const { return unbound_.count(name) != 0; }
 	void setHiddenColumns(const std::set<std::string> &names);
+	void applyColumnChoices(const std::set<std::string> &hidden, const std::set<std::string> &forcedShown);
 	/* how following the current frame scrolls, as TAStudio's "scroll to
 	 * cursor method" does: "near" just enough to bring it in, "top",
 	 * "bottom" or "center" putting it there when it is out of view (or
@@ -419,8 +422,12 @@ private:
 	/* editing hidden columns is off and some are hidden: the buttons shown
 	 * (a bit each) and the analog controls shown */
 	bool limited() const;
-	/* a column the person hid, or one of a player with nothing bound (issue 622) */
-	bool notShown(const std::string &name) const { return hidden_.count(name) != 0 || unbound_.count(name) != 0; }
+	/* a column the person hid, or one of a player with nothing bound unless
+	 * explicitly shown by the person (issues 622, 901) */
+	bool notShown(const std::string &name) const
+	{
+		return hidden_.count(name) != 0 || (unbound_.count(name) != 0 && forcedShown_.count(name) == 0);
+	}
 	/* The controls the core says the machine lacks: they have no column at all (issue 635), not a hidden one. What a movie
 	 * holds for them stays as it is: no edit of the window writes there, whatever "edit hidden columns" says. */
 	std::set<std::string> inactive_;
@@ -510,6 +517,9 @@ private:
 	/* each input roll's hidden columns (the active one's are hidden_, kept
 	 * back here when another roll becomes active) */
 	std::vector<std::set<std::string>> rolls_{1};
+	/* unbound-player columns explicitly ticked to show (issue 901), per roll */
+	std::set<std::string> forcedShown_;
+	std::vector<std::set<std::string>> forcedShownRolls_{1};
 	/* the columns given Auto-hold (Chimera's column "emphasis"), by name;
 	 * the value an analog one holds (chimera issue 298: asked for when its
 	 * Auto-hold is turned on; its most when none was given); and what each

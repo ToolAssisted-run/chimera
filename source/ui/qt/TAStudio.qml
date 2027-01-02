@@ -334,11 +334,13 @@ ApplicationWindow {
                 }
             }
         }
-        // at the right of the menus, as Chimera's
+        // at the right of the menus, as Chimera's; never takes keyboard focus
+        // so Space never hides TAStudio (issue 905)
         ToolButton {
             objectName: "hideTAStudio"
             text: qsTrId("tastudio.hide")
             flat: true
+            focusPolicy: Qt.NoFocus
             visible: !tas.systemMenuBar
             onClicked: { tas.hiddenByPerson = true; tas.hide() }
         }
@@ -368,6 +370,7 @@ ApplicationWindow {
             objectName: "hideTAStudioStatus"
             text: qsTrId("tastudio.hide")
             flat: true
+            focusPolicy: Qt.NoFocus
             implicitHeight: 20
             visible: tas.systemMenuBar
             onClicked: { tas.hiddenByPerson = true; tas.hide() }
@@ -823,6 +826,7 @@ ApplicationWindow {
                         spacing: 0
                         RadioButton {
                             padding: 1
+                            focusPolicy: Qt.TabFocus
                             text: qsTrId("tastudio.every_frame")
                             checked: tas.session.greenzonePeriod === 1
                             onToggled: if (checked) tas.session.greenzonePeriod = 1
@@ -832,6 +836,7 @@ ApplicationWindow {
                             RadioButton {
                                 id: everyN
                                 padding: 1
+                                focusPolicy: Qt.TabFocus
                                 text: qsTrId("tastudio.every")
                                 checked: tas.session.greenzonePeriod > 1
                                 onToggled: if (checked) tas.session.greenzonePeriod = everyCount.value
@@ -850,6 +855,7 @@ ApplicationWindow {
                         }
                         RadioButton {
                             padding: 1
+                            focusPolicy: Qt.TabFocus
                             text: qsTrId("tastudio.off")
                             checked: tas.session.greenzonePeriod === 0
                             onToggled: if (checked) tas.session.greenzonePeriod = 0

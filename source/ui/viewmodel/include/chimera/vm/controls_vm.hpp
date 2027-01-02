@@ -125,18 +125,20 @@ private:
 	std::string groupsOf(const std::vector<std::string> &names) const;
 	/* a control is a TAStudio column, of the copy while it is open */
 	bool columnShown(const std::string &name) const;
+	/* whether the control's player has nothing bound (in the copy while open) */
+	bool playerUnbound(const std::string &name) const;
 
 	SessionViewModel &session_;
 	PianoRollViewModel *roll_;
-	/* the copy's hidden TAStudio columns, by control name */
-	std::set<std::string> hiddenDraft_;
+	/* the copy's hidden TAStudio columns and explicitly shown unbound columns, by control name */
+	std::set<std::string> hiddenDraft_, forcedShownDraft_;
 	std::array<std::vector<std::string>, 2> draft_;
 	std::vector<AnalogBind> analogDraft_;
 	KeyRows normalRows_{*this, Normal}, autofireRows_{*this, Autofire};
 	AnalogRows analogRows_{*this};
 	/* the rows each list had when it was last made: as many again change in place */
 	int64_t keyRowsMade_ = -1, analogRowsMade_ = -1;
-	Connection opensWatch_, columnsWatch_, savedWatch_, savedAutofireWatch_, savedAnalogWatch_, sensitivityWatch_;
+	Connection opensWatch_, columnsWatch_, unboundWatch_, savedWatch_, savedAutofireWatch_, savedAnalogWatch_, sensitivityWatch_;
 };
 
 } // namespace chimera::vm

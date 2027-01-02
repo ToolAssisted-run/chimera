@@ -187,6 +187,31 @@ int main(int argc, char **argv)
 	CHECK(QTest::qWaitFor([&] { return tasWin->x() == settledX + 30 && tasWin->y() == settledY + 25; }, 1000));
 	std::printf("windowed move after exit: tas=(%d,%d)\n", tasWin->x(), tasWin->y());
 
+	/* 6. << Hide button never takes keyboard focus, so pressing Space in TAStudio
+	 * does not trigger Hide after hiding and reopening it (issue 905) */
+	auto *hideBtn = tasWin->findChild<QQuickItem *>(QStringLiteral("hideTAStudio"));
+	auto *hideStatusBtn = tasWin->findChild<QQuickItem *>(QStringLiteral("hideTAStudioStatus"));
+	CHECK(hideBtn != nullptr && hideStatusBtn != nullptr);
+	if (hideBtn != nullptr && hideStatusBtn != nullptr)
+	{
+		CHECK(hideBtn->property("focusPolicy").toInt() == Qt::NoFocus);
+		CHECK(hideStatusBtn->property("focusPolicy").toInt() == Qt::NoFocus);
+		tasWin->requestActivate();
+		CHECK(QTest::qWaitForWindowActive(tasWin, 1000));
+		QTest::mouseClick(tasWin, Qt::LeftButton, Qt::NoModifier,
+			hideBtn->mapToScene(QPointF(hideBtn->width() / 2, hideBtn->height() / 2)).toPoint());
+		CHECK(QTest::qWaitFor([&] { return !tasWin->isVisible(); }, 1000));
+		CHECK(!hideBtn->hasActiveFocus());
+		tasWin->setProperty("hiddenByPerson", false);
+		tasWin->show();
+		CHECK(QTest::qWaitForWindowExposed(tasWin, 1000));
+		tasWin->requestActivate();
+		CHECK(QTest::qWaitForWindowActive(tasWin, 1000));
+		QTest::keyClick(tasWin, Qt::Key_Space);
+		QTest::qWait(100);
+		CHECK(tasWin->isVisible() && !tasWin->property("hiddenByPerson").toBool());
+	}
+
 	std::printf("%d checks, %d failed\n", checks, failures);
 	return failures == 0 ? 0 : 1;
 }
